@@ -5,15 +5,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                                
-                                                         
-                  
+    /// <summary>
+    /// DV163, level 7, the view's half of the dragons' attack (the rule: Sim/ZWorld.Dragons.cs). The dragon stays a bird of this class. Here it
+    /// looks along its own straight line while it soars and, when a robot or a flying shuttle happens to be there on screen after the first
+    /// minute, plans a pass like a swoop and asks the rules, once. Nothing in Soar, TryStartSwoop or the routes looks at a robot: the fire point
+    /// lies on the line it was already on, so it never turns toward anyone, it only sinks. While a pass runs the drawn bird stays in BS.Swoop on
+    /// the rules' path, on the rules' clock, and draws what the rules say (ZEventType.DragonEvent): the Pyro's own jet from its mouth, robots'
+    /// shots, embers, its death. The shuttle guards below keep every dragon clear of a hull, in and out of a pass. No other level has a dragon,
+    /// and with no dragon and no ship nothing here runs.
+    /// </summary>
     public partial class AmbientLife
     {
         const float DgLookEvery = 0.25f, DgAheadMin = 14f, DgAheadMax = 28f, DgSideMax = 7f, DgFireClear = 9.5f, DgFireSpeed = 6f, DgSinkSpeed = 7f, DgT1Min = 2.4f, DgT1Max = 4f, DgT2 = 3.4f, DgScreen = 0.05f;
@@ -21,7 +21,7 @@ namespace OpenZ
         /// <summary>The shield round a hull (DragonShield): it starts this far off the box, pushes up to this fast close in, and never lets the wings nearer than this; the most a dragon may still fall as it leaves a path.</summary>
         const float DgShieldOut = 9f, DgShieldMps = 14f, DgShieldEdge = 0.4f, DgLeaveVy = -1.5f;
         const float DgNodIn = 0.25f, DgNodPitch = 14f, DgNodSpine2 = 14f, DgNodSpine3 = 18f, DgNodHead = 22f, DgHitEvery = 0.4f;
-                                                                                                                                                                                                                                                                                                                     
+        /// <summary>The snout's tip in the head bone's own space, measured on LavaDragon.fbx (1 Nov): the 148 vertices weighted only to the head, through its bind pose. They ride the head rigidly, so any pose and any nod keep it on the snout; the bone runs along the snout (+Y), the rig has no jaw.</summary>
         static readonly Vector3 DgMouthHead = new Vector3(0f, 0.31f, -0.02f);
 
         struct DgShip { public ZObject o; public Transform tr; public Vector3 root; public bool air; public Quaternion rot; }
@@ -42,7 +42,7 @@ namespace OpenZ
         /// <summary>The drawn mouth this frame (the head bone rides the clip and the fire pose).</summary>
         Vector3 DragonMouth(Bird b) => b.head && b.rig.shown ? b.head.TransformPoint(b.dgMouthL) : b.pos + Quaternion.Euler(0f, b.yaw, 0f) * Vector3.forward * (float)ZWorld.DragonMouthAhead + Vector3.down * (float)ZWorld.DragonMouthBelow;
 
-                                                                                                                                                                    
+        /// <summary>PoseBird, after the clip: the neck bends down while the flame is on. The clip rewrites these bones every frame, so nothing builds up.</summary>
         void DragonNod(Bird b, Rig rig)
         {
             float n = b.dgNod;
@@ -187,14 +187,14 @@ namespace OpenZ
             b.h0 = P(0); b.m0 = P(1); b.h1 = P(2); b.m1 = P(3); b.h2 = P(4); b.m2 = P(5); b.t1 = (float)q.T1; b.t2 = (float)q.T2;
             b.simPass = true; b.dgSerial = game.World.DragonPass.Serial; b.dgFlame = false; b.pt = 0f;
             b.st = BS.Swoop; b.stT = 0f; b.tuckW = 0f; b.flapFromTuck = false;
-            OzDragonScream.Start(b.id); DragonScream(b);                                                                                                                                                                                                                                         
+            OzDragonScream.Start(b.id); DragonScream(b);                                              // the attack's start: 1.4 ptero_scream, one of the owner's three screams at the dragon when it is on screen (AmbientLife.DragonScream.cs); the call and the old scream no longer play here
             var pv = target.IsShuttle ? b.h1 : game.Views.TryGetValue(target.Id, out var tv) && tv ? tv.transform.position : b.h1;
             OzDragonProof.NoteOrder(game.World.Time, b.id, target, along, side, Mathf.DeltaAngle(b.yaw, Mathf.Atan2(b.h1.x - b.h0.x, b.h1.z - b.h0.z) * Mathf.Rad2Deg), cam ? cam.WorldToViewportPoint(pv) : Vector3.zero, cam ? cam.WorldToViewportPoint(b.h1) : Vector3.zero);
             Debug.Log($"[OpenZ Dragon] order t={game.World.Time:F2} tick={game.World.TickIndex} dragon={b.id} target={target.Id} {target.Type} t1={q.T1} t2={q.T2} ground={q.GroundY} path={string.Join(",", q.Path)}");
             return r;
         }
 
-                                                                                                
+        // ------------------------------------------------------------------ what the rules say
         void DragonSeen(ZEvent e)
         {
             var w = game.World; var k = ZWorld.DragonKindOf(e); int id = ZWorld.DragonOf(e);
@@ -339,8 +339,8 @@ namespace OpenZ
             return l - new Vector3(Mathf.Clamp(l.x, OzShuttleAim.HullMin.x, OzShuttleAim.HullMax.x), Mathf.Clamp(l.y, OzShuttleAim.HullMin.y, OzShuttleAim.HullMax.y), Mathf.Clamp(l.z, OzShuttleAim.HullMin.z, OzShuttleAim.HullMax.z));
         }
 
-                                                                                                                                                                                                                        
-                                                                                                                                                                                                                                    
+        /// <summary>The last guard, for a dragon flying free or falling, every frame, flying or landed ship, from any side: inside DgShieldOut m of a hull it is pushed straight off it, harder the closer it gets, and
+        /// the wings (half the span) never come nearer than DgShieldEdge m. A ship that flies at a dragon meets the same. The port (tools/overlap_fixed.py) never needs the hard edge; it is the guarantee, not the plan.</summary>
         void DragonShield(Bird b, float dt)
         {
             for (int i = 0; i < dgShips.Count; i++)
@@ -367,7 +367,7 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                                                
+        /// <summary>Blocked: a landed ship stands in the way like a low building. No ship on the map, no dragon level: false at once.</summary>
         bool DragonShipBlocks(Vector3 p, float grow)
         {
             for (int i = 0; i < dgShips.Count; i++)
@@ -430,8 +430,8 @@ namespace OpenZ
         /// <summary>The drawn position of the first dragon on a pass, or the first alive.</summary>
         public Vector3 ProofPos() { Bird a = null; foreach (var b in birds) if (b.dragon && b.Alive && (a == null || b.simPass)) a = b; return a != null ? a.pos : Vector3.zero; }
 
-                                                                                                                                                                                             
-                                                                                                                                                                           
+        /// <summary>The check's pass: the first soaring dragon is put on a line to the target, the normal plan is made and the rules asked (with their chance and cooldowns set aside by the
+        /// check itself: ZWorld.DragonProofForce). Returns the rules' answer, -1 = no dragon free or no clear path. A shuttle target keeps the dragon at height.</summary>
         public int ProofPass(ZObject target, float approachDeg)
         {
             var w = game.World;
@@ -492,7 +492,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                                             
+        /// <summary>The critters' own clock: it follows the game's speed up to 2. A check that wants true flight reads it against the rules' time.</summary>
         public float ProofClock() => clock;
 
         /// <summary>The check: the rules' answer for a target it must refuse (a vehicle, a landed ship, too early). No dragon moves.</summary>

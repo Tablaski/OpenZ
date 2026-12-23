@@ -2,26 +2,26 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                        
-                                                                                                                                               
-                                                                                
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                        
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                          
-                                                                                   
-                                                                                                                                             
-                                                                                                                                           
-                                                                                   
-                  
+
+    /// <summary>
+    /// 1.5 rule DV179 "thrown by the blast" (kit exit_leap_death), on top of DV171 EXIT DRIVER (Sim/ZObject.VehicleExit.cs) and DV132's
+    /// getting-out hold (Sim/ZObject.ExitWalk.cs). The owner's known point carried over from 1.4.
+    /// Before (1.4): the driver let out by EXIT DRIVER stands on his ground spot beside the hull from the EXIT's tick and is held as getting
+    /// out until his figure's feet touch the ground (ZObject.DriverOutHoldTicks: 1.36-1.46 s); when the hull is destroyed meanwhile the hold
+    /// ends at once (DriverOutHullGone) and the view lets his figure take the same calm jump with a somersault at once.
+    /// Now, while <see cref="ZWorld.DriverThrownDeviation"/> is on (View/ZGame.cs: on at every start, off in 'Zod exact'; headless default
+    /// off): a hull destroyed BEFORE his take-off (its death time, KillAt, less than <see cref="DriverThrownWindowTicks"/> after the EXIT's
+    /// click: the lid opening and his crouch on the rim; the take-off is 0.42 s after the click) throws him: instead of ending, his hold
+    /// becomes <see cref="DriverThrownTicks"/> from the tick his hold sees the hull gone (the flight off the hull, the fall, the time on the
+    /// ground and the scramble up, drawn by View/BoardingView.HatchThrow.cs). While thrown he takes no step and fires nothing (DV132's hold:
+    /// his orders wait and start from his spot when it ends) and he IS a target (<see cref="DriverThrownHeld"/> in DriverOutTarget: he can
+    /// be shot and killed while he lies). He is not hurt by the throw itself: damage stays the rules' own (a round's splash that killed the
+    /// hull may kill him too: then he dies, and the view draws that death on his thrown figure). A hull destroyed after the take-off (the
+    /// window over): as before (free at once; his figure is off the hull already).
+    /// Deterministic: the sim's own tick times (KillAt, DriverOutAt, the tick's time), fixed tick counts, no random draw, no float. With the
+    /// switch off, or with nobody let out by EXIT DRIVER (the computer never uses it), every tick is the previous build's: DriverThrownOut
+    /// returns the old value (the tick's time) and DriverThrownHeld is never true.
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV179: a hull destroyed this many sim ticks after the EXIT's click or later no longer throws him (his take-off: the lid

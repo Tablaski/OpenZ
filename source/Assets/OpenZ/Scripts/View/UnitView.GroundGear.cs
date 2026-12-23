@@ -4,46 +4,46 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                         
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                                  
-                                                                  
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                
-                                                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                    
-                                                                                                                                               
-                                                                                
-                                                                                                                                           
-                                                                                                                       
-                  
+
+    /// <summary>
+    /// View only; the sim is never written.
+    /// Cause: the heavy tank's tracks hang under the same node as its hull and turret (TankSuspension, v1 and v2), so every motion of the
+    /// drawn tank moved them too: VehicleMotion's drive wobble on the whole model (pitch up to 3.2 deg, roll up to 2.6 deg), the suspension's
+    /// bounce (7.5 cm), roll (2.9 deg), squat and lean and its per-barrel kick, and the shot's hull rock and slide (View/HeavyRecoil.cs). A 3 deg
+    /// rock drops the end of a 5.2 m track 14 cm into the ground.
+    /// Now the running gear stands on the ground: every frame (UnitView.Sync, around ApplyRecoil) EACH belt is placed on its own (k81d; the
+    /// one plane fitted under both belts of k81c let 4-7 cm of a belt into the ground on uneven ground): the ground is sampled under that
+    /// belt's bottom (<see cref="TrackGround.Stations"/> stations along its whole length at both edges, at the flat bottom of its mesh
+    /// bounds: never above the real belt's bottom), its pitch eases to the line it rests on (the upper hull of that ground through its
+    /// middle) and its height is exact every frame: its bottom clears the HIGHEST ground sample under it (ZGame.GroundY: terrain, bridge
+    /// decks, craters; read where its points are drawn, no draw offset added), so no sample of it is ever in the ground (between two
+    /// samples a sharp crease of the ground may reach a few cm in; over a dip a few cm of air); both belts share the roll their two
+    /// heights give. The belts (and any spun wheels, on their side's belt) are put exactly on their frames after everything else moved
+    /// the tank this frame: they follow only the ground under them, never the wobble, the bounce or the recoil.
+    /// The hull and turret ride on the two belts (their mean height and pitch, the shared roll) with a slight wobble (<see cref="TrackGround.HullFeel"/> of VehicleMotion's drive
+    /// wobble, bounce, roll, squat, lean and kick; the shot's rock and slide as they are) and are sprung above the gear: when a rock would take
+    /// any corner of the hull's bottom below where it rests on the gear, the hull (with its turret) is raised by that much, so it rocks about
+    /// the corner that touches and never sinks into its tracks or the ground. The tank's place and heading are the sim's as before.
+    /// v1 and v2 alike (and any type added to <see cref="TrackGround.Types"/> whose tracks are their own renderers under its suspension node).
+    /// Switch: <see cref="TrackGround.Enabled"/> (off = the drawing as before).
+    /// Note: the v2 model's road wheels are modelled into its hull mesh (inside each belt loop), so they ride with the hull; with the hull
+    /// sprung above the gear they only ever lift off the belt's bottom run by the hull's small rock, never through it.
+    /// </summary>
     public static class TrackGround
     {
         /// <summary>The switch (the Play test turns it off for its control run and back on).</summary>
         public static bool Enabled = true;
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                                           
+        /// <summary>How much of VehicleMotion's drive wobble, bounce, roll, squat, lean and kick the hull keeps over planted tracks ("slightly":
+        /// on a straight run the hull pitches about 0.8 deg and rolls about 1.3 deg (95th percentile; before: 3.1 and 5.0 deg with the tracks)
+        /// and rides 4 cm (median) to 8 cm (95th percentile) over its rest on the tracks; measured off the engine, the kit's tools/gear_sim.py).</summary>
         public static float HullFeel = 0.25f;
         /// <summary>How fast the gear's plane takes a new slope (1/s); its height is exact every frame (the lowest point on the ground).</summary>
         public static float TiltRate = 20f;
         /// <summary>A sample this much above or below the ground under the centre is a step (a deck edge, a wall): the centre's ground is used.</summary>
         public static float StepIgnoreM = 0.7f;
-                                                                                                                                                
-                                                                                                                                             
-                                           
+        /// <summary>k81d: ground stations along each belt (both edges at each: 2 x Stations samples a belt), the proof's denser stations (three
+        /// across each), a jump of the tank (m) that starts the belts afresh (no easing from the old place), and how long a still tank keeps
+        /// its last samples (s).</summary>
         public static int Stations = 13, ProofStations = 17;
         public static float SnapM = 3f, StillResampleS = 0.25f;
         /// <summary>The vehicle types whose running gear is planted (both models of each).</summary>
@@ -71,7 +71,7 @@ namespace OpenZ
         Transform gearBody; Quaternion gearRot = Quaternion.identity; float gearScale = 1f, gearRoll, gearSampledAt = -1f, gearLastYaw;
         Vector3 gearLastP;
 
-                                                                                               
+        /// <summary>The hull's lift over its planted gear this frame (m; the proof).</summary>
         public float GearHullLiftNow { get; private set; }
 
         bool GearOn() => TrackGround.Enabled && Obj != null && !Obj.Destroyed && Obj.Kind == ZKind.Vehicle && TrackGround.Types.Contains(Obj.Type) && game != null && motion;
@@ -292,8 +292,8 @@ namespace OpenZ
             BigProfileInit();   /* 1.5 N26 (kit mammoth_pitch_n26): the Mammoth's / Bizon's belt samples on the real underside of the link loop (View/OzBigTankPitch.cs) */
         }
 
-                                                                                                                                          
-                                                                                     
+        /// <summary>A belt from its box in the root's space at rest: the planting's samples (stations along its whole length at the box's
+        /// bottom, both edges) and the proof's denser ones (three across).</summary>
         static GearBelt MakeBelt(Vector3 lo, Vector3 hi)
         {
             var b = new GearBelt { x0 = lo.x, x1 = hi.x, y0 = lo.y, z0 = lo.z, z1 = hi.z, xc = (lo.x + hi.x) * 0.5f };
@@ -347,10 +347,10 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                              
+        /// <summary>Proof (item 146, the Play tests; the k81c signature): this frame's running gear and hull. The first belt's world turn over
+        /// its rest turn: its pitch and roll (deg, + = front / right side up); the bottom middle of that belt over the ground under it (m);
+        /// the deepest of the proof points of every belt (three across, along its whole bottom) below the ground (m, + = below); the hull's
+        /// pitch and roll over the first belt's frame (deg); the hull's lift. False = no planted gear on this view.</summary>
         public bool ProofGear(out float trackPitch, out float trackRoll, out float midHeight, out float sink, out float hullPitch, out float hullRoll, out float lift)
         {
             trackPitch = trackRoll = midHeight = hullPitch = hullRoll = 0f; sink = -9f; lift = GearHullLiftNow;
@@ -368,10 +368,10 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                   
+        /// <summary>Proof (k81d, menu 14): per belt (0 = the -x side, 1 = the +x side) its drawn pitch (deg, + = front up), the shared roll
+        /// (deg, + = right side up), the deepest proof point of all belts below the ground (m, + = below), the largest gap under a belt (the
+        /// belt's lowest proof point over the ground: the air under it, m) and the first belt's bottom middle over the ground (m). Read from
+        /// the DRAWN belt nodes (their world pose), not from the planting's own numbers.</summary>
         public bool ProofBelts(out float[] pitch, out float roll, out float sink, out float gap, out float midHeight)
         {
             pitch = new float[2]; roll = 0f; sink = -9f; gap = 0f; midHeight = 0f;

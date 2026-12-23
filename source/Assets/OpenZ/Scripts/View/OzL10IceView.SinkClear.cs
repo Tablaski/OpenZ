@@ -3,20 +3,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                             
-                                                             
-                                                                                         
-                  
+
+    /// <summary>
+    /// View only: it reads the hulls the ford look is sinking (<see cref="fxSinkers"/>, kit l10_ford_fx) and tells three shaders
+    /// where they are (Shaders/OzL10SinkClear.hlsl): the level's water lets the hull show through near the surface and fading with depth, the
+    /// hole's dark well clears over it, the map ground 12 cm under the water sheet is not drawn there (it hid the hull and shaded it). At most
+    /// four places at once; each is a soft disc round its hull, down to the depth the hull can reach, in over 0.4 s at the sinking, out over
+    /// <see cref="SinkFadeS"/> s after the hull is put away.
+    /// With no hull sinking the globals say "none" and every pixel is as before the kit.
+    /// </summary>
     public sealed partial class OzL10IceView
     {
-                                                                                                                                                     
-                                                                                                                                                                               
-        public static bool SinkClear = false;                                                                                                                                                                                                                                                                                       
+        /// <summary>THE switch of kit l10_sink_clear. true = the water is see-through over a sinking hull; false = only the count is set, to 0, once
+        /// (the shaders then skip every new term): every pixel exactly as before the kit. Read at the level's first frame. Needs <see cref="FordFx"/> (its sinking).</summary>
+        public static bool SinkClear = false;   // default OFF since the Unity lane's look of 3 Dec 2026 (two rounds in the editor): the hull did not show going down through the water with any numbers (it lies mostly under the unbroken ice beside a hole smaller than it, and below about 1.5 m under the lake bed drawn there)
         /// <summary>TUNING 1, how see-through: the share of the water's opacity taken away over a hull right under the surface (0 = as before).</summary>
         public static float SinkSee = 0.65f;
         /// <summary>TUNING 2a, how deep it is seen: metres under the surface at which the hull shows 1 / e (37 %) as well as right under it.</summary>
@@ -27,10 +27,10 @@ namespace OpenZ
         public static float SinkFadeS = 2.5f;
         /// <summary>The share of the hole's dark well that clears over the hull (0 = the well as before).</summary>
         public static float SinkWellClear = 0.9f;
-                                                                                                                         
+        /// <summary>Counted proof: the most places live at once on this level; frames with at least one place.</summary>
         public static int SinkClearPeak, SinkClearFrames;
-                                                                                                                                               
-                                                                    
+        /// <summary>Readable proof (lane): the last place's radius (m, set at its sinking's start) and the deepest point it lets show (m under
+        /// the water line, updated while its hull sinks).</summary>
         public static float SinkClearLastR, SinkClearLastCap;
 
         const int SinkSlots = 4;

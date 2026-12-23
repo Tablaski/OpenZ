@@ -4,22 +4,22 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                            
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                         
-                                                             
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                    
-               
-                                                        
-                  
+    /// <summary>
+    /// K390, the kickflip's second round (view only; the flip itself: View/OzShuttleKickflip.Core.cs and View/OzPlayableShuttle.Kickflip.cs).
+    /// <list type="bullet">
+    /// <item>THE TRAILS: while it flips, each main jet leaves ONE smooth trail (View/OzShuttleKickflip.Trail.cs): a ribbon from the nozzle,
+    /// a hot white-orange core inside a soft orange glow, widening and fading over its few metres, curling round through the roll. It takes
+    /// over from the jets' own fire puffs, which ease down to a small share while it burns (the flame cores, the halo and the lights stay),
+    /// so the flip shows continuous exhaust instead of separate blobs. The attitude jets at the pods' ends fire short smooth pale streaks
+    /// (the same ribbon, short and thin) on the pair that drives the roll, with a small glow at each burst. Everything eases in and out;
+    /// nothing is emitted off screen or while paused.</item>
+    /// <item>THE ARC (the barrel roll's way round its line): <see cref="OzKickflipCurve.Arc"/> sets it over the flip; here the room round the
+    /// ship is read before it starts (<see cref="KickArcBlocked"/>: the ground, buildings, rocks, trees and palms the ship's sky clearance
+    /// knows, OzShuttleSkyTop): the arc is cut down until the hull keeps at least 1 m over every hard top and 2 m over every crown along the
+    /// whole flip (never less room than the flip in place had). It starts only with the whole arc on screen.</item>
+    /// </list>
+    /// View only: the rules never know about any of it.
+    /// </summary>
     public sealed partial class OzPlayableShuttle
     {
         /// <summary>The main jets' trails: the seconds between two points, a point's life (s), the air's slowing (1/s), the gas's speed out of
@@ -45,16 +45,16 @@ namespace OpenZ
         static Material kickTrailMat, kickStreakMat; static bool kickTrailMatTried;
         static readonly List<Vector3> kickV = new List<Vector3>(512); static readonly List<Color> kickC = new List<Color>(512); static readonly List<Vector2> kickUV = new List<Vector2>(512);
         static readonly List<int> kickT = new List<int>(1536); static readonly List<Vector3> kickP = new List<Vector3>(256); static readonly List<Vector2> kickPA = new List<Vector2>(256);
-                                                                                                                                             
-                                                                                                                                                
-                                               
+        /// <summary>K390 proof counts: frames with the main jets' trails drawn, their largest gap between two neighbouring points while they
+        /// burned (m), their farthest reach from the nozzle (m), frames with an attitude streak drawn, the long whooshes fired, the arc's share
+        /// of the last flip's start.</summary>
         public int KickTrailFrames { get; private set; }
         public float KickTrailMaxGap { get; private set; }
         public float KickTrailMaxReach { get; private set; }
         public int KickStreakFrames { get; private set; }
         public int KickWhooshes { get; private set; }
         public double KickArcShare => 1.0 - kickArcBlocked;
-                                                                                                                    
+        /// <summary>The Play proof: the trails' largest gap and longest length counted afresh (per flip).</summary>
         public void KickTrailProofReset() { KickTrailMaxGap = 0f; KickTrailMaxReach = 0f; }
 
         static void KickTrailMats()

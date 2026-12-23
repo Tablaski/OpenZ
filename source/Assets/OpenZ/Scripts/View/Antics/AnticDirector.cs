@@ -888,8 +888,8 @@ new Route[]{new Route(588,"tough",1704,456,1416,1080,"55555555555555555555777777
             foreach(var r in scratch)if((!actor || r is SkinnedMeshRenderer) && Drawn(r) && InFrame(r.bounds.center))return true;
             return false;
         }
-                                                                                    
-                                                                               
+
+
         internal static readonly List<MeshRenderer> water=new List<MeshRenderer>();
         static MeshRenderer tide;
         static Vector3[] points;
@@ -1153,10 +1153,8 @@ new Route[]{new Route(588,"tough",1704,456,1416,1080,"55555555555555555555777777
             cam.fieldOfView=fov;
             cam.transform.SetPositionAndRotation(center-q*Vector3.forward*range,q);
         }
-                                                                         
-                                                                         
-                                                                        
-                                                                       
+
+
         static float homePitch,homeYaw,homeRange,bankPitch704,bankSide704;
         static Vector3 SipCenter(UnitView u) =>
             u.transform.position+Vector3.up*1.45f+u.AnticFront*.16f;
@@ -1616,23 +1614,23 @@ new Route[]{new Route(588,"tough",1704,456,1416,1080,"55555555555555555555777777
 #endif
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                                         
-                                                                                                                         
-       
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                              
-                                                                                                               
-                                                                                                                          
-                                                                                                
-                  
+
+    /// <summary>
+    /// Idle antics: now and then an idle robot does a small thing on its own (for example a can of rocket fuel: drink, throw
+    /// the can away, the can lands with physics and pops out a little later).
+    ///
+    /// Who: a living BS-01 humanoid robot (grunt and the five V3 types; the laser's Generic rig has no antic clips and is excluded)
+    /// that has stood idle for IdleMin + its own 0..IdleJitter s: no order or waypoint (its squad leader's neither), not moving, not
+    /// engaged, not selected, not hit, no enemy unit within StartThreatM and no missile landing near, its cooldown over, on screen.
+    /// How many: at most MaxPerTeam per team and MaxOnScreen on screen at once, MinStartGap s between any two starts, then a low
+    /// chance per scan (mean MeanWait s), so a quiet army does one small thing now and then, never all at once.
+    /// What: one antic from a weighted list. Fishing only where open water lies within FishReachM of the robot (never from a bridge
+    /// deck, facing the water, the bobber on the water surface with AnticSpot.FishMarginM of open water all round it: never on water
+    /// so narrow that the cast could reach the far bank); the sunbed only when its team holds more zones than any other team,
+    /// within SunbedFortM of its own fort, on a free flat spot; the prop antics only when the kit is imported.
+    /// Cancel: UnitView.AnticAnim checks every frame and cancels on the same frame (props pop off, the weapon pops back).
+    /// View only: UnityEngine.Random, no sim writes, so replays and the sim hash are untouched.
+    /// </summary>
     [DefaultExecutionOrder(58)]
     public sealed partial class AnticDirector : MonoBehaviour                                        // + AnticDirector.Flyover.cs: antics under the blue flyover's hold
     {
@@ -1657,7 +1655,7 @@ namespace OpenZ
         public static float RestMinGameSec = 72f, RestLeadRatio = 1.10f, RestEndGrace = 3f;
         public static bool ForceIgnoresRest;
         public static int RestRefusedEarly, RestRefusedLead, RestAllowed, RestEndedLead;
-                                                                                                                                             
+        /// <summary>Why team t may not start a resting antic now (null = it may).</summary>
         public static string RestBlock(ZWorld w, Team t)
         {
             if (w == null || t == Team.Neutral) return "no world";
@@ -2106,10 +2104,10 @@ namespace OpenZ
         /// <summary>The lounger's width factor for this robot's body (AnticSockets.BedWidthFor).</summary>
         public float bedWidth = 1f;
 
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                                
+        /// <summary>
+        /// shore, so such places are never fishing spots). The bobber's landing point needs FishMarginM of open water all round it
+        /// (the far bank included): the cast out from the water's edge must be shorter than the water width along the cast line minus
+        /// FishMarginM. Open water = see OpenWater (never a bridge deck, a quay top, a sand bar, the far bank or the wet shore band).</summary>
         public static float FishMarginM = 1.5f, FishDepthM = 0.05f, FishSampleM = 0.2f;
         /// <summary>The angler's footprint: a disc round the robot that holds both feet at every facing (the farthest foot / toe bone
         /// from its centre, at least FishFootM, plus FishFootMarginM for the sole round the bone; authored m) must be dry: nowhere on
@@ -2130,8 +2128,8 @@ namespace OpenZ
             FishSpotsOk++; FishMinFarClear = Mathf.Min(FishMinFarClear, s.farClear); FishMinRingClear = Mathf.Min(FishMinRingClear, s.ringClear);
         }
 
-                                                                                                                                          
-                                                                                                                                          
+        /// <summary>The chosen cast: water width along the cast line from the edge (a lower bound when openBeyond), the bobber's distance
+        /// out from the edge, its clearance to the first dry point beyond it and the radius of open water checked all round it.</summary>
         public float castWidth, castOut, farClear, ringClear; public bool openBeyond;
         public string FishText() =>
             $"water {(openBeyond ? ">" : "")}{castWidth:F1} m wide on the cast line, bobber {castOut:F1} m out from the edge, {(openBeyond ? ">" : "")}{farClear:F1} m clear to the far bank, open water {ringClear:F1} m all round";
@@ -2464,13 +2462,13 @@ namespace OpenZ
     /// <summary>Robot antics: the sockets, the stowed weapon and the scale rule.</summary>
     public static class AnticSockets
     {
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                    
+        /// <summary>
+        /// Measured in Play on PropSocket_LeftHand: the fist's thumb
+        /// axis (up while the can is held at the chest, the can top tipped into the mouth while drinking) is the socket's +Z, not +Y as
+        /// the clips README assumed, and the head lies on the socket's -X side while the robot looks at the phone. Both props come in
+        /// with their top on +Y (IC_FuelCan; ANT_Phone also with its screen on +Z), so both lay sideways across the fist (from the game
+        /// camera only a thin sliver under the helmet). Now: the phone's top on +Z, its screen to -X (toward the eyes and the ear);
+        /// the can's top on +Z (upright in the fist, tipped into the mouth on the drink).</summary>
         public static Quaternion PhoneRot = Quaternion.LookRotation(Vector3.left, Vector3.forward);
         public static Quaternion CanRot = Quaternion.Euler(90f, 0f, 0f);
         /// <summary>The can: the game's rocket-fuel can (IC_FuelCan, 0.32 m: Alan's and Brad's can is the same model, 13.6 % of Alan's
@@ -2507,19 +2505,19 @@ namespace OpenZ
         public static float TossWhooshGain = 0.6f;
         /// <summary>The fishing rod's tip may point this far (deg, on the ground plane) off the angler's facing before it is turned out.</summary>
         public static float RodFrontTolerance = 30f;
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                           
+        /// <summary>
+        /// Measured in Play: on the weapon convention (identity, the rod along the rifle's barrel axis, socket -Z) the rod pointed 62 deg
+        /// DOWN from the fist through the whole hold (tip 0.8 m under the ground, into the water). The clips hold the rod along the
+        /// socket's +Y (the same axis swap as the can): +90 deg about X puts the tip forward and 30 deg up in the hold (tip 2.0 m up,
+        /// 2.3 m out, as the clips preview), over the shoulder in the wind-up and level at the release; the reel hangs under it.</summary>
         public static Quaternion RodRot = Quaternion.Euler(90f, 0f, 0f);
         /// <summary>Lounger centre behind the robot (authored m). The clip lies FLAT on a 0.40 m seat (contract: a 2.6 m box centred 1.0 m back);
         /// the delivered loungers raise a 38 deg backrest from the hinge (SEAT_HIPS + 0.05 m) to the head end, which would run through the
         /// lying torso at 1.0 m. At 1.8 m the hinge sits just past the lying robot's head top (2.16 m back): the backrest stands behind the
         /// head like a headboard, the hips / back lie on the flat bed, the raised boots stay off its near end (0.6 m back).</summary>
         public static float BedBack = 1.8f;
-                                                                                                                                          
-                                                                                         
+        /// <summary>The lounger build whose SEAT_HIPS height is nearest this (the clip's seat top) is used: the sling build (0.38 m), not
+        /// the 0.50 m cushion one, so the lying body neither floats nor sinks.</summary>
         public static float SeatTop = 0.40f;
 
         static readonly Dictionary<int, float> scale = new Dictionary<int, float>();

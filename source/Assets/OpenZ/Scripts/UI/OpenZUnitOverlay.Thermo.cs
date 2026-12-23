@@ -5,12 +5,12 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                                   
-                                          
-                                                                                                                                          
-                  
+    /// <summary>
+    /// Level 7: a small thermometer beside the health bar's place over each robot lava is heating, selected or not. It fills with the rules' own
+    /// heat (ZObject.LavaHeat, the same that melts it), turns red as it fills and is gone once the robot has cooled. Drawn only; no lava level, or
+    /// nobody in lava yet, costs nothing.
+    /// 1.6 kit hud16_thermo_icons: drawn as the thermometer art (UI/OpenZUnitOverlay.ThermoArt.cs) unless <see cref="ThermoArt"/> is off.
+    /// </summary>
     public partial class OpenZUnitOverlay
     {
         sealed class Thermo { public RectTransform rt, fill; public Image fillImg, bulb; public Image tube, body, liquid, front; public bool art, artSet; }

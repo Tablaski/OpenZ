@@ -5,34 +5,34 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                 
-                                                                                                                
-                            
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                            
-                                                        
-                                                                                                                                   
-                                                                                                                             
-                                                                        
-                                                                                                                                      
-                                                                                                                       
-               
-                                                                                                                           
-                  
+
+
+
+    /// <summary>
+    /// Scaled from its 5.4 m napalm pool to a flamer patch of 1.3-2.6 m (readable at the RTS zoom):
+    /// <list type="bullet">
+    /// <item>the burning surface (v3NapalmSurface): a seeded three-lobe footprint, near-black char, hot flowing fBm spots, glowing
+    /// cracks and an HDR orange heart, emissive x5.2, diffuse x (1 - a); drawn as a ground-conforming grid 4 cm over the terrain
+    /// the light budget gives it no real light);</item>
+    /// <item>upright flame tongues (NAPALM_POINT_VERTEX / FRAGMENT): camera-right x world-up quads rooted in the ground, each with
+    /// its own life cycle (fract(seed + t speed .52)), height mix(1.1, 3.6) x the patch scale, sway, feathered tongue shape,
+    /// HDR yellow core; embers rising 1.55 life^2 and shrinking;</item>
+    /// <item>fade in .25 s, out over the last .75 s, rise .55 -> 1, flicker .82 + .14 sin(1.85 t) + .04 sin(7.9 t) (update());</item>
+    /// <item>dark smoke every .5 s off the patch ('dark', v (.12, 1.6, .06), 1.6 s, 1.1).</item>
+    /// </list>
+    /// A new hit within reach of a live patch refreshes it and lets it grow (up to MaxRadius) instead of stacking patches.
+    /// </summary>
     public sealed class OpenZPyroGroundFire
     {
         public const int MaxPatches = 24, Flames = 26, Embers = 6, PerPatch = Flames + Embers;
-                                                                                                                                     
-                                                                                                                                          
+        /// <summary>Single flame tongues outside any patch (the few flames on and beside a burning wreck): their owner hands them in
+        /// every frame (Loose), they are drawn in the same mesh as the patches' tongues and are gone the frame the owner stops.</summary>
         public const int MaxLoose = 192;   // 96 for burning wrecks as before, up to 72 for the ground fires of burning ruins (OzRuinFires), the rest spare
-        public const float MinRadius = 4.0f, MaxRadius = 5.4f;                                                                                              
+        public const float MinRadius = 4.0f, MaxRadius = 5.4f;
         public const float Life = 7f, NapalmRadius = 5.4f;
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                       
+        /// <summary>
+        /// A patch is pinned where it was lit (no drift, no growth: a refresh only extends its life),
+        /// fades in over FadeIn s and out over FadeOut s (was .25 / .75: popped in and out).</summary>
         public const float FadeIn = 0.6f, FadeOut = 1.6f;
         /// <summary>Off = the old refresh (drift 12 % toward the new hit, grow 12 cm).</summary>
         public static bool Pinned = true;
@@ -55,7 +55,7 @@ namespace OpenZ
         readonly TVert[] tverts = new TVert[(MaxPatches * PerPatch + MaxLoose) * 4];
         struct LooseTongue { public Vector3 root; public float seed, size, speed, fade, hs, ss; }
         readonly LooseTongue[] loose = new LooseTongue[MaxLoose]; int looseN;
-                                                                                    
+        /// <summary>Loose tongues drawn by the last Step (proof readout).</summary>
         public int LooseDrawn { get; private set; }
         /// <summary>One upright tongue rooted at `root` for the next drawn frame: seed 0..1 (its cycle, height and sway), size = its
         /// width factor (a patch uses .55-1.5), speed = its cycle speed (a patch uses .42-1.14), fade 0..1, hs / ss = height /
@@ -237,9 +237,9 @@ namespace OpenZ
         readonly List<Vector3> bv = new List<Vector3>(); readonly List<Vector2> bu = new List<Vector2>(); readonly List<Color> bc = new List<Color>(); readonly List<int> bt = new List<int>();
         const int Seg = 32;
 
-                                                                                                                                    
-                                                                                                                                                
-                                                                            
+
+        /// <summary>(Re)builds a patch's ground grid when it is new or grew by 10 cm: polar rings out to the halo, heights from the
+        /// r x 1.12; UV2.x = distance / halo radius for the glow.</summary>
         public void BuildSurface(Patch p, float haloMul, System.Func<float, float, float> ground, System.Func<Vector3, bool> wet)
         {
             if (p.surf != null && !NeedsRebuild(p)) return;

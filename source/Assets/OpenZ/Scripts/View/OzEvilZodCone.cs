@@ -4,15 +4,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                 
-                                                                                                                                                                    
-                                                                                                                                                                     
-                                                                                                                                                      
-                                                                                                                                               
-                                                                                                                                                    
-                                                                                                                                          
-                  
+    /// <summary>
+    /// 1.3 row 83 (rule DV167, Sim/ZEvilZod.Cone.cs), view only: the robots EvilZod's shot hits besides its target. The volley is OzEvilZodFx's own (its pellets
+    /// already fly in that cone and on past the target); here each robot the rules hit in the cone gets what the target gets from a pellet that lands on it, at the
+    /// moment a pellet reaches it: the hit sparks on its body (OpenZHitSparks, the robot surface) and, for a close kill, the throw (OzEvilZodThrow, row 71: the body
+    /// the rules' death holds flies back from him when the pellet arrives). The moment: the volley's own rule (OzEvilZodFx.Shoot: once his gun is up,
+    /// OzEvilZodBody.ShotReadyAt, at most OzEvilZodBody.ShotWaitMax after the rules' shot), then the pellet's flight at OzEvilZodFx.PelletMps.
+    /// The first <see cref="LogLines"/> cone hits of a run are written to the log: in a built exe that is Player.log, the proof outside the editor.
+    /// Switch <see cref="On"/>: off = no sparks here and no pellet timing (a close kill is still thrown, by OzEvilZodThrow's late clock).
+    /// </summary>
     [DefaultExecutionOrder(84)]   // after OzEvilZodFx (82, draws the volley) and OzEvilZodThrow (83)
     public sealed class OzEvilZodCone : MonoBehaviour
     {

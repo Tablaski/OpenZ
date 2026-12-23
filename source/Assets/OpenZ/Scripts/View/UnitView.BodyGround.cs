@@ -1,37 +1,37 @@
-                                                                                                                                                     
-                                                                                                                                                      
-                                     
+
+// OpenZ (GPL-3.0)
+// "NO piece hovering on any robot").
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                                     
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                           
-                            
-                                                                                                                                                         
-                                                                                                                         
-                                                                                                                                                      
-                                                               
-                                                                                                                                                            
-                                                         
-                                                                                                                                                              
-                                                                                                                                                            
-                                                                                                                                                           
-                                                                                                                                                     
-                                                                
-               
-                                                                                                                                                        
-                                                                                                                                        
-                                                                
-                  
+    /// <summary>
+    /// 1.5 kit robot_pieces_ground_r11 (A35 remainder): a dead robot whose body is drawn by a DEATH CLIP lies ON the ground. The death clips
+    /// (death_back / death_side, Models/BS01/LEGACY_Robot_Clips.fbx: humanoid, the body's height baked into the pose from the source rig) are played
+    /// at the robot's root, which stays where its feet stood; retargeted onto the BS-01 bodies the lying end pose is not where the drawn body is.
+    /// Bodies drawn by a clip: <c>Death.Anim</c> (every death whose ragdoll cannot start), <c>Death.Airborne</c> after its landing (a blast kill
+    /// without a free ragdoll), <c>Death.Melt</c> (a flame: death_side while it melts down). Round 11: the body's lowest DRAWN point (OzDrawnPoints)
+    /// against ZGame.GroundY, the root moved down (1 g) or up so that point lies <see cref="OzBodyGround.LiftM"/> over the ground.
+    /// <para>Fix round r11b (the round 11 Play check: hero bodies 0.11-0.30 m up or 0.9-1.1 m sunk, bodies lying level 0.11 m over the 18 degree
+    /// ramp, blast landings 0.75 to over 1.5 m in the ground or hanging over a ramp's side, the melt read as sunk):</para>
+    /// <list type="bullet">
+    /// <item>the measure and the move run AFTER every pose writer of the frame (<see cref="OzBodyGroundLate"/>, order 32000): Alan's and Brad's hips and
+    /// legs are written by OzHeroLegs (61) after UnitView (60), so round 11 grounded a pose that was never drawn;</item>
+    /// <item>the support is the real surface under each part of the body (<see cref="OzRestSurface.Gap"/>: rays down to the colliders, per cell), not
+    /// GroundY at each point: rails, kerbs, deck edges;</item>
+    /// <item>the body lies ALONG the ground's slope: its root turns to the ground's normal under its middle while it falls (0.3-1.4 s of the clip; the melt
+    /// at its 0.7 speed), about its drawn middle;</item>
+    /// <item>a body whose middle hangs over an edge (a deck, a ramp's side, a rail) slides off it (up to 1.6 m/s) and falls (1 g) to what is under it;</item>
+    /// <item>the blast landing without a free ragdoll (Airborne): it flew with its root tipped 100 degrees and then played death_back from standing on that
+    /// tipped root (the body folded into the ground, 0.75 to over 1.5 m deep): now at the landing the root turns upright (0.25 s), facing the blast, while
+    /// the Animator blends into death_back's lying end (the body lies on its back, head away from the blast, as it flew), then it is grounded as the
+    /// others; its landing point is kept inside the map.</item>
+    /// </list>
+    /// Left as before: a robot that did not die standing on that ground (a fort roof, a tank deck: more than OnGroundM off GroundY), one with a rock, a
+    /// gun or a building within NearSolidM, ragdolls, the lava melt. Switches <see cref="OzBodyGround.On"/> (off = before round 11) and
+    /// <see cref="OzRestSurface.On"/> (off = round 11 exactly).
+    /// </summary>
     public partial class UnitView
     {
         float bgOff, bgVy, bgTarget, bgNext; int bgState;                     // applied vertical offset (m), fall speed, wanted offset, next measure (deathT), 0 undecided / 1 on / -1 off
@@ -40,15 +40,15 @@ namespace OpenZ
         OzBodyGroundLate bgLate;
         static readonly List<Vector3> bgPts = new List<Vector3>(512);
         static readonly List<Renderer> bgRs = new List<Renderer>(32);
-                                                                                                                                                       
+        // r11b fix round 1 (Play look 17 Nov: every death-clip body lay at hip height on its gun planted in the ground, 0.5-1.1 m in the air): the gun
         // leaves the hands, the arms come level with the shoulders as the body lies down, the body is measured as drawn (every skin vertex) once at rest
         Transform bgArmL, bgArmR, bgHandL, bgHandR; bool bgArmsSet, bgGunTried; OzDroppedGun bgGun;
         static Mesh bgBake; static readonly List<Vector3> bgVb = new List<Vector3>(8192);
         /// <summary>Checks: the body is popping away (its dropped gun pops with it).</summary>
         internal bool BgPopping => popping || !gameObject.activeInHierarchy;
 
-                                                                                                                                                             
-                                                                                                                                                             
+        /// <summary>UpdateDeath, after the death's own pose of this frame (Death.Anim, Death.Melt; Death.Airborne once landed). baseReset: the death put the
+        /// root back on its own path this frame (Airborne): the offsets are laid on again. The measure and the move: <see cref="BodyGroundLate"/>.</summary>
         void BodyGround(float dt, bool baseReset)
         {
             if (baseReset && (bgOff != 0f || bgSlide != Vector3.zero)) transform.position += Vector3.up * bgOff + bgSlide;
@@ -211,8 +211,8 @@ namespace OpenZ
         }
     }
 
-                                                                                                                                          
-                                                                                                                                      
+    /// <summary>1.5 kit robot_pieces_ground_r11 / r11b (A35): the switch, the numbers and the counters of the death-clip body's grounding
+    /// (View/UnitView.BodyGround.cs) and of the run-over pancake's seat (<see cref="Pancake"/>, <see cref="PancakeSeat"/>).</summary>
     public static class OzBodyGround
     {
         /// <summary>false = exactly as before round 11 (the clip body where the clip puts it; the pancake 4 cm over the ground, level).</summary>
@@ -235,8 +235,8 @@ namespace OpenZ
         public static int ArmsLaid, ExactMeasures;
         /// <summary>At most this many bodies measure in one frame (the rest a frame later).</summary>
         public static int MaxMeasuresPerFrame = 6;
-                                                                                                                                                                                              
-                                                                                                                         
+        /// <summary>Counters (Play checks): clip bodies grounded, left as before (not on the ground at the death; a rock / gun / building beside), measures; the most any went down / up (m);
+        /// pancakes seated; r11b: Airborne landings turned upright, measures that found the body over an edge.</summary>
         public static int Bodies, LeftAsBefore, NearSolid, Measures, Pancakes, AirLandings, EdgeSlides; public static float MaxLoweredM, MaxRaisedM;
         static int frame = -1, inFrame;
         static readonly List<Vector3> pts = new List<Vector3>(4096), vb = new List<Vector3>(8192);

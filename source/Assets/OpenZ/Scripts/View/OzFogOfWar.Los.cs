@@ -8,41 +8,38 @@ using Debug = UnityEngine.Debug;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                                  
-                                                                                                                                                    
-                                                                                                                                                       
-                                                                                                              
-                            
-                                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                              
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                                   
-                          
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                              
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                                 
-                                          
-                                                                                                                                           
-                                                                                                                                             
-                                      
-               
-                  
+
+
+    /// <summary>
+    /// <list type="bullet">
+    /// <item>The "seen now" map (<see cref="OzFowSeen"/>, the reveal map's grid): made again about every <see cref="LosRoundSeconds"/> (the
+    /// round's stamps spread evenly over its frames, no spike) from the sight circles of the player's side as they are NOW (its units, buildings
+    /// and held flags with the reveal's own <see cref="SightPx"/>, and every standing radar of ours with its radar circle at the radius it has
+    /// now, so a radar gained opens it growing smoothly, View/OzFowRadar.cs); a cell no longer seen keeps its value for 0.3 s
+    /// (<see cref="OzFowSeen.HoldRounds"/>: a unit turning or shuffling leaves no breathing edge), then every cell eases both ways: up over
+    /// <see cref="LosUpSeconds"/>, down over <see cref="LosDownSeconds"/> (the line-of-sight fog comes back over about a second after a unit died
+    /// or left; no flicker at a moving unit's edge: a cell only moves toward its goal). Uploaded as a second R8 texture (_OzFowSeen) on the frames
+    /// it changed.</item>
+    /// <item>The look (Resources/OpenZ/FX/OzFogOfWar.shader, pass Sheets, the same full-screen pass as the cloud: no new pass): the scene under
+    /// a pixel whose ground is not seen now keeps <see cref="LosKeepDay"/> of its light by day (<see cref="LosKeepNight"/> at night, so the
+    /// night stays readable) plus a faint grey veil (<see cref="LosVeil"/>, a touch of desaturation), eased by a smootherstep of the seen value
+    /// (soft edges, a soft fade in time). Explored ground only shows it; the cloud still covers ground never explored.</item>
+    /// <item>What hides there: units of the other side that can move (robots, vehicles, the shuttle) whose centre stands on explored ground not
+    /// seen now, with everything that reads <see cref="Covers"/> (the health bars, hover frames, squad frames, badges, clicks and attack orders,
+    /// minimap dots, the croc alert) and their models, shadows and real headlights on the player's camera (held off while it draws, given back
+    /// right after it). With a threshold and a gap (hidden under <see cref="LosHideBelow"/>, shown again from <see cref="LosShowAt"/>), so a unit
+    /// at the border never blinks. What stays: the ground, decoration, every building, ground guns, flags with their colours, crates, wrecks
+    /// and empty (neutral) vehicles; units in ground never explored keep the cloud's own rule (the early band of mayhem_headstart). The player's
+    /// own units are never hidden.</item>
+    /// <item>Only when the fog runs (MAYHEM, a human side, not the Unit editor, never in briefings, flyovers, endings: the fog's own gate,
+    /// <see cref="Hiding"/>, <see cref="HoldingOff"/>, the pass only on the player's camera). Fog off: nothing of it runs. The rules and the
+    /// computer never read it.</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzFogOfWar
     {
-                                                                                                                                                 
-                                                                                                                
+        /// <summary>A newly seen cell clears over this long (s); a cell no longer seen darkens over <see cref="LosDownSeconds"/> after its 0.3 s
+        /// hold (<see cref="OzFowSeen.HoldRounds"/>): about 1.1 s from a death to the fog fully back.</summary>
         public const float LosUpSeconds = 0.4f, LosDownSeconds = 0.8f;
         /// <summary>The seen map is made again about this often (s): 20 times a second at any frame rate, each round's stamps spread over its frames.</summary>
         public const float LosRoundSeconds = 0.05f;
@@ -51,7 +48,7 @@ namespace OpenZ
         /// <summary>... and a shown one hides when it falls under this: the gap keeps a unit at the border from blinking.</summary>
         public const byte LosHideBelow = 77;
         /// <summary>The scene's light kept in the line-of-sight fog (linear light, before the tone curve): by day, at night.</summary>
-        public static float LosKeepDay = 0.50f, LosKeepNight = 0.62f;                                                                      
+        public static float LosKeepDay = 0.50f, LosKeepNight = 0.62f;
         /// <summary>The grey veil laid over it (the share of the light taken that comes back as a neutral grey: a touch of desaturation).</summary>
         public static float LosVeil = 0.35f;
         /// <summary>Checks only (the A / B timing): the line-of-sight fog on (true, the game) or off.</summary>
@@ -77,8 +74,8 @@ namespace OpenZ
         public static int LosViews => I && I.losViewFrame >= Time.frameCount - 1 ? losViewsN : 0;
         public static int LosLightsHeld => I && I.losViewFrame >= Time.frameCount - 1 ? losLightsN : 0;
         static int losViewsN, losLightsN;
-                                                                                                                                             
-                                                            
+        /// <summary>Checks: its processor time a frame (ms): the last frame, the worst and the sum since <see cref="LosCostReset"/>, frames,
+        /// rounds (seen map made again), uploads.</summary>
         public static double LosMsLast, LosMsMax, LosMsSum; public static int LosFrames, LosRounds, LosUploads;
         public static void LosCostReset() { LosMsLast = LosMsMax = LosMsSum = 0.0; LosFrames = LosRounds = LosUploads = 0; }
 
@@ -141,7 +138,7 @@ namespace OpenZ
         /// <summary>One object's sight now, when it is of the player's side: its sight circle, and a standing radar's circle at its radius now.</summary>
         void LosStampOne(ZObject o, int agro)
         {
-            if (o == null || o.Owner != player || o.Destroyed || o.KillAt >= 0) return;
+            if (o == null || !W.AreAllied(o.Owner, player) || o.Destroyed || o.KillAt >= 0) return;
             int r = SightPx(o, agro);
             if (r > 0) seen.Stamp(o.CenterX, o.CenterY, r);
             if (o.Kind == ZKind.Building && o.Type == "radar")
@@ -160,9 +157,9 @@ namespace OpenZ
             LosUploads++;
         }
 
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                                                                               
+        /// <summary>Which enemy units the line-of-sight fog hides now: robots and vehicles of the other side (not the player's, not neutral: an
+        /// empty vehicle stays), not destroyed (a wreck stays), standing on explored ground (ground not explored keeps the cloud's own rule) whose
+        /// seen value is under <see cref="LosHideBelow"/>, or under <see cref="LosShowAt"/> for one hidden already. Two sets swapped: no allocation.</summary>
         void LosDecide()
         {
             losSpare.Clear();
@@ -170,7 +167,7 @@ namespace OpenZ
             for (int i = 0; i < list.Count; i++)
             {
                 var o = list[i];
-                if (o == null || o.Owner == player || o.Owner == Team.Neutral || o.Destroyed) continue;
+                if (o == null || W.AreAllied(o.Owner, player) || o.Owner == Team.Neutral || o.Destroyed) continue;
                 if (o.Kind != ZKind.Robot && o.Kind != ZKind.Vehicle) continue;              // ground guns are structures: they stay
                 if (mask.ShownAtPx(o.CenterX, o.CenterY) < OzFowMask.Revealed) continue;     // not explored yet: the cloud's own rule (Covers, the early band)
                 byte v = LosLifted(seen.ShownAtPx(o.CenterX, o.CenterY));                   // 1.5 r14_r16: with the radar lift (max of the two)

@@ -21,9 +21,9 @@ namespace OpenZ
         public static void Remove(T c) { All.Remove(c); }
     }
 
-                                                                                                                                   
-                                                                                                                                
-                                                                                        
+    /// <summary>Physics bodies of debris, wrecks, chunks and ragdolls, for DebrisAudit's settle guard (it used to search the whole
+    /// scene for every Rigidbody every 2 s). Fed by OzWaterLanding.Watch (every piece the water landing rule is told about) and
+    /// RobotRagdoll.Launch; a body that is gone is dropped at the next Prune.</summary>
     public static class OzDebrisBodies
     {
         public static readonly HashSet<Rigidbody> All = new HashSet<Rigidbody>();
@@ -54,12 +54,12 @@ namespace OpenZ
     /// <summary>GPU Resident Drawer helpers (v1.3 item 25 f).</summary>
     public static class OzGrd
     {
-                                                                                                                                 
-                                                                                                                 
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                             
-                                                                                                                                     
+        /// <summary>The engine culls these mesh renderers itself, so Renderer.isVisible keeps working for the code that reads it
+        /// (critters and animals that only animate while seen). Skinned renderers are never taken by the drawer.
+        /// How: the drawer never takes a renderer that carries a property block (the same reason units, buildings and wrecks with
+        /// their team paint block stay on today's path), so each mesh renderer without a block gets one small block with a value no
+        /// shader reads (_OzKeepCpuCulling): the picture is the same. (MeshRenderer.allowGPUDrivenRendering, which URP's own
+        /// </summary>
         public static void KeepCpuCulling(Renderer[] rs)
         {
             if (rs == null) return;

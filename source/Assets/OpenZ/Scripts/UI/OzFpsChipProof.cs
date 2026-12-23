@@ -1,12 +1,12 @@
-                                                                                                                                          
-                                                                                    
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                    
-                                                                                                                                    
-                                                           
+// 1.5 kit fps_chip_place_r3 (FAILS_LIST A6; owner, exe 13c): the FPS chip's
+// counted checks (View/OzQuality.cs OzFpsChip). Menus: Editor/OzV15FpsChipCheck.cs.
+// PLAN (pure, edit mode or Play; batch OpenZ.EditorTools.OzV15FpsChipCheck.Batch): at 13 screen sizes x the 6 interface scales x ON / DETAILED,
+// (1) the Unit editor's top bar: the rect the chip's bar rule gives (OzFpsChip.BarSpot on OzUeTopBar.FreeOf, the same calls the game makes)
+// against every piece of the bar (wordmark, crumb, RESET STATS, SAVE, LOAD, SHARE, ?, MAIN MENU, the eye; each taken the bar's full height),
+// inside the bar and the screen; the sizes where the stretch is too narrow are listed (there the chip takes the free field's corner: Play);
+// (2) a match's HUD in its standard layout (MENU, the top strip): the band under MENU holds the chip clear of both within BandDown.
+// SCREEN (Play): the chip's rect against every visible picture and text of every canvas on the screen now, ON and DETAILED at the 6
+// interface scales; appended to Logs/fps_chip_screens.txt.
 using System;
 using System.Collections;
 using System.Collections.Generic;

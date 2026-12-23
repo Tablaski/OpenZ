@@ -2,17 +2,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                 
-                  
+    /// <summary>
+    /// 1.2 item 132 ("his turret jitters ... ease its rotation out so never jitter"), the idle turret. The world-heading slew of
+    /// View/UnitAim.Combat.cs passed every fight, but its combat test and the battle film each counted ONE flutter, both with no target
+    /// at all: the idle turret follows the hull's front, and when the tank turned at the end of a leg one way and settled back the other,
+    /// the turret turned with it, then back (141.0 -> 127.9 -> 130.3 deg in 10 frames). Now, with no target and no waiting shot, the
+    /// barrels' world heading still eases to the idle goal (the hull's front while driving, Zod's 45 deg scan steps while standing) with
+    /// the same slew a target gets, but it never turns back while it moves: when the goal comes round to the other side (the hull turning
+    /// back) the turn brakes to a stop where it is, and only after <see cref="IdleRestS"/> at rest may it start the other way. So an idle
+    /// turret holds its world heading through a hull's wiggle and then eases to the front in one move. View only; targets, shots and
+    /// their timing are untouched. Switch: <see cref="IdleNoReverse"/> (off = k81c's idle slew).
+    /// </summary>
     public partial class UnitAim
     {
         /// <summary>The switch (off = the idle turret follows the hull's front both ways, as in k81c).</summary>

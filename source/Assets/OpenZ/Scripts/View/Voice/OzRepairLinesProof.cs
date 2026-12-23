@@ -9,29 +9,29 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                            
-                                                                                                                     
-                                                                                                                                        
-                                                     
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                     
-                           
-                                                                                                                        
-                                                                                                    
-                                                                                                                              
-                                                                    
-                                                                          
-                                                                           
-                                                                                                                                            
-                                                                               
-                  
+    /// <summary>
+    /// 1.2 items 25 / 25a Play proof (View/Voice/AudioDirector.RepairLines.cs, OzRepairLines.cs), menu OpenZ/V1.2/Voice: 25 Repair Lines
+    /// Proof (Editor/OzRepairLinesMenu.cs), on a level with a repair station (16 or 17) in Play. Set-up as the wrench key proof: the CPU
+    /// teams removed, the clock held, MINIMAL UI off, TOUCH / GAMEPAD on AUTO, a proof mouse and (for R) a proof keyboard in place of the
+    /// real ones, the normal RTS camera (70 m). The station made ours; one damaged vehicle of every repairable type beside it (40 %).
+    /// Before every order the proof waits for a quiet robot channel (the line gap), so each line can start.
+    ///  P  the 8 repair pools: 15 lines each (the 15 of OzRepairLines.Lines), 15 clips load, on Alan's main channel;
+    ///  R  the R key (proof keyboard) on the damaged light tank: UNIT_REPAIR, and the light tank's repair line plays (its own pool, its
+    ///     own clips), no move / classic order line;
+    ///  W  the wrench key over the command bar (a proof-mouse click, the HUD's own path) on the heavy tank: the heavy tank's repair line;
+    ///  M  a right-click on the station (the proof mouse's right button over it) with the mech: UNIT_REPAIR, the mech's repair line;
+    ///  X  the APC with a grunt squad, a right-click on the station: the APC (the one sent) says its repair line, the squad says nothing;
+    ///  G  the crane's selection line speaks and R comes at once: its repair line does not start over it, it waits for the quiet gap
+    ///     and then plays;
+    ///  S  R on another damaged light tank while the crane's repair line speaks: no second line (one answer per burst);
+    ///  E  the jeep, the missile launcher and the shuttle with R: each says a line of its own pool;
+    ///  N  refused: the jeep undamaged + R: no repair line; the station's zone lost + R on the damaged jeep: the refusal blip
+    ///     (ui_order_invalid), no repair line; the zone given back;
+    ///  O  the switch: unitRepairLines off + R: no repair line; on again;
+    ///  L  the lines said in this run: never the same line twice in a row.
+    /// Counted PASS / FAIL lines, the sound log of every order, 2 full-screen pictures, in <see cref="Folder"/>. The zones and the settings
+    /// it changed are put back at the end (the units it made stay). Test only.
+    /// </summary>
     [DefaultExecutionOrder(1000)]
     public sealed class OzRepairLinesProof : MonoBehaviour
     {
@@ -64,8 +64,8 @@ namespace OpenZ
             new GameObject("OzRepairLinesProof").AddComponent<OzRepairLinesProof>();
         }
 
-                                                                                                      
-                                                                                                                                               
+        // ------------------------------------------------------------------ code-runner entry points
+        /// <summary>The 8 pools: lines, clips that load, the channel; "RESULT: PASS" when every pool has the 15 lines with 15 clips.</summary>
         public static string Status()
         {
             var ad = AudioDirector.I;
@@ -112,7 +112,7 @@ namespace OpenZ
             return "playing " + takes.Count + " lines (about " + (takes.Count * 5) + " s with the robot line gap); read OzRepairLinesProof.Last when Running is false";
         }
 
-                                                                                               
+        // ------------------------------------------------------------------ the counted proof
         ZGame g; ZWorld W; PlayerInput input; RtsCamera rts; OpenZHud hud; AudioDirector ad; Team me = Team.Red;
         ZObject st, stFlag, grunts;
         readonly Dictionary<string, ZObject> veh = new Dictionary<string, ZObject>();
@@ -192,7 +192,7 @@ namespace OpenZ
             if (realKb != null) { realKb.MakeCurrent(); realKb = null; }
         }
 
-                                                                                                                                       
+        /// <summary>The proof mouse over the station (a point where PlayerInput's hover finds it), then a right click there.</summary>
         IEnumerator RightClickStation()
         {
             Cam(g.CenterWorld(st)); yield return Real(0.4f);
@@ -381,7 +381,7 @@ namespace OpenZ
                 NoteSaid(t0);
             }
 
-                                                 
+            // ---- N: refused orders say nothing
             if (veh.TryGetValue("jeep", out var J))
             {
                 J.SetHealth(J.MaxHealth); Select(J); Cam(g.CenterWorld(J));

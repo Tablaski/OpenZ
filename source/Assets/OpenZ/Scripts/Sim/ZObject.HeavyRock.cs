@@ -2,29 +2,29 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                                        
-                                                                                                                                                                               
-                           
-                                                                                                                                                                              
-                                                                                                                                                                        
-                                                                                                                                                                          
-                                                                                                                                                                                    
-                                                                                                                                                          
-                                                                                                                                                                             
-                                                                                                                                                                            
-                                                                                                                                                                              
-                                                                                                                                                                
-                                                                                                                                                                                   
-                                                                                                                            
-                                                                                                                                                                     
-                                                                                                                                                                                      
-                                                                                                                                                                                     
-                                                                                                                                                               
-                                                                                                                                                                               
-                                                                                                                                                                                     
-                                                                                                                                                         
-                  
+    /// <summary>
+    /// OpenZ deviation DV164 "the heavy tank clears a rock it clips" (1.3). Zod blasts a rock only when a path runs into it (zobject.cpp:3716-3747); a unit that stands
+    /// by one leaves it alone. The heavy tank is the one unit drawn so much bigger than its 32 x 32 px box that it goes into a rock while it stands: a long barrel on a turret
+    /// that keeps turning.
+    /// <para>The rule: a crewed heavy tank, standing idle for <see cref="ZWorld.HeavyRockIdleSeconds"/>, no enemy in reach, turns its gun on a rock it clips and shoots until
+    /// that rock is gone, then stands idle again. It never moves. Idle is the passive check's own idle (no waypoint, no hold order, not wary of a crocodile), standing,
+    /// not stunned, no target, not in the calm start, not after the game's end. Boarding and repairing are waypoints, so they are not idle. An order, an enemy target, an
+    /// agro, a flag or crate taken by itself all win at once: <see cref="HeavyRockYields"/> lets the passive check look round every 0.5 s as if the tank were idle, and whatever it
+    /// starts ends this. An enemy unit inside the agro reach stops it too, seen or not, so a rock is never shot away with an enemy just behind it.</para>
+    /// <para>What clips, measured on the model (heavy_tank_v2, 1 m = 8 px): the hull is 5.2 x 4.1 m, the turret ring lies 0.36 m behind its middle, the barrels' tips 4.13 m
+    /// from the ring. A standing tank's turret steps 45 deg a second all round (the view's idle scan, as Zod's), so a barrel goes through every bearing in 8 s, at a moment
+    /// the rules cannot know and never ask: the circle the tips sweep is the real reach, at any hull facing, and the hull lies inside that circle at every size. So one test:
+    /// the rock's middle (its bottom tile, where it is drawn) within <see cref="ZWorld.HeavyRockReachPx"/> of the ring, the tips' reach at the drawn size + the
+    /// rock's own <see cref="ZWorld.HeavyRockRadiusPx"/>. The ring is found from the last heading (<see cref="FaceX"/>); a tank that has not moved yet has the ring at its middle.
+    /// The drawn size is <see cref="ZWorld.HeavyRockDrawnPct"/>, which the view keeps equal to OPTIONS VEHICLE SIZE.</para>
+    /// <para>The shot is the game's own: reload, twin barrels, shell, event, sound, the rock's damage and break. Three things are this rule's: the first shell waits
+    /// <see cref="ZWorld.HeavyRockTurnSeconds"/> so the drawn turret has turned; the aim is the rock's drawn foot, no scatter (the random numbers are still drawn), not the middle of
+    /// its 1 x 3 sprite, 2 m to the north of it; and the blast hurts that rock alone (<see cref="ZMissile.onlyId"/>): a shell's 50 px splash would take the rocks next to it, and an
+    /// empty vehicle or a hut, with no order given. A rock takes explosives only, and a heavy tank has them; a rock that cannot be hurt is passed over.</para>
+    /// <para>Both teams and the computer alike: nothing here asks who drives. Deterministic: whole pixels, the sim clock, the object list's order (the nearest rock, the first
+    /// of equals), no random draw of its own. Switch <see cref="ZWorld.HeavyRockDeviation"/>: View/ZGame.cs sets it at every level start, off in 'Zod exact'; static default off, so
+    /// headless worlds, the parity's rows and every older counted check are as they were, tick for tick. Pure C# like the rest of the Sim folder.</para>
+    /// </summary>
     public partial class ZObject
     {
         int hrRockId = -1, hrShellRock = -1; bool hrLooked; double hrCalmSince = -1, hrNextScan, hrGunWas = -1, hrGunAt = -1;
@@ -68,8 +68,8 @@ namespace OpenZ.Sim
         /// <summary>The gun's turn wait goes back to what it was when no shell left for the rock: an order or an enemy that ends it fires as soon as it would have with no rock near.</summary>
         void HeavyRockGunBack() { if (nextDamageTime == hrGunAt) nextDamageTime = hrGunWas; }
 
-                                                                                                                                                                                 
-                                                                                                                                             
+        /// <summary>The passive check, on a tank with a target: true = the target is this rule's rock, put aside so the check looks round as for an idle tank. No lid, no random
+        /// draw: a rock never opened the lid. <see cref="HeavyRockKeep"/> takes it back in this tick if the check started nothing.</summary>
         bool HeavyRockYields()
         {
             if (hrRockId < 0 || AttackObject == null || AttackObject.Id != hrRockId) return false;
@@ -113,7 +113,7 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-                                                                                                                                                   
+        /// <summary>The rule's switch: see <see cref="ZObject"/>'s notes above (the game: on, off in 'Zod exact'; headless default off).</summary>
         public static bool HeavyRockDeviation = false;
         /// <summary>The drawn vehicle size, per cent. The view keeps it equal to OPTIONS VEHICLE SIZE; headless 90, that row's default.</summary>
         public static int HeavyRockDrawnPct = 90;
@@ -133,7 +133,7 @@ namespace OpenZ.Sim
         /// <summary>The ring behind the hull's middle at a drawn size, whole pixels.</summary>
         public static int HeavyRockRingBackPx(int pct) => (HeavyRockRingPx * pct + 50) / 100;
 
-                                                                                                                         
+        /// <summary>The parity report: no rock cleared while this lives (a Play session leaves the switch on).</summary>
         public static IDisposable HeavyRockOff() => new HeavyRockHold();
         sealed class HeavyRockHold : IDisposable
         {

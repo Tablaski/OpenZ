@@ -8,19 +8,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                             
-                                                                                                                            
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                               
-                                                                                                               
-                  
+
+
+
+    /// <summary>
+    /// centre, all 8 towers, both levels, under 5 cm, in the gate). In the running level, for both forts, all 4 turret spots
+    /// (bfort.cpp:534-548) and all 4 cannon types (gun, gatling, howitzer, missile cannon): a cannon is created on the spot
+    /// (ZWorld.CreateObject + ZGame.SpawnUnitView, like CrewSeatCheck; the map's own tower cannon is hidden meanwhile), UnitView seats
+    /// it, and after 3 frames the drawn transforms are measured against the pad (TowerMounts.PadWorld = the measured plate centre):
+    ///   turn axis (…TurretYaw) and base-plate centre (TowerGunSeat.BaseCentre logic: the base part's own geometry) within 5 cm,
+    ///   root on the plinth top within 1 cm, rest heading on the tower diagonal within 1 deg, OnTower, a live plinth on the pad
+    ///   (OZ_TowerMounts), and the edit-mode copy (OZ_TowerMounts_Baked) hidden. Every case also gets a top-down orthographic capture
+    ///   (6 m, pad centre = image centre, cyan cross + 5 cm ring, magenta dot = turn axis) and one 55 deg RTS-angle close-up per type.
+    /// </summary>
     [DefaultExecutionOrder(1004)]
     public class TowerGunGate : MonoBehaviour
     {
@@ -137,7 +137,7 @@ namespace OpenZ
             o.Apply(); return o;
         }
 
-                                                                                                
+        /// <summary>Review view: RTS pitch 55 deg from the south, FOV 32, close.</summary>
         Texture2D Rts(Vector3 pw)
         {
             cam.orthographic = false; cam.fieldOfView = 32f;

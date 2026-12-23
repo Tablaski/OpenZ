@@ -4,15 +4,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                
-                                                                                                                                           
-                                                                                                                          
-                                                                                                                                 
-                                                                                                                      
-                                                                                                       
-                  
+
+
+    /// <summary>
+    /// every .12 s the 4 crewed vehicles nearest the camera's ground focus get a looping engine (the player's selected vehicles
+    /// has no loop and plays metal footsteps instead (mech_step, final-metal-land-a/b/c .48, rate .78-1.10, every ~.98 m,
+    /// any other crewed vehicle .20. Loops start at a random offset, native pitch, fade out over .12 s
+    /// </summary>
     [DefaultExecutionOrder(120)]
     public partial class LegacyEngineAudio : MonoBehaviour   // 1.4 speed-up 2 (perf_garbage): + View/LegacyEngineAudio.NoGarbage.cs
     {
@@ -20,12 +18,12 @@ namespace OpenZ
         public int maxAudible = 3;                                                             // bundle_exe2_audio_endings (6b): 4 -> 3 (engine idles never pile up)
         public float reselectEvery = 0.12f;
         public const float GainSelectedMoving = 0.48f, GainSelectedIdle = 0.16f, GainCrewed = 0.20f;
-                                                                                                                                     
-                                                                                                                     
+        /// <summary>audio_v2: a crewed vehicle driving past the camera no longer sounds like one idling (T19: .20 for both); a short
+        /// stop idles at .13, and after ParkAfter s the session's parked idle (GainParked .04) takes over.</summary>
         public const float GainCrewedMoving = 0.30f, GainCrewedIdle = 0.13f;
-                                                                                                                                             
-                                                                                                                                    
-                                                                                                                                  
+        /// <summary>
+        /// shooter vehicle but a constant drone from a row of parked RTS vehicles. After ParkAfter s standing still an engine eases
+        /// down to a low idle (GainParked, selected GainParkedSelected); it comes straight back when the vehicle moves.</summary>
         public const float ParkAfter = 2f, GainParked = 0.04f, GainParkedSelected = 0.08f;
         readonly Dictionary<int, float> movedAt = new Dictionary<int, float>();
 
@@ -145,8 +143,8 @@ namespace OpenZ
             MechSteps(game, au);
         }
 
-                                                                                                                                            
-                                                                                                
+        /// <summary>
+        /// the vehicle is gone, dying, despawned or neutral. Returns the STALE count.</summary>
         public int AuditLines(System.Text.StringBuilder sb, HashSet<AudioSource> known, Vector3 listener, bool full, ref int n)
         {
             int stale = 0; var game = ZGame.I;

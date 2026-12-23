@@ -4,35 +4,35 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                         
-                                                                                
-                            
-                                                                                                                                         
-                                                                                       
-                                                                                                                               
-                                                                                                                                        
-                                                                                                    
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                    
-               
-                                                                                                                                         
-                                                                                                                                     
-                                                                                      
-                  
+    /// <summary>
+    /// Version 1.1 (item 375 for the shuttle): the shot-down shuttle's pieces as dark scorched broken metal in the ship's own paint, the
+    /// way the fort cannon's pieces are (OzFortGunBreakup.Fracture.cs, OzFractureCut). Before, the hull panels showed their insides and
+    /// cut faces as light grey ribbed metal with a rivet grid (128 px tiles every 1.2 m: a light grid on every panel at the RTS camera).
+    /// Now (switch <see cref="ShellLook"/>, on; off = exactly the look before):
+    /// <list type="bullet">
+    /// <item>the rear body's cuts are torn, not straight (OzFractureCut.Tear: jagged, stepped, the painted lip bent in and sooted), made
+    /// <see cref="ShellOnWorker"/></item>
+    /// <item>every hull panel is a plate with thickness: its inside dark scorched broken steel (the cannon's broken-steel maps
+    /// FortGun_Fracture_*, at 3 m a repeat with a turn of its own per panel: no grid, no visible repeat), sooty near the tear, rust and
+    /// temper colours along the rim, and a wall along every torn edge (OzFractureCut.Plate);</item>
+    /// <item>the dome halves' shard cut is the cannon's relief cut (OzFractureCut.ReliefQuiet) with the same broken steel;</item>
+    /// <item>the paint of the cut pieces shows the soot near the tears (their vertex colours on: <see cref="ShellPaint"/>);</item>
+    /// <item>the ember rim follows the torn edge on the paint, the inside and the wall, and cools as before.</item>
+    /// </list>
+    /// Also here: a piece coming to rest never stays inside a building, gun or rock (<see cref="OutOfStatics"/>, the statics switched on
+    /// round it first), the resting pieces' clearing pass sees them (<see cref="ArmStaticsFor"/>), and the crew's landing on a piece
+    /// counts only on a piece that lies still (<see cref="CrewTouchOf"/>). View only.
+    /// </summary>
     public sealed partial class OzShuttleBreakup
     {
         // ------------------------------------------------------------------ switches and numbers
         public static bool ShellLook = true;
         /// <summary>The broken steel's colour (sRGB, x its texture and the vertex colours): about the level of the ship's burnt paint.</summary>
-        public static Color ShellColor = new Color(0.95f, 0.92f, 0.89f, 1f);                                                                                          
+        public static Color ShellColor = new Color(0.95f, 0.92f, 0.89f, 1f);
         public static float ShellMetallic = 0.45f, ShellSmoothness = 0.30f;
         public const string ShellTexDir = "OpenZ/FortV2/Wreck/";
-                                                                                                                                                
-                                                                                                    
+        /// <summary>Proof: the plan's torn cuts, plates and relief cuts made here, the slowest of its steps (ms), the pieces whose inside wears
+        /// the broken steel, the pieces whose paint shows their soot, the material state.</summary>
         public static int ShellCutsMade, ShellPlates, ShellReliefs, ShellFaces, ShellPaintVc;
         public static float ShellStepMs;
         public static string ShellMatState = "-";
@@ -51,10 +51,10 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                             
-                                                                                                                      
+        /// <summary>
+        /// frame on the main thread). The main thread only builds the panels' meshes and rims, one a frame.</summary>
         public static bool ShellOnWorker = true;
-                                                                                                                                                 
+        /// <summary></summary>
         public static float ShellWorkerMs; public static int ShellWaitFrames, ShellForcedWaits;
 
         /// <summary>The body's eight panels as the worker makes them: the torn cuts down its middle, at the roof line and across its length
@@ -94,9 +94,9 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                               
-                                                                                                                                            
-                                                                        
+
+        /// <summary>
+        /// anything wrong: the panels as before (BodyShells).</summary>
         static IEnumerator<bool> ShellSteps(OzMeshSlice.Part bp, Material mat)
         {
             if (!ShellLook || bp == null)
@@ -119,7 +119,7 @@ namespace OpenZ
                 int frame = -1;
                 while (!job.done)
                 {
-                    if (Time.frameCount == frame) { ShellForcedWaits++; job.finished.Wait(); break; }                                                                     
+                    if (Time.frameCount == frame) { ShellForcedWaits++; job.finished.Wait(); break; }       // asked twice in one frame: the kill frame finishing the plan
                     frame = Time.frameCount; ShellWaitFrames++;
                     yield return true;
                 }
@@ -173,8 +173,8 @@ namespace OpenZ
             return ok;
         }
 
-                                                                                                                                           
-                                                                                                           
+        /// <summary><see cref="RimWidthM"/>
+        /// wide on the paint (lifted off it), on the inside (under the plate) and over the wall.</summary>
         sealed class RimData
         {
             readonly List<Vector3> vs = new List<Vector3>(); readonly List<Vector3> ns = new List<Vector3>(); readonly List<Vector2> uv = new List<Vector2>(); readonly List<int> tr = new List<int>();
@@ -229,8 +229,8 @@ namespace OpenZ
             return sOk;
         }
 
-                                                                                                                                            
-                                                   
+        /// <summary>Build: the inside / cut faces of a piece: dark scorched broken steel in the hull's own shader when the look is on (else
+        /// the ribbed inside as before).</summary>
         internal static Material ShellInnerMat(Material like)
         {
             if (!ShellLook || !like || !ShellLoad()) return InnerMat(like);
@@ -251,7 +251,7 @@ namespace OpenZ
             return m;
         }
 
-                                                                                                                                                     
+        /// <summary>Build: the paint on a piece's sub-mesh i; a piece cut here (its mesh has colours: the soot near the tears) shows them.</summary>
         static void ShellPaint(Renderer r, MaterialPropertyBlock paint, int i, Mesh mesh)
         {
             r.SetPropertyBlock(paint, i);
@@ -289,16 +289,16 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ resting out of the buildings, guns and rocks
-                                                                                                                             
-                                                                                
+        /// <summary>A piece comes to rest at most this deep in a building, gun or rock (m); deeper, it is moved out (at most
+        /// <see cref="StaticClearMaxM"/> m, never down), to touching.</summary>
         public static float StaticClearFromM = 0.02f, StaticClearMaxM = 0.8f;
-                                                                                                                                                 
+        /// <summary>Proof: pieces moved out of a static or rock at rest, the largest move (m), the last one.</summary>
         public static int StaticClears; public static float StaticClearLargest; public static string StaticClearLast = "-";
         static readonly Collider[] staticHits = new Collider[32];
 
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                              
+        /// <summary>Freeze: the statics and rocks round the piece are switched on (their colliders made at once where baked), and a piece
+        /// lying more than <see cref="StaticClearFromM"/> inside one (a pod pressed into a factory wall) is moved out along the shortest way
+        /// (its downward part dropped) until it only touches. The physics keeps a moving piece out; this keeps the resting one out.</summary>
         void OutOfStatics()
         {
             if (!col || !col.enabled || OzRockSolid.Layer < 0 || !OzRockSolid.AllOn) return;
@@ -346,12 +346,12 @@ namespace OpenZ
         /// once but still tumbles is a knock in the air, as a flying one).</summary>
         public static bool CrewStrict = true;
         public static float CrewStillMps = 0.6f, CrewStillSpin = 1.0f;
-                                                                                                                            
+        /// <summary>Proof: crew contacts with a tumbling piece that the plain rule would have taken as a landing.</summary>
         public static int CrewKnocks;
 
-                                                                                                                                             
-                                                                                                                            
-                                                                                                                                       
+        /// <summary>OzShuttleCrewLanding: what a collider is to a falling crew body. As <see cref="TouchOf"/>, except that a piece counts as
+        /// lying only when it is at rest, lies still, or has nearly stopped (slower than <see cref="CrewStillMps"/> m/s and
+        /// <see cref="CrewStillSpin"/> rad/s): the thud is never asked 3-6 m up on a piece that then falls on with the body.</summary>
         internal static OzShuttleDeathPlan.Touch CrewTouchOf(Collider other)
         {
             var t = TouchOf(other);
@@ -366,10 +366,10 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ checks (the K256k Play report)
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                             
-                                       
+        /// <summary>Play check: the last break's resting pieces against the buildings, guns and rocks round them (switched on first): the
+        /// deepest exact overlap of a piece's collider with one (m) and which; and the pieces with a point of their DRAWN shape (up to 64 of
+        /// their vertices, 5 cm in toward their middle) inside a static's or rock's drawn shape (the K331b test on the real shape instead of
+        /// the box corners).</summary>
         public static float RestDepthInStatics(out string which, out int sampleIn, out string sampleWhich)
         {
             which = "-"; sampleIn = 0; sampleWhich = "-"; float worst = 0f;
@@ -428,7 +428,7 @@ namespace OpenZ
         /// <summary>Play check: a point's height over the ground or the water under it (m).</summary>
         public static float OverSurfaceOf(Vector3 p) => OverSurface(p);
 
-                                                                   
+        /// <summary>One line for the proofs and the log.</summary>
         public static string ShellState => $"shuttle pieces look {(ShellLook ? "on" : "OFF")} ({ShellMatState}): {OzFractureCut.ShellState}; plan steps made here: torn cuts {ShellCutsMade}, plates {ShellPlates}, " +
             $"relief cuts {ShellReliefs}, the heaviest main-thread step {ShellStepMs:0.0} ms, the background thread {ShellWorkerMs:0} ms (frames waiting {ShellWaitFrames}, waits on a kill frame {ShellForcedWaits}); insides in broken steel {ShellFaces}, paints showing their soot {ShellPaintVc}; out of a static at rest {StaticClears} (largest {StaticClearLargest * 100f:F1} cm; last: {StaticClearLast}); crew knocks on tumbling pieces {CrewKnocks}";
     }

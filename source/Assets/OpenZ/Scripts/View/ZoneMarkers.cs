@@ -4,21 +4,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                             
-                                                                                                                               
-                                                                                                                            
-                                                                                                   
-                  
+
+    /// <summary>
+    /// Holds the draped band meshes used by the flag capture sweep.
+    /// </summary>
     public class ZoneMarkers : MonoBehaviour
     {
         ZGame game;
-        readonly List<(Material m, int zone, Team shown)> zones = new List<(Material, int, Team)>();
+        readonly List<Mesh> meshes = new List<Mesh>();
         float waterY = float.NegativeInfinity;
-        const float Inset = 0.45f, Width = 0.3f, Lift = 0.06f, Alpha = 0.5f;
-                                                                                                                         
-                                                                                                                                         
-        public static bool ShowBorders = false;
+        const float Inset = 0.45f, Width = 0.3f, Lift = 0.06f;
 
         void Start()
         {
@@ -29,33 +24,19 @@ namespace OpenZ
                 if (r.name.StartsWith("WAT_") && r.gameObject.activeInHierarchy)
                     waterY = Mathf.Max(waterY, r.bounds.min.y + 0.02f);   // the flat river is the lowest part; bounds.max was the 28 m
                                                                            // waterfall (it lifted zone lines up the cliffs); meshes aren't readable
-            var shader = Shader.Find("OpenZ/Overlay");
             foreach (var z in game.World.Zones)
             {
                 var mesh = BuildZoneMesh(z);
                 if (mesh == null) continue;
                 var go = new GameObject("ZoneBorder" + z.Id); go.transform.SetParent(transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var mr = go.AddComponent<MeshRenderer>(); mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
-                mr.enabled = ShowBorders;
-                var m = new Material(shader) { name = "ZoneBorder" + z.Id }; mr.sharedMaterial = m;
-                zones.Add((m, z.Id, (Team)(-1)));
+                meshes.Add(mesh);
             }
-            LateUpdate();
         }
 
-        void LateUpdate()
+        void OnDestroy()
         {
-            if (game == null || game.World == null) return;
-            for (int i = 0; i < zones.Count; i++)
-            {
-                var (m, id, shown) = zones[i];
-                var owner = game.World.Zones[id].Owner;
-                if (owner == shown) continue;
-                var c = TeamColors.Paint(owner); c.a = owner == Team.Neutral ? Alpha * 0.55f : Alpha;
-                m.SetColor("_Color", c);
-                zones[i] = (m, id, owner);
-            }
+            foreach (var mesh in meshes) if (mesh) Destroy(mesh);
         }
 
         Mesh BuildZoneMesh(ZZone z)
@@ -84,7 +65,7 @@ namespace OpenZ
                 var p = Vector3.Lerp(a, b, i / (float)n);
                 var px = ZGame.WorldToPx(p); var cls = map.ClassAt(px.x >> 4, px.y >> 4);
                 if (cls == ZClass.Impassable || cls == ZClass.DeepWater) { prev = -1; continue; }
-                                                                                                                            
+                // long red lines across the view), so the band breaks wherever the surface is well above the play floor
                 // long red lines across the view), so the band breaks wherever the surface is well above the play floor
                 bool high = false;
                 for (int k = 0; k < 3 && !high; k++) { var q0 = p + inward * (Width * k * 0.5f); high = game.GroundY(q0.x, q0.z) > 1.5f; }

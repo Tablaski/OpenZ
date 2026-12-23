@@ -1,31 +1,31 @@
-                                                                                                                                        
+// OpenZ (GPL-3.0) - version 1.2, owner items 98c / 99: General EvilZod speaks on the blue side's channel card (the battlefield screen).
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                 
-                                                                                                                                       
-                                                                                                                                       
-                                                         
-                                                                                                                                             
-                                                                                                                                         
-                                                                          
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                              
-                               
-                                                                                                                                  
-                                                                                                               
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                 
-                  
+    /// <summary>
+    /// The blue side's card on the battlefield screen (ZodBriefing.EvilCard.cs: EvilZod's live feed) is not silent: EvilZod speaks the way
+    /// the commander's level lines work on the red side (MenuRules, zod_select_L02 / L16 / L17):
+    ///  * when: the player clicked a level card since the screen opened, it stayed focused for <see cref="quipFocus"/> (0.8 s), and no
+    ///    other voice is on or ended in the last 0.3 s (the announcer, the robots, the commander, the faction screen's joke on its own
+    ///    source, any outside voice the director knows);
+    ///  * what: ONE of that level's lines (<see cref="OzEvilCardLines"/>: two, three for the jungle), picked at random every time he speaks,
+    ///    each line as likely (never two: one line on the air at a time); a level speaks once per visit of the screen (a new visit = the
+    ///    screen opened again, from the faction screen or the main menu);
+    ///  * how: his own 2D source on the commander's bus (Voice/Commander at voiceDb), registered with the director as an outside voice;
+    ///    <see cref="Speaking"/> is true meanwhile, so the other voices wait and the music dips under him as under the commander; the
+    ///    card's camera eases in to his close-up before his first word (the commander's level lines are framed tight) with a jolt on one
+    ///    stressed word, and back to the two-shot after; his jaw plate and red eyes follow the live level of his voice (OzEvilStage.Talk,
+    ///    as in the blue scenes), the card's signal meter too; the subtitle on the card sentence by sentence under GEN EVILZOD, the company's
+    ///    name again after it;
+    ///  * the screen left or the side changed mid-line: the line fades out in 0.3 s (as the commander's when his screen is left).
+    /// Logged in OzSoundLog (source "EvilZod", key "evil_card_line": PLAY with the clip, FADE when cut short).
+    /// 1.3 item 30: a line may be an exchange (level 7: BS-01 first, EvilZod cuts him off). Each cue names its speaker: that one's
+    /// mouth / eyes follow the voice (OzEvilStage.Talk), the card's speaker label shows BS-01 or GEN EVILZOD, the card holds the
+    /// two-shot while BS-01 talks and eases to EvilZod's close-up on his first word. The 1.2 lines are all EvilZod's: unchanged.
+    /// </summary>
     public sealed partial class ZodBriefing
     {
         AudioSource evilVoice; readonly float[] evilRms = new float[1024];
@@ -48,7 +48,7 @@ namespace OpenZ
         public static float EvilMouth => I && I.evilStage ? I.evilStage.EzMouth : 0f;
         public static RectTransform EvilCardWindow => I && I.comms != null ? I.comms.Window : null;
 
-                                                                                                                                             
+        /// <summary>Part of <see cref="ZodSpeaking"/>: a card line is on the air (from its push-in to 0.15 s after his last word).</summary>
         static bool EvilLineSpeaking() => I && I.evilTalking && !AudioListener.pause;
 
         float MenuViewAt() { try { return fViewAt != null ? (float)fViewAt.GetValue(menu) : 0f; } catch (System.Exception) { return 0f; } }
@@ -144,7 +144,7 @@ namespace OpenZ
         {
             float t = -OzEvilCardLines.Preroll, fade = 1f, fadeSpeed = 0f, mouth = 0f, after = 0f;
             bool voiceOn = false, ended = false, kicked = false, stay = OzEvilCardLines.StaysOnHim(line);
-            int moveStep = 0, cueSeen = 0;                                                                                                                     
+            int moveStep = 0, cueSeen = 0;
             bool exchange = line.Exchange; string speaker = null;                                           // 1.3 item 30: BS-01 then EvilZod on one take
             bool first = line==FirstOrders;
             if (first) FirstOrdersAct(0,ref moveStep);

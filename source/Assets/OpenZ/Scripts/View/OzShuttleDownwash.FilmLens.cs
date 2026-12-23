@@ -1,9 +1,9 @@
-                                                                                                                                     
+// OpenZ (GPL-3.0) - version 1.6, kit l10_brief_redo round 4 (30 Nov): the shuttle's downwash dust and a film lens that stands IN it.
 // The level 10 shuttle film has a camera on the snow 7 m from the point the ship roars over (the penguins' take). The game's own shuttle
 // throws its own downwash dust there (this class: soft camera-facing puffs up to 10 m wide, rolling out at 6 to 9 m/s), and the puffs
 // roll THROUGH that lens. A puff's quad faces the camera: it veils the whole frame as it comes close and is gone in ONE frame when its
 // middle passes behind the lens, then the next one veils the frame (seen in the first take with the real ship: the frame's haze on,
-                                                                                                                                       
+// off for one frame, on again; the 1 frame jitter). The game's own camera never stands in the dust (it is 35 m up at least).
 // This NEW part of the class (no existing file is changed; a match never calls it) lets a film thin the puffs out smoothly as they
 // come to its lens: a puff's opacity is capped by its distance in front of the lens (full from clearM, none at goneM), so it has
 // faded away before it reaches the lens. Nothing else of the dust changes: its number, size, colour, light and motion are the game's.
@@ -14,7 +14,7 @@ namespace OpenZ
     public sealed partial class OzShuttleDownwash
     {
         ParticleSystem.Particle[] filmBuf;
-                                                                                    
+        /// <summary>Proof: puffs a film lens has thinned (calls x puffs).</summary>
         public static int FilmLensFaded;
 
         /// <summary>Caps each living puff's opacity by its distance in front of the lens (m along the lens' view): 1 x the game's most

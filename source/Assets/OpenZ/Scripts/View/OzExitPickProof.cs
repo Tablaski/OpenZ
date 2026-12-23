@@ -7,21 +7,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                             
-                                                              
-                                                                                                                 
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                          
-                  
+    /// <summary>
+    /// 1.2 item 2f Play proof (View/PlayerInput.ExitPick.cs: robots walking out of the shuttle are picked at their walking figures), level 16
+    /// in Play (menu OpenZ/V1.2/Shuttle: 2f Walk-out Select Proof, Editor/OzExitPickMenu.cs). Set-up as K431's proof: the CPU teams removed,
+    /// morning (day clock 0.10, held). Stages G (a grunt squad of 4) and H (ALAN &amp; BRAD, when on the level): the squad boards the level's
+    /// shuttle, the ship flies to a free place, EXIT on the touchdown frame (the game's own PlayerInput.EjectUnit). While they walk out, with
+    /// the game's own pick functions (PlayerInput.ProofClick = CollectClick as on a left release; PlayerInput.BoxFromHeldPress = the box):
+    ///  a. each robot on the lower ramp (its figure past the hull, in sight from the RTS camera) and, when its walk on the ground is long
+    ///     enough, on the ground walking on to its spot: a click on its figure, once with the switch off (as before: the cause) and 10 times
+    ///     with it on (its squad every time, never the ship);
+    ///  b. a box round the walking figures: the squad with the switch on (and what it took with the switch off);
+    ///  c. then a move order to the squad (PlayerInput.OrderFor + ZWorld.SendWaypoints, as Flush sends it): taken at once; each robot still
+    ///     getting out stays on its spot until rule DV132's out moment, keeps the order and then carries it out from there. Stage K (the G
+    ///     squad once more) is the control: the same order given once every robot is out, for the leader's start time to compare with.
+    /// Counted PASS / FAIL lines and pictures (the squad selected during the walk, normal RTS camera) in <see cref="Folder"/>. Test only.
+    /// </summary>
     public sealed class OzExitPickProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -74,7 +74,7 @@ namespace OpenZ
         static string F(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
 
-                                                                                                                                                         
+        /// <summary>A free tile middle (the ship can land there now) between minR and maxR px from (cx, cy), the nearest first (K431's proof).</summary>
         int[] Free(int cx, int cy, int minR, int maxR)
         {
             long best = long.MaxValue; int[] r = null; int e = ZWorld.ShuttleEdgeTiles;

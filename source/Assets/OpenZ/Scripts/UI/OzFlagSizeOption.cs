@@ -17,7 +17,15 @@ namespace OpenZ
             return i < 0 ? System.Array.IndexOf(sizes, DefaultPercent) : i;
         }
         public static int Valid(int p) => sizes[Index(p)];
-        public static int Saved => Valid(PlayerPrefs.GetInt(Pref, DefaultPercent));
+        // OpenZ stores a percentage. Early VK builds stored an integer multiplier
+        // in the same slot, then switched to a separate floating-point key.
+        internal static int ReadScale(int stored, float previous)
+        {
+            if (System.Array.IndexOf(sizes, stored) >= 0) return stored;
+            if (previous <= 0f) previous = stored >= 1 && stored <= 4 ? stored : 1f;
+            return Valid(Mathf.Min(250, Mathf.RoundToInt(previous * 100f)));
+        }
+        public static int Saved => ReadScale(PlayerPrefs.GetInt(Pref, 0), PlayerPrefs.GetFloat("oz_vk_flag_scale", 0f));
         public static string Name => names[Index(Saved)];
         public static void Step(int dir)
         {

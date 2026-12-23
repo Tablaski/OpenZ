@@ -1,24 +1,24 @@
-                                                                                                                                                                     
-                                                                                                           
+// OpenZ (GPL-3.0)
+// The picture only: no collider, no blocked tile, nothing the rules or the mouse read.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                     
-                                                                                                                       
-                            
-                                                                                                                                                              
-                                                                                                                                                                       
-                                                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                                                                   
-                                                                                                                                                                  
-               
-                                                                                                                                  
-                  
+    /// <summary>
+    /// The low worn stone under a zone flag of level 7 (a fort's flag stands on its roof), and the soot round it. FlagView.AddZoneFlag adds it on level 7 only, so a
+    /// flag dropped in the Unit editor gets one too and loses it with its own root. No other level has this component.
+    /// <list type="bullet">
+    /// <item>The stone: about 1 m across, 0.11 m high, each flag its own outline (Shape), 126 triangles built in code, on the level's own rock atlas: the top
+    /// of a rock (rockz2_atlas_Volcanic, a clean middle of rock in each of the four top tiles, no black gap out to the rim), so it is this level's stone by day and by
+    /// night. The material is a copy of the rocks' own (RockPillar.chunkMaterial) with three changes: _SeeThru 0, or a robot at the flag would cut a hole in it, no
+    /// emission, and Tint, which draws the stone down to the ground's weight: small and subtle, not a pebble on top of it.</item>
+    /// <item>The soot: ScorchDecals.Flat, the game's own mark (multiplies the ground, never glows, no fade), each corner laid on the rendered ground as the burn marks are.</item>
+    /// <item>The centre and the first two rings hold to the pole; the outer rings and the soot follow the rendered ground, read again every 3 s (craters).</item>
+    /// </list>
+    /// Cost: 2 small meshes a flag, 8 flags on this map; meshes are written only when the ground moved. Play check: All, Measure.
+    /// </summary>
     public sealed class OzL07FlagBase : MonoBehaviour
     {
         public static readonly List<OzL07FlagBase> All = new List<OzL07FlagBase>();
@@ -127,14 +127,14 @@ namespace OpenZ
             for (int i = 0; i < Verts; i++) top = Mathf.Max(top, v[i].y + transform.position.y - OzNeutralFlagWaves.Ground(transform.position.x + x[i], transform.position.z + z[i]));
         }
 
-                                                                                                                                       
+        // FlagBaseShape begin (no Unity type below: tools/rehearse.py runs this text, and sheet.py draws the stone from what it gives)
         public const int Seg = 14, Rings = 5, Verts = 1 + Seg * Rings;
         public const float Radius = 0.50f;
         const float AtlasSize = 2048f, TexelsPerM = 48f, Tau = 6.2831853f;
         static readonly float[] RingR = { 0.30f, 0.66f, 0.90f, 1.00f, 1.16f }, RingH = { 0.11f, 0.105f, 0.08f, 0.03f, -0.06f };
         static readonly byte[] RingVc = { 222, 240, 232, 212, 196 };   // the rocks' vertex colours run 188 to 255: the foot stays inside that, or the rim reads as a black line; 176 = the socket round the pole
-                                                                                                                                                                                              
-                                                                     
+        // a clean middle of rock in each of the 4 rock top tiles of the atlas, in pixels from its top left: no black gap out to the rim, which reaches about 30 px. apply_flag_base.py writes
+        // this line from the atlas in the tree (tools/pick_spots.py)
         static readonly int[] LumpX = { 351, 888, 1372, 1888 }, LumpY = { 773, 720, 796, 830 };
 
         static uint Hash(int id, int salt)

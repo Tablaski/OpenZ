@@ -1,16 +1,16 @@
-                                                                                                                                     
-                                                                       
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                      
-                      
-                                                                                                                            
-                                                                                                                                   
-                                                                                                                        
-                                                                                                                                
-                                                                                         
+
+// OpenZ (GPL-3.0)
+// View only, not a deviation: the sim keeps Zod's timing (RobotEnterObject, zserver.cpp:1375-1421: the robot is gone and the vehicle
+// changes team in the tick its centre touches the vehicle; Entered + OwnerChanged events). BoardingView then plays the climb-in
+// (ladder / hatch / seat / door, 0.7-1.3 s + up to 1 s round the hull, zobject budgets in BoardingView), and until now CombatView
+// repainted the vehicle, started its engine and played the capture cue at once, AudioDirector had Rachel / the robot say "Vehicle
+// captured" 0.35-0.8 s after the event, VehicleLights / UnitBlinkers lit it and LegacyEngineAudio started its engine loop: all before
+// the robot sat down.
+// CaptureHold keeps the vehicle looking and sounding like it did before the capture (grey, dark, silent) until its boarding
+// animation ends (BoardingView.EndGhost: every robot of that boarding inside, or the animation aborted: the vehicle moved / fired,
+// was destroyed or its view went away), then runs the queued actions (capture cue, engine start, voice lines) in order.
+// Safety: a boarding with no animation (no BoardingView, no vehicle view) releases on the next frame; nothing waits longer than
+// MaxWait seconds of sim time (the animation runs on sim time too: 4x bot match, pause).
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -30,7 +30,7 @@ namespace OpenZ
         static readonly Dictionary<int, Team> lastShown = new Dictionary<int, Team>();
         static int pumpFrame = -1;
 
-                                                                                        
+
         public static int Held, ReleasedByAnimation, ReleasedNoAnimation, ReleasedTimeout, ReleasedGone, ActionsRun;
         public static double LastHoldSeconds, MaxHoldSeconds;
         public static string Status() => $"CaptureHold {(Enabled ? "on" : "off")}: held {Held}, released by the animation {ReleasedByAnimation}, no animation {ReleasedNoAnimation}, " +
@@ -38,8 +38,8 @@ namespace OpenZ
 
         static ZWorld World => ZGame.I ? ZGame.I.World : null;
 
-                                                                                                                                     
-                                                                            
+        /// <summary>A capture of vehicle / cannon v starts (the Entered event of a non-passenger boarding): it keeps showing `shown`
+        /// (the owner before: neutral) until Boarded. Idempotent.</summary>
         public static void Begin(ZObject v, Team shown)
         {
             if (!Enabled || v == null || holds.ContainsKey(v.Id)) return;
@@ -55,9 +55,9 @@ namespace OpenZ
         /// <summary>BoardingView: the last enter animation of this vehicle ended (the crew sits inside, or it was aborted).</summary>
         public static void Boarded(int vehicleId) => Release(vehicleId, 0);
 
-                                                                                                                                                                  
-                                                                                                                                                        
-                                                                                                                                                                 
+        /// <summary>1.4 DV171 fix round 4 (View/BoardingView.VehicleExit.cs HatchEnterHold): the boarding figure of this vehicle waits outside its hull while its
+        /// old driver still climbs down: no timeout (MaxWait) before `seconds` of sim time from now (asked every frame while it waits, and once more as
+        /// it starts to climb in). Before, the 4 s cap released the capture (cue, repaint, engine, 'vehicle captured') about 2 s before he climbed in.</summary>
         public static void Keep(int vehicleId, double seconds) { var w = World; if (w != null && holds.TryGetValue(vehicleId, out var h)) h.keep = Math.Max(h.keep, w.Time + seconds); }
 
         /// <summary>The vehicle's capture is still being animated.</summary>
@@ -72,8 +72,8 @@ namespace OpenZ
             else Run(a);
         }
 
-                                                                                                                                   
-                                                                                                                                        
+        /// <summary>Owner to paint / light / hear for this object: the owner before the capture while its climb-in plays, else the
+        /// sim's. Recognises a capture on its own (an Entered event this frame) when it runs before BoardingView has seen it.</summary>
         public static Team Shown(ZObject o)
         {
             if (o == null) return Team.Neutral;

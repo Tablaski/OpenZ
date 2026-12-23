@@ -2,22 +2,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                              
-                                                            
-                                                                                                                                         
-                                                                                                                                        
-                                                                            
-                                                                                                                               
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                         
-                                                                            
-                                                                                                            
-                  
+    /// <summary>
+    /// 1.2 (the k92 leftover, v1 AND v2: one walk code): a standing foot must stay put while the mech turns on the spot. The Play proof (L02,
+    /// k92) measured a standing foot moved up to 2.0-2.4 m and turned ~45 deg in one stance, always at a walk's start, where the drawn hull
+    /// pivots at up to 150 deg/s while the drawn body (View/VehicleSlip.cs) also catches up with its sim point (up to 2.6 m behind it): the
+    /// legs then run out of reach and the over-stretch guard DRAGS the standing foot along (MechWalk.cs), and the hurried
+    /// swing of the other foot still had 0.10 s to go. Now:
+    ///  * QUICK LAND: a standing foot past <see cref="LandNowShare"/> of its reach while the other foot swings: that swing lands in this
+    ///    frame when only the last part of its eased arc is left (else the rest of the arc runs in <see cref="LandNowLeft"/> s: never a
+    ///    jump from mid-arc), so the far foot may step as soon as it stands
+    ///    (MechWalk.K92: it lifts as soon as the other foot stands). The far foot pivots on its spot instead of being dragged.
+    ///  * STANCE MONITOR: every standing foot's DRAWN place and yaw (after the solve, what the camera sees) against where it landed; a stance
+    ///    that moved more than <see cref="WarnCm"/> or turned more than <see cref="WarnDeg"/> is counted and logged once with its parts:
+    ///    the drag, the IK miss, frames the legs were not posed (the walk skipped a frame while the body moved), the body's own turn and
+    ///    move in that stance, turning on the spot or not. Statistics only.
+    /// Switch: <see cref="QuickLand"/> (off = as before, statement for statement; the monitor only counts).
+    /// </summary>
     public partial class MechWalk
     {
         /// <summary>The switch for the quick landing (off = the walk as before).</summary>
@@ -44,7 +44,7 @@ namespace OpenZ
             if (new Vector2(l.hip.position.x - l.plant.x, l.hip.position.z - l.plant.z).magnitude <= LandNowShare * reachH) return;
             float rest = 1f - Mathf.Clamp01(o.swingT);
             if (rest <= LandNowTail) { o.swingT = 1f; QuickLands++; }                                   // the arc's last part (a few cm): the feet loop below lands it now (s = 1: its aim, its plant event)
-            else if (rest * Mathf.Max(0.05f, o.swingDur) > LandNowLeft) { o.swingDur = LandNowLeft / rest; QuickLands++; }                                                                                                                                
+            else if (rest * Mathf.Max(0.05f, o.swingDur) > LandNowLeft) { o.swingDur = LandNowLeft / rest; QuickLands++; }
         }
 
         /// <summary>After the solve: the drawn standing feet against their landing (statistics and one log line per bad stance).</summary>

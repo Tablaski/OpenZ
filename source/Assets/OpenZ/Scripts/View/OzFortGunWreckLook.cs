@@ -4,32 +4,32 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                          
-                            
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                  
-                                                        
-                                                                                             
-               
-                                                                                                                                  
-                  
+    /// <summary>
+    /// The killed fort cannon as a burnt wreck that reads like the fort's other debris, not as a black silhouette, and that breaks
+    /// unevenly instead of in clean cuts.
+    /// <list type="bullet">
+    /// <item><b>Retextured</b> the moment it is thrown off the dying fort (FortGunView.StartToss calls <see cref="Killed"/>): its war
+    /// paint material (A or B) is swapped for a wreck copy with the wreck textures (Resources/OpenZ/FortV2/Wreck): scorch gradients and
+    /// soot blotches over the paint (25-30 % of the paint still shows through the soot), paint chipped to dark primer, bare-steel
+    /// scratches, branching cracks, heat-browned paint, a little rust bleed, dents and grooves in the normal map, matt soot / shiny
+    /// scratches in the mask map; the team-mask alpha is the original texel for texel, so the team paint stays readable. Its burn
+    /// (TeamPaint.Charred) goes from 0.75 to <see cref="Charred"/>. Why the old cannon read near black: TeamPaint puts the burn on
+    /// _BaseColor with MaterialPropertyBlock.SetColor, which treats it as sRGB and turns it into linear (a linear-colour project), so
+    /// the burn 0.75 (k 0.415) darkened the albedo x0.144, while the team stripes (_OZTeamVivid, SetVector, linear) only got x0.415:
+    /// a black body with blue stripes, and the tonemapper's toe crushed it further (tools/darkness_model.py reproduces the judged frame).
+    /// The wreck's level is set with that step in mind: burn <see cref="Charred"/> x <see cref="Tone"/> (both in TeamPaint's sRGB
+    /// space), modelled at 0.78 (paint B) / 0.93 (paint A) of the fort debris (SPEC part 3); the KD check measures it in Play.</item>
+    /// <item><b>Break faces</b> (OzFortGunBreakup's pieces, on its Broke event): the cut faces get a torn steel cross-section (layered
+    /// plates, rib grid, rebar ends, rust, soot) instead of the plain dark core, and every real cut plane gets <b>torn edges</b> (a
+    /// jagged rim of bent plate teeth 12-45 cm, leaning up to 20 cm out past the edge, so the outline itself is ragged), <b>ribs</b>
+    /// (1-3 torn internal plates, 10-30 cm) and <b>rebar</b> (2-6 bent bars, 9 cm thick, 35-90 cm, rusty): sized to read from the RTS
+    /// camera at its standard 70 m. The caps of a piece are found by plane (a later cut clips an earlier cap into several fans, so one
+    /// cap is many fans: grouped by their plane, outlined by their convex hull, dressed once). Drawn only: the pieces' colliders,
+    /// masses and physics are KC5c's, unchanged.</item>
+    /// <item>The living cannon is untouched (nothing here runs before the fort dies).</item>
+    /// </list>
+    /// Switch <see cref="Enabled"/> (on). Off, or the textures missing = the old charred look (Charred 0.75, the dark core caps).
+    /// </summary>
     [DefaultExecutionOrder(95)]                                                                   // after FortGunWarPaint (90)
     public sealed class OzFortGunWreckLook : MonoBehaviour
     {
@@ -45,9 +45,9 @@ namespace OpenZ
         /// <summary>Torn rim (m): tooth spacing, lowest / highest tooth, share a broken-short tooth keeps, how far a tooth leans out past
         /// the edge in the cut's own plane (most out, a few in), the tallest tooth as a share of the cut's size (small shards).</summary>
         // was: public static float RimStep = 0.25f, RimMin = 0.12f, RimMax = 0.45f, RimShort = 0.5f, RimOut = 0.2f, RimOfCut = 0.6f;
-        public static float RimStep = 0.6f, RimMin = 0.03f, RimMax = 0.10f, RimShort = 0.5f, RimOut = 0.02f, RimOfCut = 0.12f;                                                      
-                                                                                 
-                                                                 
+        public static float RimStep = 0.6f, RimMin = 0.03f, RimMax = 0.10f, RimShort = 0.5f, RimOut = 0.02f, RimOfCut = 0.12f;   // subtle: a cleanly broken edge, a few small tears
+        /// <summary>Ribs (torn internal plates): lowest / highest (m).</summary>
+        // was: public static float RibMin = 0.1f, RibMax = 0.3f;
         public static float RibMin = 0.04f, RibMax = 0.10f;
         /// <summary>Rebar per cut (by its area), bar radius (m), whole bar length (m).</summary>
         // was: public static int RebarMin = 2, RebarMax = 6;
@@ -64,7 +64,7 @@ namespace OpenZ
         /// StandardLitPieces (last resort, a probe only): the pipeline's standard lit shader with the wreck albedo; it DROPS the team stripes.</summary>
         public static bool RepaintPieces = false, StandardLitPieces = false;
 
-                
+        // proof
         public static int KilledCount, MaterialsSwapped, DressedPieces, DressedCuts, DressTris, RebarCount, CapFans, SkippedCuts;
         public static float LastDressMs;
         public static string LastState = "-";
@@ -267,7 +267,7 @@ namespace OpenZ
                 CapPlane hit = null;
                 foreach (var p in planes) if (Vector3.Dot(p.n, n) > PlaneCos && Mathf.Abs(p.d - d) < PlaneTol) { hit = p; break; }
                 if (hit == null) { hit = new CapPlane { n = n, d = d }; planes.Add(hit); }
-                if (i0 != lastFirst) { hit.fans++; lastFirst = i0; }                                                                                                     
+                if (i0 != lastFirst) { hit.fans++; lastFirst = i0; }                                   // proof only: fans met (a fan's triangles share its first vertex)
                 hit.pts.Add(a); hit.pts.Add(b); hit.pts.Add(c);
             }
             return planes;
@@ -403,7 +403,7 @@ namespace OpenZ
                     prevB = p; prevT = t;
                 }
             }
-                                                        
+            // ribs: torn internal plates across the cut
             int ribs = areaM > 1.2f ? 3 : areaM > 0.4f ? 2 : 1;
             for (int k = 0; k < ribs; k++)
             {
@@ -454,7 +454,7 @@ namespace OpenZ
             return p + n * (h * inv) + outward * (lean * inv);
         }
 
-                                                                                                             
+        /// <summary>A tiny mesh builder: two sub-meshes (torn steel, rebar), every face two-sided.</summary>
         sealed class Builder
         {
             readonly List<Vector3> v = new List<Vector3>(); readonly List<Vector2> uv = new List<Vector2>();

@@ -1,11 +1,11 @@
-                                                                                                                               
-                                                                                   
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                            
-                                                                                                                                  
-                                                                                                                             
-                                                                                                    
+// OpenZ (GPL-3.0) - version 1.3, item 25 (g): the camera's feel at a low frame rate. Plain arithmetic (no engine call), so the
+// counted checks run it on made-up input as well as the game does on the real one.
+//  * WheelNotches: the mouse wheel's scroll of one frame in notches. Every notch counts (before: any scroll in one frame was exactly
+//    one 15 % step, so at a low frame rate two or three notches in one frame were one step, and a touchpad's many small values were
+//    each a full step: the zoom "going in and out"). One notch of a normal wheel is still exactly one step.
+//  * PanDt: the frame time the camera's pan moves by, the mean of the last few frame times. At an even frame rate it is the frame
+//    time itself; when frame times swing (a frame with 7 rule ticks, the next with 8) the steps on screen stay even, and the
+//    distance over a pan is the same (each frame time is counted once in each of the next N means).
 namespace OpenZ
 {
     public static class OzCamFeel

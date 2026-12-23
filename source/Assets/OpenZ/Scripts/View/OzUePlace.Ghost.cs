@@ -17,8 +17,8 @@ namespace OpenZ
         static readonly List<Renderer> ghostBuf = new List<Renderer>(64);
         OzUeMeasure wordsMeasure;
 
-                                                                                                                                        
-                                                                                                                                           
+        /// <summary>Checks (the Play proof): the last frame's words: the rule OzUeWords took (1 .. 4, 0 = none was clear), clear of the
+        /// range ring and its label, the preview's centre and its range ring (m), the words' centre x and half width (canvas u).</summary>
         internal static int WordsChoice;
         internal static bool WordsClearRing = true;
         internal static float WordsRangeM, WordsX, WordsHalfW;
@@ -79,7 +79,7 @@ namespace OpenZ
             return wordsMeasure.Width(text, 12f, 0f);
         }
 
-                                                                                                                                         
+        /// <summary>Checks (the Play proof): the models of the drop preview shown in the last frame, with their unit and team.</summary>
         internal void Shown(List<(GameObject go, string id, Team team)> into)
         {
             into.Clear();

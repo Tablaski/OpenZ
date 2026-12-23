@@ -1,13 +1,13 @@
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                               
-                                                                                                                            
-                                                                                                                        
-                                                                                                                         
-                                                                                                                         
-                  
+
+    /// <summary>
+    /// The Zod client's fire-animation clock (rgrunt.cpp:151-176, rsniper.cpp:151-175, rpsycho.cpp:151-172, rpyro.cpp:151-217,
+    /// rlaser.cpp:151-217, vjeep.cpp:229-264, cgatling.cpp:185-223). While a unit attacks, the client steps its fire sprite on
+    /// its own random timer and draws a bullet (EBullet / EFlame / ELaser) and plays the fire sound only on the fire frame.
+    /// It does not follow the server's damage rolls: a Z grunt shows one bullet a second for two damage rolls a second.
+    /// Damage stays on the sim; this only decides when a shot is drawn and heard. Pure C#, measured by the parity suite.
+    /// </summary>
     public sealed class ZodClientFire
     {
         public enum Kind { PerRoll, Rifle, Sniper, Toggle, Pyro, Laser }

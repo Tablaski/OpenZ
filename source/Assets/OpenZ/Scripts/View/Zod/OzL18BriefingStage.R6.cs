@@ -1,7 +1,7 @@
-                                                                                                                                               
+
 // shot (red r5 video 0:14.0-0:15.7) the camera sinks from 29 m to 7 m beside the middle bridge's smoke pillar (L18Pillar_126, 13-46 m away).
 // The pillar is an upright column of puffs, so while the camera sinks along it the column looks the same from frame to frame: a dark blob
-                                                                                                                             
+// The pillar is an upright column of puffs, so while the camera sinks along it the column looks the same from frame to frame: a dark blob
 // Fix (the cause: smoke this near the lens at the frame edge): while a briefing flies, a stump pillar's puff fades out when it is both NEAR
 // the camera and near the EDGE of the picture (a cinematic near-camera fade). A puff in the middle of the picture, or one far away, is drawn
 // exactly as before; the pillars still stand over every broken span in the wide shots. View only (no Sim file), deterministic per frame

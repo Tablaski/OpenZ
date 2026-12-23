@@ -4,20 +4,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                                   
-                                                                                               
-                                                                                                                               
-                                                                                                                                      
-                                                                                                                            
-                  
+
+    /// <summary>
+    /// crane_front_reach: the REAL surfaces of one building, for the crane's work spots, the weld contact test and RulesView's
+    /// fallback weld sparks. Source: the building's own colliders (a MeshCollider with a readable mesh, a BoxCollider), else the
+    /// readable meshes of its enabled MeshRenderers (glTFast keeps them readable). Never the renderer AABB, so a tower, a recessed
+    /// <para>World-space triangles, built once per building and rebuilt after 30 s or when the building is destroyed / revived
+    /// (ruin vs standing). Rays are Moller-Trumbore with a per-triangle box reject; a crane's spot search first gathers the triangles
+    /// inside its reach (<see cref="Gather"/>). Built per event (job start / spot pick), never per frame. View only.</para>
+    /// </summary>
     public sealed class BuildingSurface
     {
         public static int Built, FacadeHits, FacadeMiss;
         public static float LastBuildMs;
-                                                                                                                                              
+        /// <summary>The last built surface: building, triangles and source (Play check: "mesh(es)" or "collider(s)", never "none").</summary>
         public static string LastSource = "-";
         static readonly Dictionary<int, BuildingSurface> cache = new Dictionary<int, BuildingSurface>();
         static readonly List<Vector3> vbuf = new List<Vector3>(4096), tbuf = new List<Vector3>(16384);
@@ -39,7 +39,7 @@ namespace OpenZ
 
         BuildingSurface(int id) { Id = id; }
 
-                                                                                              
+        /// <summary>The cached surface of building `b` (null = no game / building).</summary>
         public static BuildingSurface Of(ZGame game, ZObject b)
         {
             if (game == null || b == null) return null;
@@ -125,7 +125,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                 
+        /// <summary>Limits the next rays to the triangles inside a vertical cylinder (a crane's reach); <see cref="Release"/> ends it.</summary>
         public void Gather(Vector3 c, float r, float y0, float y1)
         {
             near.Clear();
@@ -171,17 +171,17 @@ namespace OpenZ
             return true;
         }
 
-                                                                                  
+        /// <summary>true = the segment a-b passes through the building.</summary>
         public bool Blocks(Vector3 a, Vector3 b)
         {
             var d = b - a; float len = d.magnitude;
             return len > 1e-4f && Ray(a, d / len, len, out _, out _);
         }
 
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                   
-                                    
+        /// <summary>RulesView's building-side weld sparks (the arm cannot reach the building, the crane is driving, or there is no
+        /// arm kit): `p` moves onto the building's real face seen from `side` (horizontal ray from outside; lower if it passes over
+        /// the roof line; else down onto the roof / deck / rubble) and `side` becomes that face's normal. false = no surface found
+        /// (p unchanged).</summary>
         public static bool OnFacade(ZGame game, ZObject b, ref Vector3 p, ref Vector3 side)
         {
             var s = Of(game, b);

@@ -1,18 +1,18 @@
-                                                                                                    
-                                                                                                                                       
-                                                                                                                                   
-                                                                       
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                            
-                                                                                                                                      
-                                                                                         
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                      
+
+
+
+
+// OpenZ (GPL-3.0) - version 1.2, the blue side's cutscenes: the props of the evil HQ (OzEvilStage).
+//    (legacy_nuke_blue: the texture the strike itself uses for a blue attacker), on a steel cradle in the alcove behind the doors.
+//    A box with a painted nose stands in only if the model is missing.
+//    EvilZod's fist lands; its lamp flashes on the press. Carried in by the sidekick and set down on the BUTTON STAND before EvilZod
+//    (fix 2: nothing changes hands, the box never turns); EvilZod bows to it and his fist lands on the dome at "fireworks".
+//  - The button stand: a steel column with a plate top at StandTop, placed where EvilZod's right fist reaches the dome in his bow and
+//    where the sidekick can set the box down from his carry (OzEvilStage.cs: the marks).
+//    No rack, no walk, no grab; in LOSE the cut on "Fine, I'll do it myself!" finds it in his hands (GunReady), held across
+//    the body (port arms: the barrel up across the chest to his left, the right fist on the grip, the left hand on the fore-end), and
+//    he pumps it once (Shotgun_Pump slides to Shotgun_PumpBack and back; the slide's two stops land on the clip's two clacks). The rack
+//    code of fix 2 is set aside (k75b_blue_cutscenes/_set_aside/redo/originals/OzEvilStage.Props.cs).
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
@@ -150,7 +150,7 @@ namespace OpenZ
             Sfx("OpenZ/Audio/Sfx/sd_seat_thud_a", 0f, 0.85f, "button_thump", sfxB);
             Sfx("OpenZ/Audio/Sfx/sd_door_heavy_close_b", -3f, 1.05f, "button_thump2", sfxB);
             Kick(0.6f);
-            BombLaunch();                                                                                                                                                                           
+            BombLaunch();
             var cb = OnPress; OnPress = null;
             try { cb?.Invoke(); } catch (System.Exception e) { Debug.LogException(e); }
             Debug.Log($"[EvilZod] the fist hit the blue button (frame {ContactFrame}, clock {clock:F2})");

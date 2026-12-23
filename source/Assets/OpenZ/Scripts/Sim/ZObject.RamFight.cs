@@ -2,29 +2,29 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                            
-                          
-                            
-                                                                                                                                                   
-                                                         
-                                                                                                                                                   
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                       
-                                                                                                                                             
-                                                                                                                                               
-                              
-                                                                                                                
-               
-                                                                                                                                
-                                                                                                                                               
-                                                                                                                                  
-                  
+
+    /// <summary>
+    /// OpenZ 1.5 deviation DV196 "the Mammoth fights on while it rams" (kit mammoth_ram_fight_n26c, on top of DV182 the ram, DV188 the ram polish
+    /// Z has no ram; every
+    /// number is OpenZ's.
+    /// <list type="bullet">
+    /// <item>WHEN: a crewed Mammoth from the start of its ram, through the lift / push and a chained ram (DV195), until every vehicle it doomed is
+    /// destroyed (its flip and landing included).</item>
+    /// <item>WHAT: every <see cref="RamLookTicks"/> ticks (0.05 s) its gun's target is looked at: a live enemy in its gun range that DV188 lets it
+    /// fire at is kept; else (none, dead, out of range, the rammed vehicle) the NEXT enemy in its gun range is engaged at once with Zod's own
+    /// passive pick (an exposed driver first, else the first in range in object order; DV188 leaves every vehicle it rams or doomed out). It
+    /// fires at it at its normal rate (its own reload; nothing is added or skipped). Engage only: no waypoint, no chase, no flag, no random draw
+    /// of its own. None in range: it has no target and holds its fire (never at the rammed vehicle: DV188); the view holds its turret where it
+    /// is (View/UnitAim.RamClear.cs: no swing aside, the barrels lifted only as much as the rammed hull needs).</item>
+    /// <item>Before (DV188 alone): the pick ran at the ram's start only and then in Zod's 0.5 s passive look; a target that died or left the
+    /// range during the ram left the gun idle for up to 0.5 s, and the view's ram clear swung the idle turret 90 deg aside with the barrels on
+    /// their top stop.</item>
+    /// <item>AFTER the ram (its victims destroyed): the normal targeting (Zod's passive look) as before.</item>
+    /// </list>
+    /// Deterministic: whole-number tick counts, Zod's own range and pick tests, object order, no random draw of its own. Switch
+    /// <see cref="ZWorld.RamFightDeviation"/>: View/ZGame.cs on at every start (off in 'Zod exact'); headless default off; the parity report's
+    /// Zod rows and the older counted checks hold it off. Off: the hook returns at its first test (no field of any unit changes).
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV196: the next tick this Mammoth looks at its gun's target during a ram.</summary>

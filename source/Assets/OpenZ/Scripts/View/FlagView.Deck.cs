@@ -4,21 +4,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                             
-                                                                                              
-                            
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                
-                                                                                                                                              
-                                                                                                                                        
-                                                                                                                                                
-                                                                                                           
-               
-                                                                                                                                              
-                  
+
+    /// <summary>
+    /// flag of the Unit editor's playground may stand on a ramp platform (PLATFORM or TOWER, Sim/ZWorld.Platforms.cs): on its deck or on its
+    /// ramp, never on a rail or the back wall (those tiles are closed). The flag's view here:
+    /// <list type="bullet">
+    /// <item>The pole's foot: the rules' own height of the platform at the flag (ZWorld.PlatformHeightM, the numbers the walk surface is
+    /// built from, View/OzUePlatformView.cs), so the pole stands on the deck or the slope the frame it is made, upright, never in the air and
+    /// never under the deck (a field loaded from a file makes the platforms and the flags in one frame).</item>
+    /// <item>The capture ring: draped on the platform's own surface (OzNeutralFlagWaves.Ground: the walk deck), its cells that step more than
+    /// OzNeutralFlagWaves.StepMax off the flag's level (the floor beside the walls) are not drawn, the neutral flag waves' rule.</item>
+    /// <item>A platform destroyed: the flag stays (flags are never destroyed, as in Z) and comes down to the floor with its ring, its looks and
+    /// its wave (<see cref="PlatformGone"/>, from View/OzUePlatformView.cs OzUePlatformViews.Died).</item>
+    /// </list>
+    /// A flag on the ground and every flag of every level: not one line here runs (no platform table there: ZWorld.PlatformTablesMade false).
+    /// </summary>
     public partial class FlagView
     {
         /// <summary>Checks: capture rings draped on a platform, flags brought down to the floor by a platform's fall.</summary>
@@ -38,7 +38,7 @@ namespace OpenZ
             basePos.y = (float)o.World.PlatformHeightM(o.CenterX, o.CenterY);
         }
 
-                                                                                                                                                     
+        /// <summary>NewRing: a flag on a platform drapes its capture ring on the platform (Fill asks <see cref="DeckY"/> for every point).</summary>
         void DeckRing(Flag f, Draped d)
         {
             if (f == null || f.fort || d == null || !OnPlatform(f.obj)) return;

@@ -88,7 +88,7 @@ namespace OpenZ
         readonly List<(Vector3 p,float w,float h,int kind)> particles=new List<(Vector3,float,float,int)>();
         void Update()
         {
-            
+
             float t=Time.time;
             for(int i=0;i<pendants.Count;i++)
             {
@@ -102,7 +102,7 @@ namespace OpenZ
         void Beacon(Batch post,Batch light,Vector3 p,float h,bool electric,bool stake=false)
         {
             // Gate lights share two meshes. Record the index range with its
-                                                                            
+
             bool standalone=BeginBrush(stake?"stake":"lantern",p,h);
             if(standalone)
             {

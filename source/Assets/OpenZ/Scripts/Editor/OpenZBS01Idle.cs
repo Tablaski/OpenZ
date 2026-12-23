@@ -11,29 +11,26 @@ using UnityEngine.Playables;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                                          
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                                  
-                                                                               
-                                                                                                                            
-                                                            
-                                                                                                                           
-                                                                                                                               
-                                                                                                                                
-                                                                                                                                      
-                                                                                                                                
-                                                                                                                                
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                
-                                                                                                                              
-                                                                                                                             
-                                                                                                                                          
-                                                                                               
-                  
+
+
+    /// <summary>
+    /// look-around with the pelvis pinned in place (idle.anim and LEGACY_Robot_Clips.fbx "Armature|idle" hold the same data): in
+    /// its 3.7 s the pelvis twists ~45 deg, the knees bend 34-39 deg, the toes flap 70-80 deg, the head turns ~100 deg and the
+    /// feet slide 15-20 cm under the pinned hips. BS-01 retargets it through Humanoid muscle for muscle, so its thin legs and big
+    /// boots paddle all the time. This tool builds a calm idle from that take:
+    ///  * root (RootT/RootQ), foot IK goals and every leg, foot and toe muscle held at the take's rest frame (frame 0 = its
+    ///    loop start): feet planted, no knee or toe motion;
+    ///  * spine / chest at 35 %, neck / head at 25 % of their motion around the rest frame: a slow glance, no torso twist;
+    ///  * a slight breathing sway (chest / upper chest front-back, shoulders up) once per loop; loop-exact curves + Loop Pose.
+    /// RobotBS01.controller's Base Layer state "idle" plays idle_calm_humanoid.anim; squads stay desynced (UnitView's per-robot
+    /// transform curves (idle_calm.anim). Checks: menu "Idle legs report (clips)" (EditMode) and "Idle legs check (Play, 5 s)".
+    /// the lower (hips) and upper (shoulder-line) body orientation, so held leg muscles alone do not hold the feet: the calmed
+    /// chest twist (the take turns the shoulder line up to 14 deg against the pelvis; x0.35 = 5 deg), the breathing and the head
+    /// state therefore runs with Foot IK ON: the feet go to the held LeftFootT/Q, RightFootT/Q goals, which are stored relative
+    /// to the held body transform. Arm / hand / finger muscles get the 35 % gain as well (constant in this take: its arms are
+    /// rigid on the chest). The hold frame stays 0, the take's forward rest pose (its level-sole frames are the look-around:
+    /// one, exactly like bazooka_idle and the aim clips (authored stance, static, not jitter).
+    /// </summary>
     public static class OpenZBS01Idle
     {
         const string Anim = "Assets/OpenZ/Animation", Clips = "Assets/OpenZ/Models/BS01/LEGACY_Robot_Clips.fbx";
@@ -62,8 +59,8 @@ namespace OpenZ.EditorTools
             var s = string.Join("\n", log); Debug.Log("[OpenZBS01Idle] " + s); return s;
         }
 
-                                                                                                                                 
-                                                                                                                 
+        /// <summary>Builds / refreshes idle_calm_humanoid.anim from the humanoid idle and puts it on the controller's Base Layer
+        /// "idle" state (also called by OpenZBS01.Build, so a controller rebuild keeps the calm idle).</summary>
         public static string Apply(AnimatorController ctl, AnimationClip humanoidIdle)
         {
             if (!ctl || !humanoidIdle) return "calm idle: nothing to do (no controller / idle clip)";
@@ -77,9 +74,9 @@ namespace OpenZ.EditorTools
             return $"BS-01 ({ctl.name}): {n} idle state(s) -> {HumanoidPath}, Foot IK {(ik ? "on" : "OFF")} ({LastLog}; spine x{SpineGain}, head x{HeadGain}, arms x{ArmGain}, breathing)";
         }
 
-                                                                                                     
-                                                                                                                                      
-                                                                                                                             
+        // ------------------------------------------------------------------ humanoid (muscle space)
+        /// <summary>Root / body motion (RootT, RootQ, MotionT, MotionQ), the foot IK goals (LeftFootT/Q, RightFootT/Q) and every leg,
+        /// foot and toe muscle ("Left Upper Leg Front-Back", "Right Lower Leg Stretch", "Left Toes Up-Down", ...).</summary>
         static bool Held(string p) => p.StartsWith("Root") || p.StartsWith("Motion") || p.Contains("Leg") || p.Contains("Foot") || p.Contains("Toes");
         static float Gain(string p) =>
             p.Contains(" Eye ") || p.StartsWith("Jaw") ? 0f :
@@ -215,9 +212,9 @@ namespace OpenZ.EditorTools
             AnimationUtility.SetAnimationClipSettings(clip, st);
         }
 
-                                                                                                                                
-                                                                                                                                
-                                                                                      
+        /// <summary>Every state named "idle" (any layer, any sub-machine) plays m. Foot IK: ON for the Humanoid BS-01 (the held
+        /// foot goals pin the feet while the centre-of-mass / body-orientation solve moves the hips), off for the Generic laser
+        /// robot (Generic ignores it; its hips and legs are held directly).</summary>
         static int SetIdle(AnimatorController ctl, Motion m, bool footIK)
         {
             int n = 0;
@@ -234,10 +231,10 @@ namespace OpenZ.EditorTools
         // ------------------------------------------------------------------ EditMode report (no Play needed)
         static readonly HumanBodyBones[] FeetBones = { HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot, HumanBodyBones.LeftToes, HumanBodyBones.RightToes };
 
-                                                                                                                           
-                                                                                                                              
-                                                                                                                      
-                                                                                                          
+        /// <summary>Samples the original idle and the calm idle on a BS-01 grunt and on the laser robot in a preview scene
+        /// (PlayableGraph, 60 Hz over one loop) and reports how far each foot / toe bone moves (cm, largest distance from the
+        /// first frame) and the knee swing (deg). PASS = every calm foot bone under 1 cm while the original shows its
+        /// </summary>
         [MenuItem("OpenZ/BS-01: Idle legs report (clips)")]
         public static string Report()
         {
@@ -335,8 +332,8 @@ namespace OpenZ.EditorTools
             }
         }
 
-                                                                                                                                       
-                                                                                                                  
+        /// <summary>Info: where the BS-01 soles sit in the calm idle pose (UnitView places robots at ground + yOffset -0.08 m, a value
+        /// </summary>
         static string Soles(GameObject prefab, AnimationClip clip)
         {
             var scene = EditorSceneManager.NewPreviewScene();
@@ -365,8 +362,8 @@ namespace OpenZ.EditorTools
         }
 
         // ------------------------------------------------------------------ Play-mode check
-                                                                                                                               
-                                                                                                                              
+        /// <summary>Play mode: measures, for 5 s, every live robot that stands idle in the sim (feet / toes world motion, root
+        /// </summary>
         [MenuItem("OpenZ/BS-01: Idle legs check (Play, 5 s)")]
         public static void PlayCheck()
         {

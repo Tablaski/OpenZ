@@ -204,7 +204,7 @@ namespace OpenZ
                     if(d.x*d.x+d.z*d.z>r*r || Abs(d.y)>(rolling?2.4f:3.1f))continue;
                     TipTree(item,p); Hide(item); list.RemoveAt(i);FallenBrush++;
                     Shatter(item,(int)(item.foot.x*31f+item.foot.z*503f),false,item.kind=="fallen"||item.kind=="stake"||item.kind=="lantern"&&!port||item.crown!=null,true);
-                    
+
                 }
             }
         }
@@ -217,8 +217,8 @@ namespace OpenZ
             var f=Active;
             if(f&&f.Ready)f.BrushAt(p,.55f,false);
         }
-                                                                         
-                                                                    
+
+
         internal static void AfterContacts(ZGame game)
         {
             var f=Active;

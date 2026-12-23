@@ -6,7 +6,7 @@ namespace OpenZ
 {
     public sealed partial class OzBigTanksFx
     {
-                                                                                                          
+        /// <summary>One big tank's dust, exhaust and lamps (OzBigTanksFx.cs says what and why).</summary>
         public sealed partial class Tank                                       // 1.5 big_tanks_dust_redo: partial (OzBigTanksFx.DustRedo.cs)
         {
             public UnitView view; public ZObject obj; public string type;
@@ -18,8 +18,8 @@ namespace OpenZ
             VehicleMotion vm; TeamPaint tp; OzBigTankExhaust exh;
             // neon
             readonly List<Renderer> neonGlow = new List<Renderer>(); float[] neonShown;
-                                                                                                                                                     
-                                                                                                                                                           
+            /// <summary>
+            /// neon runs' channel and tube meshes, drawn only while the lamps are on (night); neonVis eases 0 (day: no strip drawn at all) .. 1.</summary>
             readonly List<Renderer> neonStatic = new List<Renderer>(); float neonVis;
             // markers
             readonly List<Renderer> markGlow = new List<Renderer>(), markHalo = new List<Renderer>(); float[] markShown, markHaloShown; readonly List<bool> markOnHull = new List<bool>();
@@ -57,7 +57,7 @@ namespace OpenZ
             public static Tank Make(OzBigTanksFx fx, UnitView v)
             {
                 var o = v.Obj; bool mam = o.Type == OzBigTanks.Mammoth;
-                var root = Find(v.transform, "TankRoot"); if (!root) { var su = Find(v.transform, "TankSuspension"); if (su) root = su.parent; }                                                                               
+                var root = Find(v.transform, "TankRoot"); if (!root) { var su = Find(v.transform, "TankSuspension"); if (su) root = su.parent; }   // the prefab renames the GLB's TankRoot "Model" (Editor/OzBigTanksSetup.cs)
                 var ch = Find(v.transform, "TankChassis"); var tur = Find(v.transform, mam ? "MammothTurretYaw" : "BizonTurretYaw");
                 var hull = Find(v.transform, mam ? "Mammoth_hull" : "Bizon_hull"); var tm = Find(v.transform, mam ? "Mammoth_turret" : "Bizon_turret");
                 if (!root || !ch || !tur || !hull || !tm) { Last = $"{o.Type} #{o.Id}: model nodes missing (TankRoot / TankChassis / turret / hull)"; return null; }
@@ -117,7 +117,7 @@ namespace OpenZ
 
             void Build(bool mam)
             {
-                BuildHeadLamps(mam, (n, m, mt, sh, p, r, s) => Part(n, "hull", m, mt, sh, p, r, s, true));                                                                                               
+                BuildHeadLamps(mam, (n, m, mt, sh, p, r, s) => Part(n, "hull", m, mt, sh, p, r, s, true));
                 // NEON: a dark channel on the panel, the frosted tube in it, the glow over the tube
                 var runs = mam ? MammothNeon : BizonNeon;
                 foreach (var n in runs)
@@ -282,8 +282,8 @@ namespace OpenZ
                 return new Color(to.x, to.y, to.z, 1f);
             }
 
-                                                                                                                                                
-                                                                                                                                                                 
+            /// <summary>N19: by day no strip at all (channel, tube and glow hidden); at night (the lamps' clock) as before, eased in / out over
+            /// <see cref="NeonFadeSec"/> (the glow with it; the strip meshes drawn while any of it shows). NeonDayHidden off = shown by day as before.</summary>
             void Neon(float dt, bool night, float nightK, bool shown)
             {
                 if (!NeonDayHidden) neonVis = 1f;

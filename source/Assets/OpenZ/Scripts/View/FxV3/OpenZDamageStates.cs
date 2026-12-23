@@ -6,21 +6,21 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                         
-                            
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                        
-                                                                                                                                  
-                                                                                                                       
-                                                                                                                              
-                                                                                                                                                      
-                                                                                                                                
-                                                                                                                                     
-               
-                  
+
+    /// <summary>
+    /// <list type="bullet">
+    /// <item><b>ZF7 battered / burning vehicles and cannons:</b> at half health the hull darkens (TeamPaint.Charred) and trails grey
+    /// smoke with a metal clank; at a quarter it catches fire (dst_fire_ignite + a following dst_fire_loop), dark smoke, flames,
+    /// rising embers, a heat plume and an oil stain under it when it stands still. A repair that lifts it past 40 % puts the fire
+    /// out: steam hiss + OpenZVoiceV3.SetBurning(false, repaired) = "Fire extinguished!" for the player's units.</item>
+    /// <item><b>ZF24 buildings:</b> at half health they smoke, at a quarter they burn on the roof (fire loop, plume); a destroyed
+    /// fort keeps a slow pulsing orange glow (a point light breathing over ~3 s, embers, a quiet crackle loop).</item>
+    /// <item><b>ZF1 hit flash:</b> a unit that loses health flashes warm white for 0.09 s (TeamLit _EmissionColor through its
+    /// </item>
+    /// <item><b>HX1 heat shimmer:</b> every OpenZFxPlayer blast gets an OpenZ/HeatDistort mode-0 shimmer that swells and fades;
+    /// every fire above (units, buildings, the fort ruin, fresh vehicle wrecks) a mode-2 rising plume. Nearest first, capped.</item>
+    /// </list>
+    /// </summary>
     [DefaultExecutionOrder(70)]
     public partial class OpenZDamageStates : MonoBehaviour                                                // K393: the shuttle's points and trail in OpenZDamageStates.Shuttle.cs
     {
@@ -28,10 +28,10 @@ namespace OpenZ
         public static bool Enabled = true;
         const string PrefFlash = "oz_hit_flash", PrefFlashMigrated = "oz_hit_flash_default_off_v1";
         static int flashPref = -1;
-                                                                                                                                       
+        /// <summary></summary>
         public static bool CaptureNoFlash;
-                                                                                                                               
-                                                                                                     
+        /// <summary>
+        /// migration sets existing players to off once, after that their own choice stays.</summary>
         public static bool HitFlash
         {
             get
@@ -54,7 +54,7 @@ namespace OpenZ
         public static Color FlashColor = new Color(0.95f, 0.8f, 0.62f);
         public static int MaxBlastShimmers = 6, MaxPlumes = 10, MaxFireLoops = 4;   // bundle_exe2_fx: plumes 6 -> 10 (a plume over every fire on screen)
         public static float ShimmerStrength = 0.012f, RuinGlowPeriod = 3.2f;
-                                                               
+        /// <summary>Proof counters (Play check log).</summary>
         public static int TrackSparks, TrackGrinds, Ignited, Extinguished, Flashes, Battered, BuildingSmoke, BuildingFires, BlastShimmers, PeakShimmers, PeakPlumes, RuinGlows, OilStains;
 
         ZGame game; Camera cam;
@@ -62,9 +62,11 @@ namespace OpenZ
         {
             public int lastHp = -1, stage; public float nextFx, flashUntil = -1f, lastFlash = -10f, nextStain, still; public bool flashing, loop;
             public Renderer[] rends; public readonly List<(Renderer r, int i, Color prev)> saved = new List<(Renderer, int, Color)>();
-            public Vector3 lastPos, deck; public float deadAt = -1f, h = -1f, nextSticky, nextTrack, nextGrind, nextUnchar; public bool sticky, deckDone; public TeamPaint tp; public List<GameObject> gear; public float nextGear;                                                                                                                                                                                      
+            public Vector3 lastPos, deck; public float deadAt = -1f, h = -1f, nextSticky, nextTrack, nextGrind, nextUnchar; public bool sticky, deckDone; public TeamPaint tp; public List<GameObject> gear; public float nextGear;
         }
         sealed class B { public int stage; public float nextFx, nextSticky; public bool sticky; public bool loop, ruin; public Bounds bounds; public bool hasBounds; public Light glow; public Vector3 firePt; public bool hasFirePt; }
+        internal bool IsFlashing(int unitId) => units.TryGetValue(unitId, out var unit) && unit.flashing;
+
         readonly Dictionary<int, U> units = new Dictionary<int, U>();
         readonly Dictionary<int, B> blds = new Dictionary<int, B>();
         readonly List<int> gone = new List<int>();
@@ -229,7 +231,7 @@ namespace OpenZ
             foreach (var r in v.GetComponentsInChildren<Renderer>())
                 if (r is MeshRenderer || r is SkinnedMeshRenderer) { if (!any) { bb = r.bounds; any = true; } else bb.Encapsulate(r.bounds); }
             if (any) half = Mathf.Max(bb.extents.x, bb.extents.z);
-                                                                                                                                        
+
             // is not the nose), so the engine deck is +z; the side opposite the headlight when there is one
             float rear = 1f;
             foreach (var l in v.GetComponentsInChildren<Light>(true)) if (l.name.StartsWith("VL_Headlight")) { rear = v.transform.InverseTransformPoint(l.transform.position).z > 0f ? -1f : 1f; break; }
@@ -248,10 +250,10 @@ namespace OpenZ
             if (u.tp.Charred > want + 0.01f && !OpenZPyroFire.FullBurning(v.Obj.Id)) u.tp.Charred = Mathf.Max(want, u.tp.Charred - 0.03f);   // ~5 s back from pyro-black
         }
 
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                   
+        /// <summary>
+        /// vehicle / cannon never loses its main gun, barrel, turret, launcher rack or pedestal (heavy hits chip only small parts;
+        /// the gun goes only with the wreck). The gear seen at first sight is checked once a second; anything hidden is shown again
+        /// and logged with its name (GearRestored), anything torn out of the model is logged (GearLost).</summary>
         void KeepGear(UnitView v, ZObject o, U u, float now)
         {
             u.nextGear = now + 1f;
@@ -277,7 +279,7 @@ namespace OpenZ
         }
         static readonly System.Text.RegularExpressions.Regex GearName = new System.Text.RegularExpressions.Regex("barrel|turret|gun|cannon|rack|launcher|pedestal|recoil|weapon|pod", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         static readonly System.Text.RegularExpressions.Regex NotGear = new System.Text.RegularExpressions.Regex("rocket|missile|muzzle|flash|glow|shadow|label|headlight|spotlight|cone|lamp|seat|chair|crew|hatch|ladder|rung|rail|OZ_|frag", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                                                               
+        /// <summary></summary>
         public static int GearRestored, GearLost;
 
         static bool TrackedHull(string t) => t == "light" || t == "medium" || t == ZMTank.Type || t == "heavy" || t == "missile_launcher" || OzBigTanks.Is(t);   // 1.5 DV180 / DV181   // DV145 the medium tank (Sim/ZMTank.cs)

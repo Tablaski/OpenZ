@@ -9,10 +9,10 @@ using UnityEngine.InputSystem;
 namespace OpenZ
 {
     // ============================================================================================================================
-                                                                                                                                        
+
     // polish round: POLISH_PLAN.md, runtime table: Resources/OpenZ/Audio/openz_sound_events.json).
     //
-                                                                                                                                            
+
     // category buses (weapons .30 / explosions .26 / impacts .31 / destruction .25 / vehicles .55 / world .70), the loudness
     // leveller, the shooter project's distance curves x zoom range, -7 dB zoom attenuation and the -6 dB SFX duck under every voice line.
     // AudioDirector never mutes CombatAudio, never builds a listener and never plays a sound the live views already play.
@@ -40,18 +40,18 @@ namespace OpenZ
     //  Resources/OpenZ/Audio/openz_clip_levels.json), shooter-project distance curve x zoom range, zoom gain and voice duck. Every Alan /
     //  Rachel line calls CombatAudio.DuckFor, so gunfire and explosions sit >= 6 dB under the voices (legacy_match model).
     //  Only UI, the announcer and the robot voices are 2D.
-                                                                                                                                    
+    //    (AmbientLife.AudioEvent), radar dish / repair hoist (BuildingAnimView.AudioEvent).
     //  (production window, HUD toasts / minimap ping, pause menu + end screen, PlayerInput refusals / box / cannon placement, camera
     //  jumps, rock chips + crumbles, sandbags, unit-cap lines, the Zod no-way refusal). dst_bridge_collapse, bld_building_revived,
     //  ter_flag_raise and dst_rock_chip play here with their new takes (the shooter project's clips stay in their pools; the views skip their
     //  own call through AudioDirector.Has). wpn_gatling_fire stays the shooter project's rifle burst (legacy_match: weapon sounds = the shooter project).
     //  One sound per UI action: a specific cue replaces the generic HUD click of the same frame. FireEveryEvent() = coverage test.
-                                                                                                 
+    //  One sound per UI action: a specific cue replaces the generic HUD click of the same frame. FireEveryEvent() = coverage test.
     //  - P0 boot: every Single scene load gets its own director IN that scene (SceneManager.sceneLoaded); the dying scene's director
     //    retires (T19: menu -> level ran with NO director: no ambience, UI, footsteps, doors, Rachel). UI() boots one if missing.
-                                                                                                            
+    //    Start logs "[AudioDirector] live: ..." for the menu -> level smoke test (tools/smoke_boot_log.py).
     //  - Mix: world / foley / ambience spots on CombatAudio's presence curves, table re-levelled to category targets at the default
-                                                                                                                                   
+    //    view (tools/mix_v2_model.py), beds -38..-40 LUFS always (priority 24), per-bus voice duck (Alan -4 / -1, Rachel -6 / -2),
     //    Alan -3 dB / Rachel -6 dB buses, ambience -2 dB in fights (was -4).
     //  - Triggers: single footsteps up to 95 m camera height (budget 12 / s, on screen), tracks / tyres under the 3 nearest moving
     //    vehicles, fan spin-up at most every 20 s per factory, deselect tick, group recall only when a group was recalled, a soft
@@ -120,8 +120,8 @@ namespace OpenZ
         /// <summary>DC16 music toggle (PlayerPrefs oz_music, default on). Setting it fades the music out / back in at once.</summary>
         public static bool MusicEnabled
         {
-            get => !SessionMusicOff && PlayerPrefs.GetInt(MusicPref, 1) == 1;                                                                                                   
-            set { SessionMusicOff = false; PlayerPrefs.SetInt(MusicPref, value ? 1 : 0); PlayerPrefs.Save(); if (I) I.OnMusicToggle(value); }                                                          
+            get => !SessionMusicOff && PlayerPrefs.GetInt(MusicPref, 1) == 1;                             // menu_exe_v1: -take is a session override (AudioDirector.MenuExe.cs)
+            set { SessionMusicOff = false; PlayerPrefs.SetInt(MusicPref, value ? 1 : 0); PlayerPrefs.Save(); if (I) I.OnMusicToggle(value); }   // menu_exe_v1: a real switch ends the session override
         }
         bool MusicOn => music && MusicEnabled;
 
@@ -147,7 +147,7 @@ namespace OpenZ
             public AudioSource src; public AudioLowPassFilter lp; public SoundEventDef def;
             public float baseLin = 1f, fade = 1f, fadeTarget = 1f, fadeSpeed = 10f, offLin = 1f, level = 1f, start;
             public int emitter; public Transform follow; public bool loop, busy, ignorePause, combatMix; public string key;
-            public bool followed;                                                                                                                                               
+            public bool followed;
             public float range;                                                                              // audio_v2: curve range before the zoom scale (0 = own curve / 2D)
         }
         readonly List<Voice> pool = new List<Voice>();
@@ -182,11 +182,11 @@ namespace OpenZ
             ["wpn_laser_fire"] = R("laser", WeaponsV2.BankLaserFire, WeaponsV2.GainLaserFire),                 // weapons_v2: shooter-project laser gun + electro zip
             ["imp_laser"] = R("laser_hit", WeaponsV2.BankLaserZap, WeaponsV2.GainLaserZap),                    // weapons_v2: shooter-project electro zaps
             // pyro_fire_v2: wpn_pyro_flame_loop (shooter-project flame_loop1/2) is a real 3D loop now: OpenZPyroFire -> StartLoop, follows the Pyro
-                                                                                                                                  
+
             ["wpn_apc_crew"] = R("bolt", LegacyMatch.BankBolt, LegacyMatch.GainBolt, 1f, false, "bolt", "sniper", "burst", "rifle", "rocket", "laser", "flame"),
             ["wpn_tough_bazooka"] = R("rocket", LegacyMatch.BankRocket, LegacyMatch.GainDefault),
             ["wpn_tough_backblast"] = R("backblast", WeaponsV2.BankBackblast, WeaponsV2.GainBackblast),        // weapons_v2: back-blast whoosh + thump
-            ["proj_rocket_flight"] = R("rocket_flight", LegacyMatch.BankRocket, LegacyMatch.GainRocketFlight),                                                                                                       
+            ["proj_rocket_flight"] = R("rocket_flight", LegacyMatch.BankRocket, LegacyMatch.GainRocketFlight),
             ["wpn_missile_cannon"] = R("mc_rocket", OzSoundV3.BankMcRoar, LegacyMatch.GainDefault, 1f, false, "mc_rocket", "launch", "mech_flight"),   // sound_v3
             ["wpn_mlrs"] = R("launch", LegacyMatch.BankMlrsLaunch, LegacyMatch.GainDefault, 0f),
             ["wpn_light_tank"] = R("tankshot", LegacyMatch.BankTankShot, LegacyMatch.GainTankShot),
@@ -198,7 +198,7 @@ namespace OpenZ
             ["wpn_grenade_throw"] = R("grenade", LegacyMatch.BankGrenade, LegacyMatch.GainDefault),
             ["imp_rocket_armor"] = R("rocket_armor", LegacyMatch.BankRocketArmor, LegacyMatch.GainRocketArmor),
             ["imp_bullet_metal"] = R("ricochet", OpenZFxCatalog.RicochetClips, OpenZFxCatalog.RicochetVolume, 1f, false, "ricochet", OpenZHitSparks.SoundKey, "metal_ping"),   // hitsparks_v1
-            ["imp_bullet_robot"] = R(OpenZHitSparks.SoundKey, OpenZHitSparks.Bank, OpenZHitSparks.BankGain),                                                                    
+            ["imp_bullet_robot"] = R(OpenZHitSparks.SoundKey, OpenZHitSparks.Bank, OpenZHitSparks.BankGain),
             ["imp_snipe"] = R("sniped", BankRicochet, 1f),
             ["imp_driver_hit"] = R("driverhit", BankRicochet, 0.8f),
             ["imp_snipe_pop"] = R(PlacementPop.PopKey, OzSoundV3.BankSnipePop, PlacementPop.SnipePopGain),   // sound_v3   // placepop_v1: earlier-project pop when a driver is sniped out
@@ -211,12 +211,12 @@ namespace OpenZ
             ["nuke_flash"] = R("nuke", BankNuke, 1.4f, 1f, true),
             ["dst_collapse_large"] = R("collapse", LegacyMatch.BankCollapse, LegacyMatch.GainCollapse),
             ["dst_collapse_medium"] = R("collapse", LegacyMatch.BankCollapse, LegacyMatch.GainCollapse),
-                                                                                                                                                      
+
             ["dst_rock_break"] = R("rock", BankRock, 0.9f),
             ["dst_debris_settle"] = R("settle", BankSettle, 0.8f),
             ["dst_turret_crash"] = R("debris", LegacyMatch.BankTankImpact, 0.7f, 1f, false, "debris", "turret"),
-                                                                                                                                     
-                                                                                                                                                 
+
+            // death_voices_v1: death_robot / death_robot_melt (and the new death_* events) play from AudioDirector.DeathSound: a cry
             ["veh_engine_start"] = R("engine_start", BankEngineStart, 0.5f),
             ["brd_capture_start"] = R("capture_start", OzSoundV3.BankCaptureStart, 0.7f),   // sound_v3
             ["brd_vehicle_enter"] = R("enter", OzSoundV3.BankEnter, 0.65f),
@@ -226,13 +226,13 @@ namespace OpenZ
             ["rob_grenade_pickup"] = R("pickup", OzSoundV3.BankPickup, 0.8f),   // sound_v3: the crate
             ["rob_water_enter"] = R("swim", OzSoundV3.BankSwim, OpenZFxCatalog.WadeSwimVolume),
             ["ter_flag_capture"] = R("ter_flag_capture", new[] { "flag-capture-1", "flag-capture-2", "s3_flag_raise_tight", "s3_flag_capture_d" }, 0.8f, 1f, false, "ter_flag_capture", "flag"),
-                                                                                                                                         
+
             ["ter_zone_gained"] = R("ter_zone_gained", OzSoundV3.BankZoneGained, 0.55f, 1f, true, "ter_zone_gained", "flag"),
-            ["bld_cannon_placed"] = R(PlacementPop.PlacedKey, new[] { PlacementPop.PlacedClip }, PlacementPop.PlacedGain),                                                                            
+            ["bld_cannon_placed"] = R(PlacementPop.PlacedKey, new[] { PlacementPop.PlacedClip }, PlacementPop.PlacedGain),
             ["bld_repair_in"] = R("repair", OzSoundV3.BankWrench, 0.9f),
             ["bld_repair_out"] = R("repairout", BankEngineStart, 0.8f),
             ["veh_crane_arm"] = R("crane", OzSoundV3.BankWrench, 0.9f),
-                                                                                                                                   
+
             ["bld_rollout_robot"] = R("built", OzSoundV3.BankRolloutRobot, 0.8f),   // sound_v3: was the flag-capture clip
             ["bld_rollout_vehicle"] = R("built", BankEngineStart, 0.8f),
         };
@@ -242,31 +242,31 @@ namespace OpenZ
             ["veh_engine_jeep"] = "car", ["veh_engine_light"] = "tank", ["veh_engine_heavy"] = "tank", ["veh_engine_mlrs"] = "tank",
             ["veh_engine_apc"] = "tank", ["veh_engine_crane"] = "tank", ["veh_engine_medium"] = "mech_step",
         };
-                                                                                                                                             
+        /// <summary></summary>
         static readonly HashSet<string> Silent = new HashSet<string>
         {
             "proj_shell_whistle", "veh_turret_traverse",                                        // sound_v3: wpn_breech_clank plays now (fort gun + tank / gun reloads); the fort turret has its own heavy events                    // SOUND-bundle: proj_rocket_flight plays now (the Tough's bazooka rocket)
             "veh_rev",                                                                            // sound_v3: tracks squeal / suspension / engine shutdown / brake play now (OzSoundV3.VehicleTick, EngineDies)
-                                                                                                                                        
+            // among the vehicle sounds, T19 showed tanks and jeeps driving past with no track or tyre sound)
             // among the vehicle sounds, T19 showed tanks and jeeps driving past with no track or tyre sound)
         };
         /// <summary>Coverage rows that are silent on purpose (reported n/a with the reason, never FAIL).</summary>
         static readonly Dictionary<string, string> ByDesign = new Dictionary<string, string>
         {
-                                                                                                                                        
+
         };
-                                                                                                                                         
-                                                                                      
+        /// <summary>
+        /// </summary>
         static readonly Dictionary<string, string> LegacyRule = new Dictionary<string, string>
         {
             ["wpn_gatling_fire"] = "legacy_match: weapon = legacy rifle burst; sd_gatling_burst_a/b stay unused",
         };
-                                                                                                                                                  
-                                                                                                                        
+        /// <summary>
+        /// because they are mixer rules. The coverage reports mark them n/a with this reason instead of FAIL.</summary>
         static readonly Dictionary<string, string> NotInPlay = new Dictionary<string, string>
         {
-                                                                                                   
-                                                                                                                            
+            // weapons_v2: wpn_tough_backblast plays (WeaponsV2Runner, CombatAudio key "backblast")
+            // pyro_fire_v2: wpn_pyro_flame_start / wpn_pyro_flame_stop play when a Pyro's jet starts / ends (OpenZPyroFire)
             ["wpn_grenade_bounce"] = "DC11: GrenadeFx plays the legacy grenade land (wtr_grenade_plop on water)",
             ["imp_bullet_sand"] = "DC11: the legacy map has no bullet ground impacts",
             ["imp_bullet_stone"] = "DC11: the legacy map has no bullet ground impacts",
@@ -331,8 +331,8 @@ namespace OpenZ
             takeover = handOver;
             try { go.AddComponent<AudioDirector>(); } finally { takeover = false; }
         }
-                                                                                                                                    
-                                                                
+        /// <summary>audio_v2: boots a director when none is live (a UI sound asked for before the scene hook ran, or during a scene
+        /// change). True when one is live afterwards.</summary>
         public static bool EnsureLive()
         {
             if (I) return true;
@@ -398,7 +398,7 @@ namespace OpenZ
             if (startLinesPlayed || game == null) return;
             startLinesPlayed = true; startLinesHeld = false;
             Schedule(0.3f, () => Announce(StartLine())); Schedule(0.2f, () => UI("ter_game_start_sfx"));
-            StartCoroutine(AlanAfterRachel("vo_game_start", 1.2f));                                                                            
+            StartCoroutine(AlanAfterRachel("vo_game_start", 1.2f));
         }
 
         /// <summary>A line that must follow Rachel: waits at least `minDelay`, then until no voice plays or is queued (max 8 s), + 0.3 s.</summary>
@@ -410,8 +410,8 @@ namespace OpenZ
             yield return new WaitForSecondsRealtime(0.3f);
             Say(id);
         }
-                                                                                                                       
-                                                                                                                          
+        /// <summary>zod_cameo: linear gain of a voice bus for a 2D voice player outside the director (Commander Zod on
+        /// "Voice/Commander"): Master + Voice (the VOICE slider) + the sub-bus when the table has one; no duck.</summary>
         public float VoiceBusLinear(string bus = "Voice") => masterVolume * Db(BusGainDb(bus));
         void StartMenuBed() { if (HasClips("amb_l02_dusk")) StartLoop("bed:menu", "amb_l02_dusk", ListenerPos, null, Db(-4f)); }
 
@@ -420,11 +420,12 @@ namespace OpenZ
         {
             var hud = OpenZHud.I;
             bool banner = hud && hud.missionIntro && PlayerPrefs.GetInt("oz_hud_intro", 1) == 1 && !OzMotion.Reduced;
-            return banner && HasClips("ann_level_start") && !TeamColors.WordsFlip ? "ann_level_start" : "ann_battle_start";                                                                                                         
+            return banner && HasClips("ann_level_start") && !TeamColors.WordsFlip ? "ann_level_start" : "ann_battle_start";
         }
 
         void OnDestroy()
         {
+            StopAdaptiveMusic();
             if (I == this) I = null;
             Unhook();
             if (AudioListener.pause) AudioListener.pause = false;
@@ -441,7 +442,7 @@ namespace OpenZ
             foreach (var b in t.buses) busDb[b.name] = b.volumeDb;
             // legacy_match mix_overrides_for_AudioDirector: voices at 0 dB (the SFX side is CombatAudio.BusGain, one source of truth)
             // audio_v2: Alan -3 dB (his T19 level: the legacy lines played at .72), Rachel 3 dB under him (subtle); the master no longer
-                                                                                                                  
+            // squashes the voices, and Normalize is off for the voice clips (apply_audio_v2.py --import-settings)
             busDb["Voice/Announcer"] = -6f; busDb["Voice/Robots"] = -3f;
             tableSfxDb = busDb.TryGetValue("SFX", out var s0) ? s0 : 0f;
             var lv = Resources.Load<TextAsset>(LevelsPath);
@@ -507,7 +508,7 @@ namespace OpenZ
                 OzAudio.Set("SFX", PlayerPrefs.GetFloat("oz_vol_effects", 1f));
                 OzAudio.Set("Announcer", PlayerPrefs.GetFloat("oz_vol_voice", 1f));                     // task_audio_settings_split: VOICE -> ANNOUNCER (Rachel + Zod) ...
                 OzAudio.Set("Robots", PlayerPrefs.GetFloat("oz_vol_robots", 1f));                      // ... and ROBOT VOICES (defaults 100 % = the mix as before)
-                OzUiVolume.ApplySaved();                                                                                                                                                                                       
+                OzAudio.Set(OzUiVolume.Bus, OzUiVolume.Saved);
             }
             catch (Exception ex) { Debug.LogWarning("[AudioDirector] user volumes: " + ex.Message); }
         }
@@ -517,6 +518,10 @@ namespace OpenZ
         // ============================================================================================================================
         /// <summary>World one-shot (3D) at a position. emitter = object id for the per-emitter cooldown. CombatAudio-owned ids are forwarded.</summary>
         public static void Fire(string id, Vector3 pos, int emitter = -1, float volMul = 1f, float pitchMul = 1f) { if (I) I.Play(id, pos, emitter, volMul, pitchMul); }
+        internal static void HoverUI(string id = "ui_hover", float volMul = 1f, float pitchMul = 1f)
+        {
+            if (OzHoverSounds.Enabled) UI(id, volMul, pitchMul);
+        }
         /// <summary>2D UI / interface sound (OzSfx.Ui, the main menu, the HUD click via CombatAudio.Play2DRoute).</summary>
         public static void UI(string id, float volMul = 1f, float pitchMul = 1f)
         {
@@ -524,7 +529,7 @@ namespace OpenZ
             id = Canon(id);
             float now = Time.unscaledTime;
             if (I.lastUi.TryGetValue(id, out var t) && now - t < 0.05f) return;                       // one click reported by two hooks
-                                                                                                                                     
+
             // HUD click of the same frame, whichever arrives first (HudButton plays its click right after OnClick).
             int f = Time.frameCount;
             if (id == "ui_click" && I.specificFrame == f) return;
@@ -543,11 +548,11 @@ namespace OpenZ
         }
         readonly Dictionary<string, float> lastUi = new Dictionary<string, float>();
         int specificFrame = -1, clickFrame = -1, invalidFrame = -1, pendingPing = -1; Voice clickVoice, lastStarted; bool forceAll;
-                                                                                                                                       
+        /// <summary></summary>
         static readonly HashSet<string> GenericUi = new HashSet<string>
         { "ui_click", "ui_hover", "ui_alert", "ui_minimap_ping", "ui_transmission", "ui_toast", "ui_count_tick", "ui_slider_tick", "ter_zone_gained", "ter_zone_lost", "ter_game_start_sfx" };
-                                                                                                                             
-                                                                                        
+        /// <summary>
+        /// DontDestroyOnLoad source instead of being cut by the scene change.</summary>
         static readonly HashSet<string> Persist = new HashSet<string> { "ui_confirm", "ui_cancel" };
         static AudioSource uiTail;
         void HandOver(Voice v)
@@ -562,8 +567,8 @@ namespace OpenZ
             v.src.Stop(); v.busy = false;
         }
 
-                                                                                                                                         
-                                                                                                                                             
+        /// <summary>
+        /// </summary>
         public static bool Has(string id)
         {
             if (!I || !I.Loaded || id == null) return false;
@@ -571,8 +576,8 @@ namespace OpenZ
             return d != null && !Silent.Contains(id) && (d.loaded.Count > 0 || d.routes.Length > 0 || Combat.ContainsKey(id));
         }
 
-                                                                                                                                        
-                                                                                                                                           
+        /// <summary>
+        /// press) and the view travels more than 18 m; minimap drags, short hops and scripted flights (nuke framing) stay quiet.</summary>
         public static void CameraJump(Vector3 from, Vector3 to)
         {
             if (!I) return;
@@ -588,9 +593,9 @@ namespace OpenZ
         /// <summary>Rachel line: goes through the announcer queue (rank, cooldown, duplicate drop).</summary>
         public static void Announce(string id) { if (I) I.AnnounceImpl(id); }
 
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                           
+        /// <summary>
+        /// Announcer setting Full / Less / Minimal: Less keeps only important lines with longer cooldowns, Minimal only critical ones
+        /// (fort under attack, victory, defeat, key captures). Saved between sessions (PlayerPrefs oz_announcer 0 / 1 / 2).</summary>
         public static class Chatter
         {
             public static readonly string[] Names = { "FULL", "LESS", "MINIMAL" };
@@ -607,10 +612,10 @@ namespace OpenZ
                 return !Routine.Contains(id);
             }
         }
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                             
-                                                                          
+        /// <summary>
+        /// Robot chatter setting Full / Less / Minimal: Less raises the cooldowns and drops idle / repeat-click lines, Minimal keeps only
+        /// order acknowledgements and key events (PlayerPrefs oz_robot_chatter 0 / 1 / 2, default Full = exactly as before). Alan's alan_main / alan_alert lines only:
+        /// death cries, yelps and the ending lines always play.</summary>
         public static class RobotChatter
         {
             public static readonly string[] Names = { "FULL", "LESS", "MINIMAL" };
@@ -624,7 +629,7 @@ namespace OpenZ
             static readonly HashSet<string> Key = new HashSet<string> { "vo_under_attack", "vo_promoted", "vo_nuke_reaction", "vo_nuke_delivery", "vo_game_start",
                 "vo_territory_taken", "vo_vehicle_captured", "vo_gun_captured", "vo_low_health", "vo_snipe_success", "vo_sniper_warning", "vo_grenade_warning", "vo_electro_spawn", "vo_hero_evilzod_low" };
             public static int Skipped;
-                                                                                                                                     
+            /// <summary>Run 10 1d: the idle chatter, banter and kill quips (the lines a waiting "Boom!" cheer holds back).</summary>
             public static bool IsChatter(string id) => id != null && (id.StartsWith("vo_idle_x_", System.StringComparison.Ordinal) || Idle.Contains(id)) && id != "vo_boom" && id != "vo_boom_brad";
             public static bool Allows(string id)
             {
@@ -640,7 +645,7 @@ namespace OpenZ
                 return id != null && id.StartsWith("vo_select", System.StringComparison.Ordinal) ? Mathf.Max(c, LessSelectGap) : c;
             }
         }
-                                                                                                                                          
+        /// <summary>endings_v1: Rachel line whose text contains lineFilter (LineMatch rules), e.g. ann_defeat "Mission failed".</summary>
         public static void Announce(string id, string lineFilter) { if (I) I.AnnounceImpl(id, lineFilter); }
         /// <summary>Physics impact (debris, ragdolls): volume from the relative speed (bible: clamp01(0.3 + v * 0.06)).</summary>
         public static void Impact(string id, Vector3 pos, float relativeSpeed, int emitter) { if (I && id != null && relativeSpeed > 2f) I.Play(id, pos, emitter, Mathf.Clamp01(0.3f + relativeSpeed * 0.06f), 1f); }
@@ -668,7 +673,7 @@ namespace OpenZ
             v.src.loop = true; v.fade = 0f; v.fadeTarget = 1f; v.fadeSpeed = 1f / 0.15f;
             v.src.volume = 0f;                                                                            // starts silent and fades in: a new source is at volume 1 until this frame's mix pass, and a loop started after that pass (by another component) played its first frame at full volume
             v.src.Play();
-            v.src.time = UnityEngine.Random.Range(0f, Mathf.Max(0f, d.loaded[idx].length - 0.05f));                                    
+            v.src.time = UnityEngine.Random.Range(0f, Mathf.Max(0f, d.loaded[idx].length - 0.05f));
             loops[key] = v;
             Count(Plays, id); Played++; if (sweeping) Count(SweepPlays, id);
             OzSoundLog.Add("AD", id, d.loaded[idx].name, "LOOP " + d.bus, v.baseLin, follow ? follow.position : pos);   // bundle_final_leftovers_pass: loop starts are in the sound log too (wreck / pyro fire loops)
@@ -702,8 +707,8 @@ namespace OpenZ
             }
         }
 
-                                                                               
-                                                                                    
+        /// <summary>
+        /// by id); shooter-less layers (breech, whistle, tracks ...) stay silent.</summary>
         enum SparseSound { None, Wreck, Vent, Workshop, Brakes }
         readonly double[] sparseReady = new double[(int)SparseSound.Brakes+1];
         const double SparseInterval = 120.0;
@@ -778,7 +783,7 @@ namespace OpenZ
             v.src.Play();
             if (family != SparseSound.None) sparseReady[(int)family] = Time.unscaledTimeAsDouble + SparseInterval;
             OzSoundLog.Add("AD", id, OzGcCache.NameOf(v.src.clip), OzGcCache.PlayNote(d.bus), v.src.volume, v.src.transform.position);   // 1.4 speed-up 2 (perf_garbage): the same log text, made once
-            lastStarted = v;                                                                                                                           
+            lastStarted = v;
             Count(Plays, id); Played++;
             if (sweeping) Count(SweepPlays, id);
             return true;
@@ -861,7 +866,7 @@ namespace OpenZ
             else
             {
                 v.lp.enabled = false; v.range = 0f;
-                s.spatialBlend = d.is3D ? 1f : 0f;                                                                                                                                                                                     
+                s.spatialBlend = d.is3D ? 1f : 0f;
                 s.minDistance = Mathf.Max(0.5f, d.minDist);
                 s.maxDistance = Mathf.Max(s.minDistance + 1f, d.maxDist);
                 if (d.is3D) { s.rolloffMode = AudioRolloffMode.Custom; s.SetCustomCurve(AudioSourceCurveType.CustomRolloff, rolloff); }
@@ -878,8 +883,8 @@ namespace OpenZ
             return Mathf.Pow(10f, -(lufs - ca.levelRefLufs) * (1f - 1f / Mathf.Max(1f, ca.levelRatio)) / 20f);
         }
 
-                                                                                                                            
-                                                                                                                     
+        /// <summary>
+        /// "=line" = exactly that line (help_cries: the radio's line bag picks a whole line, "!" and all).</summary>
         static bool LineMatch(string line, string filter)
         {
             if (line == null) return false;
@@ -909,18 +914,18 @@ namespace OpenZ
             {   // shuffled bag = round robin without the same clip twice in a row
                 d.bag = Enumerable.Range(0, n).OrderBy(_ => UnityEngine.Random.value).ToList();
                 if (d.noRepeat && d.bag[0] == d.lastIdx && n > 1) { d.bag.RemoveAt(0); d.bag.Add(d.lastIdx); }
-                PickSpread16Bag(d, n);                                                             // 1.6 voice16_losses check round: no clip within the last three picks (View/Voice/AudioDirector.LossVoices16.cs)
+                PickSpread16Bag(d, n);
             }
             int k = d.bag[0]; d.bag.RemoveAt(0);
-                                                                                                                                     
-                                                                                                                                      
+            // While the team colours are swapped, a take that names a colour ("GG, blue!", "Blue's not your colour!") is skipped for
+            // the next one of the bag (the other lines stay neutral); only if every take names one it plays.
             if (TeamColors.WordsFlip && d.lines != null && d.lines.Count >= n && NamesColourCount(d) < n)   // 1.2 item 11: also while the human is blue
                 for (int guard = 0; guard < 2 * n && TeamColors.NamesColour(d.lines[k]); guard++)
                 {
                     if (d.bag.Count == 0) d.bag = Enumerable.Range(0, n).OrderBy(_ => UnityEngine.Random.value).ToList();
                     k = d.bag[0]; d.bag.RemoveAt(0);
                 }
-            return d.lastIdx = PickNote16(d, k);                                                   // 1.6 voice16_losses check round: the row's last three picks (View/Voice/AudioDirector.LossVoices16.cs)
+            return d.lastIdx = PickNote16(d, k);
         }
 
         Voice Grab(SoundEventDef d)
@@ -962,8 +967,8 @@ namespace OpenZ
             return Mathf.Lerp(cur, target, 1f - Mathf.Exp(-dt / Mathf.Max(0.01f, tc)));
         }
 
-                                                                                        
-                                                                                 
+
+
         static bool ArrivalSequence => OzBlueCameo.CustomsActive || ZodBriefing.HolidayClock >= 0f;
         // L05 has its own score on the shuttle, independent of the two L01 presenters.
         // Keep the normal playlist silent through pause and leave the departure mixes alone.
@@ -983,8 +988,8 @@ namespace OpenZ
             if (slash > 0 && busDb.TryGetValue(bus, out var sdb)) db += sdb;
             switch (top)
             {
-                case "Music": db += MusicDuckDb(); break;   /* music_v3: the deepest of the shared duck and Zod's subtle eased duck (menu A / B, stings) */
-                case "Ambience": db += duckAmb - (ArrivalSequence ? 15f : 0f); break;
+                case "Music": db += MusicDuckDb() - (OzLoadingMusic.ReplacingSoundtrack ? 80f : 0f); break;   /* music_v3: the deepest of the shared duck and Zod's subtle eased duck (menu A / B, stings) */
+                case "Ambience": db += duckAmb; break;
                 case "Voice": if (bus == "Voice/Robots") db += duckRobots; break;
             }
             return db;
@@ -1022,6 +1027,7 @@ namespace OpenZ
             if (!rts && (!menuDirector || game)) rts = FindFirstObjectByType<RtsCamera>();
             SyncCombatVolume();
             StepDucks(dt);
+            AdaptiveMusicTick(dt);
             RunSchedule();
             if (startLinesHeld && (HoldStartLines == null || !HoldStartLines())) PlayStartLines();   // zod_cameo: the briefing handed over
             if (game != null && game.World != null)
@@ -1054,7 +1060,7 @@ namespace OpenZ
                 var v = kv.Value; if (!v.busy) continue;
                 v.fade = Mathf.MoveTowards(v.fade, v.fadeTarget, v.fadeSpeed * dt);
                 if (v.follow) v.src.transform.position = v.follow.position;
-                else if (v.followed && v.fadeTarget > 0f) { v.fadeTarget = 0f; v.fadeSpeed = 1f / 0.3f; LoopOrphansStopped++; }                                               
+                else if (v.followed && v.fadeTarget > 0f) { v.fadeTarget = 0f; v.fadeSpeed = 1f / 0.3f; LoopOrphansStopped++; }
                 if (v.fadeTarget <= 0f && v.fade <= 0.001f) { v.src.Stop(); v.busy = false; (dead ??= new List<string>()).Add(kv.Key); continue; }
                 Apply(v);
             }
@@ -1062,7 +1068,7 @@ namespace OpenZ
             LoopAuditTick();                                                       // task_stuck_loops: every looping source + its reason every 10 s (oz_loopaudit)
         }
 
-                                                                                                                                                
+        /// <summary>The EFFECTS slider (OzAudio -> busDb["SFX"]) also scales the live CombatAudio master (0.8 at 50 %, 1.6 at 100 %).</summary>
         void SyncCombatVolume()
         {
             var ca = CA; if (!ca) return;
@@ -1081,7 +1087,7 @@ namespace OpenZ
                 SnapshotOwners();
             }
             if (pendingPing >= 0)
-            {                                                                                                                                   
+            {
                 //   and at most every 8 s (OpenZHud re-pings every 2 s while a fight lasts: the sound marks a new attack, like Alan's 8 s rule)
                 pendingPing = -1; float nowU = Time.unscaledTime;
                 bool alert = lastUi.TryGetValue("ui_alert", out var ta) && nowU - ta < 1.5f;
@@ -1124,8 +1130,8 @@ namespace OpenZ
         /// <summary>The level's music pool: level 7 its own once the tracks are in, else the shared desert pool (as level 16).</summary>
         string MusicLv => City ? "l17" : Volcanic && HasClips("mus_l07_calm") ? "l07" : "l02";
 
-                                                                                                                                  
-                                                                                             
+        /// <summary>Level 16, the ground under a point for steps and wheels: "road", "water", "mud" (a ground tile that touches a
+        /// water tile: the rim of a swamp pool) or "grass". Any other level: null.</summary>
         public static string JungleGround(Vector3 p)
         {
             var g = ZGame.I; if (!g || !JungleLevel(g.level) || g.World == null || g.World.Map == null) return null;
@@ -1151,7 +1157,7 @@ namespace OpenZ
             return vp.z > 0 && vp.x > -margin && vp.x < 1f + margin && vp.y > -margin && vp.y < 1f + margin;
         }
 
-                                                                                                  
+        // owners as of the previous frame (Entered / OwnerChanged need the owner before the flip)
         readonly Dictionary<int, Team> ownerSnap = new Dictionary<int, Team>(), lastSide = new Dictionary<int, Team>();
         float nextOwnerSnap;
         void SnapshotOwners()
@@ -1217,7 +1223,7 @@ namespace OpenZ
                     {
                         var p = game.CenterWorld(b);
                         if (!FactoryLive) { Play(DoorEvent(b, true), p, b.Id); Schedule(3f, () => Play(DoorEvent(b, false), p, b.Id)); }
-                        Owned(a.Kind == ZKind.Vehicle ? "bld_rollout_vehicle" : "bld_rollout_robot");                                   
+                        Owned(a.Kind == ZKind.Vehicle ? "bld_rollout_vehicle" : "bld_rollout_robot");         // RulesView plays "built"
                         if (b.Owner == Player) Announce(a.Kind == ZKind.Vehicle ? "ann_vehicle_manufactured" : "ann_robot_manufactured");
                         frameBuildings.Add(-b.Id);
                     }
@@ -1225,7 +1231,7 @@ namespace OpenZ
                 case ZEventType.CannonStored:
                     if (a != null) { Play("bld_gun_stored", game.CenterWorld(a), a.Id); if (a.Owner == Player) Announce("ann_gun_manufactured"); frameBuildings.Add(-a.Id); }
                     break;
-                case ZEventType.CannonPlaced: Owned("bld_cannon_placed"); break;                                                          
+                case ZEventType.CannonPlaced: Owned("bld_cannon_placed"); break;                               // RulesView plays "placed"
                 case ZEventType.RepairIn:
                     if (b != null)
                     {
@@ -1244,13 +1250,14 @@ namespace OpenZ
                     if (b != null)
                     {
                         Owned("veh_crane_arm");                                                                   // RulesView: the wrench
-                        if (e.flag && !OzCraneLandEnd.OwnsWorkSound) craneWork[b.Id] = (game.CenterWorld(b), Time.time + 1.8f); else craneWork.Remove(b.Id);                                                                                                                        
+                        if (e.flag && !OzCraneLandEnd.OwnsWorkSound) craneWork[b.Id] = (game.CenterWorld(b), Time.time + 1.8f); else craneWork.Remove(b.Id);   // 1.5 kit crane_deck_sound_r3: veh_crane_work (the old repair noise) only when the owner's track is not in the build
                     }
                     break;
                 case ZEventType.FortEntered: Play("brd_fort_breach", b != null ? game.CenterWorld(b) : PosOf(a), e.otherId); break;
                 case ZEventType.TeamEliminated:
-                                                                                                                                                                     
-                    if ((Team)(int)e.value != Player && !OpenZVictory.OwnsEndSequence) Schedule(1.5f, () => Announce("ann_enemy_fort_destroyed"));
+                    if ((Team)(int)e.value == Player) adaptivePlayerEliminated = true;
+                    // fx_v2 CHECK: with the strike the fort still stands at +1.5 s (the bomb lands at +3.4 s); OpenZVictory says "Enemy eliminated." after the blast
+                    if (!game.World.HasIndividualDefeatSequence && (Team)(int)e.value != Player && !OpenZVictory.OwnsEndSequence) Schedule(1.5f, () => Announce("ann_enemy_fort_destroyed"));
                     break;
                 case ZEventType.GameOver: OnGameOver(e.value < 0 ? Team.Neutral : (Team)(int)e.value); break;
                 case ZEventType.ProductionChanged:
@@ -1341,7 +1348,7 @@ namespace OpenZ
             var at = Px(e.x, e.y);
             bool wet = Wet(at);
             if (e.flag2)
-            {                                                                                             
+            {   // turret / map-object debris lands (CombatView "debris"); a turret into the river plunges
                 Owned("dst_turret_crash");
                 if (wet && !(a != null && (a.Kind == ZKind.Vehicle || a.Kind == ZKind.Cannon))) Play("wtr_vehicle_plunge", at, -1, 0.7f);   // b27: a vehicle's or a gun's turret makes this sound itself through the shared water landing rule (OzWaterLanding)
                 return;
@@ -1350,7 +1357,7 @@ namespace OpenZ
             if (wet) Play(e.radius <= 40 && HasClips("exp_water_small") ? "exp_water_small" : "exp_water", at, -1);   // PL7: splash layer
             else if (LavaUnder(at) && HasClips("lava_hit_shell")) Play("lava_hit_shell", at, -1);                     // level 7: into lava
             if (t != null && !e.flag && (t.Kind == ZKind.Vehicle || t.Kind == ZKind.Cannon)) Owned("imp_rocket_armor");
-            if (t != null && t.Type == "rock" && !t.Destroyed) Play("dst_rock_chip", at + Vector3.up * 1.5f, t.Id);                                                                        
+            if (t != null && t.Type == "rock" && !t.Destroyed) Play("dst_rock_chip", at + Vector3.up * 1.5f, t.Id);
             if (t != null && t.Kind == ZKind.Robot) HitGrunt(t);                                              // death_voices_v1
             if (t != null && a != null) UnderAttack(a, t, true);
         }
@@ -1360,14 +1367,14 @@ namespace OpenZ
         readonly List<(float t, Vector3 p)> rockDeaths = new List<(float, Vector3)>();
         float lastRockCrash = -100f;
         float alarmStartedAt = -1000f, alarmStoppedAt = -1000f, alarmLastThreat = -1000f; int alarmWave;
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                
+        /// <summary>
+        /// One short klaxon burst when an attack on our fort starts (AlarmBurst s = 2 cycles of the 2.75 s clip,
+        /// then a 1.5 s fade), then quiet for the rest of that attack. Re-armed only after AlarmCalm s without any enemy near the fort
+        /// (the old code re-armed each time the debounced danger dipped for a moment, so a siege retriggered it again and again), or at
+        /// once for a much bigger new wave (at least twice the enemies of the last burst and AlarmBigMin more, AlarmBigGap s after it).
+        /// Rachel's "fort under attack" line keeps FortAlert's own gate; music_v3's drama stays the main tension cue.</summary>
         public const float AlarmBurst = 5.5f, AlarmCalm = 50f, AlarmBigGap = 20f; public const int AlarmBigMin = 6;
-                                                                                                                            
+        /// <summary>Checks: klaxon bursts started and their summed seconds (start to the stop call) this session.</summary>
         public static int AlarmStarts { get; private set; }
         public static float AlarmSeconds { get; private set; }
         void OnDeath(ZEvent e, ZObject o, ZObject killer)
@@ -1376,14 +1383,14 @@ namespace OpenZ
             if (o.IsGeneralBike) BikeLost(o);
             NoteLoss(o);                                                                        // help_cries: a lost member = heavy fire
             var p = PosOf(o);
-            if (o.Kind == ZKind.Robot && o.ColdFrozen) LossRobot16(o, p);                         // 1.6 voice16_losses: the announcer's frozen-robots line (View/Voice/AudioDirector.LossVoices16.cs)
+            if (o.Kind == ZKind.Robot && o.ColdFrozen) LossRobot16(o, p);
             switch (o.Kind)
             {
                 case ZKind.Robot:
                 {
                     float wave = BlastWave.RobotDelay(ZGame.I, e, o, out _, out _);                             // combat_nb_v1 NB3: the cry comes with the throw
                     if (wave > 0.015f) StartCoroutine(RobotDeathSoundLater(wave, e, o, killer, p));
-                    else RobotDeathSound(e, o, killer, p);                                                                                                                                          
+                    else RobotDeathSound(e, o, killer, p);
                 }
                     if (o.Owner == Player)
                     {
@@ -1391,7 +1398,12 @@ namespace OpenZ
                     }
                     break;
                 case ZKind.Vehicle:
-                    if (o.IceSunk && OzL10IceView.I) { SinkVoice16(o, p); LossVehicle16(o); break; }   // 1.6 voice16_lines: the driver's sinking line (View/Voice/AudioDirector.SinkVoices16.cs),                                             // 1.6 DV213 (kit l10_ice): the ice view plays its sinking (View/OzL10IceView.cs)
+                    if (o.IceSunk && OzL10IceView.I)
+                    {
+                        SinkVoice16(o, p);
+                        LossVehicle16(o);
+                        break;
+                    }
                     if (VehicleDeathLater(e, o, p)) break;                                              // version 1.1 item 202: with its held explosion (AudioDirector.Kc5b.cs)
                     Owned("exp_vehicle_death");
                     if (o.Type == "light" || o.Type == "medium" || o.Type == ZMTank.Type || o.Type == "heavy" || OzBigTanks.Is(o.Type)) Play("dst_turret_toss", p + Vector3.up * 2f, o.Id);   // DV145 the medium tank (Sim/ZMTank.cs)
@@ -1419,24 +1431,24 @@ namespace OpenZ
                 else if (BoomCandidate(killer, o, p)) { }                                               // a good kill on camera: the cheer comes when the fight there is over, no quip now
                 else if (killer.LastAttackPlayerGiven) Say("vo_target_destroyed");
                 else if (killTimes.Count >= 3 && quipCooling && OnScreen(p)) { Say("vo_taunt"); killTimes.Clear(); }
-                else if (distress == null || killer.Id == distress.id || Near(killer, W.Get(distress.id), 100)) KillQuip();                                                                                                          
+                else if (distress == null || killer.Id == distress.id || Near(killer, W.Get(distress.id), 100)) KillQuip();   // 1.2 item 63: each line of the pool in turn, "Smokin'!" among them (Voice/AudioDirector.KillLines.cs)
             }
         }
 
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                           
-                                                                                                                                      
-                                                                                                                                       
+
+        //      Every robot
+        //      death: DeathVoices picks a cry (death_cry_<type>: Alan, the robot chain baked in) or a voiceless body death
+        //      (death_robot / _blast / _melt / _zap / _crush: metal crack, crunch, servo dying, sparks + parts, pops, short circuits,
+        //      fizzing power-down) by death type, no repeat of the last 8, at most 2 cries per second across the map; 3D at the robot.
         public static DeathVoices Deaths => DeathVoices.Shared;
-                                                                                                                                          
-                                                                         
+        /// <summary>The death tables are loaded: LegacyMatch.RobotDeath and CombatView.Sniped leave the robot death sound to the director
+        /// </summary>
         public static bool DeathVoicesLive => I && I.Loaded && I.deathVoices && I.HasClips("death_robot") && I.HasClips("death_cry_bullet");
         /// <summary>For a run-over / crush mechanic (Zod has none): mark the robot just before it dies and its death plays the crush pools.</summary>
         public static void MarkCrushed(int robotId) { if (I) I.crushMarks[robotId] = Time.time; }
-                                                                                                                                         
-                                                                                                                                       
-                                          
+        /// <summary>
+        /// has Rachel's "Driver sniped" or Alan's "Gotcha" in the same frame; a cry on top was three voices at once). False = not live
+        /// (play the fallback).</summary>
         public static bool DriverDeath(Vector3 p, int id)
         {
             if (!DeathVoicesLive) return false;
@@ -1455,9 +1467,9 @@ namespace OpenZ
             return l;
         }
 
-                                                                                                                                          
-                                                                                                                                           
-                                                           
+        /// <summary>Death type from the sim: crush = a falling turret / wreck / rock chunk (Zod DeathDebris, lands 3-10 s after its owner
+        /// died) or MarkCrushed; fire = pyro fire in the last 1.5 s; laser = a laser's hitscan; blast = a missile / shell / grenade in the
+        /// last 1.5 s; everything else a bullet.</summary>
         DeathVoices.Cause DeathCauseOf(ZEvent e, ZObject o, ZObject killer)
         {
             if (o.Squashed) return DeathVoices.Cause.Crush;                                                // DV65: driven over by an enemy vehicle
@@ -1482,15 +1494,15 @@ namespace OpenZ
         {
             if (o.Eaten) return;                                                                        // level 16: the crocodile's snap, crunch and the cut-off cry are its own sounds (CrocodileView.cs)
             if (!DeathVoicesLive)
-            {                                                                                                                                       
+            {
                 Owned(e.flag ? "death_robot_melt" : "death_robot");
                 if (o.Squashed) { Play("runover_splat", p, o.Id); return; }                                  // task_runover_polish: no yelp on a squash
                 if (o.Owner == Player && OnScreen(p) && UnityEngine.Random.value < 0.3f) Play("vo_death_yelp", p, -1);
                 return;
             }
             if (o.Squashed)
-            {                                                                                                                                     
-                                                                                                                                                
+            {
+                // the mechanical body crunch (death_robot_crush clips: metal crack, crunch, clatter); never a human-like cry / "ah" on a squash
                 Play("runover_splat", p, o.Id);
                 DeathSound(p, DeathVoices.Cause.Crush, o.Id, true);
                 return;
@@ -1563,11 +1575,16 @@ namespace OpenZ
 
         void BuildingDeath(ZObject o, ZObject killer)
         {
+            if (OzFogOfWar.Covers(o) && (!o.IsFort || !game.World.GameOver && game.World.HasIndividualDefeatSequence)) return;
             var c = game.CenterWorld(o) + Vector3.up;
-            if (o.IsFort) { Nuke(c, o.Owner == Player); return; }
+            if (o.IsFort)
+            {
+                if (!game.World.HasIndividualDefeatSequence || o.Owner == Player || game.World.IsFinalSkirmishFort(o.Owner)) Nuke(c, o.Owner == Player);
+                return;
+            }
             if (o.IsBridge)
             {
-                Play(Jungle && HasClips("dst_bridge_collapse_wood") ? "dst_bridge_collapse_wood" : "dst_bridge_collapse", c, o.Id);                                                                                                                                                     
+                Play(Jungle && HasClips("dst_bridge_collapse_wood") ? "dst_bridge_collapse_wood" : "dst_bridge_collapse", c, o.Id);
                 // b27: the two blind splash sounds that stood here are gone: every bridge chunk that falls into the water makes its own splash, rings and sound (OzWaterLanding)
                 for (int i = 0; i < 6; i++) Schedule(1.2f * i / 6f, () => Play("exp_building_booms", c + UnityEngine.Random.insideUnitSphere * 5f, -1));
                 Announce("ann_bridge_destroyed");
@@ -1589,17 +1606,17 @@ namespace OpenZ
         {
             if (Time.time - lastNuke < 10f) return;                        // fort_front + fort_back die together
             lastNuke = Time.time;
-            Owned("nuke_flash");                                                                                                                           
-                                                                                                                              
+            Owned("nuke_flash");                                           // NukeFx: descent + blast, side booms ("fortboom"), the pitched collapse rumble
+            // fx_v2: the blast comes when the strike's bomb lands (OpenZNukeStrike), so the duck and the ear ring wait for it
             float hold = OpenZVoiceV3.PlanNuke(ours);                                   // voice_lines_v3: the enemy fort's bomber waits for Rachel + Zod's red button
             float hit = OpenZNukeStrike.Enabled ? OpenZNukeStrike.ExpectedImpactDelay + hold : 0f;
             Action ring = () => { AddDuck(-12f, 0f, -12f, 0f, 2.5f, 0.05f, 6f); Play("nuke_ear_ring", at, -1); };
-            if (OpenZNukeStrike.Enabled && hold > 0f) OpenZVoiceV3.OnNukeImpact(ring); else Schedule(hit, ring);                                                                                             
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                                       
-                                                                                                                                                 
-                                                                                                                                                       
+            if (OpenZNukeStrike.Enabled && hold > 0f) OpenZVoiceV3.OnNukeImpact(ring); else Schedule(hit, ring);   // voice_lines_v3: held launch = unknown delay   // bible: 0.05 s, hold 2.5 s, release 6 s
+            // loss "Warning! Nuke incoming!" ran straight into "Our fort has fallen!" (heard as one garbled line, after the fort was already
+            // down and while the launch alarm + the bomber show the nuke). Now ONE clear line: ann_fort_lost = "Warning! Our fort has been destroyed!"
+            // "Warning! Our fort has been destroyed!" is gone from the loss completely (we see it and hear our robots scream); "Mission failed." stays
+
+
             if (ours) Announce("ann_nuke_detected");
             else if (hold <= 0f) Announce("ann_nuke_launched");                  // voice_lines_v3: with the intro Rachel explains it (ann_nuke_explain)
             if (!OpenZVictory.OwnsEndSequence)                              // fx_v2: the end sequence owns the voices after the blast
@@ -1616,23 +1633,23 @@ namespace OpenZ
             else if (by != null && by.Owner == Player && !(v != null && BoomCandidate(by, v, PosOf(v)))) Say("vo_snipe_success");   // a driver shot out on camera may get the cheer instead
         }
 
-                                                     
-                                                                                                                              
-                                                                                                                                
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                           
-                                                                                                                                         
-                                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                       
+
+        // ---- the cheer after a good kill ("Boom!")
+        /// <summary>A short cheer from the player's own unit after a good kill. Asked for only when one of the player's units
+        /// destroys an enemy vehicle or gun or shoots out a driver (never for a robot) and the kill is on screen; BoomChance of
+        /// those are taken. The cheer is then spoken by the killer's own voice once the fight there is over: no enemy that can
+        /// shoot within BoomEnemyM of the killer and the killer attacking nothing for BoomQuiet s, the killer still alive and on
+        /// screen, the announcer, the commander and the robots silent. It waits for that at most BoomWait s and is dropped
+        /// otherwise. Never two cheers within BoomGap s in the whole game. The electrobot keeps its own kill lines. 1.2 item 63: a fight
+        /// that goes on no longer drops it: BoomLull s after the kill it comes at the first quiet moment (Voice/AudioDirector.KillLines.cs).</summary>
+        // In a real fight 5 cheers were asked and 0 played (they waited for a quiet battlefield and quiet voices, at
+        // most 7 s). Now: only a MEDIUM or BIG enemy vehicle (medium tank, mech, heavy, MLRS, APC, crane) or a gun destroyed on camera
+        // asks; the cheer comes BoomLull s after the kill (the blast first), waits only for a robot line still speaking (never cut
+        // mid-word), the announcer, the commander / Zod / EvilZod and a cutscene, and holds every other robot chatter / quip line while
+        // it waits (BoomHoldsChatter); it is dropped only BoomWait s after the kill. BoomGap and BoomChance as before.
         public static float BoomGap = 32f, BoomQuiet = 1.5f, BoomEnemyM = 26f, BoomWait = 3f, BoomChance = 0.7f;
-                                                                                                                                      
-                                                                                                                              
+        /// <summary>Checks: cheers spoken, good kills on camera that asked (gap free), taken (after BoomChance), cheers dropped while
+        /// waiting; big kills on camera by the player's units (gap or not); chatter lines held for a waiting cheer.</summary>
         public static int Booms, BoomAsked, BoomDropped, BoomTaken, BoomBigKills, BoomHeld;
         /// <summary>Checks: the last drop's reason.</summary>
         public static string BoomDropWhy = "";
@@ -1687,7 +1704,7 @@ namespace OpenZ
             string id = UnitVoices.SecondVoice(type) ? "vo_boom_brad" : "vo_boom";
             int before = Plays.TryGetValue(id, out var n0) ? n0 : 0;
             boomWaiting = false;                                                                    // not pending while it speaks (SayImpl's chatter hold off)
-            Say(id, BoomFilterR3(id));                                                                                                          
+            Say(id, BoomFilterR3(id));   // 1.5 voice_lines_check_r3: every other cheer of a match says a wipeout line, the others an older take
             if ((Plays.TryGetValue(id, out var n1) ? n1 : 0) <= before) { boomWaiting = true; return; }   // not said this frame (a rule held it): try again next frame
             lastBoom = now; Booms++; BoomDelays.Add(now - boomAt);
             BoomSaidR3(id);   // 1.5 voice_lines_check_r3
@@ -1713,11 +1730,11 @@ namespace OpenZ
             EzBoardedOther(r, before);                                                                      // DV161: his boarding line when he is not the human's side (Voice/AudioDirector.EvilZod.cs)
             if (r != null && r.Owner == Player)
             {
-                if (before == Player) { if (EzBoarded(r)) { } else if (v.Kind == ZKind.Vehicle && !HvBoarded(v) && !v.IsShuttle) { Say("vo_vehicle_enter"); IconicBoarded(v, 0.25f); } }                                                                                                                                                                                         
-                else if (v.Kind == ZKind.Cannon) { Say("vo_gun_captured"); V3GunCaptured(); }                                                  
+                if (before == Player) { if (EzBoarded(r)) { } else if (v.Kind == ZKind.Vehicle && !HvBoarded(v) && !v.IsShuttle) { Say("vo_vehicle_enter"); IconicBoarded(v, 0.25f); } }   // DV118: the shuttle says its own "All aboard!" (OzPlayableShuttle)   // KC4b: ALAN & BRAD say their own boarding lines   // robot_iconic_lines_v1: + a passenger (squad of 2+, rare)
+                else if (v.Kind == ZKind.Cannon) { Say("vo_gun_captured"); V3GunCaptured(); }             // sound_v3: + Rachel "Gun captured."
                 else if (v.Kind == ZKind.Vehicle && HvBoarded(v)) HvCaptured();                            // KC4b: ALAN & BRAD capture with their own lines, the announcer after them (AudioDirector.HeroVoices.cs)
                 else if (!AlanBusy && OpenZVoiceV3.CaptureQuip())
-                {                                                                                                         
+                {
                     Schedule(OpenZVoiceV3.CaptureQuipDelay, () => Say("vo_vehicle_captured"));
                     if (OpenZVoiceV3.CaptureRachelToo()) Schedule(OpenZVoiceV3.CaptureRachelAfterQuip, () => Announce("ann_vehicle_captured"));
                     else IconicBoarded(v, OpenZVoiceV3.CaptureQuipDelay + 0.25f);                         // robot_iconic_lines_v1: only when Rachel stays quiet
@@ -1730,13 +1747,13 @@ namespace OpenZ
 
         void OnEjected(ZObject v, ZObject leader)
         {
-            Owned("brd_exit");                                                                                                          
+            Owned("brd_exit");                                                                                // CombatView plays "exit"
             if (v == null) return;
             var p = PosOf(v);
             if (v.Type == "apc") Play("veh_apc_ramp", p, v.Id);
             if (!v.IsShuttle && !(v.IsHatchVehicle && BoardingView.HatchExitOn && BoardingView.I)) Schedule(0.45f, () => Play("rob_land", p, v.Id));   // the shuttle's crew walks down its ramp (the ramp foot's step clank): nobody jumps down; 1.4 DV171: a tank's driver lands when his climb down ends (View/BoardingView.VehicleExit.cs)
             bool sniped = snipedAt.TryGetValue(v.Id, out var st) && Time.time - st < 1.5f;
-            if (leader != null && leader.Owner == Player && !v.Destroyed && !sniped && !v.IsShuttle) Say("vo_vehicle_exit");                                                      
+            if (leader != null && leader.Owner == Player && !v.Destroyed && !sniped && !v.IsShuttle) Say("vo_vehicle_exit");   // DV118: the shuttle says its own "Everybody out!"
         }
 
         // ---- buildings changing hands (zone flips): the recolour cue + Rachel's building lines
@@ -1768,21 +1785,22 @@ namespace OpenZ
         {
             if (a == null || a.Kind != ZKind.Building) return;
             if (burning.TryGetValue(a.Id, out var bf) && Time.time - bf.t < 30f)
-            {                                                                                                                   
+            {
                 burning.Remove(a.Id); StopLoop("fire:" + a.Id, 0.8f);                                       // the fire loop ran on for 30 s after a rebuild
                 var fc = game.CenterWorld(a);
-                OpenZVoiceV3.FireOut(fc, a.Owner == Player || OnScreen(fc, 0.3f));
+                if (!OzFogOfWar.Covers(a)) OpenZVoiceV3.FireOut(fc, a.Owner == Player || OnScreen(fc, 0.3f));
             }
-            if (!a.IsBridge) Play("bld_building_revived", game.CenterWorld(a), a.Id);                                                                                                    
+            if (OzFogOfWar.Covers(a)) return;
+            if (!a.IsBridge) Play("bld_building_revived", game.CenterWorld(a), a.Id);
             var c = game.CenterWorld(a);
             if (a.IsBridge)
             {
                 if (!OzBridgeRestore.OwnsRebuildSound(a.Id))   // 1.5 kit bridge_restore_r3: the restore plays it at its start
                 Play(Jungle && HasClips("bld_bridge_rebuild_wood") ? "bld_bridge_rebuild_wood" : "bld_bridge_rebuild", c, a.Id);
                 bool near = OnScreen(c, 0.3f) || W.Objects.Any(o => o.Owner == Player && o.IsMobile && !o.Destroyed && Near(o, a, 400));
-                if (near && OzBridgeSaidOnce.RachelSays(a)) OzBridgeSaidOnce.RachelQueued(a, AnnounceImpl("ann_bridge_repaired"));                                                                                                                        
+                if (near && OzBridgeSaidOnce.RachelSays(a)) OzBridgeSaidOnce.RachelQueued(a, AnnounceImpl("ann_bridge_repaired"));
             }
-                                                                                                                                 
+
             if (OzBridgeSaidOnce.RobotSays(a, a.Owner == Player || (a.IsBridge && OnScreen(c, 0.3f)))) Say("vo_building_events", a.IsBridge ? "Bridge" : "repaired!Bridge");   // 1.5 kit crane_deck_sound_r3: a bridge Rachel announces gets no robot line
         }
 
@@ -1796,13 +1814,11 @@ namespace OpenZ
             if (team == Player && !flagView)
             {
                 if (Time.time - lastTerritoryAnn >= 6f) { lastTerritoryAnn = Time.time; Announce("ann_territory_captured"); }   // a repeat stays silent
-                if (e.flag) Schedule(1.2f, () => { var line = OzRadarLine.EventFor(W, team, e.objId); if (line != null) Announce(line); });   // FlagCaptured.flag = the zone has a radar; 1.2 item 16: first radar / back online / another radar, a ruin: none (View/OzRadarLine.cs)
             }
-            if (old == Player && team != Player)
-            {
-                if (!flagView) { UI("ter_zone_lost"); Announce("ann_territory_lost"); }
-                if (e.flag) RadarLostAsk(e);                                                                                                                                                                                                                                
-            }
+            if (e.flag && Player != Team.Neutral && W.AreAllied(team, Player) && !W.AreAllied(old, Player) && (!flagView || team != Player))
+                Schedule(1.2f, () => { var line = OzRadarLine.EventFor(W, Player, e.objId); if (line != null) Announce(line); });
+            if (old == Player && team != Player && !flagView) { UI("ter_zone_lost"); Announce("ann_territory_lost"); }
+            if (e.flag && Player != Team.Neutral && W.AreAllied(old, Player) && !W.AreAllied(team, Player)) RadarLostAsk(e);
         }
 
         // ---- production heuristics (preferred: the production window calls Announce itself and sets manualProductionAnnounce)
@@ -1825,8 +1841,8 @@ namespace OpenZ
         {
             if (gameOver) return; gameOver = true;
             if (LoopActive("fortalarm"))
-            {                                                                                                                                
-                                                                                                                                               
+            {   // lights_tail_v1 review fix: UpdateMusic returns once gameOver is set, so a klaxon burst still running now (a victory inside
+                // its 5.5 s) was never stopped and looped behind the end screen: stop it here with its ALARM STOP line (the beacons spin down)
                 float at = Time.time; StopLoop("fortalarm", 1f); alarmStoppedAt = at; AlarmSeconds += at - alarmStartedAt;
                 OzSoundLog.Add("AD", "bld_fort_alarm", null, "ALARM STOP after " + (at - alarmStartedAt).ToString("F1") + " s (game over)", 0f, null);
             }
@@ -1835,7 +1851,7 @@ namespace OpenZ
             AddDuck(0f, -6f, -6f, 0f, 8f, 0.3f, 2f);
             if (OpenZVictory.OwnsEndSequence)
             {   // fx_v2: OpenZVictory plays the lines one after another after the nuke, then the sting with the end screen
-                Schedule(18f, () => { if (MusicOn && !MusicV3Owns) PlayMusic(Def(EndMusicId(won)), -1, 2f, EndMusicDb(won)) /* music_v2; music_v3: MusicCore plays the end music at the end screen */; });
+                Schedule(18f, () => PlayLegacyEndMusic(won));
                 return;
             }
             UI(won ? "ter_victory_sfx" : "ter_defeat_sfx"); UI(won ? "ui_victory_hit" : "ui_defeat_hit");   /* sound_v3: the hit also with music off */                                             // Music bus: follows the oz_music toggle
@@ -1844,7 +1860,13 @@ namespace OpenZ
             foreach (var o in W.Objects) if (o.Owner == Player && o.IsUnit && !o.Destroyed) faces++;
             faces = Mathf.Clamp(won ? faces : 6, 1, 6);
             for (int i = 0; i < faces; i++) Schedule(2.2f + 1.2f * i, () => Say(won ? "vo_win_lines" : "vo_lose_lines"));
-            Schedule(9f, () => { if (MusicOn && !MusicV3Owns) PlayMusic(Def(EndMusicId(won)), -1, 2f, EndMusicDb(won)) /* music_v2; music_v3: MusicCore plays the end music at the end screen */; });
+            Schedule(9f, () => PlayLegacyEndMusic(won));
+        }
+
+        void PlayLegacyEndMusic(bool won)
+        {
+            if (AdaptiveMusicOwns) Schedule(0.1f, () => PlayLegacyEndMusic(won));
+            else if (MusicOn && !MusicV3Owns) PlayMusic(Def(EndMusicId(won)), -1, 2f, EndMusicDb(won));
         }
 
         // ============================================================================================================================
@@ -1871,7 +1893,7 @@ namespace OpenZ
             var rh = rachel.src.gameObject.AddComponent<AudioHighPassFilter>(); rh.cutoffFrequency = 200f; rh.enabled = rachelRadioFilter;
         }
 
-        bool AlanBusy => (alanMain.busy && alanMain.src && alanMain.src.isPlaying) || (alanAlert.busy && alanAlert.src && alanAlert.src.isPlaying);                                                                                                                  
+        bool AlanBusy => (alanMain.busy && alanMain.src && alanMain.src.isPlaying) || (alanAlert.busy && alanAlert.src && alanAlert.src.isPlaying);
         bool AlanAlertBusy => alanAlert.busy && alanAlert.src && alanAlert.src.isPlaying;
         /// <summary>fx_v2: true while an Alan or Rachel line plays or Rachel still has queued lines (OpenZVictory never overlaps them).</summary>
         public static bool VoiceBusy => I && I.VoiceBusyImpl();
@@ -1895,12 +1917,12 @@ namespace OpenZ
             if (robotLine && ShuttleHoldsRobotLine(id, filter)) return;                                    // DV118: no robot line over the shuttle landing line: held, said after it (View/AudioDirector.ShuttleVoice.cs)
             if (d.channel == "alan_main")
             {
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                              
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                            
+                // Never cut a unit's line mid-word: the current line finishes and the next one is skipped or queued (only the latest
+                // pending line plays, and only if it is still relevant within about a second; Zod restarted the portrait).
+                // A line of the same event as the one speaking (box-select spam) is dropped; a different one (the order after a select) waits.
+                // Robot lines never stack: while one is speaking, and for AlanMainGap seconds after it ends, a new select / order / idle
+                // line is dropped (not queued), so repeated clicks do not make the robots talk nonstop. A line is still never cut mid-word.
+
                 if ((alanMain.busy && alanMain.src.isPlaying) || (!shuttleReleasing && Time.unscaledTime < alanMainUntil + AlanMainGap))
                 {
                     OzSoundLog.Add("dir", id, null, "dropped (robot line gap)");
@@ -1929,8 +1951,8 @@ namespace OpenZ
         string pendingAlan, pendingAlanFilter, alanMainId; float pendingAlanAt;
         float alanMainClipLeft() => alanMain.src && alanMain.src.clip ? (alanMain.src.clip.length - alanMain.src.time) / Mathf.Max(0.1f, Mathf.Abs(alanMain.src.pitch)) : 0f;
         static string Family(string id) => id != null && id.StartsWith("vo_select") ? "vo_select" : id;
-                                                                                                                                     
-                                                                                                                          
+        /// <summary>PA7: the latest line that waited for Alan's current line plays once it ends, at most PendingAlanMax s after that
+        /// line's end (pendingAlanAt = the moment the speaking line was due to end when the new one was asked).</summary>
         public const float PendingAlanMax = 1.1f;
         string pendingPromo, pendingPromoFilter; float pendingPromoAt; public const float PromoWait = 4f;
         void TickPendingAlan()
@@ -1949,7 +1971,7 @@ namespace OpenZ
             if (VoiceFloorPendingWaits()) return;                                                  // 1.4 radar_voice_fix: the waiting robot line waits for the floor, or is skipped after its own wait (was: PendingAlanMax)
             if (alanMain.src && alanMain.src.isPlaying) return;
             var id = pendingAlan; var f = pendingAlanFilter; pendingAlan = null; alanMainLast = -1f;
-            VoiceFloorRelease(id, f);                                                                                                                        
+            VoiceFloorRelease(id, f);                                                              // 1.4 radar_voice_fix: SayImpl, its own rules asked again
         }
 
         float VoiceLen() => 0.2f + (alanMain.src.isPlaying ? alanMain.src.clip.length : alanAlert.src.isPlaying ? alanAlert.src.clip.length : 1f);
@@ -2009,7 +2031,7 @@ namespace OpenZ
             ["ann_robot_manufactured"] = "made", ["ann_vehicle_manufactured"] = "made", ["ann_gun_manufactured"] = "made",
         };
         readonly Dictionary<string, float> kindLast = new Dictionary<string, float>();
-                                                                                                                         
+        /// <summary>Checks: repeats dropped by the kind rule; kindDropped: the last request was dropped by it.</summary>
         public static int KindDrops;
         bool kindDropped;
 
@@ -2022,7 +2044,7 @@ namespace OpenZ
             if (d == null || !voices) return false;
             if (OpenZVictory.MutesVoice(id)) return false;                            // fx_v2 CHECK: only the end sequence speaks while it runs
             float now = Time.unscaledTime;
-            if (!Chatter.Allows(id)) return false;                                                                                               
+            if (!Chatter.Allows(id)) return false;
             if (AnnKinds.TryGetValue(id, out var kind))
             {   // the same kind of status line spoken (or waiting) a moment ago: this one stays silent
                 bool again = kindLast.TryGetValue(kind, out var kt) && now - kt < KindGap;
@@ -2040,9 +2062,9 @@ namespace OpenZ
             }
             lastLine[id] = now;
             rachelQueue.Add(new Line { d = d, t = now, f = lineFilter });
-            QueueSortStable();                                                                                                                                                                      
-            QueueTrim();                                                                                                                                                                                                                    
-            RadarLostAfter(id);                                                                                                                                                                           
+            QueueSortStable();                                                                     // 1.4 radar_voice_fix: by rank, lines of one rank in the order asked (was List.Sort: not stable)
+            QueueTrim();                                                                           // 1.4 radar_voice_fix: at most 3 waiting lines as before (was: the last one removed); "Territory lost." + its "Radar lost." count as one
+            RadarLostAfter(id);                                                                    // 1.4 radar_voice_fix: "Radar lost." right behind "Territory lost." (View/AudioDirector.VoiceFloor.cs)
             return true;
         }
 
@@ -2056,7 +2078,7 @@ namespace OpenZ
         {
             float now = Time.unscaledTime;
             RefreshChannel(alanMain); RefreshChannel(alanAlert); RefreshChannel(rachel);
-            VoiceFloorTick(now);                                                                                                                                                                                                         
+            VoiceFloorTick(now);                                                                   // 1.4 radar_voice_fix: who is audible (the voice floor, View/OzVoiceFloor.cs); the paired "Radar lost." held behind "Territory lost."
             if (bikeSignOffPending && TryBikeSignOff(now)) return;
             // Same stable compaction as RemoveAll, without capturing now on each tick.
             int keep = 0;
@@ -2129,7 +2151,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                                        
+        /// <summary>CombatAudio.Play2DRoute: HUD clicks (OpenZHud.ClickSound = "ui_click") and the rally flag click (OpenZRallyPoints.cs:87).</summary>
         bool Route2D(string name, float vol)
         {
             if (name == null) return false;
@@ -2172,40 +2194,40 @@ namespace OpenZ
             if (now > nextLosingCheck) { nextLosingCheck = now + 1f; LosingCheck(); }
             if (now > nextPushCheck) { nextPushCheck = now + 5f; PushCheck(); }
             if (now > nextHealthCheck) { nextHealthCheck = now + 0.5f; HealthCheck(); }
-            if (now > nextCapCheck) { nextCapCheck = now + 0.5f; CapCheck(); }                                                               
-                                                                                                                                    
+            if (now > nextCapCheck) { nextCapCheck = now + 0.5f; CapCheck(); }
+
             int fortFired = FortAlert.Report(danger == Danger.Fort);
             if (fortFired != fortAnnSeen) { fortAnnSeen = fortFired; if (!FlagLive) { UI("ui_alert"); Announce("ann_fort_under_attack"); } else UI("ui_fort_alarm"); }   // sound_v3: the 2D alarm with FlagView live
         }
         float nextFortAnn, lastLosing = -100f, lastPush = -100f; int fortAnnSeen;
-                                                                                                                                          
-                                                                                                                          
-                                                                                                                                               
+        /// <summary>
+        /// One gate for Rachel's losing lines
+        /// (ann_youre_losing; Zod repeats them every 8 s, zplayer.cpp:1137) and Alan's push lines (vo_push). Deviation (audio only).</summary>
         public const float StatusLineGap = 60f;
-                                                                                                                                            
-                                                                                                                                                
+        /// <summary>
+        /// No losing line (ann_youre_losing) and no push line (vo_push: "Let's finish 'em off!") before 7 min of sim time.</summary>
         public static float StatusLineEarliest = 420f;
         public static int StatusGated;
         float lastStatusLine = -1000f;
 
-                                                                                                                                              
-                                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                        
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                     
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                                
-                                                                                          
-                                                                                                                               
-                                                                                                                                      
+
+
+        // 1.5 final_fixes_r12 (FAILS A41) changed the timing below: one call per episode, within HelpMaxWait s of the trouble, only while the
+        // group lives, is still hit and an enemy on it lives; a watched call skips the long shut gap (View/Voice/AudioDirector.HelpTriggerR12.cs).
+        //      Radio discipline for every Alan line that comes from a fight the player is not watching:
+        //      * one distress episode at a time: a player group (or building) hit by the enemy while the camera is not on it and the
+        //        group is not simply handling its own fight (firing back under light fire). Its first call comes ~1.2 s after the
+        //        first hit: a cry for help (vo_under_attack_repeat) under heavy fire (>= 12 attacks or >= 3 attackers in 8 s, a
+        //        member under half health or lost) or 35 % of the time, else the plain alert (vo_under_attack). A later call only
+        //        while the fire stays heavy and nobody came: always a cry ("I said we're under attack!" only as a follow-up). At
+        //        most 3 calls; the episode ends when the hits stop for 6 s, the camera comes, the group gets an order or is gone.
+        //        12 s between episodes, 30 s (60 s after 3 calls) before the same group calls again.
+        //      * RadioDiscipline (shared, outlives a level restart): after an alert / cry the radio stays shut 30-60 s (random),
+        //        never more than 2 radio lines in any 60 s, >= 8 s between two; only into silence: no Alan, Rachel (playing or
+        //        queued), Commander Zod (ExternalVoiceBusy / RegisterExternalVoice / any zod_* clip) or other voice line, 0.8 s
+        //        after the last one ended; never while paused or during the end sequence.
+        //      * a shuffle bag of LINES per event: no line repeats until every line was used (the take of the line is random).
+        //      * vo_hurt of a unit off screen is chatter on the same radio: only without an episode, after a minute of radio silence.
         [Header("Radio discipline (help_cries)")]
         [Tooltip("Seconds the radio stays shut after an alert / cry for help (random between x and y)")] public Vector2 radioGap = new Vector2(30f, 60f);
         [Tooltip("Most radio lines (alerts, cries, off-screen hurt chatter) in any 60 s")] public int radioPerMinute = 2;
@@ -2286,16 +2308,16 @@ namespace OpenZ
                 if (!s || !s.isPlaying || !s.clip || s == alanMain.src || s == alanAlert.src || s == rachel.src) continue;
                 var n = s.clip.name;
                 if (n.StartsWith("zod_", StringComparison.OrdinalIgnoreCase) || n.StartsWith("rachel_", StringComparison.OrdinalIgnoreCase)
-                    || (n.StartsWith("alan_", StringComparison.OrdinalIgnoreCase) && !DeathClip(n))) { voiceScanBusy = true; break; }                                                                                                              
+                    || (n.StartsWith("alan_", StringComparison.OrdinalIgnoreCase) && !DeathClip(n))) { voiceScanBusy = true; break; }
             }
             return voiceScanBusy;
         }
 
-        static bool DeathClip(string n) => n.StartsWith("alan_death_", StringComparison.OrdinalIgnoreCase) || n.StartsWith("alan_hit_", StringComparison.OrdinalIgnoreCase);                            
-                                                                                                                                                  
+        static bool DeathClip(string n) => n.StartsWith("alan_death_", StringComparison.OrdinalIgnoreCase) || n.StartsWith("alan_hit_", StringComparison.OrdinalIgnoreCase);   // death_voices_v1 review
+        /// <summary>Radio only into silence: no voice playing or queued, 0.8 s after the last one, not paused, not in the end sequence.</summary>
         bool RadioQuiet(float now)
         {
-            if (AudioListener.pause || Time.timeScale <= 0f || OpenZVictory.EndSequenceRunning || gameOver) return false;                                                                    
+            if (AudioListener.pause || Time.timeScale <= 0f || OpenZVictory.EndSequenceRunning || gameOver) return false;
             if (AnyVoiceBusy || rachelQueue.Count > 0) { lastVoiceBusy = now; return false; }
             if (now - lastVoiceBusy < 0.8f) return false;
             if (OtherVoicePlaying(now)) { lastVoiceBusy = now; return false; }
@@ -2324,7 +2346,7 @@ namespace OpenZ
             var d = distress; if (d == null) return;
             var u = W.GetAny(d.id);
             bool ordered = input && input.MarkerTime > d.first && input.Selection.Any(s => s == u || s.Leader == u);
-            string end = HelpEndWhy(d, ordered, now);                                                                                                                                                                                                                                                                                                                                                                                                                         
+            string end = HelpEndWhy(d, ordered, now);
             if (end != null || d.level >= 1)                                                     // 1.5 final_fixes_r12: one call per episode, then the group is quiet HelpGroupQuiet s (never twice in a row for the same fight)
             {
                 HelpEpisodeEnd(d, end, now); distress = null; return;
@@ -2364,23 +2386,23 @@ namespace OpenZ
             Say("vo_hurt");
             if (lastLine.TryGetValue("vo_hurt", out var la) && la > before) { lastHurt = Time.time; Radio.Called(now, false); }
         }
-                                                                                        
+        /// <summary>Distress shouts played this session (parity sound check).</summary>
         public int DistressPlays { get; private set; }
-                                                                                                       
+        /// <summary>help_cries: cries for help (vo_under_attack_repeat) played this session.</summary>
         public int HelpCries { get; private set; }
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                                    
+        /// <summary>
+        /// The
+        /// last player group whose distress call (vo_under_attack / vo_under_attack_repeat) went out on the radio, and when (unscaled s).</summary>
         public static int HelpCallId { get; private set; } = -1;
         public static float HelpCallAt { get; private set; } = -100f;
         public static int HelpCallCount { get; private set; }
         /// <summary>NB35: a call for help from group `id` went out now (UpdateDistress; probes may call it to stage one).</summary>
         public static void NoteHelpCall(int id) { HelpCallId = id; HelpCallAt = Time.unscaledTime; HelpCallCount++; }
 
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                   
-                                                                                            
+        //      constants.h:21): "Unit limit reached." + "Production on hold." when the player's team hits the cap while producing,
+        //      "Production resumed." when it drops below again. A state must hold 1.5 s and cap lines are >= 15 s apart, so a unit
+        //      dying at the cap and the next one rolling out never flip-flop the announcer.
+
         float nextCapCheck, capSince, capLineAt = -100f; bool capOn, capSaid;
         void CapCheck()
         {
@@ -2477,16 +2499,16 @@ namespace OpenZ
                     lastMarkerTime = input.MarkerTime; lastMarkerPos = input.MarkerPos;
                     bool attack = input.Selection.Any(u => u.Waypoints.Count > 0 && u.Waypoints[u.Waypoints.Count - 1].mode == WpMode.Attack)
                                   || (input.Hover != null && input.Hover.Owner != Player && input.Hover.Owner != Team.Neutral && input.Hover.IsUnit);
-                    if (invalidFrame != Time.frameCount)                                                                                                                             
+                    if (invalidFrame != Time.frameCount)
                     {
                         UI(V3OrderCue(attack));                                                                   // sound_v3: capture / enter / pickup / repair / exit cues
-                        ElectroVoices.Ordered(input.Selection);                                                                                                                                
+                        ElectroVoices.Ordered(input.Selection);                                                // electrobot_v1: his move / attack pools (Say routes this frame's classic line)
                         NoteWalkOrder(input.Selection);                                                        // bundle_exe2_audio_endings (6b): their walk may be heard now
-                        if (input.Selection.Count > 0 && !V3EjectOrder())                                                                                 
+                        if (input.Selection.Count > 0 && !V3EjectOrder())                                        // sound_v3: OnEjected says the exit line
                             OrderVoice(attack);                                                                    // unit_voices_v1: a per-type move / attack / repair line (share unitOrderShare), else the classic line; 1.2 item 62: Zod's no-way answer, paced (Voice/AudioDirector.NoWayLines.cs)
-                        if (input.Selection.Count > 0) EngineRev.Ordered(input.Selection);                                                                 
+                        if (input.Selection.Count > 0) EngineRev.Ordered(input.Selection);
                     }
-                    else UvRefused(attack);                                                                                                                                    
+                    else UvRefused(attack);                                                                 // unit_voices_v1: a cannon asked to move / a crane asked to attack
                 }
                 else if (input.MarkerPos != lastMarkerPos && input.Selection.Count > 0)
                 { lastMarkerPos = input.MarkerPos; UI("ui_order_queue", 1f, 1.12f); }                  // Shift-queued waypoint (+2 semitones)
@@ -2507,7 +2529,7 @@ namespace OpenZ
             }
             if (game.paused != lastPaused)
             {
-                bool tac = OzTacticalPause.QuietFlip;                                                                                                                                                                 
+                bool tac = OzTacticalPause.QuietFlip;                                                   // 1.5 tactical_pause_megashake: the freeze plays its own sound, never "Game paused" (View/OzTacticalPause.cs)
                 lastPaused = game.paused; if (!tac) UI(game.paused ? "ui_pause" : "ui_resume"); SetPaused(game.paused);
                 if (!gameOver && !tac) Announce(game.paused ? "ann_game_paused" : "ann_game_resumed");
             }
@@ -2536,9 +2558,9 @@ namespace OpenZ
             else if (!ElectroVoices.Select(u)) Say(ClassicSelectEvent(u.Type));  // electrobot_v1: his own lines + running gag when unit_voices_v1 does not own them; the shared pool of the unit's voice
         }
 
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                            
+        //      -> the portrait refuses ("No way!", "Forget it!", "Get outta here!"; zobject.cpp:417-426) instead of acknowledging.
+        //      zunitrating.cpp:57-128, the UCR_WILL_DIE rows (attacker -> victim types); every other pair is even or a win.
+
         static readonly Dictionary<string, HashSet<string>> WillDie = new Dictionary<string, HashSet<string>>
         {
             ["grunt"] = new HashSet<string> { "psycho", "sniper", "tough", "pyro", "laser", "electrobot", "gatling", "gun", "howitzer", "missile_cannon", "jeep", "light", "medium", ZMTank.Type, "heavy", "missile_launcher", OzBigTanks.Mammoth, OzBigTanks.Bizon },   // DV145 the medium tank (Sim/ZMTank.cs)
@@ -2645,8 +2667,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                 
-                                                                                                                                 
+        /// <summary>Coverage for the loops CombatAudio's LegacyEngineAudio plays: the 4 crewed vehicles nearest the camera focus
+        /// (its own rule) while it has active loops; the medium tank (mech) = its footsteps (CombatAudio "mech_step").</summary>
         float nextLoopPoll;
         void PollCombatLoops()
         {
@@ -2729,12 +2751,12 @@ namespace OpenZ
                 if (prodOn && d2 < hd) { hd = d2; hum = o; }
                 if (isRadar && d2 < rd) { rd = d2; radar = o; }
             }
-                                                                                                                                     
+            // activated or starts / changes production gets a short fan spin-up; the rest of the time it is quiet.
             // activated or starts / changes production gets a short fan spin-up; the rest of the time it is quiet.
             foreach (var o in W.Objects)
             {
                 if (o.Kind != ZKind.Building || (o.Type != "robot_factory" && o.Type != "vehicle_factory")) continue;
-                string key = o.Destroyed || o.Owner != Player || !o.Building ? null : o.Owner + ":" + o.CurUnit;                                                                        
+                string key = o.Destroyed || o.Owner != Player || !o.Building ? null : o.Owner + ":" + o.CurUnit;   // the player's factories only (audio_v2 audit: CPU switches spammed)
                 bool seen = prodState.TryGetValue(o.Id, out var was);
                 prodState[o.Id] = key;
                 if (!seen || key == null || key == was || !prodScanned) continue;
@@ -2763,8 +2785,7 @@ namespace OpenZ
             if (hud)
             {
                 var hot = hud.HotButton;
-                // bundle_bugs_visual (23): a button that flickers under a resting pointer (hot, none, hot) no longer ticks each time
-                if (hot != null && !ReferenceEquals(hot, lastHot) && !(ReferenceEquals(hot, hotTicked) && Time.unscaledTime - hotTickedAt < 1f)) UI("ui_hover");   // OpenZHud.HotButton = button under the pointer
+                if (hot != null && !ReferenceEquals(hot, lastHot) && !(ReferenceEquals(hot, hotTicked) && Time.unscaledTime - hotTickedAt < 1f)) HoverUI();
                 if (hot != null) { hotTicked = hot; hotTickedAt = Time.unscaledTime; }
                 lastHot = hot;
             }
@@ -2792,13 +2813,13 @@ namespace OpenZ
             foreach (var b in bridges) if (!b.Destroyed && o.CenterX >= b.LocX && o.CenterX < b.LocX + b.WidthPix && o.CenterY >= b.LocY && o.CenterY < b.LocY + b.HeightPix) return true;
             return false;
         }
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                        
-                                                                                                                           
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                             
+
+
+
+        //      * a squad's march / wade loop and a robot's footsteps play only for the player's robots ordered in the last
+        //        WalkSoundHold s (selected + a command: NoteWalkOrder), on screen; then they ease out over WalkSoundFade s, never loop on;
+        //      * at most MaxMarchLoops march / wade loops and MaxStepVoices stepping robots at once, the ones nearest the screen centre;
+        //      * unordered / CPU robots: no loop, no servo / run-start; a rare quiet single step on screen (AmbientStepsPerSecond map-wide).
         public static float WalkSoundHold = 3.5f, WalkSoundFade = 1.5f, AmbientStepsPerSecond = 0.5f, AmbientStepGain = 0.35f;
         public static int MaxMarchLoops = 2, MaxStepVoices = 3;
         public static int WalkPeakLoops, WalkLoopStarts, WalkOrderedSteps, WalkAmbientSteps, WalkOrders;
@@ -2877,9 +2898,9 @@ namespace OpenZ
                 float stride = EzIs(o) ? EzStride : o.Type == "tough" ? 0.9f : w.running ? 0.8f : 0.6f;
                 if (s.dist < stride) continue;
                 s.dist = 0;
-                string ev = w.water ? (LavaUnder(w.pos) ? "rob_step_lava" : "rob_step_water") : o.Type == "tough" ? "mech_tough_step" : o.IsFortDefender ? "rob_step_metal" : OnBridge(o) ? (City ? "rob_step_metal" : "rob_step_wood")   // task_fort_defender_los: the roof deck is steel grating
-                          : OzL10IceWalk.Solid(w.pos) ? (HasClips("rob_step_ice") ? "rob_step_ice" : "rob_step_concrete")   /* 1.6 kit l10_ice round 3: hard steps on the ice */
-                          : City || w.cls == ZClass.Road && !Winter ? "rob_step_concrete" : Jungle ? (JungleGround(w.pos) == "mud" && HasClips("rob_step_mud") ? "rob_step_mud" : HasClips("rob_step_grass") ? "rob_step_grass" : "rob_step_sand") : Winter && HasClips("rob_step_snow") ? "rob_step_snow" : "rob_step_sand";
+                string ev = w.water ? (LavaUnder(w.pos) ? "rob_step_lava" : "rob_step_water") : o.Type == "tough" ? "mech_tough_step" : o.IsFortDefender ? "rob_step_metal" : OnBridge(o) ? (City ? "rob_step_metal" : "rob_step_wood")
+                          : OzL10IceWalk.Solid(w.pos) ? (HasClips("rob_step_ice") ? "rob_step_ice" : "rob_step_concrete")
+                          : City || w.cls == ZClass.Road && !Winter ? "rob_step_concrete" : Jungle ? (JungleGround(w.pos) == "mud" && HasClips("rob_step_mud") ? "rob_step_mud" : HasClips("rob_step_grass") ? "rob_step_grass" : "rob_step_sand") : Winter && HasClips(OzL10Life.StepSnow) ? OzL10Life.StepSnow : "rob_step_sand";
                 if (stepTokens < 1f || !OnScreen(w.pos, 0.02f)) continue;                                   // audio_v2: on screen, 12 steps / s at most
                 if (stepAllowed.Contains(o.Id))
                 {
@@ -2994,8 +3015,8 @@ namespace OpenZ
             musicA.lp.cutoffFrequency = musicB.lp.cutoffFrequency = 900f;
         }
 
-                                                                               
-                                                                                                
+
+
         internal static System.Collections.IEnumerator CheckMenuOutput(AudioSource source, AudioClip expected)
         {
             if (!source || !expected || Application.isBatchMode) yield break;
@@ -3106,8 +3127,8 @@ namespace OpenZ
                 float hold = danger == Danger.Calm ? 5f : danger == Danger.Attacking ? 7f : 3f;
                 if (pending != danger && now - pendingSince >= debounce && now - switchedAt >= hold) { danger = pending; switchedAt = now; SwitchMusic(); }
                 else if (musicDef == null) SwitchMusic();
-                                                                                                                              
-                                                                                                                                         
+
+
                 // bigger wave (see AlarmBurst); a dip in the danger no longer re-arms it
                 bool alarmOn = LoopActive("fortalarm");
                 if (danger == Danger.Fort && ourFort.Count > 0)
@@ -3140,7 +3161,7 @@ namespace OpenZ
         {
             if (!MusicOn || game == null) return;
             if (OzUeHooks.MenuMusic) { if (musicDef == null || musicDef.id != "mus_menu") StartMenuMusic(); return; }   // 1.2 item 6: the main menu's music in the Unit editor's playground (View/OzUnitEditor.cs turns this scene's MusicCore off)
-            if (MusicV3Owns) return;   /* music_v3: MusicCore owns the in-game music */ string lv = MusicLv;
+            if (MusicV3Owns || AdaptiveMusicOwns) return; string lv = MusicLv;
             SoundEventDef d; int idx = -1;   /* music_v2: the playlist picks */
             if (danger == Danger.Fort || (finalPush && danger != Danger.Calm)) { d = Def("mus_fort_danger"); if (!MusicPlaylistOn(d)) idx = City ? 1 : 0;   /* music_v2 */ }
             else d = Def(danger == Danger.Attacking ? "mus_" + lv + "_attacking" : "mus_" + lv + "_calm");
@@ -3214,10 +3235,14 @@ namespace OpenZ
             float wDay = 1f - Ramp(t, 0.26f, 0.32f) + Ramp(t, 0.86f, 0.94f);
             float wNight = Ramp(t, 0.42f, 0.50f) - Ramp(t, 0.86f, 0.94f);
             float wDusk = Mathf.Clamp01(1f - wDay - wNight);
-            bool jungleBeds = Jungle && HasClips("amb_l16_day") && HasClips("amb_l16_swamp") && HasClips("amb_l16_night");
-            if (City) { Bed("amb_l17_day", wDay + wDusk); Bed("amb_l17_night_fog", wNight); }
+            string convertedBiome = Experimental.OzAiTerrainV5.BiomeAmbience ? game.ConvertedV5Biome : null;
+            bool cityAmbience = City || convertedBiome == "city";
+            bool jungleAmbience = Jungle || convertedBiome == "jungle";
+            bool volcanicAmbience = Volcanic || convertedBiome == "volcanic";
+            bool jungleBeds = jungleAmbience && HasClips("amb_l16_day") && HasClips("amb_l16_swamp") && HasClips("amb_l16_night");
+            if (cityAmbience) { Bed("amb_l17_day", wDay + wDusk); Bed("amb_l17_night_fog", wNight); }
             else if (jungleBeds) { Bed("amb_l16_day", wDay * OzJungleLife.DayBedShare); Bed("amb_l16_swamp", wDusk); Bed("amb_l16_night", wNight); }   // level 16: the jungle by day, the swamp at dusk, the jungle night
-            else if (Volcanic)
+            else if (volcanicAmbience)
             {   // level 7: its own beds; until they are in, only the plain wind of the desert dusk (no insects, no night crickets)
                 if (HasClips("amb_l07_day") && HasClips("amb_l07_night")) { Bed("amb_l07_day", wDay + wDusk); Bed("amb_l07_night", wNight); }
                 else Bed("amb_l02_dusk", 1f);
@@ -3227,7 +3252,7 @@ namespace OpenZ
             if (now > nextAmbSort)
             {
                 nextAmbSort = now + 1f;
-                string riverEv = City ? "amb_l17_harbour" : "amb_l02_river";
+                string riverEv = cityAmbience ? "amb_l17_harbour" : "amb_l02_river";
                 var near = waterEmitters.Select((p, i) => (p, i)).OrderBy(x => (x.p - lp).sqrMagnitude).Take(maxRiverEmitters).Select(x => x.i).ToHashSet();
                 for (int i = 0; i < waterEmitters.Count; i++) { string k = "water:" + i; if (near.Contains(i)) { if (!LoopActive(k)) StartLoop(k, riverEv, waterEmitters[i]); } else StopLoop(k, 2f); }
                 if (game.level == "L16" && HasClips("amb_l16_stream"))
@@ -3246,24 +3271,24 @@ namespace OpenZ
             Vector3 Around(float r0, float r1) { var a = UnityEngine.Random.insideUnitCircle.normalized * UnityEngine.Random.Range(r0, r1); var p = lp + new Vector3(a.x, 0, a.y); p.y = game.GroundY(p.x, p.z) + 2f; return p; }
             bool night = wNight > 0.5f, day = wDay > 0.5f;
             bool critters = AmbientLife.I;                                                             // the critters package calls its own eagles / gulls
-            if (Jungle && HasClips("amb_l16_bird_call"))
+            if (jungleAmbience && HasClips("amb_l16_bird_call"))
             {   // level 16: bird calls from the trees by day, an insect swell now and then (no sand gust, no desert crow)
                 if (now > nextCrow) { nextCrow = now + UnityEngine.Random.Range(12f, 26f); if (!night && !OzJungleLife.BirdsAway) Play("amb_l16_bird_call", Around(15f, 45f) + Vector3.up * 6f, -1); }
                 if (now > nextGust) { nextGust = now + UnityEngine.Random.Range(30f, 60f); Play("amb_l16_insect_swell", lp, -1); }
             }
-            else if (Volcanic)
+            else if (volcanicAmbience)
             {   // level 7: a far rumble now and then (the lava bed itself is OzLava's); no sand gust, no crow, no owl, no hare
                 if (now > nextGust) { nextGust = now + UnityEngine.Random.Range(35f, 75f); if (HasClips("amb_l07_rumble")) Play("amb_l07_rumble", lp, -1); }
                 if (now > nextCritter) { nextCritter = now + UnityEngine.Random.Range(20f, 40f); if (HasClips("amb_l07_hut_critters") && L07HutAnimals.LiveHutNear(lp, 40f * 40f + 900f, out var hutAt)) Play("amb_l07_hut_critters", hutAt, -1); }   // the animals of the nearest standing hut, as the desert's branch below
             }
-            else if (!City)
+            else if (!cityAmbience && convertedBiome != "jungle")
             {
                 if (now > nextGust) { nextGust = now + UnityEngine.Random.Range(12f, 30f); if (!night) Play("amb_l02_sand_gust", lp, -1, 1f, 1f); }
                 if (now > nextCrow) { nextCrow = now + UnityEngine.Random.Range(15f, 20f); if (!critters && day && UnityEngine.Random.value < 0.34f) Play("amb_l02_crow", Around(15f, 40f), -1); }
                 if (now > nextOwl) { nextOwl = now + UnityEngine.Random.Range(40f, 90f); if (night) Play("amb_l02_owl", Around(25f, 60f), -1); }
                 if (now > nextCritter) { nextCritter = now + UnityEngine.Random.Range(20f, 40f); var h = huts.OrderBy(p => (p - lp).sqrMagnitude).FirstOrDefault(); if (huts.Count > 0 && (h - lp).sqrMagnitude < 40f * 40f + 900f) Play("amb_l02_hut_critters", h, -1); }
             }
-            else
+            else if (cityAmbience)
             {
                 if (now > nextGust) { nextGust = now + UnityEngine.Random.Range(15f, 35f); Play("amb_l17_wind_gust", lp, -1, 1f, 0.84f); }
                 if (now > nextGull) { nextGull = now + UnityEngine.Random.Range(20f, 45f); if (!critters && day && waterEmitters.Count > 0) Play("amb_l17_gulls", waterEmitters.OrderBy(p => (p - lp).sqrMagnitude).First() + Vector3.up * 8f, -1); }
@@ -3291,7 +3316,7 @@ namespace OpenZ
             var nl = NightLights.I;
             if (!nl || nl.Fixtures == null) { StopPrefix("srch:", 1f); StopPrefix("flood:", 1f); return; }
             var lp = ListenerPos;
-                                                                                                                                       
+
             // lights qualified, so no searchlight / flood hum and no faulty-lamp crackle ever played); a faulty lamp mid-dip still counts
             var lit = nl.Fixtures.Where(f => f != null && f.Level > 0.5f && (f.Out > 0.5f || (f.Faulty && f.Damage < 2 && !f.GlassBroken)) && (f.Head || f.Root)).ToList();
             Vector3 P(NightFixture f) => (f.Head ? f.Head : f.Root).position;
@@ -3347,7 +3372,7 @@ namespace OpenZ
             AmbientLife.AudioEvent -= OnCritter;
             if (CombatAudio.VoiceRoute == (Func<string, string[], float, bool, bool?>)RouteVoice) CombatAudio.VoiceRoute = null;
             if (CombatAudio.Play2DRoute == (Func<string, float, bool>)Route2D) CombatAudio.Play2DRoute = null;
-                                                                                                                                          
+            // audio_v2: the HUD click stays "ui_click" (CombatAudio.Play2D boots a director for ui_* names; "enter" was a boarding thump)
         }
 
         /// <summary>Door event by door style (FactoryDoorSpec): robot factory split doors, vehicle factory roller shutter, fort gate.</summary>
@@ -3392,7 +3417,7 @@ namespace OpenZ
             switch (e.id)
             {
                 case FlagView.SndCapture: case FlagView.SndGained: Owned(e.id); break;
-                case FlagView.SndRaise: Play(FlagView.SndRaise, e.position, e.objectId); break;                                                                     
+                case FlagView.SndRaise: Play(FlagView.SndRaise, e.position, e.objectId); break;
                 case FlagView.SndZoneLost: UI("ter_zone_lost"); break;
                 case FlagView.SndBuilding: Play("bld_building_captured", e.position, e.objectId); break;
             }
@@ -3435,8 +3460,8 @@ namespace OpenZ
             return n;
         }
 
-                                                                                                                                      
-                                                                                                                                                    
+        /// <summary>Markdown table: every coverage event -> owner, clips, triggers, plays. FAIL = no clip or never heard; WARN = only
+        /// stand-ins or only heard in the sweep; n/a = the other level, or silent by design (reason given). includeAll lists every event.</summary>
         public string CoverageReport(bool includeAll = false)
         {
             var sb = new StringBuilder();
@@ -3513,11 +3538,11 @@ namespace OpenZ
             sweeping = false;
         }
 
-                                                                                               
-                                                                                                                                      
-                                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                              
+
+
+        /// <summary>Fires EVERY event of the table once through its real playback path (AudioDirector one-shot, loop or Alan / Rachel
+        /// gaps and the music toggle bypassed, checks that a source really started with a non-zero volume, and writes one row per event
+        /// to reportPath: audio / n/a (legacy_match silent, mixer rule) / FAIL + why; the last column says who triggers it in play.</summary>
         public System.Collections.IEnumerator FireEveryEvent(string reportPath, float gap = 0.15f)
         {
             if (!Loaded) { Debug.LogWarning("[AudioDirector] coverage test: " + TablePath + ".json is not loaded"); yield break; }
@@ -3614,7 +3639,7 @@ namespace OpenZ
     public class AudioImpactRelay : MonoBehaviour
     {
         public string eventId, splashId; float last; bool splashed;
-                                                                                                                                 
+        // Now one budget per body root (a ragdoll, a debris piece): >= 0.2 s apart, at most 6, and bone-on-bone contacts ignored
         // Now one budget per body root (a ragdoll, a debris piece): >= 0.2 s apart, at most 6, and bone-on-bone contacts ignored
         static readonly Dictionary<int, (float last, int n)> perRoot = new Dictionary<int, (float, int)>();
         const float RootGap = 0.2f; const int RootMax = 6;
@@ -3628,7 +3653,7 @@ namespace OpenZ
             int rid = root.GetInstanceID();
             if (perRoot.TryGetValue(rid, out var st) && Time.time - st.last > 3f) st = (0f, 0);         // pooled ragdolls: a new fall, a new budget
             if (st.n > 0 && (Time.time - st.last < RootGap || st.n >= RootMax)) return;
-                                                                                                                                  
+
             // chunks): at most EventMax impacts of one event in any EventWindow seconds
             if (!perEvent.TryGetValue(eventId ?? "", out var q)) perEvent[eventId ?? ""] = q = new Queue<float>();
             while (q.Count > 0 && Time.time - q.Peek() > EventWindow) q.Dequeue();

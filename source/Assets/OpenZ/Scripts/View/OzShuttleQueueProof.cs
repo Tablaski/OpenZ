@@ -6,30 +6,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                                  
-                            
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                              
-                                                                                                                       
-                                                                                                                        
-                                                                                                                                            
-                                                              
-                                                                                                                                               
-                                                
-                                                                                                                             
-                                                                                                                                                
-                                                                                                                                               
-                                                                                     
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                                         
-               
-                                                                                                                             
-                  
+    /// <summary>
+    /// K410 Play proof (rule DV125: the shuttle flies the whole Shift queue; the route drawing View/SelectionOverlay.ShuttleQueue.cs), on level
+    /// 16 in Play (menu OpenZ/V1.1/Shuttle: K410 Route Proof, Editor/OzShuttleQueueMenu.cs). Counted PASS / FAIL lines and full-screen pictures
+    /// from the normal RTS camera at 70 m. Set-up as K387's proof: the computer player's orders removed, the other teams hold their fire, 60 fps.
+    /// <list type="bullet">
+    /// <item>Flight 1 (morning, day clock 0.10 held): from P0 the ship gets a 3-point route A, B, C (one SEND_WAYPOINTS, what a Shift queue
+    /// sends), selected, its route kept shown. Pictures K410_route3_day_70m (on its way to A: A and B up in the air, C on the ground),
+    /// K410_route3_after_A_day_70m (A passed: B in the air, C), K410_route_landed_day_70m (down at C).</item>
+    /// <item>Flight 2 (night, day clock 0.62 held): back from C through B2 and A2 to P0, K410_route3_night_70m.</item>
+    /// <item>Flight 3 (day): a one-point order to D, then a Shift point E added while it flies (the click's own append,
+    /// View/OzShuttleQueueInput.cs): it flies through D in the air and lands at E. Picture K410_shift_append_day_70m (the Shift point shown
+    /// as it is added: D in the air, E on the ground).</item>
+    /// <item>Q1 every middle point flown through in the air: the world's pass list (ZWorld.ShuttlePasses) has each point, within 3.5 m, at the
+    /// cruise height (lift 1), cruising.</item>
+    /// <item>Q2 no descent, landing or hover before the last point; exactly one landing per route, on its last point.</item>
+    /// <item>Q3 the drawing, every frame it shows: each middle point drawn in the air over its ground spot (its x / z within 0.05 m, its height
+    /// over the drawn ground between the cruise height - 1.5 m and + 3 m (a tree under it lifts it)), a ring under each; the legs between them
+    /// level (off the straight line at most 0.3 m where nothing lifted them).</item>
+    /// <item>Q4 the last leg: it ends on the last point on the ground (0.05 m) and never rises on the way down (K387's counter).</item>
+    /// <item>Q5 the landing mark's landing look only at the last point: the ship comes down once per route, at its last point.</item>
+    /// <item>Q6 the Shift point added in flight: the list sent = the route still to fly + the new point; D flown through in the air, landed at E.</item>
+    /// </list>
+    /// <see cref="Folder"/>
+    /// </summary>
     [DefaultExecutionOrder(150)]                                                                         // after the input (Update), before the overlay (205)
     public sealed class OzShuttleQueueProof : MonoBehaviour
     {
@@ -51,9 +51,9 @@ namespace OpenZ
             new GameObject("OzShuttleQueueProof").AddComponent<OzShuttleQueueProof>();
         }
 
-                                                                                                                                              
-                                                                                                                                              
-                         
+        // level 16, open ground east of the robot factory (K387's proof ground; P0 and C are K387's landing spots): the run-up, the day route
+        // (A, B in the air, landing at C), the night route back (B2, A2 in the air, landing at P0), the one-point order D (= C) and the Shift
+        // point E (= P0)
         static readonly Vector2 A = new Vector2(150, -78), B = new Vector2(171, -104), B2 = new Vector2(158, -106), A2 = new Vector2(140, -95), Focus = new Vector2(150, -92),
                                 P0o = new Vector2(118, -82), Co = new Vector2(180, -82);
         // K420: the landing points as the run found them landable (View/OzProofLandSpot.cs: P0 lies over water, C is 'blocked' on today's level 16)

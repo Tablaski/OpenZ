@@ -5,57 +5,57 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                              
-                                                                                      
-                                                                                                                                               
-                                                                                                                                            
-                                                                                             
-                            
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                         
-                                                
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                                
-                                                                                                                               
-                                                                                                                                                    
-                                                                                               
-                                                                                                                                                
-                                                                              
-               
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                                    
-                                                                                                                                               
-                                              
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                           
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                            
-                                                                                                                        
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                     
-                  
+
+    /// <summary>
+    /// 1.4 rule DV171 EXIT DRIVER (Sim/ZObject.VehicleExit.cs), the look: the driver of a light, medium or heavy tank or the mech JUMPS off it.
+    /// View only, nothing here touches the rules. The sim lets him out in one tick, puts the robot on the first free spot beside the hull and
+    /// holds him as getting out for ZObject.DriverOutHoldTicks of his vehicle: the moment this view's figure touches the ground. The vehicle is
+    /// emptied and stopped in that same tick (DV79); its gun goes quiet in the view at once (View/OzVehicleQuiet.cs) and, vehicle_exit_jump2,
+    /// its drawn hull and turret stop in that frame too (View/UnitView.QuietStop.cs).
+    /// The first jump kit's look failed in Unity: a knee bent sideways by code, cuts, a speed kink): the
+    /// simple way, the robot's OWN clips only (no knee, hip or spine turned by code), at 1x:
+    /// <list type="bullet">
+    /// <item>
+    /// His own gun is out of sight from the show to the landing's
+    /// squat; at the squat's bottom (<see cref="HatchLandDownSec"/> after the touch) it is in his right hand again (its own palm socket: in his
+    /// hand from the first frame, never in the air) and he brings it up: his pose blends from the landing's squat into his armed idle over
+    /// <see cref="HatchGunUpSec"/> while his legs stand up, with a short gun-ready sound; from then on nothing hides it again (Place's old
+    /// "drawn after 86 % of the walk out" rule is not his any more), and at the hand-over his own model's gun is checked
+    /// (<see cref="HatchGunHandOver"/>).</item>
+    /// <item>vehicle_exit_jump3: the lid is KICKED open in <see cref="HatchKickSec"/> from the frame the view learns of the exit (its own open
+    /// sounds; StepRig's rate for this rig, HatchLidOpenTime); he shows at full size at <see cref="HatchKickShowFrac"/> of the kick (or, with a
+    /// commander drawn in the hatch, in the click's frame, swapped for him), already crouched: his own crouch clip (HatchCrouchClips: the
+    /// deepest real human crouch on his rig) as deep as the push needs, the root placed so his soles stand on the drawn rim;</item>
+    /// <item>he holds the crouch <see cref="HatchCrouchHolds"/> s (the lid's last swing; his whole figure leaning back a little over his planted
+    /// soles), then the push (<see cref="HatchPushSec"/> 0.09 s, his soles PLANTED on the drawn rim): his whole figure swings forward about his
+    /// soles to upright while his crouch clip straightens his legs to standing (only the root is turned; the legs are the clip's own), both from
+    /// rest at a constant rate of change, solved so his hips leave at exactly the arc's take-off velocity, mostly UP (no kink); a jump that needs
+    /// a deeper crouch than his clip has or more than <see cref="HatchJumpMaxUpMps"/> up waits crouched longer (the same touch);</item>
+    /// <item>ONE ballistic arc of his hips under real gravity (<see cref="HatchJumpGravity"/>) with ONE forward somersault in the air above and
+    /// beside the hull: the whole figure turned 360 deg about his hips, starting at the push's swing rate and at rest again at
+    /// <see cref="HatchFlipEndFrac"/> of the flight (upright); the legs tuck in (the same clip, <see cref="HatchAirTuckM"/>) and straighten for the
+    /// touch; his feet touch 2-3.5 m out beside the vehicle exactly at the rules' hold;</item>
+    /// <item>his knees take the impact (the same clip down <see cref="HatchLandDepthM"/> in <see cref="HatchLandDownSec"/>), he stands up on it
+    /// (<see cref="HatchLandRiseSec"/>) and walks to his robot's spot.</item>
+    /// </list>
+    /// The landing: on free ground on his side of the hull, toward his robot's spot; the plan tests his body (head, chest, hips, hands, knees,
+    /// ankles, toes, soles, measured on his own rig in the three poses) along the crouch, the push and the arc against every drawn part of the
+    /// vehicle (<see cref="HatchSolid"/>: each part's mesh as 0.1 m columns in its own space; the lid at its open pose) and the buildings and flags
+    /// within 12 m; blocked: a shorter crouch (a higher jump, the same touch), another take-off point on the rim, another direction, a landing
+    /// farther out; none clear: the best one.
+    /// vehicle_exit_jump3 (Unity E2b: the V2 look read as a TUMBLE off the hull's edge, his hips only 0.13-0.27 m over the take-off, 1.6-2.3 m/s
+    /// up and 3-5 m/s out, and he waited in the hatch 0.25-0.36 s): a real LEAP. The lid is KICKED open (<see cref="HatchKickSec"/>, its own
+    /// open sounds), he shows already crouched as it opens (<see cref="HatchKickShowFrac"/>), the push is short and strong
+    /// (<see cref="HatchPushSec"/> 0.09 s) from a deep crouch of his OWN clip (<see cref="HatchCrouchClips"/>: the deepest real human crouch
+    /// found on his rig at the plan, both feet planted, read from his own controller: grab_stand_L on the BS-01 rigs, a squat down to 129 deg
+    /// of knee and back up; jump_takeoff where a rig has nothing deeper), the take-off mostly UP (about 3.5 m/s up, 2 m/s out: his hips rise
+    /// 0.6 m on the tanks, 0.4 m on the mech), the somersault in the air above and beside the hull, the landing 2-3.5 m out, absorbed by
+    /// the same clip's squat. No knee, hip or spine is turned by code. The planner's clearance is the Play check's cut rule
+    /// (<see cref="HatchMarginFor"/>) on the same body points (every bone of his skin and every bone segment's middle).
+    /// The hull destroyed (or driven again) while he is inside or crouched: the same jump at once (<see cref="HatchBailJump"/>); killed in the
+    /// hatch or the air: his own model takes the figure's place and dies there (the arc's velocity carried on); paused: the figure stands still;
+    /// the game over with its clock stopped: the jump ends on the real clock. Selection, shots, blasts and flames follow the figure.
+    /// </summary>
     public partial class BoardingView
     {
         /// <summary>DV171 look: always on (the jump is the only way out of the light, medium and heavy tank and the mech; AudioDirector leaves its
@@ -74,12 +74,12 @@ namespace OpenZ
         /// (off: the stand-up on his crouch clip with the gun already in his hand, then the walk's own cross-fade), the gun-ready sound's gain.</summary>
         public static float HatchGunUpSec = 0.30f, HatchGunSoundGain = 0.55f;
         public static bool HatchGunBlendOn = true;
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                                      
+        /// <summary>vehicle_exit_gun proof counters: guns brought up after a landing, of them with no gun found on the figure, gun-ready sounds
+        /// played; hand-overs checked, of them with his model's gun object switched off (switched on there), with no gun found on his model, and
+        /// with a gun renderer of his model off after the hand-over (counted only: ShowLive puts back exactly what was drawn at the click).</summary>
         public static int HatchGunsUp, HatchGunsMissing, HatchGunSounds, HatchGunHandOvers, HatchGunHandObjOn, HatchGunHandNoGun, HatchGunHandRendOff;
-                                                                                                                                               
-                                                                                                    
+        /// <summary>vehicle_exit_gun review 2: landings whose whole stand-up one long frame stepped past (4x game speed, a hitch): the gun was
+        /// brought up in that frame, before the walk on (never left to Place's old rule).</summary>
         public static int HatchGunsLate;
         /// <summary>vehicle_exit_jump3: the crouch held after he shows (s), tried in this order by the planner (the first: the lid fully open as the
         /// push starts; a later push = a shorter, lower flight with the same touch).</summary>
@@ -98,8 +98,8 @@ namespace OpenZ
         /// <summary>Gravity (m/s2 of the game's metres: 8 Zod px = 1 m = 1 Unity unit); the take-off's upward speed at most (a longer time to the
         /// touch: he waits crouched longer); the jump at once off a destroyed hull starts at least this fast upward, its flight at most HatchJumpBailMaxSec.</summary>
         public static float HatchJumpGravity = 9.81f, HatchJumpMaxUpMps = 4.2f, HatchJumpMinUpMps = 1.0f, HatchJumpBailMaxSec = 1.0f;
-                                                                                                                                                    
-                                                                                                                                                           
+        /// <summary>Review round 2 (his soles slid along the rim in the push): the push swings his whole figure about his planted soles from a lean
+        /// back of at most this much (deg) in the crouch to upright at the take-off; a jump that needs more is not taken while another is clear.</summary>
         public static float HatchLeanMaxDeg = 20f;
         /// <summary>The somersault: upright again at this part of the flight; the legs bend in over the first HatchTuckFrac and straighten over the last.</summary>
         public static float HatchFlipEndFrac = 0.85f, HatchTuckFrac = 0.15f;
@@ -125,25 +125,25 @@ namespace OpenZ
         public static float HatchJumpLimbM = 0.10f, HatchJumpClearM = 0.03f, HatchRimMarginM = 0.12f, HatchSkinM = 0.02f, HatchHandExtraM = 0.06f;
         public static float HatchHoleM = 0.42f, HatchHoleUpM = 0.30f, HatchHoleDownM = 0.05f, HatchSolidCellM = 0.10f;
         public static int HatchJumpMaxTries = 900; public static float HatchJumpMaxMs = 80f, HatchJumpMaxMsNoClear = 120f;
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                        
+        /// <summary>Fix round 4 (review: a plan cut short by its time could take a cut): HatchJumpMaxMs ends the search for an arc clear by
+        /// HatchJumpClearM more once a clear arc is in hand (that one is taken: no cut); with none in hand yet the search goes on up to
+        /// HatchJumpMaxMsNoClear (the arc model needs at most 56 arcs: about 19 ms on the editor's Mono, tools/budget_harness.py).</summary>
+        /// <summary>Fix round 4 (review: the planner's budget with 47 points a pose): HatchSolid.Gap is exact up to this far (m) over a point's
+        /// margin and HatchClear reports at most this (every decision of the plan lies below it: 0 and HatchJumpClearM), which lets HatchClear
+        /// skip a point's test while a lower bound of its distance stays over it: the same plan with a fraction of the tests.</summary>
         static float HatchGapExact => Mathf.Max(0.05f, HatchJumpClearM + 0.02f);
-                                                                                                                                                   
-                                                                                                                           
+        /// <summary>Proof (since HatchExitStatsReset): HatchClear's gap tests made and skipped by its bound; the click frames' plans (ms: his rig,
+        /// the solids and the arcs) at most, and how often a plan ran out of HatchJumpMaxTries / HatchJumpMaxMs.</summary>
         public static int HatchClearTests, HatchClearSkipped, HatchPlanBudgetHits; public static float HatchPlanMsMax;
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                             
-                                                      
+        /// <summary>Fix round 4 (review: at the editor's ~30 fps a show one frame after its planned moment re-ran the plan and the check then
+        /// skipped the leap row): the show is a slip (planned again) only when it comes later than its planned moment by more than this frame's
+        /// step + HatchSlipFrameExtraSec, at least HatchSlipMinSec and at most HatchSlipMaxTolSec (a real slip: another figure on the rim, a
+        /// commander still drawn, a hitch).</summary>
         public static float HatchSlipMinSec = 0.03f, HatchSlipFrameExtraSec = 0.01f, HatchSlipMaxTolSec = 0.06f;
         /// <summary>vehicle_exit_jump3: the one clearance rule (the plan and the Play check's cut count): a body point named `bone` (a bone of his
         /// skin, or the middle of the segment to its parent: that bone's name) must keep this far (m) from every solid. A hand: HatchHandExtraM more.</summary>
         public static float HatchMarginFor(string bone) => HatchJumpLimbM + (HatchIsHand(bone) ? HatchHandExtraM : 0f);
-                                                                                                                                          
+        /// <summary>A hand or finger bone (by its Mixamo / humanoid name: "Hand", "Thumb", "Index", "Middle", "Ring", "Pinky").</summary>
         public static bool HatchIsHand(string bone)
         {
             if (string.IsNullOrEmpty(bone)) return false;
@@ -164,10 +164,10 @@ namespace OpenZ
 
         enum JumpPhase { Inside, Crouch, Push, Air, Land, Walk }
 
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                                
-                                                         
+        /// <summary>Proof: one record per driver let out (the Play check reads it): the plan (s of game time from the click: shows, takes off,
+        /// touches; the flight, the apex of his hips above the take-off, the landing's distance, the turn off the line to his robot, the least
+        /// clearance and what it was against) and what was drawn (the touch, the frames of the take-off and landing sounds, the turn drawn, the
+        /// size drawn, the tilt at the touch).</summary>
         public sealed class HatchJumpRec
         {
             public int robotId, vehicleId, index; public string type = "", plan = "", clips = "", worst = "";
@@ -185,8 +185,8 @@ namespace OpenZ
             /// <summary>The crouch held and the push (s), the take-off velocity (out, up; m/s), the legs' straightening at the take-off (jump_takeoff's
             /// normalized time), the knee bend and the stand-up (s), his ankle over the sole standing (m, measured on his rig at the plan).</summary>
             public float crouchSec, pushSec, vhMps, vy0Mps, legsAtTakeoff, landDownSec, landRiseSec, landSec, ankle0;
-                                                                                                                                               
-                                                                                                                                                                
+            /// <summary>Review round 2: the crouch's lean back over his planted soles (deg), the push's swing rate at the take-off (deg/s, the
+            /// somersault's start), his legs' straightening in the push and the most his clip has (m), the flight shortened for his legs (s; 0: not).</summary>
             public float leanDeg, swingDegps, riseM, riseMaxM, waitedSec;
             /// <summary>The arc's velocity handed to his death in the air (m/s; zero: none).</summary>
             public Vector3 deathCarry;
@@ -199,20 +199,20 @@ namespace OpenZ
             /// [0] and right [1] knee, the shank's direction (knee -> ankle) in the thigh bone's own frame in his idle's first frame, and the pelvis's
             /// side axis (left -> right thigh) in that frame; kneeRefOk: read on his rig.</summary>
             public readonly Vector3[] kneeShank = new Vector3[2], kneeSide = new Vector3[2]; public bool kneeRefOk;
-                                                                                                                                                 
-                                                                                                                                                  
-                                                         
+            /// <summary>vehicle_exit_gun: the frame his gun came back to his hand and its time after the touch (s), the gun object's name on the
+            /// figure ("" none found), the gun-ready sound; at the hand-over: the frame, his model's gun found, its object switched on there, its
+            /// renderers drawn / off after it.</summary>
             public int gunUpFrame = -1, handFrame = -1, handRendOn, handRendOff; public float gunUpAfterTouch = -1f; public string gunName = ""; public bool gunSound, handGunFound, handObjOn;
-                                                                                                                                                              
+            /// <summary>vehicle_exit_gun review 2: one long frame stepped past his whole stand-up; the gun came back in that frame (HatchGunsLate).</summary>
             public bool gunLate;
         }
-                                                                                     
+        /// <summary>Proof: the jump records by robot id (cleared past 64).</summary>
         public static readonly Dictionary<int, HatchJumpRec> HatchJumps = new Dictionary<int, HatchJumpRec>();
-                                                                                        
+        /// <summary>Proof counters (since <see cref="HatchExitStatsReset"/>).</summary>
         public static int HatchExitsPlanned, HatchJumpsTaken, HatchExitLandings, HatchTakeoffSounds, HatchJumpsLate, HatchExitBails, HatchEntersHeld, HatchEntersReleased,
                           HatchExitDeaths, HatchCommandersTaken, HatchLidsShut, HatchShotsOnFigure, HatchBlastsOnFigure, HatchFlamesOnFigure, HatchExitGroundSteps;
         public static int HatchCommandersSwapped, HatchDeathCarries, HatchDeathCarriedBodies; public static Vector3 HatchExitLastDeathCarry;
-                                                                                              
+        /// <summary>Proof: the last plan's line; the last held boarding's wait (s).</summary>
         public static string HatchExitLastPlan = "";
         public static float HatchEnterLastHold;
 
@@ -248,22 +248,22 @@ namespace OpenZ
             public bool ok, cached; public string push, air, land; public float ankle0, landLen = 0.47f, reach = 1.5f, ntDeep = 0.5f, ntTop = 1f, range;
             public HatchPose crouch = new HatchPose(), straight = new HatchPose(), airP = new HatchPose();
             public readonly float[] ext = new float[HatchPathN];
-                                                                                                                                                            
+            /// <summary>Review round 2: his hips over his sole point (his frame) at the same times of his crouch clip (the push's pose, planted).</summary>
             public readonly Vector3[] hos = new Vector3[HatchPathN];
             public readonly HatchPose[] path = new HatchPose[HatchPathN];
             public string why = "";
-                                                                                                           
+            /// <summary>vehicle_exit_jump3: the knee row's reference in his idle (HatchKneeRef).</summary>
             public readonly Vector3[] kneeShank = new Vector3[2], kneeSide = new Vector3[2]; public bool kneeOk;
             public HatchBody() { for (int k = 0; k < HatchPathN; k++) path[k] = new HatchPose(); }
         }
         /// <summary>vehicle_exit_jump3: the samples of his crouch clip's rise read at the plan; the samples of each candidate clip searched.</summary>
         const int HatchPathN = 9, HatchScanN = 17;
 
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                            
+        /// <summary>One jump (review round 2: his soles planted on P through the crouch and the push): the take-off point P (his sole point), his
+        /// hips in the crouch (h0: leaning back `lean` deg about P), at the take-off (hEnd: upright, his legs straightened `rise` m) and at the
+        /// touch (hT), the take-off velocity v0 (= his hips' velocity at the push's end: the swing's rate omega rad/s about the flip axis and the
+        /// legs' straightening, both from rest), the flat direction, the flight T and the push tp (s); need: the straightening the arc asked for
+        /// (more than his clip has: the plan waits crouched longer); b: his body.</summary>
         sealed class HatchArc { public Vector3 P, h0, hEnd, hT, v0, dir; public float T, tp, lean, rise, need, omega; public HatchBody b; }
 
         sealed class HatchExit
@@ -292,8 +292,8 @@ namespace OpenZ
             g != null && r != null && !g.enter && !g.demo && g.seatK < 0 && r.mode == Mode.Roof && r.lid && r.obj != null && r.obj.IsHatchVehicle;
 
         // ------------------------------------------------------------------ the plan (StartExit, after BuildExit)
-                                                                                                                                                     
-                                                                                                                                 
+        /// <summary>StartExit, after BuildExit: the timeline on the click's clock (the lid, a commander in the hatch swapped for him in this frame),
+        /// his poses measured on his rig, the jump planned; BuildExit's keys replaced by the walk on from the landing.</summary>
         void HatchExitPlan(Ghost g, Rig r)
         {
             if (!HatchExitFor(g, r)) return;
@@ -385,8 +385,8 @@ namespace OpenZ
             return lidOpenTime;
         }
 
-                                                                                                                                      
-                                                                                                                                                            
+        // ------------------------------------------------------------------ his rig: his own clips' poses, measured once at the plan
+        /// <summary>A bone of the figure: the Animator's human bone, else by name (any "prefix:" and a "mixamorig" prefix dropped, case ignored).</summary>
         static Transform HatchBone(GameObject go, Animator a, HumanBodyBones hb, string name)
         {
             if (a && a.isHuman && a.avatar) { var t = a.GetBoneTransform(hb); if (t) return t; }
@@ -453,8 +453,8 @@ namespace OpenZ
                     HatchSample(a, Clip(a, "idle"), 0f);
                     b.ankle0 = Mathf.Min(L(b.footL.position).y, L(b.footR.position).y);
                     standH = L(b.hips.position).y;
-                                                                                                                                                    
-                                                                                                                                                          
+                    // vehicle_exit_jump3, the knee row's reference (J1j): his own idle pose on his rig (the BS-01 rig's left knee is drawn 16.5 deg
+                    // bent at rest, its kink 44.5 deg off the side axis): each shank's direction and the pelvis's side axis in the thigh bone's own frame
                     if (thL && thR && knL && knR && spine)
                     {
                         var U = (spine.position - b.hips.position).normalized; var S = Vector3.ProjectOnPlane(thR.position - thL.position, U).normalized;
@@ -544,9 +544,9 @@ namespace OpenZ
             return b;
         }
 
-                                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                            
+        /// <summary>Fix round 4 (review: his rig was read again at every click, about 80 Animator samples in the click's frame): his rig's measure
+        /// by his figure's make; a figure of the same make (the same controller, avatar, skin, points, size and crouch knobs) takes it from here,
+        /// only his own bones looked up (they are his figure's). Proof: HatchBodyCacheHits / HatchBodyCacheReads.</summary>
         static readonly Dictionary<string, HatchBody> HatchBodyCache = new Dictionary<string, HatchBody>();
         public static int HatchBodyCacheHits, HatchBodyCacheReads;
         static string HatchBodyKey(Ghost g, Animator a, SkinnedMeshRenderer sk, HatchBody b)
@@ -565,7 +565,7 @@ namespace OpenZ
             to.crouch = to.path[0]; to.straight = from.straight; to.airP = from.airP;
         }
 
-                                                                                                                                                                     
+        /// <summary>vehicle_exit_jump3: the knee row's reference of his rig (his own idle pose, HatchMeasure) handed to his record (the Play check's J1j).</summary>
         static void HatchKneeRef(HatchBody b, HatchJumpRec rec)
         {
             if (b == null || rec == null) return;
@@ -621,12 +621,12 @@ namespace OpenZ
             if (u > 1f - HatchTuckFrac) return Mathf.Lerp(tuck, top, (u - (1f - HatchTuckFrac)) / HatchTuckFrac);
             return tuck;
         }
-                                                                                                                                          
-                                                                                                                                                     
-                                                                                                                                                     
-                                                                                                                                              
-                                                                                                                                                     
-                                                                                                              
+        /// <summary>The jump from his sole point P (planted on the rim) to his hips at the touch (hT) in T s of flight after a tp s push.
+        /// vehicle_exit_jump3: the push ends upright with his legs STRAIGHT (standing: hEnd = P + his hips over his soles at the clip's top, fixed),
+        /// so v0 = (hT - hEnd + g T^2 / 2 up) / T; the push is his whole figure swung forward about P (the flip axis) from a lean back of `lean` deg
+        /// and his legs straightened from `rise` m below standing (his own crouch clip), both as x^2 of the push's time (rest at its start, a
+        /// constant rate of change: no kink), solved so that his hips' velocity at the take-off, omega x (hips - P) + d(hips)/d(e) * 2 rise / tp, is
+        /// v0 (out and up). need: the crouch asked for (deeper than his clip goes: HatchFitFlight).</summary>
         static HatchArc HatchArcOf(HatchBody b, Vector3 P, Vector3 hT, float T, float tp, Vector3 dir)
         {
             var a = new HatchArc { P = P, hT = hT, T = Mathf.Max(0.05f, T), tp = Mathf.Max(0.02f, tp), dir = dir, b = b };
@@ -816,18 +816,18 @@ namespace OpenZ
             return (Math.Abs(sx) <= 8 || Math.Sign(lx) == Math.Sign(sx)) && (Math.Abs(sy) <= 8 || Math.Sign(ly) == Math.Sign(sy));
         }
 
-                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                           
+        /// <summary>The least clearance (m; negative: a cut) of his body along one jump, by the ONE rule of the plan and the Play check's cut count
+        /// (vehicle_exit_jump3, HatchMarginFor): every body point (every bone of his skin and every bone segment's middle, read on his rig) of the
+        /// pose drawn then (his crouch clip at the crouch's depth, along the push, the flight's tuck) turned as drawn (in the crouch and the push
+        /// the lean about his planted soles, in the air the somersault about his hips), against every solid (HatchSolid.Gap) less its margin
+        /// (HatchJumpLimbM, a hand HatchHandExtraM more): the crouch, the push (six samples) and the flight (every 1/60 s); the lid as it still
+        /// swings for the crouch and the push; points in the hatch's opening are skipped. Stops once below `need`. A crouch leaning back more
+        /// than HatchLeanMaxDeg counts as not clear. `worst`: the closest point and part. Fix round 4 (review: 47 points a pose made one plan
+        /// too slow for its budget): at most HatchGapExact is reported (Gap is exact only up to there; every decision of the plan lies below
+        /// it), and a point's test against a part is skipped while a lower bound of its distance stays over its margin + the least found (the
+        /// least distance at its last test, HatchSolid.Gap's `low`, less the way the point has moved since: a point cannot come nearer than it
+        /// has moved; Gap itself is never below `low`). The result is the same as testing every point (min(that, HatchGapExact)), with a
+        /// fraction of the tests (HatchClearTests / HatchClearSkipped; tools/budget_harness.py checks it on every modelled arc).</summary>
         float HatchClear(Rig r, List<HatchSolid> parts, HatchBody b, HatchArc a, float need, out string worst)
             => HatchClearCore(HatchRimW(r), r.root ? r.root.up : Vector3.up, parts, b, a, need, out worst);
 
@@ -971,7 +971,7 @@ namespace OpenZ
                 into.Add(rr);
             }
         }
-                                                                                                                                           
+        /// <summary>The drawn renderers of the buildings (no bridge) and flags whose box comes within 12 m of the hull's middle.</summary>
         void HatchNearRenderers(Rig r, List<Renderer> into)
         {
             var w = game ? game.World : null; if (w == null || r == null || r.obj == null) return;
@@ -1020,7 +1020,7 @@ namespace OpenZ
             Cols cols;
             sealed class Cols { public float x0, z0, cell; public int nx, nz; public float[] lo, hi; }
             static readonly Dictionary<Mesh, Cols> cache = new Dictionary<Mesh, Cols>();
-                                                                                          
+            /// <summary>Proof: solids built as columns / as boxes, meshes read.</summary>
             public static int Built, BoxesBuilt, MeshesRead;
 
             /// <summary>The solid of a renderer (null: no mesh).</summary>
@@ -1212,8 +1212,8 @@ namespace OpenZ
                         st.lastFlip = 0f;
                         goto case JumpPhase.Air;
                     }
-                                                                                                                                                          
-                                                                                                                               
+                    // review round 2 (his soles slid along the rim): his soles PLANTED on the drawn rim; his whole figure swung about them toward upright
+                    // and jump_takeoff straightening his legs, so his hips reach the arc's take-off velocity at the push's end
                     var sole = HatchTakeoffW(r, st, hullGone);
                     HatchPushAt(st.arc, t, out float lean, out float ext);
                     HatchPlace(g, st, b.push, HatchLegsFor(b, ext), face, null, sole, lean);                       // vehicle_exit_jump3: his crouch clip straightening to standing
@@ -1252,7 +1252,7 @@ namespace OpenZ
                 {
                     float tl = st.tau - st.takeoffAt - st.arc.T;
                     if (tl < HatchLandDownSec + b.landLen) { HatchLandFrame(g, st, tl); return true; }
-                    if (!st.gunUp) { HatchGunUp(g, st, Mathf.Max(tl, HatchLandDownSec)); HatchGunsLate++; if (st.rec != null) st.rec.gunLate = true; }                                                                                                                                                                                  
+                    if (!st.gunUp) { HatchGunUp(g, st, Mathf.Max(tl, HatchLandDownSec)); HatchGunsLate++; if (st.rec != null) st.rec.gunLate = true; }   // vehicle_exit_gun review 2: one long frame (4x game speed, a hitch) stepped past his whole stand-up: his gun comes back in this frame, never left to the walk's old 86 % rule
                     st.phase = JumpPhase.Walk;                                                                      // he stands: the walk on (StepGhost from the keys)
                     if (st.rec != null) st.rec.standFrame = Time.frameCount;
                     if (g.anim) g.anim.speed = 1f;
@@ -1323,8 +1323,8 @@ namespace OpenZ
             if (st.rec != null) { st.rec.handObjOn = objOn; st.rec.handRendOn = on; st.rec.handRendOff = off; }
         }
 
-                                                                                                                                                   
-                                                                                  
+        /// <summary>vehicle_exit_gun proof (View/OzVehicleExitGunCheck.cs): this robot's hatch-exit figure now (null: none, or done) and its phase
+        /// ("inside", "crouch", "push", "air", "land", "walk", "dead").</summary>
         public static GameObject HatchFigureGo(int robotId, out string phase)
         {
             phase = ""; var bv = I; if (!bv || bv.hatchExits.Count == 0) return null;
@@ -1336,7 +1336,7 @@ namespace OpenZ
             }
             return null;
         }
-                                                                                                                                 
+        /// <summary>vehicle_exit_gun proof: the gun of a figure or of a robot's model (BoardingView's own FindWeapon).</summary>
         public static Transform GunOf(GameObject go) => go ? FindWeapon(go) : null;
 
         /// <summary>vehicle_exit_gun: his pose `w` (0..1) of the way from the state sampled now into `to` (his armed idle): the Animator's own
@@ -1354,10 +1354,10 @@ namespace OpenZ
         /// world after a jump at once or once the hull is gone.</summary>
         Vector3 HatchTakeoffW(Rig r, HatchExit st, bool hullGone) => st.pRimLSet && !st.bailed && !hullGone && r != null && r.root ? r.root.TransformPoint(st.pRimL) : st.p0;
 
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                                      
+        /// <summary>The figure drawn: turned `rot` (world), its own size, his clip `state` at `nt` (held: the Animator evaluated now), then placed:
+        /// his hips on `hips`, or (`sole`) planted: the middle of his ankles over that point and his lower ankle his standing ankle height over
+        /// it, then (`lean`, deg) the whole figure turned about that point on the flip axis (review round 2: the crouch and the push, his soles
+        /// planted). Nothing but the root is moved (no joint is turned by code). The team band, his rifle on his back; proof: frames, size.</summary>
         void HatchPlace(Ghost g, HatchExit st, string state, float nt, Quaternion rot, Vector3? hips, Vector3? sole, float lean = 0f, string blendTo = null, float blendW = 0f)
         {
             if (!g.go) return;
@@ -1377,7 +1377,7 @@ namespace OpenZ
                     t.position += new Vector3(sole.Value.x - mid.x, sole.Value.y + b.ankle0 - low, sole.Value.z - mid.z);
                 }
                 else t.position = sole.Value;
-                if (lean != 0f) t.RotateAround(sole.Value, FlipAxis(st.dir), lean);                                                                                                   
+                if (lean != 0f) t.RotateAround(sole.Value, FlipAxis(st.dir), lean);                            // review round 2: the whole figure leaned about his planted sole point
             }
             if (Vector3.Angle(t.up, Vector3.up) <= 45f) Band(g.skin, t, g.hips, t.localScale.x);
             else HatchBandOff(g.skin);                                                                         // the team band is painted by WORLD height: off while he is turned over
@@ -1431,8 +1431,8 @@ namespace OpenZ
             if (st.stepDist >= HatchGroundStrideM) { st.stepDist = 0f; GroundStep(p, st.robotId); if (st.rec != null) st.rec.groundSteps++; }
         }
 
-                                                                                                                                                     
-                                                                                                                                             
+        /// <summary>The hull destroyed (or dying as drawn), or driven / firing again with a new driver, while the lid opens or he crouches: the same
+        /// jump at once (<see cref="HatchBailJump"/>). Once he pushes off nothing changes (the rules let him go in the next tick).</summary>
         void HatchBailCheck(Ghost g, Rig r, HatchExit st)
         {
             if (st.bailed || st.phase >= JumpPhase.Push || r == null) return;
@@ -1483,8 +1483,8 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ free ground for the landing
-                                                                                                                                                   
-                                                 
+        /// <summary>The landing foot (a body HatchSideBodyM wide) and the walk on stand on robot-passable tiles and in no building (a pure read of
+        /// the rules' map, View only).</summary>
         public static float HatchSideBodyM = 0.75f, HatchSideStepM = 0.25f;
         readonly List<ZObject> sideBlocks = new List<ZObject>();
 
@@ -1658,17 +1658,17 @@ namespace OpenZ
                 return;
             }
         }
-                                                                                                              
+        /// <summary>Proof: where the last driver's death was put, and whether that was on the hull.</summary>
         public static Vector3 HatchExitLastDeathAt; public static bool HatchExitLastDeathOnHull;
 
         /// <summary>On = a body killed over the hull gets a deck to land on (HatchDeckOn), the hull's death as DRAWN starts his jump (HatchBailOnDrawnDeath).</summary>
         public static bool HatchDeckOn = true, HatchBailOnDrawnDeath = true;
         /// <summary>How long a hull keeps the deck under a body that died on it (s, game time).</summary>
         public static float HatchDeckLifeSec = 14f;
-                                                                                                                                                        
-                                                               
+        /// <summary>Proof counters (since HatchExitStatsReset): deaths drawn with his own model shown in the figure's place first, of them on the hull,
+        /// flame deaths drawn as a fall, decks made.</summary>
         public static int HatchExitDiesShown, HatchExitDiesOnHull, HatchExitMeltsAvoided, HatchDeckColliders;
-                                                                                                                                                      
+        /// <summary>Proof: the renderers of his own model enabled when its death started, where it started, how (figure / commander / rim).</summary>
         public static int HatchExitLastDieRenderers = -1; public static Vector3 HatchExitLastDieAt; public static string HatchExitLastDieFrom = "";
 
         /// <summary>While his death is still to be drawn, his hidden model stands where the figure is drawn.</summary>
@@ -1769,7 +1769,7 @@ namespace OpenZ
             StartCoroutine(HatchDeckLife(go, r, body));
             HatchTurretDeck(r, body);
         }
-                                                                                                         
+        /// <summary>Proof: the last deck box's height above the hull's bottom (m, root space).</summary>
         public static float HatchExitLastDeckTop = -1f;
 
         /// <summary>A second box, the turret's own (TurretOnlyBox), placed as it stands: its top 5 cm under his feet when they are over the turret,
@@ -1789,7 +1789,7 @@ namespace OpenZ
             HatchTurretDecks++; HatchExitLastTurretDeckTop = top - bot; HatchExitLastTurretDeckOver = over;
             StartCoroutine(HatchDeckLife(go, r, body));
         }
-                                                                                                                                                   
+        /// <summary>Proof: turret boxes made since HatchExitStatsReset; the last one's height and whether his feet were over the turret.</summary>
         public static int HatchTurretDecks; public static float HatchExitLastTurretDeckTop = -1f; public static bool HatchExitLastTurretDeckOver;
 
         /// <summary>The turret's own box in the turret's space: its renderers without the gun, the hatch and its lid and hinge, the antennas, the
@@ -1955,8 +1955,8 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                                         
-                                                                                                                                                                 
+        /// <summary>Proof (Play check): the drawn figure of a robot let out of a hatch vehicle now: 0 none, 1 waiting inside, 2 drawn; its marked point,
+        /// the renderers' world bounds, its drawn size against his own model's, the phase ("inside", "crouch", "push", "air", "land", "walk", "dead").</summary>
         public static int HatchFigureNow(int robotId, out Vector3 feet, out Bounds drawn, out float size, out string phase)
         {
             feet = default; drawn = default; size = 0f; phase = "";
@@ -1975,7 +1975,7 @@ namespace OpenZ
             return 0;
         }
 
-                                                                                                                                                         
+        /// <summary>Proof (Play check): the drawn figure's body points now (world): its skeleton's bones and the middle of every bone segment.</summary>
         public static void HatchFigureBones(int robotId, List<Vector3> into)
         {
             into.Clear(); var go = HatchFigureGo(robotId); if (!go) return;
@@ -1987,10 +1987,10 @@ namespace OpenZ
                 return;
             }
         }
-                                                                                                                                                     
-                                                                                                                                                  
-                                                                                                                                              
-                                                                                         
+        /// <summary>vehicle_exit_jump3, Proof (Play check, the take-off's speed row at any frame rate): for that robot's exit in its push or flight,
+        /// the exit's own time now (tau: game s since the click, the clock the figure is drawn on), the plan's hips at it (HatchPushAt / the arc,
+        /// what the drawn hips must follow), and the plan's own hips' velocity 2 ms before and after the take-off (the push's end against the
+        /// arc's start). False: none (not in the push or the air, or no plan).</summary>
         public static bool HatchPlanNow(int robotId, out float tau, out Vector3 hips, out Vector3 vPushEnd, out Vector3 vAirStart)
         {
             tau = 0f; hips = vPushEnd = vAirStart = default; var bv = I; if (!bv) return false;
@@ -2006,8 +2006,8 @@ namespace OpenZ
             }
             return false;
         }
-                                                                                                                                                   
-                                                          
+        /// <summary>vehicle_exit_jump3, Proof (Play check): the drawn figure's body points now as HatchFigureBones, each with its bone's name (the
+        /// cut count's margin: HatchMarginFor).</summary>
         public static void HatchFigureBones(int robotId, List<Vector3> into, List<string> names)
         {
             into.Clear(); names?.Clear(); var go = HatchFigureGo(robotId); if (!go) return;
@@ -2023,7 +2023,7 @@ namespace OpenZ
                 return;
             }
         }
-                                                                                                                                 
+        /// <summary>Proof (Play check): the drawn figure of a robot let out of a hatch vehicle (null: none drawn now).</summary>
         public static GameObject HatchFigureGo(int robotId)
         {
             var bv = I; if (!bv) return null;
@@ -2035,8 +2035,8 @@ namespace OpenZ
             }
             return null;
         }
-                                                                                                                                             
-                                                                                                                                   
+        /// <summary>Proof (Play check): the solids of every drawn part of that vehicle and of the buildings and flags near it, each with its
+        /// transform's matrix now (the Play check calls Use(Basis()) every frame: the lid as it swings); false = no rig.</summary>
         public static bool HatchVehicleSolids(int vehicleId, List<HatchSolid> into)
         {
             into.Clear(); var r = HatchRigOf(vehicleId); if (r == null || !r.root || !I) return false;
@@ -2046,14 +2046,14 @@ namespace OpenZ
             foreach (var rr in rs) { var s = HatchSolid.Of(rr); if (s == null) continue; s.world = true; into.Add(s); }
             return true;
         }
-                                                                                                           
+        /// <summary>Proof (Play check): the point lies in that vehicle's hatch opening (InHole).</summary>
         public static bool HatchInHoleOf(int vehicleId, Vector3 p)
         {
             var r = HatchRigOf(vehicleId); if (r == null || !r.root || !I) return false;
             return InHole(I.HatchRimW(r), r.root.up, p);
         }
-                                                                                                                                                   
-                                                         
+        /// <summary>Proof (Play check K2): the height of what the point stands over: the ground, or the hull's deck or the turret's top when it is
+        /// over their footprint; -inf: no rig.</summary>
         public static float HatchSurfaceY(int vehicleId, Vector3 p)
         {
             var bv = I; if (!bv) return float.NegativeInfinity;
@@ -2079,8 +2079,8 @@ namespace OpenZ
             var r = HatchRigOf(vehicleId); bool ok = r != null && r.root && I;
             rim = ok ? I.HatchRimW(r) : default; up = ok ? r.root.up : Vector3.up; return ok;
         }
-                                                                                                                                                     
-                                                                                                                                                          
+        /// <summary>Play check: where his sole point belongs now while he crouches or pushes on the rim (review round 2: the push too): his take-off
+        /// point on the DRAWN rim (the plan's point in the hull's frame, carried with the hull); false = none (not on the rim, a jump at once).</summary>
         public static bool HatchTakeoffNow(int robotId, out Vector3 p)
         {
             p = default; var bv = I; if (!bv) return false;
@@ -2113,8 +2113,8 @@ namespace OpenZ
         /// <summary>Any part of the commander's figure shows in the hatch now (rising, up or sinking).</summary>
         public static bool CommanderShownOf(int vehicleId) { var r = HatchRigOf(vehicleId); return r != null && r.mode == Mode.Roof && r.crew && r.crew.activeSelf && r.crewPop > 0.001f; }
 
-                                                                                                                                                
-                                                                                                                                                                 
+        /// <summary>Proof: the drawn figures on this vehicle now: the driver getting out (outShown, where, on the hull) and a robot boarding it
+        /// (inShown, where, on the hull, held while the driver is on the hull). On the hull = over the hull's box and 0.25 m or more above the ground.</summary>
         public static void HatchFiguresOf(int vehicleId, out bool outShown, out Vector3 outPos, out bool outOn, out bool inShown, out Vector3 inPos, out bool inOn, out bool inHeld)
         {
             outShown = inShown = outOn = inOn = inHeld = false; outPos = inPos = Vector3.zero;

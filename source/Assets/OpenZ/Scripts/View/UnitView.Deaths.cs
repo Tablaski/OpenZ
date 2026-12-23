@@ -31,17 +31,17 @@ namespace OpenZ
         /// so the flame comes out of the deck; too high and its foot hangs over a low deck). FlameHeight / FlameWidth: the tongues'
         /// scale (the burning ground's own are .85 / .8).</summary>
         public static float FlameDeck = 0.7f, FlameHeight = 0.7f, FlameWidth = 0.7f;
-                                                                                                             
+        /// <summary>Proof: wrecks that got flames / wrecks the seeded chance left with puffs only.</summary>
         public static int FlameWrecks, FlameSkips;
-                                                                                                                                                              
-                                                                                                                                                    
-                                                                                                                                                     
-                                                                                                                                                    
-                                                                                                                                  
+
+        /// <summary>1.3 item 16: a dead gun of these types on a fort tower is a burnt wreck (its fort cream paint takes the burn, TeamPaint.FortPaletteBurns;
+        /// before it stayed cream: near white) and falls apart on its pad when its turret flies (before: tower guns never broke); every piece of it
+        /// (its parts at the death, its seat kit, its base) meets the fort however small (WreckPieces.MeetStatics; before, the pieces under 1 m fell
+        /// that stand on fort towers). The same guns on the ground as before. Switch: TowerWreckLook (off = as before).</summary>
         public static bool TowerWreckLook = true;
         public static readonly HashSet<string> TowerWreckTypes = new HashSet<string> { "howitzer", "gun", "gatling", "missile_cannon" };
         internal static bool TowerWreck(string type) => TowerWreckLook && type != null && TowerWreckTypes.Contains(type);
-                                                                                               
+        /// <summary>Proof: tower gun wrecks burnt / broken on their pad by the rule.</summary>
         public static int TowerWrecksBurnt, TowerWrecksBroken;
         /// <summary>1.3 item 16: this dead cannon stands on a fort tower and is of a type above.</summary>
         internal static bool TowerWreck(UnitView v) => v && v.OnTower && v.Obj != null && v.Obj.Kind == ZKind.Cannon && TowerWreck(v.Obj.Type);
@@ -107,21 +107,21 @@ namespace OpenZ
         float charNow; int charStep; bool flipWreck, cookOff, breakDone, cannonToss, sparked, fading; float breakAt = -1f, tossAt = -1f, burnEnd = 6f, fadeT, fadeDepth;
         Rigidbody wreckBody; Vector3 fadeFrom;
 
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                              
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                      
-                                               
+        /// <summary>A vehicle or cannon died (replaces the flat Charred = 1 black clone). Zod first: tanks throw their turret at once
+        /// (vlight.cpp:261-278, ETurrentMissile to the sim's debris point, 3-4 s); a cannon stays a burning "wasted" gun for 2-4 s
+        /// (ecannondeath.cpp:28-29), then sparks and its turret / barrel flies for the rest of Zod's 7-10 s; a vehicle wreck burns
+        /// 5-7 s (edeath.cpp:22, 3-5 little fires + big smoke) and ends in a spark fountain (EDeath::DoSparks, 40-70 sparks).
+        /// OpenZ on top (DV17 / DV18, seeded per unit, never every time): a light vehicle flips up spinning (1 in 3); a vehicle
+        /// explodes into its parts at once (1 in 3 of the rest) or cooks off into parts when it has burnt out (1 in 3); a cannon's
+        /// base falls apart when its barrel flies (1 in 2). What stays is a partly burnt wreck that smoulders and then fades (sinks),
+        /// never a flat black clone.</summary>
         void BeginWreck()
         {
             death = Death.Wreck; weight = 0f; smokeT = 0f;
             if (hover) hover.Defeat();
             if (Obj.IsGeneralBike) GetComponent<OzGeneralBikeView>()?.Defeat();
             if (paint && WreckFx.TowerWreck(this)) { paint.FortPaletteBurns = true; WreckFx.TowerWrecksBurnt++; }   // 1.3 item 16: the tower gun's fort cream burns like every wreck's paint
-            charNow = Mathf.Max(WreckFx.CharStart, paint ? paint.Charred : 0f); charStep = 0;                                                                                               
+            charNow = Mathf.Max(WreckFx.CharStart, paint ? paint.Charred : 0f); charStep = 0;   // pyro_fire_v2 review: a hull the fire charred (up to .62) never flashes lighter as it dies
             if (paint) paint.Charred = charNow;
             uint h = RobotDeathRule.Hash(Obj.Id, 0, 11u);
             burnEnd = 5f + h % 3u;                                                                       // Zod: 5 + rand() % 3 s
@@ -149,7 +149,7 @@ namespace OpenZ
             if (OzBizonCrushView.Crushed(Obj)) { flipWreck = false; cookOff = false; cannonToss = false; tossAt = -1f; breakAt = OzBizonCrushView.CrushedBreakAt(this); OzBizonCrushView.NoteWreck(); }   // 1.5 DV183 (kit bizon_crush); 1.5 kit bizon_crush_v3: a hull the crush dented stays that wreck (no break into pieces; View/OzCrushSquash.cs), else it breaks at once
             if (WheeledBreakup.Applies(Obj) && !OzBizonCrushView.KeepsDentedWreck(this) /* 1.5 kit bizon_crush_v3 */) WheeledBreakup.Tear(this, transform.position + Vector3.up * 1f, flipWreck);   // task_wheeled_wreck_breakup: parts + a rolling wheel, never whole
             if (flipWreck) StartFlip(h);
-            if (!OzBizonCrushView.KeepsDentedWreck(this)) OzTankWreck.Want(this);                                                                                                                                                                                                                              
+            if (!OzBizonCrushView.KeepsDentedWreck(this)) OzTankWreck.Want(this);
             OzWaterLanding.Watch(transform, "wreck hull", wreckBody, true, wreckBody == null);        // b27: a wreck that falls into water (flipped into the river, or its bridge went) splashes and rests partly under the surface
             RamRestAtDeath();   /* 1.5 N30 / N31 (kit rammed_wreck_rest_n30): its lights off, nothing of them left in the air; a rammed wreck lies on the ground and stays still (View/OzRammedWreckRest.cs) */
         }
@@ -183,7 +183,7 @@ namespace OpenZ
                     WreckPieces.MeetStatics = WreckFx.TowerWreck(this);                                  // 1.3 item 16: on a tower the seat kit meets the fort
                     try { GunChairDebris.BreakOff(turret, Obj.Type, Obj.Id); }                            // bundle_main_A GX1: the seat goes its own way
                     finally { WreckPieces.MeetStatics = false; }
-                    if (paint && WreckFx.TowerWreck(this)) { charNow = Mathf.Max(charNow, WreckFx.CharEnd); charStep = 3; paint.Charred = charNow; }                                                                                    
+                    if (paint && WreckFx.TowerWreck(this)) { charNow = Mathf.Max(charNow, WreckFx.CharEnd); charStep = 3; paint.Charred = charNow; }
                     TossTurret();
                 }
             }
@@ -200,7 +200,7 @@ namespace OpenZ
             }
             if (!breakDone && charStep < 3 && deathT > 1.3f * (charStep + 1))
             {   // the paint keeps burning: three steps (TeamPaint.Apply walks every renderer, so not every frame)
-                charStep++; charNow = Mathf.Max(charNow, Mathf.Lerp(WreckFx.CharStart, WreckFx.CharEnd, charStep / 3f));                                                              
+                charStep++; charNow = Mathf.Max(charNow, Mathf.Lerp(WreckFx.CharStart, WreckFx.CharEnd, charStep / 3f));   // pyro_fire_v2 review: never lighter than the fire left it
                 if (paint) paint.Charred = charNow;
             }
             UpdateWreckFlames();                                                                        // a few of the burning ground's flame tongues on and beside the hull while it burns
@@ -218,11 +218,11 @@ namespace OpenZ
                 var adf = AudioDirector.I;
                 if (float.IsNaN(burnTop)) burnTop = Mathf.Clamp(LocalBounds().max.y * transform.lossyScale.y, 0.8f, 3.2f);   // the hull top, once
                 var fireAt = transform.position + Vector3.up * (flipWreck ? Mathf.Min(0.9f, burnTop) : burnTop + 0.1f);
-                bool n33 = N33Wreck(ref at, ref fireAt);                                                                                                                                                                                                                                                                                                                                                                       
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                        
+                bool n33 = N33Wreck(ref at, ref fireAt);
+
+                // the burning wreck takes the approved pyro sticky fire (flame licks on its own hull surface, fire light, dark smoke, heat
+                // shimmer, the nearest-burn dst_fire_loop), lit once when the burn starts; it ends after the pyro's BurnSeconds (5 s,
+                // Zod's 5-7 s burn). Without the pyro fire the wreck keeps its own fire loop as before.
                 if (n33 && burning && !wreckPyroLit) { wreckPyroLit = true; wreckPyro = OpenZPyroFire.KeepBurning(Obj, this, gameObject, false, fireAt); }
                 if (n33 && burning && !fireLoopOn && (!wreckPyro || !OpenZPyroFire.FullBurning(Obj.Id)) && adf && AudioDirector.Has("dst_fire_loop")) { adf.StartLoop("wreck_fire_" + Obj.Id, "dst_fire_loop", at, null, 0.6f); fireLoopOn = true; }   // also the last seconds of a 6-7 s burn, after the pyro fire's own 5 s crackle has ended
                 else if (!burning && fireLoopOn) StopWreckFire(1.5f);
@@ -234,21 +234,18 @@ namespace OpenZ
             if (deathT > WreckFx.SmoulderSeconds && tossDone && !WreckSinkWaits()) BeginFade();   // k93, item 154: sinks off camera only, inside the cap (View/WreckSinkGate.cs)
         }
 
-                                                                                                                                      
-                                                                                                                   
+        /// <summary>
+        /// height) over FadeSeconds with a last puff of dust, then hides; a landed turret sinks with it.</summary>
         bool fireLoopOn, wreckPyroLit, wreckPyro; float burnTop = float.NaN;
-        /// <summary>1.6 kit perf16_growth (View/OzGrowth.cs DeadViews): this view was removed by Hide and nothing of it still runs
-        /// (no thrown turret left in the world, no fire loop playing), so taking it out of ZGame.Views and destroying it changes nothing.</summary>
-        public bool GrowthMayDrop => death == Death.Gone && !tossed && !fireLoopOn;
 
         // ---- a few of the burning ground's flame tongues on and beside the burning wreck (WreckFx.GroundFlames)
         struct WreckFlame { public Vector3 p; public bool onHull; public float seed, size, speed; }
         WreckFlame[] wreckFlames; int wreckFlameN = -1; float wreckFlameT0; Vector3 wreckFlameAt;
 
-                                                                                                                                          
-                                                                                                                                 
-                                                                                                                                   
-                                                                                        
+        /// <summary>Every frame of a vehicle wreck's burn. The spots are chosen once (after the death blast; a flipped wreck when it lies
+        /// still): one on the hull when it stands upright, the rest on the ground on the edge of its footprint, none over water.
+        /// Each frame their tongues are handed to the pyro ground fire, which keeps nothing: when this wreck has burnt out, breaks
+        /// apart, sinks, is hidden or destroyed, its flames are gone with it.</summary>
         void UpdateWreckFlames()
         {
             if (wreckFlameN == 0 || breakDone || !WreckFx.GroundFlames || Obj.Kind != ZKind.Vehicle || !OpenZPyroFire.TonguesReady) return;
@@ -297,7 +294,7 @@ namespace OpenZ
             {
                 var f = wreckFlames[i];
                 var root = f.onHull ? transform.TransformPoint(f.p) : f.p;
-                if (!N33Tongue(i, f.onHull, ref root)) continue;                                                                                                                                                                                                                                                                                                                                                                               
+                if (!N33Tongue(i, f.onHull, ref root)) continue;
                 float a2 = f.seed * 40f;
                 OpenZPyroFire.Tongue(root, f.seed, f.size, f.speed, k, WreckFx.FlameHeight, WreckFx.FlameWidth);
                 // its smaller neighbour a hand away: a spot reads as a small fire, not as one blade
@@ -487,8 +484,8 @@ namespace OpenZ
             OzDeathTrace.Reacted(this, kind);
         }
 
-                                                                                                                                     
-                                                                                                                                      
+        /// <summary>The push never leaves a walkable robot tile (Zod's robot grid: rocks, cliffs, buildings, walls) and never climbs
+        /// or drops more than 0.9 m: shortened in 0.25 m steps, down to none. Nobody ends up inside a wall or off the path.</summary>
         float ClearPush(Vector3 from, Vector3 dir, float want)
         {
             var path = game.World.Path; float y0 = game.GroundY(from.x, from.z), ok = 0f;
@@ -594,23 +591,23 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                                                                                                               
-                                                                                                      
-                  
+
+    /// <summary>
+    /// <see cref="OnBlast"/> for every sim MissileExploded; every robot the sim's splash reached (ZWorld.ProcessMissileDamage: centre
+    /// within the radius) and that is still alive reacts: a rocket / tank / cannon / howitzer / MLRS shell within 75 % of its radius
+    /// knocks it down (blown up to 2 m, lies, scrambles up), farther out it staggers; a grenade staggers (inner 45 %) or flinches; a
+    /// turret-debris landing flinches; every unit the splash reached (robots, vehicles, cannons) throws a few shrapnel chips. Seeded per robot and blast (delay 0-70 ms, durations +-20 %), at most <see cref="MaxDown"/> down
+    /// at once. The sim position is never written: the drawn body blends back to it while getting up.
+    /// </summary>
     public static class HitReactions
     {
         public static bool Enabled = true;
-                                                                                                                                         
-                                                                 
+        /// <summary>
+        /// splash reached (at most 6 units per blast).</summary>
         public static bool Shrapnel = true;
         public static int MaxDown = 24;
-                                                                                                                                       
-                                                                                                                                           
+        /// <summary>
+        /// chip size 15-30 cm (about 6-12 px at the h 55-70 game camera, still small at 22 m) and a slightly bigger spark burst.</summary>
         public static float ChipMin = 0.15f, ChipVar = 0.15f, ChipSpark = 1.0f;
 
         static void Chips(UnitView v, Vector3 blast, float frac)
@@ -681,14 +678,14 @@ namespace OpenZ
         public const float KnockMargin = 0.06f;
 
         // ------------------------------------------------------------------ task_ragdoll_direction
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                           
+        /// Every death ragdoll / pop / flight and every knockdown
+        /// is thrown from a point (victim - from = the push); this keeps that push AWAY from the shooter: when the push from the blast
+        /// centre points less than MinAwayDot along shooter -> victim (the shell burst beyond or beside the victim), the push becomes the
+        /// shooter -> victim direction plus a little of the blast's sideways part (spread), so it never points at the attacker. A blast
+        /// in front of the victim keeps its natural push. Same distance, so the proximity strength is unchanged.</summary>
+
         public const float MinAwayDot = 0.35f, SideKeep = 0.6f;
-                                                                                                                                      
+        /// <summary>Traces (proof harness): victim, what (react1..3 / death), victim pos, raw from, safe from, shooter pos.</summary>
         public static event System.Action<ZObject, string, Vector3, Vector3, Vector3, Vector3> ImpulseChecked;
         public static void NoteImpulse(ZObject o, string what, Vector3 p, Vector3 raw, Vector3 safe, Vector3 shooter) => ImpulseChecked?.Invoke(o, what, p, raw, safe, shooter);
 

@@ -1,19 +1,19 @@
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                        
-          
-                                                                                                                                  
-                                                                                                                           
-                                                                                                                                   
-                                                                                        
+
+// OpenZ (GPL-3.0) - version 1.2: General EvilZod's lines on the blue side's channel card (the battlefield screen with the blue side picked).
+// Two lines for each level, three for the jungle (L16); each time he speaks for a level he says ONE of its lines, picked at random (never
+// two). The words are the owner's, as written; the cues split them sentence by sentence on the measured words of the approved takes; the
+// voices are the takes at the game's voice level (Resources/OpenZ/Blue/Voice/evil_card_<level>_<n>, -18 LUFS like the commander's level
+// lines).
+// 1.3 item 30: level 7 (the lava level) gets ONE card line, a two-voice exchange: the sidekick BS-01 starts, EvilZod cuts him off
+// Resources/OpenZ/Blue/Voice/evil_card_L07_1). A line without its take (Duration 0) is never picked (the guard stays for any later
+// line; the package's lines_item30.json holds the words, the voices and the play rule).
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                             
-                                                                                     
+    /// <summary>One subtitle cue of a card line: its words, when they start / end (s from the voice start) and who says them
+    /// (OzBlueScenes.EvilZod, or OzBlueScenes.Sidekick in a 1.3 exchange).</summary>
     public readonly struct OzEvilCue
     {
         public readonly string Text; public readonly float Start, End; public readonly string Who;
@@ -21,8 +21,8 @@ namespace OpenZ
         public OzEvilCue(string who, string text, float start, float end) { Who = who; Text = text; Start = start; End = end; }
     }
 
-                                                                                                                                            
-                                                                                                                         
+    /// <summary>One of EvilZod's card lines: its level, its voice file (= <see cref="Id"/>), the words, the take's length, the cues and the
+    /// second the camera's jolt lands on (one stressed word, as the commander's punch on his own level lines).</summary>
     public sealed class OzEvilCardLine
     {
         public readonly string Id, Level, Text; public readonly float Duration, KickAt; public readonly OzEvilCue[] Cues;
@@ -37,7 +37,7 @@ namespace OpenZ
             return s;
         }
 
-                                                                                                                                                
+        /// <summary>1.3 item 30: who speaks the cue on screen at t (the same rule as <see cref="CueAt"/>; EvilZod on every 1.2 line).</summary>
         public string WhoAt(float t)
         {
             string w = Cues[0].Who;
@@ -45,7 +45,7 @@ namespace OpenZ
             return string.IsNullOrEmpty(w) ? OzBlueScenes.EvilZod : w;
         }
 
-                                                                                                                                              
+        /// <summary>1.3 item 30: the line's words exist but its take does not yet (TEXT ONLY, waiting for the owner): never picked.</summary>
         public bool Pending => Duration <= 0f;
         /// <summary>1.3 item 30: more than one speaker (an exchange: BS-01, then EvilZod).</summary>
         public bool Exchange { get { foreach (var c in Cues) if (c.Who != OzBlueScenes.EvilZod) return true; return false; } }
@@ -64,7 +64,7 @@ namespace OpenZ
                 new OzEvilCue("Sand, sun, and scrap metal!", 0f, 2.78f), new OzEvilCue("The way I like it!", 2.78f, 4.417f)),
             new OzEvilCardLine("evil_card_L02_2", "L02", "The desert, where red robots come to rust!", 3.937f, 2.95f,
                 new OzEvilCue("The desert, where red robots come to rust!", 0f, 3.937f)),
-                                                                                                                                                      
+            // (BS-01 from 0, EvilZod from 0.12 s before his first word) from the measured words, as for the lines above.
             // (BS-01 from 0, EvilZod from 0.12 s before his first word) from the measured words, as for the lines above.
             new OzEvilCardLine("evil_card_L07_1", "L07", "Sir! The floor is lava! Oh, cut the crap and go win it. And bring me a burger!", 6.007f, 3.45f,
                 new OzEvilCue(OzBlueScenes.Sidekick, "Sir! The floor is lava!", 0f, 1.96f), new OzEvilCue(OzBlueScenes.EvilZod, "Oh, cut the crap and go win it. And bring me a burger!", 1.96f, 6.007f)),
@@ -78,14 +78,14 @@ namespace OpenZ
                 new OzEvilCue("This city needs a new mayor!", 0f, 2.50f), new OzEvilCue("Me! And you found one!", 2.50f, 4.977f)),
             new OzEvilCardLine("evil_card_L17_2", "L17", "One city, two armies, zero parking spaces! Let's fix that!", 5.137f, 4.27f,
                 new OzEvilCue("One city, two armies, zero parking spaces!", 0f, 3.86f), new OzEvilCue("Let's fix that!", 3.86f, 5.137f)),
-                                                                                                                                                   
+            // other levels; the cue times (0.12 s before each sentence's first measured word) and the jolt (0.05 s before the stressed word) from the
             // other levels; the cue times (0.12 s before each sentence's first measured word) and the jolt (0.05 s before the stressed word) from the
             // takes' measured words, as the lines above (evil_card_L18_2 stays on him: every level's second line).
             new OzEvilCardLine("evil_card_L18_1", "L18", "A bridge too far? I blew up three! On purpose!", 4.337f, 3.03f,
                 new OzEvilCue("A bridge too far?", 0f, 1.66f), new OzEvilCue("I blew up three! On purpose!", 1.66f, 4.337f)),
             new OzEvilCardLine("evil_card_L18_2", "L18", "Wrong button? There is no wrong button!", 3.217f, 1.87f,
                 new OzEvilCue("Wrong button?", 0f, 1.26f), new OzEvilCue("There is no wrong button!", 1.26f, 3.217f)),
-                                                                                                                                           
+
             // the cue times (0.12 s before each sentence's first measured word) and the jolt (0.05 s before the stressed word) from the takes'
             // measured words, as the lines above (evil_card_L10_2 stays on him: every level's second line).
             new OzEvilCardLine("evil_card_L10_1", "L10", "Tonight, hell freezes over!", 2.817f, 1.35f,
@@ -94,10 +94,10 @@ namespace OpenZ
                 new OzEvilCue("Winter is coming...", 0f, 2.36f), new OzEvilCue("Freeze well!", 2.36f, 3.617f)),
         };
 
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                              
+        /// <summary>
+        /// The level's SECOND line (L02_2, L16_2, L17_2: one in each level's
+        /// draw) is filmed on EvilZod alone: the card eases to his mid shot, crash-zooms into his face on the stressed word (KickAt) and
+        /// eases back to the mid shot, never to the two-shot. The other lines as before (his close-up, back to the two-shot after).</summary>
         public static bool StaysOnHim(OzEvilCardLine l) => l != null && l.Id.EndsWith("_2");
 
         /// <summary>The lines of a level, in the table's order (two, three for the jungle; none for an unknown level).</summary>
@@ -108,8 +108,8 @@ namespace OpenZ
             return l;
         }
 
-                                                                                                                                            
-                                                                                      
+        /// <summary>ONE of the level's lines, picked at random (a new draw every time, each line as likely; null for a level without lines;
+        /// 1.3 item 30: a line still waiting for its take is never picked).</summary>
         public static OzEvilCardLine Pick(string level) => Pick(level, Random.value);
         /// <summary>The pick for a draw r in [0, 1] among the level's N lines: r split into N equal parts, one a line (two lines: the
         /// halves; three: the thirds); r = 1 is the last line.</summary>

@@ -1,21 +1,21 @@
-                                                                                                                                                            
-                                                                                                                                                                         
-                                                                                                                                                    
-                                                                                                                                                         
-                                                                                 
-                                                                                                                                       
-                                                                                                                                                                                                       
-                                                                                                                                                                                                                                  
-                                                                                                                                                                                          
-                                                                                                                                                    
-                                                                                                                                                                                                                                                           
-                                                                                                                                                                
-                                                                                                                                                                                                                               
-                                                                                                                                                                                                                                                                                                                                                           
-                                                                                                                                                              
-                                                                                                                                                                 
-                                                                                           
-                                                                                                                              
+
+
+
+
+// OpenZ (GPL-3.0) - Level 7, blue side: the briefing "L07_start" is not played in the evil HQ. For this one scene the stage is carried out onto the level's
+// real lava and walks: EvilZod in front, straight through it, boots under the surface; BS-01 far behind him, about a third of his speed, a little LOWER WITH EVERY STEP;
+// it ends on "Then walk faster." In the same corner window as every blue briefing (the stage camera renders into the feed), the fly-over behind it.
+//  - The room is hidden (every renderer and room light of the set), the two robots keep their rigs, faces, beats and stage lights; the stage camera sees
+//    the level as well (the lava sheet, the banks, the volcanoes), far clip 500.
+//  - Stage space: the stage's origin stands on the lava (local y 0 = the lava surface), local +z = the way they walk, toward the lens.
+//  - Their legs go under the sheet by the depth test, deep enough from the first frame that no boot breaks the surface, hops included. These two are not TeamLit, so the hot metal is a second skinned
+//    draw of each body, OpenZ/L07LegHot (the lava's own ramp at LV3's full heat, a smooth rising edge under the fists, the plates kept readable); a dark collar, a hot line, ripples and smoke at each leg (OzL07CutFx.Wade). The
+//    lava's light on them is a soft warm light well clear of the legs, or it burns them flat. They walk west along the lake, clear of cones 02, 05 and vent 08 (tools/09_sight_check.py).
+//  - The stage is unloaded after the briefing (OzBlueCameo.UnloadStage): the nuke scene and the endings build a fresh one in the HQ, far from here.
+//  - EvilZod talks to the lens here: BS-01 is behind him, so "look_sk" turns into "look_cam" while LavaWalkOn (the beat switch in OzEvilStage.EvilZod.cs). While the lens films BS-01 it stands beside EvilZod, so in those shots he looks where he walks.
+//    level with BS-01's words); BS-01's salute beside his brow (his fist went through his face); EvilZod's ez_med crash zoom looks 2.5 deg lower (too much sky).
+// Numbers: Resources/OpenZ/L07Cut/l07_walk_scene.json. Play check: OzEvilStage.WalkStatus.
+// WRITTEN BY READING ONLY: compiled off-line with the project's code, never run in the engine. Remove this line once it runs.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -35,11 +35,11 @@ namespace OpenZ
         public string bedClip; public string[] meltClips, popClips;
         /// <summary>Round 3 second fix: a melting gloop every meltEvery-th step of BS-01 (they run about 3 s); the music's duck under this scene, dB, under the other briefings' -8, so the lava is the bed here; the soft glows at the legs.</summary>
         public int meltEvery; public float musicDuckDb, ezGlow, skGlowA, skGlowB;
-                                                                                                                                                           
-                                                                                                                                                             
-                                                                                                                          
+        /// <summary>
+        /// fly-over stood level with BS-01's words) ducked this many dB while the walk plays, on CombatAudio's world / vehicle buses (the deepest duck wins,
+        /// 0 = none); EvilZod's landed crash zoom on ez_med tilts down this many deg (LavaCrashTilt, 0 = none).</summary>
         public float worldDuckDb, ezCrashTilt;
-                                                                                                                                                                                                                                                     
+        /// <summary>The gain each line of this scene's voice file carries over the approved take (tools/18_voice_mix.py): mouthT = line start (s), mouthDb = what takes it back. The jaw follows the take as it was approved, not the mix.</summary>
         public float[] mouthT, mouthDb;
     }
 
@@ -118,8 +118,8 @@ namespace OpenZ
             return m;
         }
 
-                                                                                                                                                                                                                            
-                                                                                                                                                                                                                                                                              
+        /// <summary>The framing "two" on the lava. In the HQ they stand side by side; here they walk one behind the other down the lens's line, so Pair's midpoint would leave EvilZod's head out of the top of the picture
+        /// and its span would run down to feet that are under the lava. This one fits the picture at EvilZod's own distance, from the lava line to over his hat; BS-01 behind him is smaller and stays inside. Proof: tools/13_previews_blue.py, art/two_shot.json.</summary>
         Framing LavaTwo(Vector3 near, Vector3 far, float top)
         {
             const float fov = 32f, yaw = -6f; float elev = walk.twoTilt;
@@ -129,8 +129,8 @@ namespace OpenZ
             return f;
         }
 
-                                                                                                                                                                                                                                        
-                                                                                                                                                                                                                                  
+        /// <summary>Resolve's framing on the lava walk. In the HQ the lens stands low and looks up at him; out here that is a picture of sky: the true horizon sat at row 274 of 294 in ez_med. A small tilt down puts it about a third
+        /// from the top: the frame is his body, the lava and his hot legs, with little sky. The fit to his bones stays (OzEvilStage.Camera.Single). Numbers: l07_walk_scene.json. Proof: tools/17_rock_gap_and_tilt.py.</summary>
         Framing LavaFrame(string n, Framing f)
         {
             if (walk == null) return f;
@@ -147,11 +147,11 @@ namespace OpenZ
             return Vector3.Lerp(from, (top + chin) * 0.5f, Mathf.Clamp01(zoomK * 1.6f));
         }
 
-                                                                                                                                                            
-                                                                                                                                                            
-                                                                                                                                                             
-                                                                                                                                                         
-                                                                        
+        /// <summary>
+        /// His landed crash zoom on the ez_med shot (3.69 and 13.34 s) tilts down walk.ezCrashTilt deg about the lens. The lens stays where it is,
+        /// the zoom keeps its size and timing; the tilt rides the zoom's share as LavaCrashAim. Measured on the 2 Nov record: the hat's top 29-33 % from the
+        /// window's top edge, with 2.5 deg about 14-17 %, where his ez_close crash (18.04 s) already lands (14-18 %); that one and every other shot keep
+        /// their lens. Proof: open_fixes_2nov/l07_blue_brief.</summary>
         Vector3 LavaCrashTilt(Vector3 look, Vector3 pos, float zoomK)
         {
             if (walk == null || walk.ezCrashTilt == 0f || camName != "ez_med") return look;
@@ -160,7 +160,7 @@ namespace OpenZ
             return pos + Quaternion.AngleAxis(walk.ezCrashTilt * Mathf.Clamp01(zoomK * 1.6f), side.normalized) * d;
         }
 
-                                                                                                                                           
+        /// <summary>OzBlueCameo.LiveMouth: the dB that take this second of the voice back to the approved take (0 off the walk).</summary>
         public static float LavaMouthDb(float voiceSeconds)
         {
             var w = MouthWalk; if (w == null || w.mouthT == null || w.mouthDb == null) return 0f;

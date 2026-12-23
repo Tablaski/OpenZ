@@ -3,10 +3,10 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                    
-                                                                                                                                               
-                  
+    /// <summary>
+    /// 1.4 (Sim/ZEvilZod.AutoDash.cs), view only: the first <see cref="LogLines"/> auto dashes of a run go to the log (in a built exe that is Player.log, the proof
+    /// outside the editor). The dash itself looks and sounds as an ordered one: OzEvilZodFx and the AudioDirector take the same EvilDashStart.
+    /// </summary>
     public static class OzEvilZodAutoLog
     {
         /// <summary>How many auto dashes of a run go to the log.</summary>

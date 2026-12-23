@@ -4,24 +4,24 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                          
-                                                                                          
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                              
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                              
-                                                           
-                  
+    /// <summary>
+    /// K440 (item 441): the game camera never sees into a shuttle. At the closest zoom (35 m since version 1.2, 25 m when this was built)
+    /// the flying ship's hull top reaches the camera over the highest cliff tops (levels 2 and 17) and in a kickflip over a cliff top or
+    /// a kapok on a hill (the hull turns over 12.2 m above its root); in the free camera tilted low (about 24 m up at the closest zoom
+    /// since version 1.2, its floor 14 m when this was built) the ship's kickflip at plain cruise height reaches the lens. The near plane
+    /// (0.5 m) then cut the hull open, or the camera stood inside it, and the bay showed.
+    /// Now, as a drawn shuttle (and each piece of a shot-down one) comes near the game camera, the whole of it is dithered away with the
+    /// rocks' own 4 x 4 screen-door pattern (OpenZ/TeamLit, _OZCamFade): drawn as always while each of its parts' boxes is at least
+    /// <see cref="ClearM"/> from the eye, every pixel of it cut once any box is within <see cref="GoneM"/>, eased between. A box always holds
+    /// its part, so the ship is gone long before any of it can reach the near plane (the frame's corners 0.58 m from the eye); every
+    /// surface of the ship is cut by the same threshold at a pixel, so where the hull is cut, the inside behind it is cut too. Its glows,
+    /// lamp lenses, beams and flames near the eye are hidden once half of it is gone; its shadow and its sounds stay; its own motion vectors
+    /// are off while it is faded (no streak behind an unseen hull). Measured against the camera as it draws (the pose of the picture, the
+    /// kickflip's included), once in LateUpdate and again just before the game camera draws. Without the shader's _OZCamFade (an older
+    /// TeamLit) the hull is hidden at half way instead. A break-up's pieces copy the hull's paint block: the cut in that copy is put back
+    /// to 0 on each new piece before it is drawn (<see cref="ClearCopiedCut"/>). View only: no rule reads it.
+    /// Play check: return OpenZ.OzShuttleCamFade.Status();
+    /// </summary>
     [DefaultExecutionOrder(32000)]
     public sealed class OzShuttleCamFade : MonoBehaviour
     {
@@ -39,9 +39,9 @@ namespace OpenZ
         public const string FadeProperty = "_OZCamFade";
         static readonly int FadeId = Shader.PropertyToID(FadeProperty);
 
-                                                                                                                                                    
-                                                                                                                                           
-                                                                                       
+        /// <summary>Proof counters: ticks, ticks with some ship faded, with some ship fully cut, block writes, restores, parts hidden, the fallback
+        /// used (an older shader), the last nearest box distance (m) and cut, the largest cut seen; break-up pieces looked at once and the
+        /// copied cuts put back to 0 on them (<see cref="ClearCopiedCut"/>).</summary>
         public static int Ticks, FadedTicks, GoneTicks, Writes, Restores, PartsHidden, Fallbacks, PiecesLookedAt, CopiedCutsCleared;
         public static float LastBoxM = -1f, LastCut, PeakCut;
 
@@ -131,9 +131,9 @@ namespace OpenZ
             Writes++;
         }
 
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                        
+        /// <summary>A break-up builds its pieces with a copy of the hull's paint block (OzShuttleBreakup.Break), and with it the cut this wrote
+        /// there while the ship was near the eye: the pieces' painted faces would stay cut (their inner faces drawn) wherever they fall. Every
+        /// block under root that carries a cut gets 0 (the other values kept; no block is made). Returns the blocks put back.</summary>
         public static int ClearCopiedCut(Transform root)
         {
             if (!root) return 0;

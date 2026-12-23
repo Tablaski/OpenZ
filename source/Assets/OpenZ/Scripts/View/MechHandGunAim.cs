@@ -4,29 +4,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                       
-                            
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                            
-                     
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                       
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                            
-                                                                                                                                                    
-               
-                                                
-                  
+    /// <summary>
+    /// DV146 (the mech's hand gun), the drawn aim and the muzzle flash, for View/MechHandGunView.cs (its hooks call these; the rule of the aim:
+    /// Sim/ZObject.MechHandGunAim.cs).
+    /// <list type="bullet">
+    /// <item>THE GUN TURNS FIRST: the arm aims at the robot the SIM chose (<see cref="ZObject.HandGunTarget"/>) from the frame it is chosen,
+    /// while the sim waits for its arm (the turn at <see cref="ZWorld.HandGunTurnDegS"/> + the settle); a running burst at another robot
+    /// (the last one fell, or left the arc) stops at once, its clip with it, so the arm turns in silence and then fires; with no robot
+    /// chosen (the window closed) a running burst ends on its robot (its last point when it fell); after the last shot the arm holds
+    /// <see cref="ZWorld.HandGunHoldS"/> (sim time, as the sim's arm), then goes back to rest. The drawn turn is a little faster than the
+    /// sim's (<see cref="ViewRateMul"/>) and eased (<see cref="ViewTau"/>), both on the game speed, so the arm is on the robot when the sim
+    /// fires.</item>
+    /// <item>NO ROUND OFF THE ARM: a burst starts only when the barrel points at its robot within <see cref="GateDeg"/> (and the robot is the
+    /// one the sim shot last); a round due while the barrel is off (the arm held at its reach) is not drawn; the killing round is drawn when
+    /// the barrel points at the fallen robot within <see cref="KillGateDeg"/>, else not at all.</item>
+    /// <item>THE MUZZLE FLASH, the Psycho's (WeaponsV2Runner.MgRound: hot core, cone, the brake's side flares, sparks every 2nd round, a
+    /// strobing light every 3rd, smoke every 4th) at the mech gun's size: the Psycho's flash is several times his gun's bore; the mech's gun
+    /// mouth is about 0.6 m wide, as wide as the Psycho's whole flash, and the flash centred ON the mouth sat half inside the barrel (hidden by
+    /// it) and no bigger than the mouth: no flash to see. Now it is sized from the drawn mouth (<see cref="FlashMouthMul"/> x the mouth's width,
+    /// within <see cref="FlashMin"/> .. <see cref="FlashMax"/> x the Psycho's), its core in front of the mouth (<see cref="FlashAhead"/> of
+    /// its radius) and the side flares outside the barrel; a core whose pool is full goes to the glow channel, so every round has its flash.</item>
+    /// </list>
+    /// View only: nothing here changes the sim.
+    /// </summary>
     public static class MechHandGunAim
     {
         /// <summary>The drawn turn: x the sim's turn rate, its smooth time (s at game speed 1), the pitch's top speed (deg/s); the gate (deg)
@@ -36,11 +36,11 @@ namespace OpenZ
         /// centre FlashAhead x its radius in front of the mouth; the mouth's half-width when the model gives none (m).</summary>
         public static float FlashMouthMul = 1.6f, FlashMin = 1.2f, FlashMax = 2.6f, FlashAhead = 0.6f, MouthFallbackR = 0.3f;
 
-                                                                                                                                            
-                                                                                                                                                                                                                  
-                                                                                                                                              
-                                                                                                                                                  
-                                            
+        /// <summary>Proof counters (since the last reset): bursts held until the arm was on (frames), rounds not drawn off the arm, killing
+        /// rounds not drawn (the arm off the fallen robot), bursts stopped for a new robot (of those with their clip stopped), first rounds of a burst, of those more than 3 deg off the barrel, the largest such
+        /// angle; flashes (rounds with a core really emitted), first rounds with a flash, cores sent to the glow channel (the core's pool was
+        /// full), cores lost (no room anywhere); new robots the arm turned to, the largest turn (deg) and the mean time (s) from the new robot to
+        /// its first drawn round.</summary>
         public static int HeldFrames, RoundsOff, KillOff, BurstsCut, ClipsStopped, FirstRounds, FirstOver3, Flashes, FlashBursts, FlashToGlow, FlashLost, Switches, SwitchRounds;
         public static float FirstMaxDeg, SwitchTurnMaxDeg, SwitchDelaySum, FlashScaleSeen;
 

@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                       
-                  
+    /// <summary>
+    /// Level 16: the "eaten" death of a robot a crocodile took (Sim/ZWorld.Crocodiles.cs sets ZObject.Eaten and kills it; CombatView.Death
+    /// calls this instead of the usual death). Slapstick, nothing gory: no pop into parts, no ragdoll, no wreck: the robot keeps its
+    /// body, kicks in the jaws (CrocodileView hangs it on the animal's prey bone and hides it as it goes under), and its helmet
+    /// bobs up afterwards. Without a crocodile view (the model is not imported) it goes under by itself with a splash.
+    /// </summary>
     public partial class UnitView
     {
         /// <summary>Taken by a crocodile: the view no longer places this robot (CrocodileView does, until it hides it).</summary>

@@ -1,0 +1,1 @@
+PASS 43 active catalog maps, including 18 preferred rebalanced variants. Verified active scenes, grids, native layouts, minimaps, preview videos and fallback stills. Verified archive checksums for 23 superseded layouts.

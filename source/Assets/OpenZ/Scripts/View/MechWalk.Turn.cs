@@ -2,27 +2,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                           
-                                                                                   
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                          
-                                
-                                                                                                                                            
-                                                                                  
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                       
-                                                                                                                                   
-                  
+
+
+
+    /// <summary>
+    /// v1 AND v2 (one walk code): the mech turning in place. The drawn hull turns in place at the mech's 140 deg/s
+    /// (VehicleSlip "medium"); the stepping walk lifted one foot for a whole slow swing (0.55 s standing) and then kept re-picking that same
+    /// foot (a foot that had just landed was free to step again at once, the other one never got its turn), so the other foot stayed locked
+    /// while the body turned up to 130 deg away from it: the leg out of reach, the over-stretch guard dragging that foot up to 1.5 m and the
+    /// IK leaving its sole 23-30 cm UNDER the ground, every fast turn, both models (measured off the engine with the walk's statement-for-
+    ///  * a foot that has just landed is not picked again before the other foot had its turn (<see cref="JustLanded"/>: the feet alternate);
+    ///  * turning faster than <see cref="TurnFast"/> deg/s, each step lasts what the turn needs (<see cref="TurnStepDeg"/> deg of turn per
+    ///    swing, at least <see cref="TurnSwingMin"/> s; a swing that started slower is quickened), the foot that lags most behind the turn
+    ///    steps when its lag passes the lead (the turn's first step at once), and it lands where the turned body will want it, a lead
+    ///    (<see cref="TurnLeadShare"/> of one step's turn) ahead: a standing foot stays within about 20 deg of the body, inside the legs'
+    ///    reach, never dragged;
+    ///  * a swinging sole turns level with the swing's height curve (<see cref="SwingPlate"/>): near lift-off and touch-down it stays along
+    ///    the slope (the long v2 sole dipped its toe 3-7 cm into a 12 deg slope).
+    /// Measured (the same port, 60 fps, flat, 6 and 12 deg up / down, 8 deg side, a bumpy field; walking, standing and firing with the shot's
+    /// dragged; v2 none on flat, 6 deg, side and bumpy ground; on the 12 deg down slope one turn's start leaves a sole 4.2 cm in for 2
+    /// frames. Walking straight is as before. Switch: <see cref="TurnSteps"/> (off = the walk as before, statement for statement).
+    /// </summary>
     public partial class MechWalk
     {
         /// <summary>The switch: on = the feet keep up with a fast turn in place (and a foot that just landed waits its turn); off = as before.</summary>
@@ -50,7 +50,7 @@ namespace OpenZ
             turnLead = TurnLeadShare * w * (swing + 0.06f);
         }
 
-                                                                                                                                                      
+        /// <summary>A foot that has just landed (0.06 s, the other foot's own wait) is not picked again before the other foot had its turn.</summary>
         static bool JustLanded(Leg l) => TurnSteps && l.plantedFor <= 0.06f;
 
         /// <summary>The pick: turning fast, a foot needs a step when its lag behind the turn passes the lead (the turn's first step at once), or

@@ -2,30 +2,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                      
-                                                                                       
-                            
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                     
-                                                                                        
-                                                                                                                                 
-                                                                                                                             
-                                                                                                                                     
-                                                                                                                              
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                
-                                                                          
-               
-                                                                                                                        
-                  
+
+    /// <summary>
+    /// The arcs that crawl over a stunned
+    /// (or jolted, or just zapped-dead) unit. Before: 3-6 arcs of 9 points (8 straight pieces with hard corners) 0.2-0.36 m WIDE in
+    /// world metres (a thick white band once zoomed in, a blur from the RTS camera), between points on one box round the whole model,
+    /// bowed out by 22 % of their length (lines in the air, wider than the ship). Now:
+    /// <list type="bullet">
+    /// <item>FITTED: the end points are on the unit's own parts (<see cref="OzStunHull"/>), chosen on the side the camera sees, 0.18-0.85
+    /// of the unit's half size apart (a jeep's arcs short, the shuttle's long, at most 2.2 m; robots at most 1 m), never straight
+    /// through the body (end normals more than ~95 degrees apart are refused); the arc follows the skin: its sideways crackle lies
+    /// ALONG the surface, the outward part is a third of that, plus the curvature's own sag (chord / 2 x tan(angle / 4)) and 2.5 cm,
+    /// so it hugs a round hull instead of cutting through it or standing off it.</item>
+    /// <item>FINE: 33 points per arc (5 levels of midpoint displacement, roughness 0.55: big kinks and fine crackle), 0-2 forked
+    /// branches (9 points), a new shape every 50 ms (3 frames at 60 fps; seeded: id x arc x tick), the end points jump every
+    /// 0.07-0.18 s, one shape in eight is skipped (a dark flicker), the strength wavers; line width in SCREEN terms: the core ribbon
+    /// is 4 px (or 2.2 cm, whichever is wider) with a ~1.35 px white-hot core, the branches 3 px: crisp at every zoom.</item>
+    /// <item>GLOW kept: a soft wide blue aura under every arc (7 px or 14 cm, the bloom picks it up), small contact sparks (5 px glows)
+    /// where an arc touches the hull; the hull's own cyan emission, the flickering blue light, the dripping sparks and the timer ring
+    /// stay as they were (OpenZElectroFx.StunFx). At night the core x0.72 and the aura x0.6 (dark ground: no white blob).</item>
+    /// <item>CHEAP: fixed buffers (static, one stunned unit drawn at a time), no allocation per frame; the arcs go into the one
+    /// ElectroArcs mesh (one draw call for every electric effect).</item>
+    /// </list>
+    /// View only: its own xorshift (ElectroBoltShape.Rng), never UnityEngine.Random for shapes, never the sim's random.
+    /// </summary>
     public sealed class OzStunArcs
     {
         public const int MaxArcs = 16;
@@ -33,16 +33,16 @@ namespace OpenZ
         struct Arc { public int a, b; public float until, str; public uint seed; }
         readonly Arc[] arcs = new Arc[MaxArcs];
 
-                                                                                                                             
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                            
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                 
+        // ---- the look (linear HDR; set on the numbers of the old stun arc: core 7 / glow 1.4, Ice; bolt aura: Glow colour)
+        // check round: CorePx 2.2 -> 4 and CoreShare 0.42 -> 0.6 (the bright core stays ~1.35 px wide: 0.56 x share x width). A 2.2 px
+        // ribbon with a 0.42 Gaussian core put the core BETWEEN pixel centres along most of the arc (brightness 0.5 .. 6.5 from pixel
+        // to pixel: a dotted, aliased line); at 4 px the nearest pixel centre is always inside the core (0.7 .. 1.0). Branches 1.5 -> 3 px.
+        // fix round after exe 20 (lead: "so thin and so white that on the snow they are almost invisible ... THE GLOW IS GONE"): an
+        // additive white line cannot show on white snow (white + white = white) and a 1.35 px core gives the bloom almost nothing.
+        // Now: the core ribbon 4 -> 7 px with share 0.64 (white-hot core FWHM 0.561 x 0.64 x 7 = 2.5 px at 1080p, the same on screen
+        // from 35 to 100 m: CoreWorld 0.035 m only wins below ~12 m), core 6.5 -> 9, its own edge glow 2.2 -> 3 in a SATURATED cyan-blue
+        // (Edge, was Ice 0.30 / 0.78 / 1: nearly white), and the aura (below) wide, bright and TINTING: it darkens what lies under it
+        // toward deep blue (ElectroArcs.Tint, premultiplied blend in OpenZ/ElectroArc) so a blue-white line reads on white snow.
         public static float CorePx = 7f, CoreWorld = 0.035f, CoreShare = 0.64f, CoreGain = 9f, GlowGain = 3f;
         public static Color Edge = new Color(0.10f, 0.55f, 1f);
         public static float BranchPx = 5f, BranchWorld = 0.025f, BranchGain = 7f, BranchGlow = 2.4f;
@@ -64,19 +64,19 @@ namespace OpenZ
         /// Mammoth / shuttle 13-16). Was 2 + 2.2 x size, 3..10. JumpMin / JumpSpan: an arc's ends jump to new points every
         /// JumpMin .. JumpMin + JumpSpan s (shape: ShapeHz new shapes a second).</summary>
         public static float ArcsBase = 2f, ArcsPerSize = 3.4f, JumpMin = 0.07f, JumpSpan = 0.11f;
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                                
+        /// <summary>Counters for the look check (OpenZElectroFx Report / the look hook's get). fix round 2: ArcsPicked = arc ends chosen,
+        /// ArcsFacing = of those, arcs whose BOTH ends face the camera (built on the seen side), ArcsPulled = arcs drawn pulled toward the
+        /// camera (in front of their own hull), LastWant / LastDrawn = the last stunned unit's wanted / drawn arcs in its last frame.</summary>
         public static int ArcsDrawn, BranchesDrawn, SparksDrawn, Refused;
         public static int ArcsPicked, ArcsFacing, ArcsPulled, LastWant, LastDrawn;
-                                                                                                                                
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                     
+        /// <summary>fix round 2 after exe 21 (lead
+        /// the arcs lie on the hull's skin and OpenZ/ElectroArc depth-tests them (ZTest LEqual), so any part of an arc that
+        /// dips into or behind its own hull was hidden. Every point of an arc (core, branches, contact sparks) is now moved toward the
+        /// camera along its own view ray by PullView m (robots PullRobot): a point moved along its view ray stays on the SAME pixel (the
+        /// width has a screen floor), so nothing shifts on screen, but the arc now lies in front of its own hull; a unit or a wall that
+        /// stands in front by more than that still hides it. Light: the stun's blue point light (was 7 three-units, range 6 m, 0.3 m over
+        /// the hull's centre = inside the hull: it lit the ground, never the top the camera sees) now LightThree, LightLift m above the
+        /// unit's top, range LightRangeBase + LightRangeSize x half size (LightRangeMin .. LightRangeMax).</summary>
         public static float PullView = 0.8f, PullRobot = 0.3f;
         public static float LightThree = 13f, LightLift = 1.1f, LightRangeBase = 3.5f, LightRangeSize = 1.6f, LightRangeMin = 5f, LightRangeMax = 10f;
         public static float LightRange(OzStunHull h) => Mathf.Clamp(LightRangeBase + LightRangeSize * (h != null ? h.Size : 1f), LightRangeMin, LightRangeMax);
@@ -100,7 +100,7 @@ namespace OpenZ
         /// <summary>A fresh hit: every arc jumps at once.</summary>
         public void Burst() { for (int i = 0; i < arcs.Length; i++) arcs[i].until = 0f; }
 
-                                                                                                                          
+        /// <summary>Draws up to `want` arcs on the hull; returns how many were drawn (the caller's arc budget).</summary>
         public int Step(ElectroArcs ea, OzStunHull h, int id, float now, int want, float strength, Vector3 camPos)
         {
             if (ea == null || h == null || h.pts.Count < 2 || strength <= 0.01f) return 0;

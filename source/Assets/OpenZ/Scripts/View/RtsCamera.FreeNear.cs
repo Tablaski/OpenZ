@@ -2,19 +2,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                  
-                                                       
-                  
+    /// <summary>
+    /// 1.2 item 54 (the closest zoom still too close for an RTS game, above all with the free camera). Tilted lower than the fixed view,
+    /// the free look kept the fixed view's distance to the point it looks at, so the camera sank (15.5 m over the ground at the 30 m
+    /// zoom and the lowest tilt) and the bottom of the screen came far nearer than the fixed view ever shows (23 m of ground across it
+    /// instead of 31). Now, near the closest zoom, a low tilt backs the camera off along its tilt just far enough that the nearest ground
+    /// on screen (the bottom row) is never nearer than the fixed view's nearest ground at the closest zoom: zoomed all the way in, the
+    /// free camera never shows less of the battle than the fixed view does (tilted lowest it stands about 24 m up, 57 m from the point
+    /// it looks at). The tilt, the turn and the view centre stay what the player asked for; the back-off grows smoothly as the view
+    /// tilts lower (none at the fixed view's own tilt and steeper) and fades out by the standard 70 m, so every wheel notch still moves
+    /// the camera, and from 70 m on (the widest zoom included) the free look is what it was. The floors of PlaceFree (inside the map,
+    /// at its border, over the terrain) still apply after it. The Unit editor's playground keeps its own camera: its closest zoom
+    /// (UeClosest) and its free look are as they were.
+    /// </summary>
     public partial class RtsCamera
     {
         /// <summary>Off = the free look keeps the fixed view's distance at every tilt, as before (for a before / after look).</summary>

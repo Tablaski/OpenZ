@@ -4,22 +4,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                               
-                                                                                                                                     
-                                                                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                         
-                  
+    /// <summary>
+    /// The rocket fuel cans in the shuttle's hull (a little joke, view only: the rules never see them). On every shuttle death
+    /// (OzShuttleBreakup.FuelCans.cs: in the air, on the ground, the dropped ship hitting the ground) 5 to 10 of them fly out of the
+    /// broken hull with the pieces: the game's own rocket fuel can (the model Alan and Brad drink from, AnticKit.can, a few of them
+    /// the crushed empties, AnticKit.canCrushed) at its real size (<see cref="CanHeightM"/>: tiny next to the ship), each a light
+    /// physics body on the debris layer (it touches the world, never units, other debris or the wreck pieces: it passes them like the
+    /// chips do). A full can is a capsule along its height, so it lies on its side and rolls a little; a crushed one is a box.
+    /// Sounds, per can and spread out: the first ground contact = the can land event (the can clatter and clink takes), a later hard
+    /// bounce = the same, softer, a roll on its side = the can roll event (a bounce or a roll only while no first landing waits); never two can sounds within <see cref="SoundSpacing"/> s
+    /// (a first landing that cannot sound at once waits up to <see cref="FirstWait"/> s: every can's landing is heard), the loudness
+    /// by the contact's speed and lower while many cans sound together. Into open water: the shared splash of a small piece, then it
+    /// sinks out of sight. At rest it lies on the ground: a can left floating over the ground with nothing under it, or sunk into it,
+    /// glides onto the ground (counted). It goes with the wreck: when the wreck sinks away (its own time after the break) the can sinks
+    /// into the ground over the same 3 s, <see cref="FadeLag"/> s after the pieces start. Pooled: a can that is gone is kept hidden
+    /// and thrown again by a later death; at most <see cref="MaxLive"/> at once (the oldest goes early).
+    /// </summary>
     public sealed class OzFuelCan : MonoBehaviour
     {
         // ------------------------------------------------------------------ numbers (test aids, never saved)
@@ -97,7 +97,7 @@ namespace OpenZ
         }
         static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 
-                                                                                                                                        
+        /// <summary>A hidden can from the pool (or a new one) of the kind asked; null when the game's can model is not there.</summary>
         static OzFuelCan Take(bool wantCrushed)
         {
             var kit = AnticKit.Get();
@@ -179,7 +179,7 @@ namespace OpenZ
                 var c = Take(crushedPick[i]);
                 if (!c) continue;
                 c.Begin(bt, at[i], rot[i], vel[i], spin[i], dieIn + FadeLag + i * 0.03f);                   // active first: a pair ignored while a collider is inactive does not hold
-                foreach (var pc in bt.pieces) if (pc && c.col) Physics.IgnoreCollision(c.col, pc, true);                                                                                              
+                foreach (var pc in bt.pieces) if (pc && c.col) Physics.IgnoreCollision(c.col, pc, true);     // it passes through this wreck's pieces (the chips' rule, whatever the layer table says)
                 bt.cans.Add(c); bt.count++; if (c.crushed) bt.crushed++;
             }
             Thrown += bt.count;
@@ -268,15 +268,15 @@ namespace OpenZ
             if (PlaySound(RollEvent, at, Mathf.Clamp(0.45f + hv.magnitude * 0.1f, 0.45f, 0.8f))) { rolls++; if (batch != null) batch.rollHeard++; }
         }
 
-                                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                            
+        /// <summary>1.5 quick fix 14d (gate "fuel-can flood": 769 dst_fuel_can_land lines, 476 in one game second, all "DROP off screen", after a
+        /// Bizon died off screen on L02): every can landed ONCE; its first-landing sound waited its turn (FirstWait 0.9 s) and asked the
+        /// AudioDirector again EVERY frame, which refused it each time for being off screen (one log line each: 14 cans x ~55 frames). Now a
+        /// first landing off screen is asked once and given up (counted as not heard), an off-screen bounce is not asked. Off screen = the
+        /// AudioDirector's own test (AudioDirector.OffScreenNow). false = as before (proof only).</summary>
         public static bool OffScreenGiveUp = true; public static int OffScreenFirsts;
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                             
+        /// <summary>1.5 quick fix 14d (same gate): on screen every can landed once, but 5-6 of the 14 kept rolling or rocking 0.2-0.5 m/s on
+        /// the road until the 6 s cap put them to rest. Now the roll dies out from SettleFromS s after the landing over SettleOverS s (damping
+        /// up to SettleLinDamp / SettleAngDamp), so they lie still by about 2.5 s. false = as before (proof only).</summary>
         public static bool SettleOn = true; public static float SettleFromS = 1.2f, SettleOverS = 1f, SettleLinDamp = 3f, SettleAngDamp = 8f;
         static bool OffScreen(Vector3 at) { var ad = AudioDirector.I; return ad && ad.OffScreenNow(AudioDirector.Has(LandEvent) ? LandEvent : FallbackEvent, at); }
         /// <summary>A first landing waiting for its turn: while any waits, no bounce or roll takes a turn (every landing is heard first).</summary>
@@ -287,7 +287,7 @@ namespace OpenZ
         void TryFirstSound()
         {
             if (age - firstAt > FirstWait) { ClearFirst(); Dropped++; return; }                             // waited its turn too long
-            if (OffScreenGiveUp && OffScreen(firstPos)) { PlaySound(LandEvent, firstPos, firstVol); ClearFirst(); Dropped++; OffScreenFirsts++; return; }                                                                                            
+            if (OffScreenGiveUp && OffScreen(firstPos)) { PlaySound(LandEvent, firstPos, firstVol); ClearFirst(); Dropped++; OffScreenFirsts++; return; }   // 1.5 quick fix 14d: off screen it is never heard: asked once (one log line), no retries
             float vol = firstVol * (1f - 0.3f * Mathf.Clamp01((age - firstAt) / FirstWait));
             if (PlaySound(LandEvent, firstPos, vol)) { ClearFirst(); if (batch != null) { batch.landHeard++; batch.firstHeard++; } }
         }
@@ -425,7 +425,7 @@ namespace OpenZ
             return sb.ToString();
         }
 
-                                                                     
+        /// <summary>The cans still drawn (proof pictures).</summary>
         public static int Drawn(Batch b) { int n = 0; if (b != null) foreach (var c in b.cans) if (c && c.batch == b && c.state != State.Off && c.gameObject.activeInHierarchy) n++; return n; }
         public static Vector3 Middle(Batch b)
         {

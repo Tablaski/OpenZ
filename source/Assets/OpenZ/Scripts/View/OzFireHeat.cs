@@ -5,21 +5,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                                 
-                                                                                                                                                                                     
-                            
-                                                                                                                                                                               
-                                                                                                                                        
-                                                                                                                                                                                
-                                                                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                                                        
-                                                                                                                                                         
-                                                                                                                                                                                       
-               
-                                                                                                                              
-                  
+    /// <summary>
+    /// A robot, vehicle or gun that stays in fire takes the look of a robot wading in lava: TeamLit's own leg ramp, up from the ground line, a bit weaker, easing up and cooling
+    /// slowly (OzFireHeatCurve). Glow only: no smoke, no sound, no light. OpenZPyroFire owns one of these, says what is in fire (OpenZPyroFire.Heat.cs) and steps it after the lava.
+    /// <list type="bullet">
+    /// <item>The floats are the lava legs' own: _OZLegHeat, _OZLegLine, _OZLegTop. A negative _OZLegTop says the band stands on the unit's own ground line and not on the lava
+    /// (Shaders/TeamLit.shader), and lava's own write turns it back by itself. _OZHeat is never used: it reddens the whole body.</item>
+    /// <item>On a level with no lava the colour ramp is all zero, so the first write of a level puts it in force (OzLava.PushFireRamp). A level with no fire never pays.</item>
+    /// <item>Fixed entries, reused lists, one block that is only ever Get then Set: Get replaces all the block holds, so nothing crosses to the next unit or the other team's paint.
+    /// A cold unit keeps its blocks: 0, 0, 0 in them, never a null block, as a slot's block may hold what TeamPaint gave it since.</item>
+    /// <item>Every path that copies a block to a new piece finds it cold: a death goes through <see cref="Death"/> before the copies, a piece copied from a living unit
+    /// goes through <see cref="ColdCopy"/>. A robot's body then cools in a second on its frozen line, a vehicle or a gun is cold under the blast.</item>
+    /// <item>Lava and fire: the stronger stays, never a sum. On a lava level a hot robot is written every frame after OzLavaWade, as that rewrites its skins whenever it wades.</item>
+    /// </list>
+    /// Buildings, forts, wrecks and the shuttle in the air are not part of this, and nothing in water starts or keeps a glow.
+    /// </summary>
     public sealed class OzFireHeat
     {
         /// <summary>Units hot at once, renderers on one unit, the count above which each writes every second frame. Past MaxHot a unit shows no heat (counted).</summary>
@@ -93,8 +93,8 @@ namespace OpenZ
             o != null && (o.Kind == ZKind.Robot || o.Kind == ZKind.Vehicle || o.Kind == ZKind.Cannon)
             && !o.IsTowerGun && !o.IsFortDefender && !o.ShuttleAirborne && !o.Destroyed && o.KillAt < 0;
 
-                                                                                                
-                                                             
+        // ------------------------------------------------------------------ what the fire says
+        /// <summary>A flame reached this unit now.</summary>
         public void Flame(UnitView v, float now) { var e = Hold(v); if (e != null) e.flameAt = now; }
 
         /// <summary>The scan found this unit on burning ground this frame.</summary>

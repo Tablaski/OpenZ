@@ -3,13 +3,13 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                     
-                                                                                                                                           
-                                                                                                                                    
-                                                                                                                                              
-                                                                                                                                         
-                  
+
+    /// <summary>
+    ///   dome   a real low dome rises out of the lava over its swell, skin stretching, cracks opening bright from the top (OpenZ/LavaDome)
+    ///   ring   at the burst a flash, a ring running outward, then a dark scar that heals (OpenZ/LavaRing, quads lying on the lava)
+    /// OzLava decides when; this class only runs the slots and tells OzLava the moment a dome bursts, so sound, droplets and smoke sit on it.
+    /// Ages run on the lava's dt, so everything holds still in a pause. Only what is on screen goes into the draw. No garbage per frame.
+    /// </summary>
     public sealed class OzLavaDomes
     {
         public const int MaxDomes = 32, MaxRings = 48;
@@ -43,7 +43,7 @@ namespace OpenZ
             this.lava = lava;
             domeMat = Resources.Load<Material>(DomeRes); ringMat = Resources.Load<Material>(RingRes);
             if (!domeMat || !ringMat) Debug.LogWarning("[OpenZ] lava: M_L07_Dome or M_L07_Ring missing in Resources/OpenZ/Lava: bubbles drawn without domes and rings");
-                                                                                                                                                                
+            // no instancing (a batch run with no graphics) or a material without it: DrawMeshInstanced would throw every frame and stop the kits after this one
             if (!SystemInfo.supportsInstancing || (domeMat && !domeMat.enableInstancing)) domeMat = null;
             if (!SystemInfo.supportsInstancing || (ringMat && !ringMat.enableInstancing)) ringMat = null;
             domeMesh = BuildDome(); quad = BuildQuad();

@@ -1,17 +1,17 @@
-                                                                                                                              
-                                                                                                                      
-                                                                                                                                               
-                                                                                                                                  
-                                                                                                                                        
-                                                                                                                    
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                        
-                                                                      
-                                                                                                                                  
-                                                                                                               
-                                                                                                                              
+// OpenZ (GPL-3.0) - Level 16: the lounger set as the picture of the two endings (IOzEndingSet of ZodBriefing.EndingScene.cs).
+// THIS FILE GOES INTO THE GAME ONLY TOGETHER WITH THE ENDINGS' OWN CODE (it names its interface and its cue classes).
+//  - Ready / Begin / Beat / Jaw / Point: exactly what the endings' code calls. The set binds itself to ZodBriefing.EndingSet when it is built.
+//  - Begin: the set is stood up at its place, turned with ZodBriefing.EndingSetRotation (the fallen fort over the smaller robot's
+//    shoulder), the two loungers closer together (the data's spacingEnd: over 3.2 m the two cans cannot meet) and as one stiff group on
+//    their common ground plane; the bigger robot's can goes into his RIGHT hand (the hand nearest the other robot).
+//    WIN: both lying. LOSE: the bigger robot lies with the can at his mouth (the sheet's first beat is his sip, with its sound on the beat).
+//  - Beat: the cue sheet's names -> the clips of the data file. Two clips end in a contact that the NEXT beat must meet (the cans touch
+//    on "clink"): their speed is set from the cue sheet's own seconds between the two beats, so another wording keeps the contact.
+//  - blast_glow_on: one warm light toward the fort, fading with the fireball (8.5 s); boom_shiver: parasol and cans shake 0.4 s and the
+//    glow doubles. Under the calm-screen option: no flicker, no jump.
+//  - can_drop: the can slides down out of the closed fingers, tips onto its side and comes to lie where it can lie, touching what
+//    carries it (the path and the way it lies were measured on the pose: data "drops"); then the hand relaxes.
+// WRITTEN BY READING ONLY: compiled off-line with the project's code, never run in the engine. Remove this line once it runs.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -26,7 +26,7 @@ namespace OpenZ
         OzLoungerDrop drop; Transform dropFrame; float dropT; Quaternion dropRot0; Vector3 dropStart; Robot dropRobot;
         readonly Dictionary<Transform, Vector3> shiverRest = new Dictionary<Transform, Vector3>();
 
-                                                                                                                                        
+
         // from where his chest faces (turn and nod), and his chest from his hips about the body's long line, against the model's own
         // straight stance (the data file's restFacing: the prefab's own stance is not straight, it reads 5 and 6 degrees by this
         // measure). Limits: the data file's headMostDeg / chestMostDeg (75 / 30). The clip files hold 66.9 / 24.0 at the most.
@@ -99,7 +99,7 @@ namespace OpenZ
             if (!EnsureBuilt()) return null;
             if (briefOn) BriefEnd();
             endOn = true; endWon = won; endFort = fort; scene = won ? "win" : "lose"; endClock = 0f; BeatLog.Clear();
-                                                                                                                                          
+
             // robots' SIDE (nobody looks back over a shoulder), the scene camera across both loungers, the far cloud's size in the
             // scene's shots. Written into the endings' own statics BEFORE the set is turned; the endings' code reads them every frame.
             var es = won ? data.endWin : data.endLose;
@@ -140,7 +140,7 @@ namespace OpenZ
                 if (cd == null) continue;
                 speed = 1f;
                 if (cd.lead > 0f)
-                {                                                                                                                        
+                {   // this clip ends in a contact on a later beat: the cans touch on "clink", the can is at the mouth on its drink sound
                     float gap = cd.name == "drink" ? 0f : SheetGap(endWon, w, beat, "clink");
                     if (gap > 0.05f) speed = cd.lead / gap;
                 }

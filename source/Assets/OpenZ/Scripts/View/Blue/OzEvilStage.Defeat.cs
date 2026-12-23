@@ -79,7 +79,7 @@ namespace OpenZ
             float scan = Beat34(t,ask+.32f,ask+.683f,ask+.76f,ask+1.12f);
             float demand = Rise34(t,Mathf.Lerp(ask,end,.35f),Mathf.Lerp(ask,end,.67f));
             float squeak = Beat34(t,end-.64f,end-.335f,end-.107f,end+.35f);
-                                                                              
+
             float stunned = Rise34(t,end-.134f,end+.119f);
             ezMouthSmooth = Mathf.Max(ezMouthSmooth,.68f*stunned);
             var r = ez.Rig;
@@ -171,8 +171,8 @@ namespace OpenZ
         void LastPair(float t,float dt)
         {
             float answer = Cue34(1), order = Cue34(2), end = End34(2);
-                                                                    
-                                                                           
+
+
             float warCut = Mathf.Max(.8f,End34(0)-2.202f);
             float war = Beat34(t,warCut+.048f,warCut+.938f,End34(0)-.162f,answer+.67f);
             float fight = Beat34(t,.064f,.77f,1.02f,1.75f);

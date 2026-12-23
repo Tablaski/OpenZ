@@ -2,19 +2,19 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                                      
-                                                                                                                                                     
-                                                                                                                                 
-                                                                                                                            
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                   
-                                                                                                                                                
-                                  
-                  
+
+    /// <summary>
+    /// doorway moments are quicker (the constants in ZWorld.ShuttleContract.cs and ZWorld.ShuttleDoorway.cs), and two waits overlap now:
+    ///  * Boarding: the ramp starts up as soon as the last robot of the file is through the doorway (+ <see cref="ZWorld.ShuttleBoardUpMarginSec"/>),
+    ///    late enough that it shuts at least <see cref="ZWorld.ShuttleSeatShutMarginSec"/> after he sat down (<see cref="ZWorld.ShuttleBoardUpSec"/>
+    ///    after he reached the foot). Before, the ramp stood open until he sat (ShuttleRampInSec) and only then began its swing.
+    ///    ShuttleRampHoldUntil keeps its meaning (the last one sat): EXIT, a take-off and a second squad still wait for it.
+    ///  * Unloading: the squad is let out <see cref="ZWorld.ShuttleExitLeadSec"/> (= ShuttleExitDoorSec) before the ramp is fully down, so the
+    ///    first robot reaches the doorway exactly as the ramp lands (before, everybody waited seated until it was down and only then got up);
+    ///    the ramp starts up as the last one steps off its tip (<see cref="ZWorld.ShuttleExitTipSec"/> before he is off the foot).
+    /// Deterministic: sim time and the rules' foot schedule only. Switch: <see cref="ZWorld.ShuttleQuickRamp"/> (on; off = the old order of the
+    /// waits with the new times).
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>K422: the moment the ramp starts up after a boarding or an exit (sim s; -1 none). Set with ShuttleRampHoldUntil.</summary>

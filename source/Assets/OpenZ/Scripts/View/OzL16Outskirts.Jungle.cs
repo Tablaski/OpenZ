@@ -1,13 +1,13 @@
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                           
-                                                                                                                                
-                                                                                                                             
-                                                                                              
+// OpenZ (GPL-3.0)
+// the level's own jungle beyond the rim's edge (it stood on nothing, "floating side trees"), so the flybys' low shots showed bare
+// hills where the approved cuts had a thick canopy. Now every one of those plants (the level's own trees, palms and bushes, the same
+// prefabs and the same mix the old far jungle had) comes back, each one SEATED on the land round the map: its foot on the land's
+// drawn height, sunk FootSink, never above the land anywhere round its trunk (16 points on a ring of its own trunk size), never
+// in a pool and never on a slope steeper than JungleSinkMax allows. A plant that cannot stand there stays hidden. The plants of the
+// rim's own floor (within GroundMargin) in the cells round 4 hid come back where they stood (they have the level's floor).
+// They are drawn at every distance by their near shapes (no far mesh: the cells' joined far meshes still hold the old heights),
+// and they stand back with the land in the start flyover's low look, as the land does. Trees inside the map are not touched.
+// Drawn only: no rule reads any of it. Play check: return OpenZ.OzL16Outskirts.JungleCheck();
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -31,7 +31,7 @@ namespace OpenZ
         /// <summary>A plant round 6 brought back (seated on the land or restored on the rim's floor).</summary>
         public static bool IsSeated(Renderer r) => r != null && seatedPlants.Contains(r);
 
-                                                                                                                                            
+        /// <summary>The build's last step: every plant beyond the rim's edge that rounds 4 / 5 hid comes back seated on the land.</summary>
         void SeatJungle()
         {
             ResetJungleStatics(); jungle.Clear(); rimBack.Clear();

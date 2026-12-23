@@ -5,46 +5,46 @@ namespace OpenZ.Sim
     /// <summary>The power dash's phases (ZObject.EvilPhase). The plant after the burst is no phase: he stands on his own feet again and the gun waits.</summary>
     public enum ZEvilPhase { None = 0, Windup = 1, Burst = 2 }
 
-                 
-                                                                                                                                            
-                                                                                                                                             
-                            
-                                                                                                                                              
-                                                                                                                                                                                             
-                                                                                                                          
-                                                                                                                               
-                                                                                                                           
-                                                                                                                                                                 
-                                                                                                                                                               
-                                                                                                                       
-                                                                                                                                                               
-                                                                                                                                    
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                                
-               
-                                                                                                                                               
-                                                                                                                                                 
-                                                            
-                  
+
+    /// <summary>
+    /// testing panel. No level, no factory, no computer build ever makes him, so while nobody places him no hook of this file does anything.
+    /// <list type="bullet">
+    /// <item>He is not a hero squad kind (those are grunts in costume): his own row, filled in code (<see cref="Fill"/>), and one flag on the
+    /// object, <see cref="ZObject.IsEvilZod"/>, set once at creation. The row: the heavy tank's hit points and walking speed (his real walk is <see cref="WalkFactor"/> x that), the grunt's
+    /// range, no running, no build time. It is made from the parsed text, so default_settings.txt does not change.</item>
+    /// <item>His shot: one target, no hit roll, a tick-exact cycle (<see cref="CycleTicks"/>). The damage falls with the range
+    /// (<see cref="Hit"/>): any robot dies in one shot up to <see cref="FullBandPx"/> px. The spread is the view's.</item>
+    /// <item>The power dash: on a given attack order, an enemy unit in sight past the full band (<see cref="FullBandPx"/>) and inside <see cref="DashRangePx"/>,
+    /// shot range or not, cooldown over, gun reloaded: a windup, a straight burst to a spot near the target, a plant, a shot at the full number. Without it he
+    /// walks into shot range and fires by the range; once the dash is ready again it goes before the next shot.</item>
+    /// <item><see cref="CooldownTicks"/><see cref="VeteranCooldownTicks"/>
+    /// enemy out of his range the ready dash starts by itself at the nearest enemy he can attack (Sim/ZEvilZod.AutoDash.cs).</item>
+    /// <item>Heal: a share of his full health each minute, a little every tick, on foot only. A veteran heals faster and dashes sooner.</item>
+    /// <item>He never drives anything. He rides in his own team's crewed shuttle as a passenger, and his rank and cooldown ride with him.</item>
+    /// <item>He never steps aside for a shell, is never headshot, knocked down, run over or charged by a jeep, and never takes grenades.</item>
+    /// </list>
+    /// Determinism: sim ticks only (ZWorld.TickIndex), integer steps on the line, no random draw anywhere in this file; events are appended to
+    /// ZEventType, old numbers stand. Switch <see cref="ZWorld.EvilZodDeviation"/>: View/ZGame.cs sets it at every start, off in 'Zod exact' and
+    /// in every headless check that does not set it itself.
+    /// </summary>
     public static class ZEvilZod
     {
         public const string Type = "evilzod";
         /// <summary>Body radius in px for the traffic rules (a grunt 6): 1.5 x a grunt. The footprint stays one tile.</summary>
         public const int BodyRadius = 9;
-                                                                                                                                                                                                           
+        /// <summary></summary>
         public const double WalkFactor = 1.15;
         /// <summary>The HP of a shot: near at up to FullBandPx, far at his range, in a line between. Robots, then vehicles, guns and shuttles.</summary>
         public const int RobotNearHp = 4500, RobotFarHp = 900, HullNearHp = 3000, HullFarHp = 1200, FullBandPx = 64;
         /// <summary>Shot to shot, and the moment the reload is heard after a shot.</summary>
-        public const int CycleTicks = 200, ReloadAfterTicks = 28;                                                                                                                                          
+        public const int CycleTicks = 200, ReloadAfterTicks = 28;
         /// <summary>How far an enemy can be for a dash (the howitzer's range; the counted check compares it with the row). The nearest is FullBandPx: inside that the shot is at its maximum already.</summary>
         public const int DashRangePx = 200;
         /// <summary>He stops max(DashStopMinPx, the target's radius + DashStopGapPx) from its centre. A landing spot farther out than DashMaxLandPx is no dash.</summary>
         public const int DashStopMinPx = 56, DashStopGapPx = 40, DashMaxLandPx = 80;
-                                                                                                                                                                          
+        /// <summary></summary>
         public const int WindupTicks = 20, BurstPxPerTick = 3, PlantTicks = 45, DashShotHoldTicks = 200, RetryTicks = 10, SampleStepPx = 4, HullRoomPx = 2;
-        public const int CooldownTicks = 750, VeteranCooldownTicks = 650;                                                                                                                         
+        public const int CooldownTicks = 750, VeteranCooldownTicks = 650;
         public const int HealPctPerMin = 10, VeteranHealPctPerMin = 12, HealStepTicks = 500;
         /// <summary>Per cent x seconds of a minute x milliseconds: one hit point of the heal's carry.</summary>
         public const long HealUnit = 100L * 60 * 1000;
@@ -234,7 +234,7 @@ namespace OpenZ.Sim
             UpdatedWaypoints = true;
         }
 
-                                                                                                                                                         
+
         bool EvilDashOrder(ZWaypoint wp, ZObject t, bool isNew)
         {
             long now = World.TickIndex;
@@ -258,13 +258,13 @@ namespace OpenZ.Sim
             World.Emit(ZEventType.EvilDashStart, this, t, lx, ly, (float)((ZEvilZod.WindupTicks + n) * ZConst.TICK), n, auto);
         }
 
-                                                                                                                                                    
-                                                                                                                                      
+        /// <summary>An enemy unit on the ground or on a landed ship, past the full band, inside the dash range, in a clear line (asked directly, so
+
         public bool InSightOrDash(ZObject t) =>
             WithinAttackRadius(t) || (IsEvilZod && t!=null && t.Owner!=Owner && !t.Destroyed &&
                 World!=null && evilPhase==ZEvilPhase.None && CanAttackObject(t) &&
                 EvilDashAllowed(t,World.TickIndex) && EvilDashPlan(t,out _,out _));
-
+        /// it holds with the shot's line rule off), the cooldown over, the gun ready by the end of the windup, not stunned.</summary>
         bool EvilDashAllowed(ZObject t, long now)
         {
             if (t == null || !t.IsUnit || t.Owner == Team.Neutral || t.ShuttleAirborne || Stunned) return false;
@@ -402,7 +402,7 @@ namespace OpenZ.Sim
             World.Emit(ZEventType.EvilDashCancel, this, World.Get(evilDashTarget));
         }
 
-                                                                                                                                                               
+        /// <summary>ProcessAttackDamage instead of the game's hitscan: no roll, no draw; never into a wall (range, barrier and line are asked here).</summary>
         void EvilFire(double time)
         {
             var t = AttackObject; long now = World.TickIndex;
@@ -416,7 +416,7 @@ namespace OpenZ.Sim
             int d = (int)DistanceFrom(t);
             bool dash = now <= evilDashArmedUntil && t.Id == evilDashTarget;
             int hp0 = t.Health;
-            t.DamageHealth(ZEvilZod.Hit(t, d, AttackRadius, dash));
+            t.DamageHealth(ZEvilZod.Hit(t, d, AttackRadius, dash), Id);
             t.LastEnemyHit = time; UpdatedAttackObjectHealth = true;                           // the server pass relays the death, the kill credit, the help call
             evilShotTick = now + ZEvilZod.CycleTicks; evilReloadTick = now + ZEvilZod.ReloadAfterTicks; evilDashArmedUntil = -1;
             World.EvilShots++;

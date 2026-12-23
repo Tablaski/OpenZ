@@ -6,31 +6,31 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                  
-                                                              
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                 
-                                                                                                                                       
-                                                                                                      
-                                                                                                                                       
-                                                                                                                              
-                                                                        
-                                                                          
-                  
+    /// <summary>
+    /// Level 16 "Jungle": the animals that are decoration (the crocodiles are a rule: CrocodileView.cs). View side only, like the eagles,
+    /// gulls, hares and snakes of the other levels: no game object, no collider, never a target, the simulation knows nothing of them.
+    ///   * GREEN PARROTS IN THE AIR take the eagle's place on this level (AmbientLife spawns no eagle here): three, each circling
+    ///     its own places in turn, a few fast beats now and then, banking into the turn, a soft shadow on the ground, a squawk
+    ///     every 15 to 20 s with one chance in three (the game's bird rule). Like the eagle a flying bird never fills the screen:
+    ///     between 6 and 4 of its wingspans from the lens it shrinks away, nearer it is not drawn, nor its shadow (the birds of a
+    ///     group on their ring keep the same rule; the flyover's own flock and the parrots lent to it do not: it wants them at the lens).
+    ///   * PARROT GROUPS sit on the ground (5 groups) and in trees (5 groups), 3 to 6 birds each: they look round, preen and peck.
+    ///     A group has bird objects only while its spot is inside the camera's view plus a rim of 15 m (at most 3 groups at once).
+    ///     When any robot or vehicle comes within 12 m of a ground group or 8 m of a tree group (or a blast lands within 15 m) the whole
+    ///     group takes off within 0.35 s: one wing burst and two squawks at the group's middle on that frame, a ring over a point away
+    ///     from the threat, then off to the nearest free spot of its kind 30 m or more away, where it lands again when the camera
+    ///     can see it. The spot it left stays empty for 60 s.
+    ///   * MONKEYS: 6 troops of 3 sit in trees. A walking robot within 9 m, a moving vehicle within 13 m, a standing robot within
+    ///     4.5 m or a blast within 14 m of the tree: one stands up (alarm), the troop jumps down one after another and runs on all fours
+    ///     along a way that was laid out on walkable ground (never over water, never through a rock or a building) into dense trees
+    ///     or off the map's edge. After 40 to 70 quiet seconds they run back and climb up again.
+    ///   * SNAKES: 6 dens. A snake comes out, slithers along its bank and, where its den has water to cross, swims it (never more than
+    ///     2 in the water at once); a unit within 6.5 m makes it rear up and hiss, then it goes home.
+    /// Every action asks for its sound through L16AnimalKit (one line of the sound log each); a sound that was not prepared is a named
+    /// event that stays silent (MISSING_SOUNDS.md of the kit). Places: JungleFaunaData.cs. Each animal has its own seeded random source,
+    /// so the level looks the same every run. Boots itself on level 16.
+    /// One hook for the mission-start flyover: <see cref="FlockAcross"/>.
+    /// </summary>
     [DefaultExecutionOrder(75)]
     public sealed partial class JungleFauna : MonoBehaviour
     {
@@ -86,7 +86,7 @@ namespace OpenZ
         [Tooltip("monkey fright (m): walking robot, moving vehicle, blast; a standing robot counts half")] public float monkeyRobot = 9f, monkeyVehicle = 13f, monkeyBlast = 14f;
         [Tooltip("snake: rears up within (m); in the water at once")] public float snakeAlert = 6.5f; public int maxSwimming = 2;
 
-                                                                                                                 
+        // ------------------------------------------------------------------ proof (Editor/OzL16AnimalsCheck.cs)
         public static int FlyingParrots, GroupsAlive, BirdObjects, TakeOffs, Landings, MonkeysTotal, MonkeysSitting, MonkeyRuns, MonkeyReturns, SnakesTotal, SnakesOut, SnakesSwimming, MaxSnakesSwimming, Hisses;
         /// <summary>Every take-off: tree group?, the nearest unit's distance from the group's middle on that frame (m), unscaled time.</summary>
         public static readonly List<(bool tree, float dist, float time, int group)> TakeOffLog = new List<(bool, float, float, int)>();
@@ -109,17 +109,20 @@ namespace OpenZ
 
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || (ZGame.I.level != "L16" && !OzFrontier.Grove(ZGame.I.level)) || FindFirstObjectByType<JungleFauna>()) return;
+            if (!AutoBoot || !UsesJungleFauna(ZGame.I) || FindFirstObjectByType<JungleFauna>()) return;
             new GameObject("JungleFauna").AddComponent<JungleFauna>();
         }
 
         void Awake() { I = this; }
 
         OzHabitat wild;
+        static bool UsesJungleFauna(ZGame game) => game && game.World != null
+            && (game.level == "L16" || OzFrontier.Grove(game.level) || game.World.Map.aiMap && game.World.Map.planet == "jungle");
+
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || (game.level != "L16" && !OzFrontier.Grove(game.level))) { enabled = false; return; }
+            if (!UsesJungleFauna(game)) { enabled = false; return; }
             W = game.World; cam = Camera.main; rts = cam ? cam.GetComponent<RtsCamera>() : FindFirstObjectByType<RtsCamera>(); mpb = new MaterialPropertyBlock();
             FlyingParrots = GroupsAlive = BirdObjects = TakeOffs = Landings = MonkeysTotal = MonkeysSitting = MonkeyRuns = MonkeyReturns = SnakesTotal = SnakesOut = SnakesSwimming = MaxSnakesSwimming = Hisses = 0;
             TakeOffLog.Clear(); ReturnAfter.Clear();
@@ -132,10 +135,13 @@ namespace OpenZ
             wild=grove && OzFrontier.Active ? OzFrontier.Active.Wildlife : new OzHabitat();
             if(wild==null){Debug.LogError("[OpenZ] No habitats for "+game.level);enabled=false;return;}
             if (parrots) MakeFlyers();
-            if (perched) MakeGroups();
-            if (monkeys) MakeTroops();
-            if (monkeys && game.level=="L16") MakeTempleApes();                                                     // the monkeys on the pyramids (JungleFauna.Temple.cs)
-            if (snakes) MakeSnakes();
+            if (!W.Map.aiMap)
+            {
+                if (perched) MakeGroups();
+                if (monkeys) MakeTroops();
+                if (monkeys) MakeTempleApes();
+                if (snakes) MakeSnakes();
+            }
             FxManager.Exploded += OnExplosion; subscribed = true;
             Debug.Log($"[OpenZ] JungleFauna {game.level}: {flyers.Count} parrots in the air, {groups.Count} parrot groups ({groups.FindAll(g => g.tree).Count} in trees) on {wild.GroundSpots.Length} + {wild.TreeSpots.Length} spots, {apes.Count} monkeys in {wild.TroopTrees.Length} troops, {snks.Count} snakes");
         }
@@ -168,11 +174,11 @@ namespace OpenZ
         bool CamLow => !rts || rts.height < maxCamHeight;
         bool Seen(Vector3 p, float rim) => CamLow && L16AnimalKit.InView(cam, p, rim);
         void Snd(string evt, Vector3 at, float vol, float min, float max, params string[] files) { if (sounds && !(hush && OzJungleLife.IsLife(evt))) L16AnimalKit.Play(evt, at, vol, min, max, 1f, files); }   // night or rain: no bird or monkey call
-        bool TreeStands(Vector2Int tile) => !W.Path.TilePassable(tile.x, tile.y, true);                                                 
+        bool TreeStands(Vector2Int tile) => !W.Path.TilePassable(tile.x, tile.y, true);                  // a felled tree opens its tile
 
-                                                                      
-                                                                          
-                                                                          
+        /// <summary>The nearest robot or vehicle to a place (flat distance). kind: 0 any, 1 a walking robot, 2 a moving vehicle, 3 a standing robot.</summary>
+
+
         bool grove, sampled;
         readonly List<(Vector3 pos, int kind)> nearby = new List<(Vector3, int)>(144);
         void SampleUnits()
@@ -231,17 +237,29 @@ namespace OpenZ
 
         void MakeFlyers()
         {
-            for (int i = 0; i < wild.ParrotRoutes.Length; i++)
+            var routes = W.Map.aiMap ? AiFlyerRoutes(W.Map.width * 2, W.Map.height * 2) : JungleFaunaData.ParrotRoutes;
+            for (int i = 0; i < routes.Length; i++)
             {
                 var rig = L16AnimalKit.Rig.Make("Parrot_perched", "ParrotAir" + i, transform, new[] { parrotMat }, 1f, false);
                 if (rig == null) return;
                 rig.FaceAhead("head", "tail_2");
-                var f = new Flyer { rig = rig, rng = new System.Random(seed * 31 + i * 7919 + 2), route = wild.ParrotRoutes[i], alt = wild.ParrotAlt[i], dir = i % 2 == 0 ? 1f : -1f };
+                var f = new Flyer { rig = rig, rng = new System.Random(seed * 31 + i * 7919 + 2), route = routes[i], alt = JungleFaunaData.ParrotAlt[i], dir = i % 2 == 0 ? 1f : -1f };
                 f.centre = new Vector2(f.route[0].x, f.route[0].y); f.radius = f.route[0].z; f.ang = R(f.rng, 0f, Mathf.PI * 2f); f.hold = R(f.rng, 25f, 60f);
                 f.speed = 7.4f + R(f.rng, -0.6f, 0.6f); f.burstT = R(f.rng, 1f, 5f); f.callT = 3f + R(f.rng, 0f, 5f);
                 flyers.Add(f);
             }
             FlyingParrots = flyers.Count;
+        }
+
+        static Vector3[][] AiFlyerRoutes(float width, float height)
+        {
+            float r = Mathf.Min(17f, Mathf.Min(width, height) * .12f);
+            return new[]
+            {
+                new[] { new Vector3(width * .27f, -height * .28f, r), new Vector3(width * .68f, -height * .23f, r) },
+                new[] { new Vector3(width * .76f, -height * .55f, r), new Vector3(width * .52f, -height * .71f, r) },
+                new[] { new Vector3(width * .36f, -height * .82f, r), new Vector3(width * .19f, -height * .61f, r) }
+            };
         }
 
         void StepFlyers(float dt)
@@ -645,14 +663,14 @@ namespace OpenZ
         sealed class Flock { public Vector3 from, to; public float t, len; public readonly List<ShowBird> birds = new List<ShowBird>(); public bool sound, called; }
         readonly List<Flock> flocks = new List<Flock>();
 
-                     
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                 
-                      
+        /// <summary>
+        /// FLYOVER HOOK 2. A flock of `count` parrots (at most 8 per flock, 16 on screen) flies the straight line from `from` to `to`
+        /// (world points: the flock's middle) in `seconds`, starting `startIn` seconds from now; each bird keeps its own place inside
+        /// the box `spread` (metres right, up, along; default 2.4, 0.9, 2.4) from the seed, beating its wings out of step with the
+        /// others. The birds exist only for this crossing and are gone at its end; the level's own parrots and groups are untouched.
+        /// With `sound` the flock's wing burst and two squawks are asked for at its middle as it starts (off by default: the flyover
+        /// plays its own sounds). False = the parrot model is missing or the flock is too large.
+        /// </summary>
         public static bool FlockAcross(Vector3 from, Vector3 to, float seconds, int count = 6, Vector3? spread = null, int seed = 1, float startIn = 0f, bool sound = false)
         {
             if (!I || seconds <= 0f || count < 1 || count > 8) return false;

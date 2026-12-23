@@ -2,25 +2,25 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                   
-                                                                                                                                                  
-                                                     
-                                                                                                                               
-                                                                                                                                           
-                            
-                                                                                                                                                  
-                                                                                                                                                    
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                                             
-                                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                   
-               
-                                                                                         
-                  
+
+
+
+    /// <summary>
+    /// The minimap's click rules (UI/OpenZMinimap.cs) and its cursor (UI/OpenZCursors.cs) ask these answers; the counted check
+    /// (Editor/OzV14RallyMinimapCount.cs) counts them against 1.4 as it was and against the map's own rally tool (UI/OpenZRallyPoints.cs).
+    /// <list type="bullet">
+    /// <item>The rally tool armed (SET RALLY or its key: the menu closes, the tool keeps its factory): a left click on the minimap sets the rally
+    /// point (it was already so; now only while the tool is still armed at the release, as on the map); a right click with nothing selected sets it
+    /// too (as on the map; before, the minimap asked for the open menu, which is closed while the tool is armed, so nothing happened); with units
+    /// selected a right click is their move order (as on the map: PlayerInput's order, the tool stays armed). Shift = one more point of a route,
+    /// sent when Shift is let go (OpenZRallyPoints.AddPoint, the same call as the map's). Same sounds, toasts and log line: the same AddPoint / Send.</item>
+    /// <item>While armed the minimap draws that factory's route in full (as the open menu's) with the unsent Shift points, a ghost mark under the
+    /// pointer and the dotted line to it (the map's ghost flag), and the cursor over it is the map's armed cursor (move).</item>
+    /// <item>The tool not armed: every answer is 1.4's as it was (left = fly the camera, right = the selected units' order; the open menu's rally
+    /// gesture is unchanged too, though the minimap is hidden while a menu shows: OpenZHud.LowerPanels.cs).</item>
+    /// </list>
+    /// No rule of the simulation changes: the same ZWorld.SetRallyPoints, no new DV row.
+    /// </summary>
     public static class OzRallyMinimap
     {
         /// <summary>What a left press over the map picture starts.</summary>

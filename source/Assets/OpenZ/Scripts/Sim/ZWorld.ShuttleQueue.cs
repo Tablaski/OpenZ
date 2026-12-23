@@ -14,28 +14,28 @@ namespace OpenZ.Sim
         public ZShuttleState state;
     }
 
-                 
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                             
-                                                                                                                                  
-                                                                                                                                             
-                                                                                                                              
-                  
+
+    /// <summary>
+    /// waypoint list. Switch <see cref="ZWorld.ShuttleQueueDeviation"/> (on; off = DV118 as it was: a list gives the ship only its first
+    /// move). Deterministic: the order's points, the ship's own sim state and sim dt only; no random draw, no frame time, nothing from the view.
+    ///  * The order (ZWorld.ShuttleOrder, SEND_WAYPOINTS as for every unit: the list replaces the old one): a list with two or more MOVE
+    ///    points (each clamped to the map, a point within <see cref="ZWorld.ShuttleSameSpotPx"/> of the one before it dropped) makes the
+    ///    LAST point the ship's goal (ZObject.ShuttleGoalX / Y: the landing, its landing-spot rule, the traffic's spot, the hover when it
+    ///    cannot land, an EXIT given in the air, a repair station: all exactly as for a one-point order) and the points before it its middle
+    ///    points (<see cref="ZObject.ShuttleViaCount"/>, at most <see cref="ZWorld.ShuttleViaMax"/>). One point, STOP, a repair order, a CPU
+    ///    team's order: unchanged. Any new order replaces the route (ShuttleSetGoal clears the middle points); the view's Shift click while it
+    ///    flies sends the route still to fly plus the new points (View/OzShuttleQueueInput.cs), so a Shift point is added at the end.
+    ///  * The flight: it takes off, climbs and turns toward the first middle point (not the goal); at the cruise height it flies through
+    ///    every middle point without stopping, coming down or landing: within its pass radius of the point (the turn's arc at the pass
+    ///    speed: <see cref="ZWorld.ShuttlePassRadiusPx"/>, between <see cref="ZWorld.ShuttlePassMinM"/> and <see cref="ZWorld.ShuttlePassMaxM"/>)
+    ///    the next point becomes its heading's target, so it eases its turn through the point. Before a turn it slows to the pass speed
+    ///    (<see cref="ZWorld.ShuttlePassSpeedK"/>: full speed straight on, half at a right angle, at least <see cref="ZWorld.ShuttlePassFloorK"/>)
+    ///    on the flight model's own braking curve, and through the turn it keeps at least that speed (never the stop a one-point order
+    ///    makes); the speed always leaves room for the planned stop at the goal over the route still to fly. After the last middle point the
+    ///    flight model of ZWorld.ShuttleFlight.cs takes the ship to its goal as before (the planned stop, then down or hovering).
+    ///  * The air traffic (K338) plans each ship along its whole route (ZWorld.ShuttleTraffic.cs, the route's points instead of the straight
+    ///    line) and a ship flying through a middle point is "on its way" (never "settling" over a point it does not land on).
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>The middle points still to fly through (x, y pairs, px); null until a route is given.</summary>

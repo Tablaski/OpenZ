@@ -3,42 +3,42 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                              
-       
-                                                                                                          
-                                                                                                                           
-                                                                                                       
-                                                                                 
-                                                                                                                      
-                                                                                                                   
-                                                                                    
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                             
-                                                                                  
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                            
-                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                          
-                                                               
-       
-                                                                                                                                           
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                          
-                                                                                   
-                  
+
+    /// <summary>
+    ///
+    /// THE VOICE FLOOR (the rule and its numbers: View/OzVoiceFloor.cs). Before this kit, during a match:
+    ///  - a unit reply (alan_main) started while Rachel spoke (SayImpl looked only at Alan's own channel and its 3 s gap);
+    ///  - Alan's call-outs (alan_alert) started while Rachel spoke (AlanBusy is Alan's channels only);
+    ///  - a unit reply started while an Alan call-out spoke (two Alans at once);
+    ///  - Rachel waited at most 0.6 s for Alan, then spoke over him (and DV118 let an older queued line go over him);
+    ///  - a higher-ranked Rachel line cut the speaking one after 0.3 s, an end line cut a call-out: words cut off;
+    ///  - Brad's answer to Alan's boarding line (HvAnswer) could start over Rachel.
+    /// Now (hooks in AudioDirector.cs, Voice/AudioDirector.HeroVoices.cs): Rachel's queue waits while any voice is audible (or held mid-line
+    /// by the pause) and starts GapSec after it (her queue's stale rule is unchanged); a robot line asked while a voice is audible (or Rachel
+    /// has a line waiting) waits in the director's one pending slot (pendingAlan, the PA7 slot UnitVoices already watches) and starts GapSec
+    /// after the floor is free, or is skipped when it waited too long (UnitReplyWait / RobotCallWait / EndLineWait; the promotion line keeps
+    /// its own 4 s slot); Brad's answer waits the same way and keeps the floor for itself between Alan's line and its own (one exchange);
+    /// PlayVoice refuses to start a line while another voice is audible (the safety net for every other path; the coverage sweeps and proofs
+    /// that pick a clip are exempt); no line is stopped for another one any more.
+    /// Fix round 2: the callers that judge "would a robot line speak now" before they ask use the same floor: the no-way / lava gate
+    /// (NoWayQuiet) and the boom cheer wait until the floor is free (QuietLineFloorFree), the big crash banter (RobotLineFree,
+    /// AudioDirector.ShuttleBanter.cs) waits while a robot line would have to wait (RobotLineWouldWait). Fix round 3: the shuttle landing's
+    /// voice chooser (SayWouldPlay, AudioDirector.LandingVoice.cs) hears "no" only where the director would really DROP the line
+    /// (RobotLineWouldDrop): a landing line held behind Rachel and said 0.3 s after her, or one that waits and starts within its wait, is
+    /// "yes" as in P (round 2 said "no" for every line that would wait, so a landing while only Rachel spoke lost its only voice). Fix round
+    /// 4: DV118's hold behind Rachel keeps a held shuttle line behind her waiting lines and adds the floor's 0.3 s before each to its 3 s
+    /// (VoiceFloorGateTick, OzShuttleVoiceGate.RachelNextFirst / ExtendHold), so it is said where P said it; the landing test also counts
+    /// the robot slot, the robot line gap and the frame steps.
+    ///
+    /// RADAR LOST (View/OzRadarTruth.cs): "Radar lost." only when the player's last standing radar was taken. It is the second line of the
+    /// zone-lost event: queued right behind "Territory lost." (FlagView asks for that one 0.35 s after the flag turns, up to 1.6 s later behind
+    /// another flag line), or alone after RadarLostAlone s when no "Territory lost." came (its own rules dropped it; a late "Territory lost."
+    /// still goes in front of a waiting lone "Radar lost."). Both lines of the event pass AlertGate's 7 s gap between two alerts
+    /// (AlertGate.PairNext); "Radar lost." has its own 30 s group. When "Territory lost." starts, the waiting "Radar lost." is held at the head
+    /// of Rachel's queue (no newer line goes between them) and its age starts again (Rachel's 4 s stale rule cannot drop it while its partner
+    /// speaks; it is kept up to RadarPairWindow s). Its 15 s kind gap, its cooldown and the announcer chatter setting (MINIMAL keeps only
+    /// critical lines) still apply. View only: nothing here writes into the match.
+    /// </summary>
     public partial class AudioDirector
     {
         // ================================================================================================================ the floor
@@ -77,8 +77,8 @@ namespace OpenZ
             PauseLinesTick();
         }
 
-                                                                                                                                            
-                                                                                       
+        /// <summary>Fix round 1: "Game paused." / "Game resumed." still waiting when the game is no longer in that state (a voice the pause
+        /// holds kept the floor) would say something false: dropped, logged.</summary>
         void PauseLinesTick()
         {
             for (int i = rachelQueue.Count - 1; i >= 0; i--)
@@ -99,46 +99,46 @@ namespace OpenZ
         /// <summary>A waiting robot line may start now: nothing audible for GapSec, no briefing voice, Rachel's queue empty, no exchange open.</summary>
         bool RobotFloorFree(float now) => !OzVoiceFloor.Busy(now) && rachelQueue.Count == 0 && now >= hvExchangeUntil;
 
-                                                                                                                                               
+        /// <summary>Fix round 2: a robot line asked now would go to wait for the floor in SayImpl (VoiceFloorHoldsRobotLine's test).</summary>
         bool RobotLineWouldWait() => !floorRelease && !sweeping && !forceAll && RobotFloorBusy();
 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                         
+        /// <summary>Fix round 2: the lines that wait for quiet voices THEMSELVES before they ask SayImpl (the no-way and lava lines through
+        /// NoWayQuiet, Voice/AudioDirector.NoWayLines.cs, also used by AudioDirector.LavaLines.cs; the boom cheer in BoomTick) ask the floor
+        /// a waiting robot line asks: Rachel's queue empty, nothing audible or held for GapSec, no briefing voice, no hero exchange open. So
+        /// their own wait (no-way 3 s, lava 2 s, the cheer BoomWait 3 s) covers Rachel's waiting lines too, and when they ask, SayImpl finds
+        /// the floor free: the line starts at once (or its own rules refuse it) and never goes into the robot pending slot. Was: they looked
+        /// at the speaking channels only; a line asked 0.25 s after the voices went quiet met Rachel's line waiting for her 0.3 s gap, went
+        /// into the 1 s pending slot and was skipped behind her, and their gate had already counted it unsaid (Spoke(false)), so a waited line
+        /// that did play started neither the 25 s no-way gap nor the no-repeat rule, nor OzLava.OrderLineSaid.</summary>
         bool QuietLineFloorFree() => RobotFloorFree(Time.unscaledTime);
 
-                                                                                                                    
-                                                                                                                                                
-                                                                                                                                           
-                               
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                                                                      
-                                                                                                                                  
-                                           
-                                                                                                                                               
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                               
-                                                                                                                                                  
-                                                                 
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                  
-                                             
+        /// <summary>Fix round 3, completed in fix round 4 (K407, SayWouldPlay: the shuttle landing's voice chooser,
+        /// OzPlayableShuttle.LandingVoice.cs:69-71, and the big crash banter, OzPlayableShuttle.BigCrash.cs:167): would the director DROP robot
+        /// line `id` (event `d`, both callers ask alan_main lines) asked now? Nothing is played, held or changed. It follows SayImpl's own
+        /// order for the line:
+        /// 1. DV118's hold first: a shuttle line (vo_shuttle_*) that meets Rachel speaking, or less than 0.3 s after her, is held behind her
+        ///    (ShuttleLineWaitsForRachel, AudioDirector.ShuttleRound3.cs) and let go 0.3 s after her last line (her waiting lines go first:
+        ///    VoiceFloorGateTick); dropped when that is more than ShuttleHoldMaxSec (3 s) + about 0.3 s for each of her waiting lines after the
+        ///    ask (the gaps the floor puts before them, RachelGapDone -> ExtendHold). Let go, the robot line gap is not asked (shuttleReleasing), Alan's main channel
+        ///    speaking is: a line there then (heard now, or the pending robot line that starts first, TickPendingAlan runs before
+        ///    ShuttleRound3Tick) drops it.
+        /// 2. Not held: the robot line gap (Alan's main channel speaking, or less than AlanMainGap after its last line) drops it, as in P (fix
+        ///    round 4: P's SayWouldPlay did not ask it, so the chooser picked a robot line SayImpl then dropped: a silent landing).
+        /// 3. The floor: free = said now (or, held, when let go); taken = it waits in the pending slot: skipped at once behind a more
+        ///    important waiting robot line, else said when the floor is free within its wait (1 s for a unit reply), else skipped. The floor's
+        ///    end (FloorFreeAt) is every voice heard now, Rachel's waiting lines at their longest take, then (fix round 4) the promotion slot and
+        ///    the pending robot line when they will start first.
+        /// False = it is said; true = it is dropped. Each limit is met FloorSlack early (the gate and the slot act on whole frames, 1-2 frames
+        /// after the exact time). Round 2 answered "dropped" for every line that would wait (RobotLineWouldWait), the held-then-said one too:
+        /// a landing while only Rachel spoke lost its only voice when she could not take it either (off screen, her landing rest,
+        /// BigCrashVoiceIsRobots).</summary>
         bool RobotLineWouldDrop(string id, SoundEventDef d)
         {
             if (d == null) return false;
             float now = Time.unscaledTime;
             bool main = d.channel == "alan_main";
             bool held = OzShuttleVoiceGate.IsShuttleLine(id) && (RachelPlayingNow || ShuttleGate.ShuttleMustWait(now));   // = SayImpl's hold test after its gate Tick (read only here)
-            if (!held && main && (AlanMainPlaying || now < alanMainUntil + AlanMainGap)) return true;                                         
+            if (!held && main && (AlanMainPlaying || now < alanMainUntil + AlanMainGap)) return true;
             if (floorRelease || sweeping || forceAll) return false;                                   // the floor is off (coverage sweeps, proofs)
             float slack = FloorSlack, floor = FloorFreeAt(now), from = now;                           // from: when the line meets the floor
             if (held)
@@ -169,22 +169,22 @@ namespace OpenZ
                 }
                 else if (goes && rank < pendingAlanRank) return true;                                // still waiting, more important: this one is skipped
             }
-            else if (!promo && pendingAlan != null && pendingAlan == id) from = Mathf.Min(from, pendingAlanAt);                                                                   
+            else if (!promo && pendingAlan != null && pendingAlan == id) from = Mathf.Min(from, pendingAlanAt);   // asked again while it waits: its clock runs from the first ask
             return t + slack > from + wait;                                                           // free by then: said (at once, or after waiting); else skipped
         }
 
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                
+        /// <summary>Fix round 4: the gate and the pending slot act on whole frames, up to 3 frames after the exact time a limit is met (the
+        /// floor's last audible frame, the gate's first silent frame of Rachel, then 0.3 s counted in frames; tools/model_round4.py): each
+        /// limit in RobotLineWouldDrop is met this much early (3.5 frames: room for an uneven frame).</summary>
         static float FloorSlack => Mathf.Clamp(3.5f * Time.unscaledDeltaTime, 0.05f, 0.25f);
 
         bool AlanMainPlaying => alanMain != null && alanMain.busy && alanMain.src && alanMain.src.isPlaying;
 
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                    
-                                                                                                                     
+        /// <summary>Fix round 3: the real time from which a robot line waiting now could start (RobotFloorFree), from what is known now with
+        /// no new line asked: GapSec after the end of every audible voice line (or of the last one, when none is audible), not before the hero
+        /// exchange closes, then Rachel's waiting lines one after the other (they go first; fix round 4: the first one not before now, it has
+        /// not started yet), each its longest take + GapSec, so "said" is never answered for a line her longer take would push out.
+        /// +Infinity: a line the pause holds, or a briefing voice without a known end (ExternalVoiceBusy).</summary>
         float FloorFreeAt(float now)
         {
             float left = OzVoiceFloor.LongestLeft();
@@ -195,23 +195,23 @@ namespace OpenZ
             return t;
         }
 
-                                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                    
+        // ================================================================================================================ DV118's hold behind Rachel
+        /// <summary>Fix round 4, Update once a frame just before ShuttleRound3Tick: while Rachel has a line waiting, a shuttle line DV118
+        /// holds behind her stays held (OzShuttleVoiceGate.RachelNextFirst): her waiting line starts before any robot line may. Was: the gate
+        /// reads her end one frame after the floor and polls before UpdateChannels, so on a long frame (or when her next line was queued in her
+        /// 0.3 s gap) it let the line go in the very frame her next line started; the line met her queue, waited 1 s in the pending slot and
+        /// was skipped behind her next line, though the landing test had said "yes" (P held it through her lines, back to back, and said it
+        /// 0.3 s after the last). The other half of the cure is in VoiceFloorHoldsRachel (RachelGapDone).</summary>
         void VoiceFloorGateTick() => ShuttleGate.RachelNextFirst = !sweeping && !forceAll && rachelQueue.Count > 0;
 
         /// <summary>Fix round 4: the real time from which Rachel's head line has waited in the floor's gap after a voice (nothing audible,
         /// less than GapSec since the last voice); -1 = not waiting there.</summary>
         float rachelGapFrom = -1f;
 
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                               
+        /// <summary>Fix round 4, VoiceFloorHoldsRachel when her waiting line goes: the time the floor's gap held it back (P started it the
+        /// frame the voice before ended), counted from when a shuttle line was held, at most GapSec, is added to that line's 3 s hold
+        /// (OzShuttleVoiceGate.ExtendHold), so the hold ends where P's did with her lines back to back. Was: a landing line P said (her time
+        /// left + her waiting lines + 0.3 s within 3 s) was dropped "held too long behind Rachel" when that came to about 2.1-2.7 s.</summary>
         void RachelGapDone(float now)
         {
             if (rachelGapFrom >= 0f && ShuttleGate.HeldId != null)
@@ -283,7 +283,7 @@ namespace OpenZ
             int rank = end ? 2 : call ? 1 : 0;
             if (pendingAlan != null)
             {
-                if (pendingAlan == id && pendingAlanFilter == filter) return true;                                                                             
+                if (pendingAlan == id && pendingAlanFilter == filter) return true;                 // asked again while it waits: keeps its place and its clock
                 if (rank < pendingAlanRank) { FloorSkipped++; OzSoundLog.Add("dir", id, null, "skipped (a more important robot line waits for the floor)"); return true; }
                 FloorSkipped++; OzSoundLog.Add("dir", pendingAlan, null, "skipped (a newer robot line waits for the floor)");
             }
@@ -305,7 +305,7 @@ namespace OpenZ
             return !RobotFloorFree(now);
         }
 
-                                                                                                                                                 
+        /// <summary>TickPendingAlan: the waiting robot line starts now (its own rules are asked again; the floor was just found free).</summary>
         void VoiceFloorRelease(string id, string f)
         {
             FloorReleased++;
@@ -322,9 +322,9 @@ namespace OpenZ
         /// Rachel line at most this long, as before (UpdateChannels' 12 s); an audible voice holds her as long as it speaks.</summary>
         public const float ExternalFlagWaitMax = 12f;
 
-                                                                                                                                              
-                                                                                                                                               
-                                              
+        /// <summary>UpdateChannels, before Rachel's next line (asked at `askedAt`): true = it waits (a voice is audible or held by the pause,
+        /// a briefing voice speaks, a voice ended less than GapSec ago, or Brad still answers Alan). Her queue's own stale rule decides when a
+        /// waiting line is too old.</summary>
         bool VoiceFloorHoldsRachel(float now, SoundEventDef head, float askedAt)
         {
             if (sweeping || forceAll) return false;
@@ -348,9 +348,9 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                            
-                                                                                                                                           
-                                                                                 
+        /// <summary>AnnounceImpl: the new line (added last) moves up past lines of a lower priority only, so two lines of one rank keep the
+        /// order they were asked in (List.Sort is not stable: "Radar lost." could jump before "Territory lost."). It never passes a "Radar
+        /// lost." held at the head while its "Territory lost." speaks.</summary>
         void QueueSortStable()
         {
             int stop = RadarPairPinnedHead ? 1 : 0;
@@ -358,8 +358,8 @@ namespace OpenZ
             { var tmp = rachelQueue[i]; rachelQueue[i] = rachelQueue[i - 1]; rachelQueue[i - 1] = tmp; }
         }
 
-                                                                                                                                               
-                                                                                                                                  
+        /// <summary>AnnounceImpl: at most 3 lines wait, as before (the lowest priority, newest goes); "Territory lost." with its "Radar lost."
+        /// right behind it count as one, so a busy moment drops the pair together or keeps it together, never one half.</summary>
         void QueueTrim()
         {
             while (rachelQueue.Count > 3 + (RadarPairQueued() ? 1 : 0))
@@ -375,20 +375,20 @@ namespace OpenZ
         float hvExchangeUntil = -1f;
         float hvAnswerSince = -1f; bool hvAnswerWaiting;
 
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                     
+        // ================================================================================================================ "said" when it starts
+        // Fix round 1: callers that count a line as said only when it starts at once (HvSay, EvilZod's out line, the kill quip, the repair
+        // lines) now also follow a line that went to wait for the floor: their bookkeeping runs when it really starts, and nothing asks it
+        // again meanwhile (EvilZod's out line retried every 0.5 s for 6 s: a retry after the waited line played would say it twice).
         readonly System.Collections.Generic.HashSet<string> floorWatchKeys = new System.Collections.Generic.HashSet<string>();
 
-                                                                                                                                             
-                                                                                                                                     
+        /// <summary>A robot line of event `id`, take `line`, asked at t0, waits in the pending slot: true = followed (`started` runs when it
+        /// really starts, `skipped` when it is skipped or replaced); false = it is not waiting (dropped by its own rules).</summary>
         bool FloorWatch(string id, string line, float t0, System.Action started, System.Action skipped = null)
         {
             string f = "=" + line;
             if (line == null || pendingAlan != id || pendingAlanFilter != f) return false;
             string key = id + "|" + line;
-            if (!floorWatchKeys.Add(key)) return true;                                                                                             
+            if (!floorWatchKeys.Add(key)) return true;                                             // already followed (asked again while it waits)
             StartCoroutine(FloorWatchRun(id, line, f, t0, key, started, skipped));
             return true;
         }
@@ -459,8 +459,8 @@ namespace OpenZ
         /// <summary>HvAnswer: the floor is taken (a voice audible or held, a briefing voice, or a voice ended under GapSec ago).</summary>
         bool HvAnswerMustWait() => !sweeping && !forceAll && OzVoiceFloor.Busy(Time.unscaledTime);
 
-                                                                                                                                            
-                                                                                                     
+        /// <summary>HvAnswer met a taken floor: true = the answer waits (at most UnitReplyWait s from the first time it had to wait) and is
+        /// asked again the moment the floor is free; false = it waited too long (skipped).</summary>
         bool HvAnswerWaits(string id)
         {
             if (sweeping || forceAll) return false;
@@ -499,16 +499,16 @@ namespace OpenZ
 
         // ================================================================================================================ radar lost
         public const string RadarLostLine = "ann_radar_lost", TerritoryLostLine = "ann_territory_lost";
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                                 
+        /// <summary>Game seconds after the zone-lost event when "Radar lost." goes alone if no "Territory lost." was queued. FlagView asks
+        /// for that one dropTime 0.34 + 0.35 s after the flag turns, up to its voiceGap 1.6 s later behind another flag line (FlagView.cs:88,
+        /// :782, :97, :952): 2.29 s at most for one flag; 2.6 s leaves room. A later one still goes in front of the waiting lone line.</summary>
         public const float RadarLostAlone = 2.6f;
-                                                                                                                                           
-                                                                                                                              
+        /// <summary>Real seconds in which the paired "Radar lost." may pass AlertGate's 7 s gap, and how long it is kept in Rachel's queue
+        /// after "Territory lost." started (her 4 s stale rule does not drop it while it waits behind its partner).</summary>
         public const float RadarPairWindow = 8f;
-                                                                                                                                                         
+        /// <summary>Real seconds in which this event's "Territory lost." may pass AlertGate's 7 s gap (its 0.69-2.3 s arrival + Rachel's 4 s).</summary>
         public const float TerritoryPairWindow = 12f;
-                                                                                                                                                             
+        /// <summary>Checks: "Radar lost." queued (after "Territory lost." / alone), not said (and the last reason); held right behind its partner.</summary>
         public static int RadarLostPaired, RadarLostAloneQueued, RadarLostNot, RadarLostPinned;
         public static string RadarLostWhy = "none yet";
         float radarLostUntil = -1f, territoryLostQueuedAt = -100f, radarPinnedAt = -1f;
@@ -516,23 +516,23 @@ namespace OpenZ
 
         bool TerritoryLostSpeaking => rachel != null && rachel.busy && rachel.src && rachel.src.isPlaying && rachel.def != null && rachel.def.id == TerritoryLostLine;
 
-                                                                                                                                          
+        /// <summary>"Radar lost." sits at the head of Rachel's queue, held there while (or since) its "Territory lost." speaks.</summary>
         bool RadarPairPinnedHead => radarPinnedAt >= 0f && rachelQueue.Count > 0 && rachelQueue[0].d.id == RadarLostLine;
 
-                                                                                                                                              
-                                                                                                                
+        /// <summary>Rachel's stale rule (UpdateChannels): the paired "Radar lost." is kept while its partner speaks and up to RadarPairWindow
+        /// s after the partner started (its age counts from then, not from when the pair was queued).</summary>
         bool RadarPairKeeps(SoundEventDef d, float now) => d != null && d.id == RadarLostLine && radarPinnedAt >= 0f && now - radarPinnedAt <= RadarPairWindow;
 
-                                                                                                                       
+        /// <summary>"Territory lost." with "Radar lost." right behind it are both waiting in Rachel's queue.</summary>
         bool RadarPairQueued()
         {
             for (int i = 1; i < rachelQueue.Count; i++) if (rachelQueue[i].d.id == RadarLostLine && rachelQueue[i - 1].d.id == TerritoryLostLine) return true;
             return false;
         }
 
-                                                                                                                                          
-                                                                                                                                             
-                                                                                          
+        /// <summary>VoiceFloorTick: once "Territory lost." speaks, the waiting "Radar lost." moves to the head of Rachel's queue, its age
+        /// starts again and its AlertGate pass is renewed, so it follows its partner 0.3 s after it ends (fix round 1: it was dropped by the
+        /// 4 s stale rule when the pair had waited behind another voice first).</summary>
         void RadarPairTick(float now)
         {
             if (radarPinnedAt >= 0f)
@@ -552,7 +552,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                         
+        /// <summary>OnFlag: one of our zones with a radar (FlagCaptured.flag) was taken: is "Radar lost." true (OzRadarTruth)?</summary>
         void RadarLostAsk(ZEvent e)
         {
             bool due = OzRadarTruth.RadarLostTrue(W, e.objId, Player, OzRadarLine.Rule, out string why);
@@ -560,14 +560,14 @@ namespace OpenZ
             OzSoundLog.Add("dir", RadarLostLine, null, (due ? "due: " : "not said: ") + why);
             Debug.Log($"[OpenZ] radar lost line: {(due ? "due" : "none")} (flag {e.objId}: {why})");
             if (!due) { RadarLostNot++; return; }
-            AlertGate.PairNext(TerritoryLostLine, TerritoryPairWindow);                                                                                                 
+            AlertGate.PairNext(TerritoryLostLine, TerritoryPairWindow);                            // fix round 1: this event's "Territory lost." passes the 7 s gap too
             radarLostUntil = Time.time + RadarLostAlone + 0.5f;
-            if (Time.time - territoryLostQueuedAt < 0.05f || TerritoryLostSpeaking) { RadarLostQueue(true); return; }                                        
+            if (Time.time - territoryLostQueuedAt < 0.05f || TerritoryLostSpeaking) { RadarLostQueue(true); return; }   // "Territory lost." is already asked
             Schedule(RadarLostAlone, () => { if (radarLostUntil > 0f) RadarLostQueue(false); });
         }
 
-                                                                                                                                             
-                                                                                    
+        /// <summary>AnnounceImpl: a line was queued; "Territory lost." takes a due "Radar lost." right behind it, or goes in front of a lone
+        /// "Radar lost." that still waits (it came after RadarLostAlone).</summary>
         void RadarLostAfter(string id)
         {
             if (id != TerritoryLostLine) return;

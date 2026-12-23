@@ -16,8 +16,8 @@ namespace OpenZ
         NearGlassPass nearPass;
         bool rimActive, briefingLens;
 
-                                                                                  
-                                                                                   
+
+
         internal void BeginDesertLens()
         {
             if (briefingLens || isActiveAndEnabled || !Application.isPlaying) return;

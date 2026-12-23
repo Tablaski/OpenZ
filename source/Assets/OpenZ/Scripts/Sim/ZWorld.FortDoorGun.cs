@@ -2,19 +2,19 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                    
-                                
-                                                                                                                                          
-                                                                                                                                          
-                                                                            
-                                                                                                                                    
-                                                                                                                                
-                  
+    /// <summary>
+    /// OpenZ deviation DV73 "Hard: a missile cannon on each fort's door tower". Zod puts only the map's own cannons on a fort's 4 turret
+    /// spots (fort-local tiles (1,0) (7,0) (1,3) (7,3), bfort.cpp:534-548): L02's forts start with one gun or none there, L17's with two
+    /// or four howitzers. With DV73 every owned fort starts with one MISSILE CANNON (Zod's cannon, its settings unchanged) on a tower of
+    /// its door row, the front of the fort where its units come out: fort_front leaves to the south (row 3), fort_back to the north
+    /// (row 0). The door is in the middle of that row, so its two towers are equally close: the east one is used (tile 7, the right
+    /// one in the game camera).
+    /// A map cannon standing on the chosen spot is created as the missile cannon instead (same tile, owner, crew and health: one creation
+    /// path, nothing is removed afterwards); a free spot gets a new cannon with Zod's start driver (zcannon.cpp:57-70). Like every cannon
+    /// on a turret spot it is not ejectable (ZWorld.MarkFortTurretCannons).
+    /// Switch: ZGame sets it at every start: on only on HARD in human vs CPU games, for both forts; Easy, Medium, bot matches, 'Zod
+    /// exact' and the headless tests keep the map's cannons (static default off). Deterministic: map data only, no random draw.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV73 switch (off = the map's own tower cannons).</summary>

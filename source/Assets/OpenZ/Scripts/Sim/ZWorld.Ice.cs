@@ -3,61 +3,61 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                      
-                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                                     
-                                                                                                                                                    
-                                                                                                                                                                                                                                  
-                                                                                                                                                         
-                                                                                                                                                       
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                             
-                                                                                         
-                                                                                                                                                       
-                                                             
-                                                                                                                                                     
-                                                                                                                                          
-       
-                                                                                                                                                   
-                                                                                                             
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                            
-                                                                                                                                        
-                                                                                                                         
-                                                                                                                                        
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                             
-                                                                     
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                            
-                                                                      
-                  
+
+
+
+    /// <summary>
+    /// design level10_winter\ice_fords\ICE_FORDS_DESIGN.md. Zod has no such rule: level 10's water is plain shallow water there.
+    ///   data       the map's ice layer (ZMapData.ice: 0 none, 1 open water, 2 ice sheet, 3 crossing; ZMapData.iceSlab: the slab of a crossing
+    ///              tile, 1..N). Every water tile keeps class Water: robots wade everywhere at Zod's 0.7 as before, the ice never cracks under them.
+    ///   vehicles   may drive over a CROSSING tile (never open water or the ice sheet), at the water pace 0.7. Zod's vehicle grid weighs a crossing
+    ///              tile as water; the heavy grid (heavy tank, Mammoth) x IceHeavyPathMul, so a player's take the road unless the crossing is the only way; the computer's drive on GridHeavyIce, where every crossing is closed.
+    ///   wear       each tick every vehicle whose box (1 px in) touches a slab adds its load to the slab's wear: jeep, light tank, shuttle 0; heavy tank
+    ///              IceLoadHeavy; Mammoth IceLoadMammoth; a swimming Bizon breaks it at once; every other vehicle IceLoadMedium. A slab worn this tick
+    ///              loses its wear from Strength (IceFull = 12000); a slab without load heals +1 every IceHealEvery ticks (full again in 120 s).
+    ///   stages     0 whole (75 % and more), 1 hairline (50..75), 2 cracked (25..50), 3 critical (under 25), 4 broken (0). Stage 2 and 3 weigh
+    ///              x IceCrackPathMul on both vehicle grids (no new route over it; a direct order still goes), broken = closed for vehicles.
+    ///   break      every vehicle touching the slab sinks (not a swimming Bizon, not a shuttle in the air): IceSunk, then the normal death
+    ///              (SetHealth(0) + UpdateObjectHealth, no killer, no turret debris). Robots on it stay and wade. The slab is open water for
+    ///              IceRefreezeTicks (12000 = 120 s), then whole again at full strength.
+    ///   events     IceStage (x, y slab centre px; radius slab index; value stage; flag2 = worse), IceBreak (radius slab), IceSink (objId the vehicle,
+    ///              radius slab), IceRefreeze (radius slab).
+    /// Deterministic: whole numbers, tick counts, object order and slab order, no random draw. Switch ZWorld.IceDeviation (the game sets it at every
+    /// start, off in 'Zod exact'; off headless unless a check sets it). Off, or a map without the layer: no slab exists and nothing runs.
+    ///
+    /// Three switches, each off = the code path of exe g for that part:
+    ///   IceRiskyV2      ENTRY HITS. Every vehicle (not the jeep, not the shuttle) that drives ONTO a slab takes a fixed piece of its strength at
+    ///                   once: light IceHitLight 4500, heavy IceHitHeavy 8500, Mammoth IceHitMammoth 11000, Bizon 8500, every other vehicle
+    ///                   (medium, APC, crane ...) IceHitMedium 6500. Strength 0 or less = broken: everything on it sinks. A vehicle that left the
+    ///                   slab less than IceReentryTicks ago and touches it again takes no new hit. A vehicle that STANDS (no move for
+    ///                   IceStillTicks) wears it by its load per tick (light 2, medium 5, heavy 10, Mammoth 15). Stages read the danger
+    ///                   exactly (borders = the hits): 0 whole > 11000: everything gets over; 1 hairline 8501..11000: a Mammoth sinks, the
+    ///                   rest get over; 2 cracked 6501..8500: heavy and Mammoth sink, light and medium get over; 3 critical 1..6500: medium,
+    ///                   heavy, Mammoth sink, a light tank only above 4500. Heal 1 per IceHealEveryV2 ticks (600 a minute).
+    ///                   row on whole ice: the first leaves 7500 (cracked), the second 3000 (critical), the THIRD sinks.
+    ///   IceBizonNoSink  the Bizon never sinks: it cracks like a heavy tank, and when a slab breaks under it, it swims on (GridAmphib).
+    ///   IceCpuFordGate  the computer's vehicles (not the jeep, not the Bizon) see every crossing CLOSED (GridZodIce / GridHeavyIce) unless they
+    ///                   hold a FORD PERMIT. No permit in the first IceCpuQuietTicks (4 game minutes, the rules' own tick count); after that at
+    ///                   most one permit per computer team per IceCpuPermitEvery (one game minute). A permit is for ONE vehicle (a whole group
+    ///                   on one ford is what drowns a column: the second vehicle breaks a cracked slab). It is given in IceTick to the first
+    ///                   vehicle (object order) whose order's goal it reaches only over a crossing; it ends IceCpuPermitTicks later once the
+    ///                   vehicle is off every slab, or when it dies.
+    ///                   28 Nov (strike groups and other order paths): the path search of EVERY order of a gated vehicle runs on GridKindOf
+    ///                   (ProcessServerKind, ZCommit.PathServeQueued, ZPathing), so no order of any kind drives it over a crossing without a
+    ///                   permit. The bots' own target picks are told about it too, so they do not send a column at a bank: a target a gated
+    ///                   vehicle reaches ONLY over a crossing is taken for one vehicle per team at a time, the FORD CLAIM (IceFordClaim, held
+    ///                   IceCpuClaimTicks, so the permit scan sees that one vehicle's order first); the classic bot (BigTankReaches), the 2026
+    ///                   bot (Reaches26), the frontier guards (CpuDefend), the idle sweep (DV70) ask it; a strike group lays its march with
+    ///                   every crossing closed (ZBot.StrikeGroup.cs).
+    /// </summary>
     public sealed partial class ZWorld
     {
         public static bool IceDeviation = false;
-                                                                                                                                                   
-                                                                                                                                              
-                                                                                                                                                   
-                                                                                                                                           
-                                                                                                                                             
+        // RISKY FORDS. The first vehicle (every vehicle but the jeep and the shuttle) on a whole slab cracks it at once (strength to
+        // IceCrackStrength = stage 2: the crack sound and the crack star of the view); any OTHER vehicle on a cracked slab (or the same one coming
+        // back after it left) breaks it: every vehicle on it sinks. The cracking vehicle itself only wears it (a heavy tank standing on it
+        // breaks it in about 5 s). A cracked slab heals 1 per IceHealEvery ticks (whole again after about 2 minutes). Robots never touch it.
+
         public const int IceFull = 12000, IceHealEvery = 3, IceRefreezeTicks = 12000, IceCrackStrength = 4800, IceStillTicks = 60;
         public const int IceLoadLight = 2, IceLoadMedium = 5, IceLoadHeavy = 10, IceLoadMammoth = 15;
         public const int IceHeavyPathMul = 8, IceCrackPathMul = 40;
@@ -65,31 +65,31 @@ namespace OpenZ.Sim
         // kit l10_polish_ice: the three switches (see the summary) and their numbers
         public static bool IceRiskyV2 = true, IceBizonNoSink = true, IceCpuFordGate = true;
         public const int IceHitLight = 4500, IceHitMedium = 6500, IceHitHeavy = 8500, IceHitMammoth = 11000;
-                                                                                                                                          
+
         // 0 whole > IceHitMammoth (everything gets over), 1 hairline > IceHitHeavy (a Mammoth sinks), 2 cracked > IceHitMedium (heavy and Mammoth
         // sink), 3 critical 1..IceHitMedium (only a light tank may get over, and only above IceHitLight), 4 broken. (The worker's 8000 / 4000
         // borders let a hairline slab sink a heavy tank: a light tank's crossing left 8500 = hairline, the heavy after it took 8500 = 0.)
         public const int IceV2Hairline = IceHitMammoth, IceV2Cracked = IceHitHeavy, IceV2Critical = IceHitMedium, IceHealEveryV2 = 10, IceReentryTicks = 100;
         public const int IceCpuQuietTicks = 24000, IceCpuPermitEvery = 6000, IceCpuPermitTicks = 6000, IceCpuScanEvery = 100;
-                                                                                                                                      
-                                                                                                                             
-                                                                                                                                             
-                                                                                                                                           
-                                                           
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                             
-                                                                          
-                                                                                                                                  
+        /// <summary>Fixer 29 Nov evening (proof exe 2: the SECOND light tank on F7 sank; editor check rows 3 / 3c / 6 failed). Switch
+        /// IceFordCount (default on; off = the rule above exactly). With it, the ford counts CROSSINGS as told to the owner:
+        ///   (1) a light tank never wears a slab by standing (its standing load was 2 a tick: a light that waited on the cracked slab, for a
+        ///       path search or traffic, lost the 3000 it still had in 25 s and sank on its "second crossing"); only its entry hits count:
+        ///       12000 -> 7500 -> 3000 -> the THIRD sinks;
+        ///   (2) the same vehicle touching the same slab again within IceReentryTicksCount (10 s) takes no new hit (was 1 s: a vehicle whose
+        ///       route over a cracked crossing turned at the bank, or whose box left the slab's edge tile for a moment, paid the hit twice);
+        ///   (3) STANDING = no more than IceStillSlackPx of movement from where it settled, for IceStillTicks (was: the very same pixel; a
+        ///       vehicle nudged by robots round its goal, or creeping a pixel back and forth, never counted as standing, so a Mammoth parked
+        ///       among robots on 1000 never broke its slab: check row 6).
+        /// Medium, heavy, Mammoth: first over, the second within minutes sinks (unchanged: 12000 - 6500 - 6500 &lt; 0).</summary>
         public static bool IceFordCount = true;
         public const int IceReentryTicksCount = 1000, IceStillSlackPx = 6;
-                                                                                                                                                               
+        /// <summary>28 Nov: how long a team's ford claim holds (two permit scans: the claimed vehicle's order is in place before the scan reads it).</summary>
         public const int IceCpuClaimTicks = 2 * IceCpuScanEvery;
 
         /// <summary>kit l10_polish_ice: a vehicle on a slab (IceRiskyV2): its id, the last tick it touched, its last place, its standing ticks.</summary>
-        public struct IceOn { public int Id, Seen, X, Y, Still, FX, FY; }                                                                           
-                                                                                                                                                    
+        public struct IceOn { public int Id, Seen, X, Y, Still, FX, FY; }   // FX, FY (Unity lane 30 Nov): its sub-pixel part last tick (x IceSubPx)
+        /// <summary>Unity lane 30 Nov: the sub-pixel part's scale for the standing test (whole numbers in the state and the fingerprint).</summary>
         public const int IceSubPx = 1 << 20;
 
         /// <summary>One slab of a crossing: its tiles (row-major index), tile box, centre (px), state (whole numbers).</summary>
@@ -126,12 +126,12 @@ namespace OpenZ.Sim
         public int IceSlabIndex(int tx, int ty) => iceSlabOf == null || tx < 0 || ty < 0 || tx >= Map.width || ty >= Map.height ? -1 : iceSlabOf[ty * Map.width + tx];
 
         /// <summary>InitPathfinding hook (after the big tanks' grids): the slabs from the map's layer, the crossings open for vehicles.</summary>
-        void IceInit()
+        void IceInit(bool enabled)
         {
             iceSlabs.Clear(); iceSlabOf = null;
             IceClock = 0; icePermitId.Clear(); icePermitUntil.Clear(); Array.Clear(iceCpuNext, 0, iceCpuNext.Length);   // kit l10_polish_ice
-            if (!IceDeviation) return;
-            ZIceRun.Apply(Map);
+            if (!enabled) return;
+            if (!Map.aiMap) ZIceRun.Apply(Map);
             if (!Map.HasIce) return;
             int w = Map.width, h = Map.height;
             var byId = new SortedDictionary<int, IceSlab>();
@@ -183,7 +183,7 @@ namespace OpenZ.Sim
         }
 
         public static int IceStageOf(int strength) =>
-            IceRiskyV2 ? (strength <= 0 ? 4 : strength <= IceV2Critical ? 3 : strength <= IceV2Cracked ? 2 : strength <= IceV2Hairline ? 1 : 0)                                                  
+            IceRiskyV2 ? (strength <= 0 ? 4 : strength <= IceV2Critical ? 3 : strength <= IceV2Cracked ? 2 : strength <= IceV2Hairline ? 1 : 0)   // kit l10_polish_ice (borders: skeptic 28 Nov)
             : strength <= 0 ? 4 : strength * 4 < IceFull ? 3 : strength * 2 < IceFull ? 2 : strength * 4 < IceFull * 3 ? 1 : 0;
 
         readonly int[] iceSeen = new int[16];
@@ -192,6 +192,7 @@ namespace OpenZ.Sim
         void IceTick()
         {
             if (iceSlabs.Count == 0) return;
+            using var profile = ZRuleProf.ProfileTerrain(ZRuleProf.Ice);
             IceClock++;   // kit l10_polish_ice: the rules' own clock on an ice map (read only by the new switches)
             if (IceRiskyV2) IceTickV2(); else IceTickG();
             if (IceCpuFordGate) IceCpuPermitTick();
@@ -250,7 +251,7 @@ namespace OpenZ.Sim
                 int hit = IceHit(o);
                 if (hit == 0 && !IceFordBurnJeep(o)) continue;   /* 1.6 kit l10_ford_burn: a jeep is looked at while a slab is scorched */
                 int load = Math.Max(0, IceLoad(o));
-                if (IceFordCount && o.Type == ZBigTanks.Light) load = 0;                                                        
+                if (IceFordCount && o.Type == ZBigTanks.Light) load = 0;   // fixer 29 Nov: a light tank pays only its crossings
                 bool cpu = IceCpuGated(o);
                 int x0 = (o.LocX + 1) >> 4, y0 = (o.LocY + 1) >> 4, x1 = (o.LocX + o.WidthPix - 2) >> 4, y1 = (o.LocY + o.HeightPix - 2) >> 4, seen = 0;
                 for (int ty = y0; ty <= y1; ty++)
@@ -276,8 +277,8 @@ namespace OpenZ.Sim
                         }
                         var on = sl.On[e];   // still on it (or back within IceReentryTicks: no new hit); it wears it only while it STANDS
                         if (IceFordCount)
-                        {                                                                                                          
-                                                                                                                                              
+                        {   // fixer 29 Nov: X, Y = where it settled; standing = within IceStillSlackPx of it on consecutive ticks.
+                            // Unity lane 30 Nov (editor check FAIL 17/23: a slow heavy tank / Mammoth DRIVING over C1 moves less than 6 px in
                             // 60 ticks at the water pace and was charged the standing wear: it sank on its first crossing): a tick counts as
                             // standing only when the vehicle's OWN drive did not move it this tick (its sub-pixel part XOver / YOver unchanged:
                             // ProcessMove changes it on every driving step; a hold by traffic, a parked vehicle, a nudge by robots (SetCords)
@@ -294,7 +295,7 @@ namespace OpenZ.Sim
                         on.X = o.LocX; on.Y = o.LocY; on.Seen = IceClock; sl.On[e] = on;
                     }
             }
-            int reentry = IceFordCount ? IceReentryTicksCount : IceReentryTicks;                  
+            int reentry = IceFordCount ? IceReentryTicksCount : IceReentryTicks;   // fixer 29 Nov
             for (int k = 0; k < ns; k++)
             {
                 var on = iceSlabs[k].On;
@@ -418,7 +419,7 @@ namespace OpenZ.Sim
         internal int IceCpuKind(ZObject o)
         {
             if (!IceCpuGated(o)) return -1;
-            bool p = IcePermitHas(o.Id) || IceOnAnySlab(o);                                                                                                                                                                                                
+            bool p = IcePermitHas(o.Id) || IceOnAnySlab(o);   // skeptic 28 Nov: a computer vehicle already ON a slab without a permit (a player's tank its robots took over there) drives off on its open grid, never stuck on tiles its grid calls closed
             if (IceBig(o)) return p ? ZPathFinder.GridHeavy : ZPathFinder.GridHeavyIce;
             return p ? -1 : ZPathFinder.GridZodIce;
         }
@@ -444,15 +445,15 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                        
+        // ------------------------------------------------------------------ 28 Nov: the team's ONE-VEHICLE FORD CLAIM (IceCpuFordGate)
         readonly int[] iceClaimId = new int[16], iceClaimUntil = new int[16];
         /// <summary>Counters (checks only, never read by the rules): ford claims taken; asks refused because another vehicle of the team held
         /// the claim; orders of the idle sweep / frontier guards held back (a ford target while the team may not get a permit).</summary>
         public int IceFordClaims, IceFordClaimsRefused, IceFordOrdersHeld;
 
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                  
+        /// <summary>u may be the ONE vehicle of its team sent at a target it reaches only over a ford now: true when nobody else of its team
+        /// holds the claim (it is taken now for IceCpuClaimTicks) or u holds it. A claim of a vehicle that died or changed sides is void. The
+        /// claim is not renewed by asking again (the first asked in a window wins; the next window is open to anybody).</summary>
         public bool IceFordClaim(ZObject u)
         {
             int t = IceTeamSlot(u.Owner);
@@ -469,9 +470,9 @@ namespace OpenZ.Sim
         /// <summary>u reaches (x, y) within `ring` tiles on its grid as it is now (a gated vehicle without a permit: every crossing closed).</summary>
         public bool IceLandWay(ZObject u, int x, int y, int ring) => IceReachOn(u, GridKindOf(u), x, y, ring);
 
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                             
+        /// <summary>The bots' reach tests (BigTankReaches, Reaches26) after a POSITIVE test on <see cref="IceReachKind"/>: true for every unit
+        /// that is not a gated computer vehicle (no ice, switch off, other levels: the caller's answer unchanged), for a permit holder, when
+        /// the open grid was not used, and when it reaches the point on land; a target only a ford reaches: the team's ford claim.</summary>
         public bool IceFordAfterReach(ZObject u, int x, int y, int ring)
         {
             if (!IceCpuGated(u) || IcePermitHas(u.Id) || IceReachKind(u) == GridKindOf(u)) return true;
@@ -521,7 +522,7 @@ namespace OpenZ.Sim
                 if (IceClock < iceCpuNext[t]) continue;
                 var wp = o.Waypoints[0]; int gx = wp.x, gy = wp.y;
                 var r = wp.refId >= 0 ? Get(wp.refId) : null; if (r != null) { gx = r.CenterX; gy = r.CenterY; }
-                                                                                                                                                    
+                // skeptic 28 Nov: a building's centre lies inside its own blocked footprint: ring = its half size + 2 tiles (as DV199's fort ring),
                 // else a fort / turret across a ford never got a permit and the ordered vehicle stood at the bank
                 int ring = r != null && r.Kind == ZKind.Building ? Math.Max(r.WidthPix, r.HeightPix) / 32 + 2 : 2;
                 bool big = IceBig(o);
@@ -551,9 +552,9 @@ namespace OpenZ.Sim
                 for (int t = 0; t < iceCpuNext.Length; t++) h = PerfMix(h, iceCpuNext[t]);
                 h = PerfMix(h, icePermitId.Count);
                 for (int i = 0; i < icePermitId.Count; i++) { h = PerfMix(h, icePermitId[i]); h = PerfMix(h, icePermitUntil[i]); }
-                for (int t = 0; t < iceClaimId.Length; t++) { h = PerfMix(h, iceClaimId[t]); h = PerfMix(h, iceClaimUntil[t]); }                             
+                for (int t = 0; t < iceClaimId.Length; t++) { h = PerfMix(h, iceClaimId[t]); h = PerfMix(h, iceClaimUntil[t]); }   // 28 Nov: the ford claims
             }
-            h = IceHoleShunFingerprint(IceFordBurnFingerprint(IceBlastFingerprint(h)));   /* 1.6 kit rules16_ford_hole_and_burn (N98): slabs closed by the hole rule (none: nothing mixed) */   /* 1.6 kit l10_ford_burn: nothing mixed until a flame reached a ford */                                                                                                             
+            h = IceHoleShunFingerprint(IceFordBurnFingerprint(IceBlastFingerprint(h)));   /* 1.6 kit rules16_ford_hole_and_burn (N98): slabs closed by the hole rule (none: nothing mixed) */   /* 1.6 kit l10_ford_burn: nothing mixed until a flame reached a ford */
             return h;
         }
     }
@@ -596,7 +597,7 @@ namespace OpenZ.Sim
             if (iceT[x, y] != 0) { ziceG[x, y].passable = false; ziceNR[x, y].passable = false; }
         }
 
-                                                              
+        /// <summary>RebuildRegions hook (map load).</summary>
         void IceRegions() { if (hiceG != null) BuildRegions(hiceG, hiceRegion); if (ziceG != null) BuildRegions(ziceG, ziceRegion); }
         /// <summary>kit l10_polish_ice: GridZodIce's regions now (IceInit, after the crossings are set).</summary>
         public void IceZiceRegions() { if (ziceG != null) BuildRegions(ziceG, ziceRegion); }
@@ -653,7 +654,7 @@ namespace OpenZ.Sim
 
     public sealed partial class ZPathing
     {
-                                                                                              
+        /// <summary>Counter (checks): vehicles told to plan again by a slab change.</summary>
         public int IceReplans;
 
         /// <summary>DV213: a slab cracked / broke: every vehicle on an order whose way crosses it plans again (one already on it keeps going); a slab
@@ -706,6 +707,6 @@ namespace OpenZ.Sim
     public partial class ZObject
     {
         /// <summary>DV213: this vehicle went down through a broken ice slab (its death is a sinking, no turret debris).</summary>
-        public bool IceSunk;
+        internal bool IceSunk;
     }
 }

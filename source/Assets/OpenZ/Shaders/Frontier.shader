@@ -29,7 +29,7 @@ Shader "OpenZ/Frontier"
             float4 _Area;
             half4 _OuterHaze;
             float _Ceiling;
-    
+
             float _OzCraterRole, _OzCraterDecalMul;
         CBUFFER_END
         float4 _OzCraters[12]; float _OzCraterCount;
@@ -398,7 +398,7 @@ Shader "OpenZ/Frontier"
                     tone*=1.-rustbed*ramp*.147;
                     tone=lerp(tone,half3(.197,.134,.093)*(.71+.74*grain.g),ramp*coal*.58);
                     tone=lerp(tone,half3(.593,.43,.251)*(.61+.52*grain.g),rail*ramp*saturate(.82+bits));
-                    
+
                     float slot=max(ditch.x,ditch.y);
                     float bars=1-smoothstep(.016,.039+dx,abs(frac(dot(p,float2(4,4)))-.5)*.24);
                     float warning=step(.49,frac(.271*(p.x+p.y)));

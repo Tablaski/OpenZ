@@ -2,19 +2,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                      
-                            
-                                                                                                          
-                                                                                                        
-                                                                                                             
-                                                                                                                      
-               
-                                                                                                                                          
-                        
-                  
+    /// <summary>
+    /// 1.5 fort_damage: the marks' atlas, made in code once per session at the first fort (like ScorchDecals' own soot atlas): 2 x 2 tiles of
+    /// 256 px, rgb = the darkest tint, a = how much of it (the OpenZ/ScorchDecal shader multiplies the wall by lerp(1, rgb, a x opacity x
+    /// strength): it only darkens, keeps the wall's own light, shadow and fog, never glows at night).
+    /// <list type="bullet">
+    /// <item>tile 0: rising soot (a plume that widens upward, streaked: smoke soot climbs a wall);</item>
+    /// <item>tile 1: blast soot (a splash with streaks out of a dark middle and a few speckles);</item>
+    /// <item>tile 2: cracks (3-5 branching cracks out of one point, tapered, with a faint dust halo);</item>
+    /// <item>tile 3: a breach (a ragged dark hole, a chipped ring, spalls, cracks running out, soot round it).</item>
+    /// </list>
+    /// Every tile's border (6 % of it) is clear, so a turned or sized mark and the mip maps never show a neighbour. Fixed seeds: the same
+    /// atlas every run.
+    /// </summary>
     public partial class OzFortDamage
     {
         static Texture2D atlas; static Material atlasMat;

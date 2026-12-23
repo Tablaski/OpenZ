@@ -2,32 +2,30 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                    
-                                                                                                                                                  
-                                                                                       
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                                  
-                                                                                                                                                  
-                                                                                                             
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                                                    
-                                                                                                                                            
-                                                                                                                                                    
-                                                                                                                                                                               
-                                                                                                                    
-                                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                         
-                  
+
+
+    /// <summary>
+    /// <para>Zod: no line of sight at all (range + destroyable barriers, zmap.cpp:2266-2295). DV23 (Sim/ZSight.cs) made every Impassable tile a wall
+    /// for direct fire and for the units' eyes, except level 7's lava (DV152). DV205: the impassable tiles that are LOWER ground (a pit, a ravine,
+    /// a gorge's rim and walls, a moat and its parapet, a hole under the water line) are no wall for sight: direct fire, auto-targeting, agro,
+    /// the attack planner's shot spots and the view's aim all see and shoot across them. Cliffs, raised rock, mountains, city blocks and the ring
+    /// round every map stay walls. The tiles stay Impassable: nobody walks or drives into them (movement, paths, the computer: unchanged).</para>
+    /// <para>Which tiles: <see cref="LowPitData"/>, one row per level, made off Unity by the kit's data step
+    /// unit stands on), the same numbers for every level and biome: a HOLE (an impassable tile, 4 or more tiles in from the map's edge, whose whole
+    /// surface lies at least 0.5 m under the playable ground round it: a pond's or lake's bed) or a PIT FEATURE (a group of touching impassable tiles that does not
+    /// touch the map's edge, lies beside the playable ground and walls in ground at least 0.5 m lower, its crest at most 7 m over its bank:
+    /// every tile of it). Level 2, 17, 18: only the river / canal bank faces under the bridges (already open, bridge rule); level 7: none (its lava
+    /// is DV152's); level 16: the two long gorges, the zone 9 ravine by the west gun, the north-east lake bed and the swamp holes. A map not in the table (a Custom level, the
+    /// Unit editor) has none. Data only: no float, no random draw, no frame time; the same on every machine.</para>
+    /// <para>Switch <see cref="LowPitsDeviation"/>: View/ZGame.cs turns it on at every level start, off in 'Zod exact' (oz_zod_exact = 1) as DV152;
+    /// static default off, so headless worlds, the parity report's Zod rows and probes and every older counted check keep DV23 as it was.
+    /// Read once, when the world builds its sight grid (ZWorld.Sight). Parity row: Editor/OpenZParity.V15LowPits.cs, counted check
+    /// Editor/OzV15LowPitsCount.cs (menu OpenZ/Checks/V1.5/Low pits never block sight (no Play)).</para>
+    /// </summary>
     public sealed partial class ZWorld
     {
-                                                                                                                                             
-                                                       
+        /// <summary>DV205 on: the low impassable tiles of <see cref="LowPitData"/> are no wall for sight (DV23). Off = DV23 as before (every
+        /// Impassable tile but lava blocks).</summary>
         public static bool LowPitsDeviation = false;
         /// <summary>Holds DV205 off (the parity report's Zod rows and probes), puts the value back on Dispose.</summary>
         public static IDisposable LowPitsOff() => new LowPitsHold(false);
@@ -68,6 +66,7 @@ namespace OpenZ.Sim
         bool[] ReadLowPits()
         {
             if (Map == null || string.IsNullOrEmpty(Map.file)) return null;
+            if (Map.aiMap && Map.file == L18MapFile) return null;
             foreach (var row in LowPitData)
             {
                 if (row.File != Map.file || row.W != Map.width || row.H != Map.height) continue;
@@ -83,14 +82,14 @@ namespace OpenZ.Sim
             return null;
         }
 
-                                                                                                                                                                 
+        /// <summary>One level's low impassable tiles: the map file and size it was made for, row-major runs "start+length" (tile index = ty * W + tx).</summary>
         public readonly struct LowPitLevel
         {
             public readonly string File, Runs; public readonly int W, H, Count;
             public LowPitLevel(string file, int w, int h, int count, string runs) { File = file; W = w; H = h; Count = count; Runs = runs; }
         }
 
-                                                                                                                                           
+        /// <summary>DV205 data (kit pits_no_block_r3, classify_low.py, 13 Nov 2026). Level 7: no row (its pits are lava, DV152).</summary>
         public static readonly LowPitLevel[] LowPitData =
         {
             new LowPitLevel("p02_bb_orig02.map", 72, 90, 59, "1889+1,1892+1,1961+1,1964+2,2033+1,2036+2,2105+1,2108+2,2177+1,2180+2,2249+1,2252+2,3194+5,3209+5,3410+2,3413+2,3425+2,3428+2,3483+3,3498+3,4227+1,4230+2,4299+1,4302+2,4371+1,4374+2,4443+1,4446+2,4515+1,4518+2,4587+1,4590+2"),   // level 02

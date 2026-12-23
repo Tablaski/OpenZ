@@ -7,12 +7,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                  
-                                                                          
-                  
+
+
+    /// <summary>
+    /// any BuildPlayer call) the build number in Resources/OpenZ/Menu/build_info.json goes up by one and the build day is stamped as
+    /// The file is the ONE source; nothing else carries the build number.
+    /// </summary>
     public sealed class OzBuildStampHook : IPreprocessBuildWithReport
     {
         public const string Path = "Assets/OpenZ/Resources/OpenZ/Menu/build_info.json";
@@ -22,7 +22,7 @@ namespace OpenZ
 
         public void OnPreprocessBuild(BuildReport report) => Stamp("player build");
 
-                                                                                                             
+        /// <summary>Raises the build number by one and writes today's DDMM; returns the new label.</summary>
         public static string Stamp(string why)
         {
             Info i = null;

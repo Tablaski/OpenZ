@@ -2,22 +2,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                     
-                                                                                                                                       
-                                                                                                                                 
-                                                                                                                                 
-                                                       
-                  
+    /// <summary>
+    /// 1.4 camera controls (OPTIONS, GAME tab, main menu and pause menu; a player of 1.3 found the scroll too slow, wanted to scroll
+    /// with the right button and did not want to give up the free camera for a middle-button scroll). Three rows, saved and live:
+    ///  - MIDDLE MOUSE (the row of FREE CAMERA, in its place under EDGE SCROLL; label OzFreeCam.Label): TURN VIEW (default, the
+    ///    middle button turns and tilts the view, as FREE CAMERA on) / DRAG MAP (the middle button moves the map, the view stays
+    ///    fixed, as FREE CAMERA off) / DRAG MAP, ALT TURNS VIEW (the middle button moves the map; held with Alt it turns and tilts
+    ///    the view, which then stays turned). Stored in the old switch oz_free_camera (TURN VIEW and the Alt way: 1, DRAG MAP: 0)
+    ///    plus oz_middle_alt (1 = the Alt way), so a saved FREE CAMERA carries over: off reads DRAG MAP, on (or never set) TURN VIEW.
+    ///  - SCROLL SPEED: 50 to 300 % in steps of 10 (oz_scroll_speed, default 100 % = the speed as before, x1 exactly). It scales the
+    ///    keys, the screen edge, the middle drag and the right drag (View/RtsCamera.cs FeelStep and MiddleDrag). A slider with step
+    ///    arrows (UI/OzScrollSpeedSlider.cs). Touch, gamepad and the trackpad's MOVE MAP keep their own ground grab.
+    ///  - RIGHT-DRAG SCROLL: OFF (default) / ON (oz_right_drag_scroll). ON: a right press on the map that moves more than a few pixels
+    ///    moves the map like the middle drag and gives no order on release; a right click without that travel gives the order as
+    ///    before (View/OzRightDrag.cs). Also applies in the Unit editor; never starts over the HUD.
+    /// View and input only: the sim never reads these.
+    /// </summary>
     public static class OzCamControls
     {
         // ------------------------------------------------------------------ SCROLL SPEED

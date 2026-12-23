@@ -2,12 +2,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                            
-                  
+
+
+    /// <summary>
+    /// paint texels to a target khaki (keeping each texel's luminance, so the albedo's gradient and soft AO survive): these are the
+    /// targets, set as globals. Choice in PlayerPrefs oz_khaki: 0 off (the old toy paint), 1 target #B08850, 2 A, 3 B, 4 C.
+    /// </summary>
     public static class PaintKhaki
     {
         public static readonly string[] Names = { "off (toy paint)", "target #B08850", "A olive-khaki #A08C58", "B sand-khaki #B89A6A", "C darker tan #9A7448" };
@@ -15,10 +15,10 @@ namespace OpenZ
         /// <summary>Linear luminance of the toy albedos' usual paint (218, 152, 68): a texel this bright takes the target exactly.</summary>
         public const float RefLum = 0.378f;
         public static int Current { get; private set; } = -1;
-                                                                                                                                       
+        /// <summary>Level of the remap (1 = the target at the reference luminance). Tuned against the rendered jeep in Play.</summary>
         public static float Level = 1f;
-                                                                                                                                         
-                                                                                                    
+        /// <summary>
+        /// (the albedo target itself renders #AE7B43, a little orange): B is the default.</summary>
         public const int Default = 3;
 
         static readonly int IdK = Shader.PropertyToID("_OZToyKhaki"), IdRef = Shader.PropertyToID("_OZToyKhakiRef");
@@ -39,8 +39,8 @@ namespace OpenZ
             Shader.SetGlobalFloat(IdRef, RefLum);
         }
 
-                                                                                                                                    
-                                                                                                                                            
+        /// <summary>
+        /// </summary>
         public static Color TargetLinear
         {
             get

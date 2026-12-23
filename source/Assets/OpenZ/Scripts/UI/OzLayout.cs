@@ -5,12 +5,12 @@ namespace OpenZ
     /// <summary>Which canvas corner / edge a HUD element is anchored to (UI_STYLE_GUIDE.md 8.1: anchors carry the layout).</summary>
     public enum OzAnchor { TL, TC, TR, BL, BC, BR, C }
 
-                 
-                                                                                                                           
-                                                                                                                             
-                                                                                                                        
-                                                                                                                       
-                  
+    /// <summary>
+    /// A rectangle in the guide's convention: canvas units, top-left origin, measured on the 1920 x 1080 reference canvas.
+    /// The anchor says which edge keeps its distance when the canvas is narrower (16:10 = 1728 u): TR / BR keep the distance
+    /// to the right edge, TC / BC / C keep the offset from the centre, TL / BL keep x. The canvas is always 1080 u tall
+    /// (CanvasScaler match height), so y never changes. Child rects use TL = relative to the parent's top-left corner.
+    /// </summary>
     public readonly struct OzRect
     {
         public readonly OzAnchor a; public readonly float x, y, w, h;
@@ -24,15 +24,15 @@ namespace OpenZ
         public float XOn(float cw) => a == OzAnchor.TR || a == OzAnchor.BR ? x - OzLayout.RefW + cw : a == OzAnchor.TC || a == OzAnchor.BC || a == OzAnchor.C ? x - OzLayout.RefW * 0.5f + cw * 0.5f : x;
     }
 
-                 
-                                                                                                                              
-                                                                                                                           
-                                                                                                                       
-                                                                                                             
-                  
+
+    /// <summary>
+    /// Every HUD / end-screen / pause number of UI_STYLE_GUIDE.md sections 8-9 and Materials/ui/kit/README_IMPORT.md 4-4b, in
+    /// and OzRects, simple arithmetic only) and draws the kit sprites at these numbers for the 1920x1080 and 2560x1600
+    /// previews, so the preview IS this file. Change a number here and both the game and the preview follow.
+    /// </summary>
     public static class OzLayout
     {
-                        
+        // @layout begin
         public const float RefW = 1920, RefH = 1080, M = 16;
         public const float NarrowCanvas = 1578;   // menu_exe_v1: 16 + 710 command bar + 12 + 480 unit panel + 12 + 332 minimap + 16 (was 1620)
 
@@ -97,6 +97,7 @@ namespace OpenZ
         public static readonly OzRect FactoryRow = new OzRect(8, 36, 314, 56);
         public static readonly OzRect FactoryRowWell = new OzRect(8, 6, 44, 44);
         public const float FactoryRowTextX = 62, FactoryRowNameY = 9, FactoryRowUnitY = 25, FactoryRowTimeRX = 306, FactoryRowTimeY = 24;
+        public static readonly OzRect FactoryNoRally = new OzRect(245, 16, 18, 18);
         public const float FactoryPipsX = 252, FactoryPipsY = 9, FactoryBarsW = 236, FactoryProgY = 40, FactoryHpY = 47;
 
         // ---- production window (guide 9.6 + kit prod_frame), window-local; height = 326 + 98 x rows
@@ -121,12 +122,12 @@ namespace OpenZ
         // ---- world overlays (guide 9.9)
         public const float BracketOut = 3, BracketArmMin = 6, BracketArmMax = 14, HpBarMinW = 26, HpBarMaxW = 48, HpBarH = 5, HpBarGap = 5;
         public const float HoverChipH = 18, HoverChipSize = 10, TimerRing = 40, TimerIcon = 22, TimerChipW = 44, TimerChipH = 18;
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                         
+        // ONE "dog tag" per producing fort / factory, badge-local u,
+        // origin = the medallion centre (= the building's screen anchor), y down. The medallion's rim IS the progress ring and the unit's
+        // own card art fills it; the fused plate carries two rows: the time in a recessed glass well, and under it the building's level
+        // as "TECH [n]" (the production window's word, Zod's level numeral in a socket). A cue flag on the plate's top edge says PAUSED /
+
+
         public const float TagR = 27, TagChO = 25.5f, TagChI = 21.5f, TagFillO = 25, TagFillI = 22, TagFaceR = 20.5f;
         public const float TagPlateW = 90, TagPlateH = 36, TagPlateCut = 6, TagCol0 = 31, TagColPad = 7, TagWellY = -14.5f, TagWellH = 18, TagWellCut = 2.5f, TagWellPad = 4;
         public const float TagDigits = 17, TagWord = 12, TagTechY = 10.5f, TagTechSize = 11, TagLvlSize = 12;
@@ -138,7 +139,7 @@ namespace OpenZ
         public const float TagCompactEnter = 130, TagCompactExit = 118;
         public static readonly OzRect TagTabBox = new OzRect(23, -19, 24, 4);
         public static readonly OzRect TagNotchBox = new OzRect(-8, 20, 16, 14);
-        public static readonly OzRect TagTechBox = new OzRect(-28, -7, 56, 14);                                        
+        public static readonly OzRect TagTechBox = new OzRect(-28, -7, 56, 14);
         public static readonly OzRect TagLvlBox = new OzRect(7, -5, 18, 10);          // task_tech_roman: the socket fits I..VII (was 13 u for 1..6)
         public static readonly OzRect TagLevelTag = new OzRect(-29, -9, 58, 18);
         public static readonly OzRect TagLevelTagBox = new OzRect(-31, -11, 64, 30);
@@ -149,7 +150,7 @@ namespace OpenZ
         public const float EndBandY = 196, EndBandH = 236, EndHazardY0 = 188, EndHazardY1 = 432, EndHazardH = 8;
         public const float EndChipW = 150, EndChipH = 22, EndChipY = 216, EndWordmarkMid = 312, EndSubtitleMid = 397, EndSubtitleSize = 17;   // bundle_ending_bugs (12): subtitle 407 -> 397 (the defeat backdrop's lower rule sits at y 414: the 17 px caps touched it), wordmark 316 -> 312 to keep its gap
         public const float EndFlankDX = 628, EndFlankY = 250, EndFlankW = 112, EndFlankH = 150, EndFlankWell = 96;
-        public const float EndStatY = 470, EndStatW = 232, EndStatH = 132, EndStatGap = 16;
+        public const float EndMatchTableY = 436, EndStatY = 470, EndStatW = 232, EndStatH = 132, EndStatGap = 16;
         public const float EndChartY = 618, EndChartW = 976, EndChartH = 168;
         public static readonly OzRect EndChartGraph = new OzRect(16, 38, 944, 106);
         public const float EndButtonsY = 880, EndButtonH = 50, EndHintY = 956;   // high scores: 58 u lower (were 822 / 898), the score strip stands between the chart and the buttons
@@ -168,7 +169,7 @@ namespace OpenZ
         // lifted 12 u above the command bar (bottom 992 = the factory list's bottom), its own place, never on the minimap
         public const float RaisedCanvas = 1186;
         public static readonly OzRect UnitPanelRaised = new OzRect(OzAnchor.BR, 1080, 1004 - 12 - 188, 480, 188);
-                      
+        // @layout end
 
         /// <summary>menu_exe_v1: the unit panel's place on a canvas cw units wide (0 wide, 1 raised, 2 above the minimap).</summary>
         public static OzRect UnitPanelFor(float cw) => cw >= NarrowCanvas ? UnitPanel : cw >= RaisedCanvas ? UnitPanelRaised : UnitPanelNarrow;

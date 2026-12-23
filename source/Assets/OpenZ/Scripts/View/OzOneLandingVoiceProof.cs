@@ -6,21 +6,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                           
-                                     
-                                                                                                               
-                                                                          
-                                                                                                                                     
-                                                                                                                                            
-                                        
-                  
+    /// <summary>
+    /// K407 Play proof: every shuttle landing has exactly ONE landing voice, the robot's ("Touchdown!" / "Nice landing!" / "Coming in hot!")
+    /// OR Rachel's ("Landing ... percent successful."), never both (View/OzPlayableShuttle.LandingVoice.cs), on level 16 in Play (menu
+    /// OpenZ/V1.1/Shuttle: K407 One Landing Voice Proof, Editor/OzOneLandingVoiceMenu.cs). Set-up: the CPU teams removed, morning (day
+    /// clock 0.10, held), ANNOUNCER and ROBOT CHATTER on FULL (put back at the end), the normal RTS camera at 70 m on the ship for every
+    /// descent (so Rachel may speak). Six landings 20 to 44 m apart (orders through the rules, no desktop input), the fourth a crash landing
+    /// (the rules' proof switch), 8 s rest after each. For each landing the sound log's voice rows from the start of its descent to 7 s after
+    /// the touchdown: the PLAY rows of vo_shuttle_landed / vo_shuttle_hot (the robot) and ann_shuttle_landing (Rachel), and the director's
+    /// "landing voice:" row. Checks:
+    ///  V1 every landing exactly one landing voice played (1 robot row XOR 1 Rachel row), 0 doubles, 0 silent;
+    ///  V2 both voices used in the six; no run longer than 2 of the same;
+    ///  V3 the crash landing too: its one voice is "Coming in hot!" before the contact OR Rachel's 85 / 60 percent line, never both.
+    /// Output: <see cref="Folder"/> (the work tree's records, milestones/one_landing_voice_k407, found upward at run time): the log and the
+    /// sound log rows (CSV). Test only.
+    /// </summary>
     public sealed class OzOneLandingVoiceProof : MonoBehaviour
     {
         public static string Report = "idle";

@@ -1,7 +1,7 @@
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                           
-                                                                                
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", kit l10_u4: the storm's spindrift sheets (effects spec 3): long flat quads 0.2-1.5 m
+// over the ground, laid along the wind round the camera's look point (View/OzL10Weather.cs, one mesh, HIGH only, storm w over 0.3). The
+// wisps are the effects kit's sheet in WORLD space sliding with the wind (R 12 m, G 5 m tiles), bent by its flow picture; soft against the
+// ground (0.5 m depth fade), faded at the quad ends (3 m) and at the box walls.
 Shader "OpenZ/L10Spindrift"
 {
     Properties
@@ -28,8 +28,8 @@ Shader "OpenZ/L10Spindrift"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "OzL10Air.hlsl"
-                                                                                                                                            
-                                                                                                                                        
+            // FIX3 30 Nov (kit l10_polish_life, View/OzL10Weather.cs DriftCalm): x 1 = on, y = the sheets' strength without the gust pulse,
+            // z = share kept over a much darker picture, w = the darkness ratio where the fade starts. Unset (0) = proof exe 3 exactly.
             float4 _OzL10DriftFix;
             TEXTURE2D(_Sheet); SAMPLER(sampler_Sheet); TEXTURE2D(_Flow); SAMPLER(sampler_Flow);
             CBUFFER_START(UnityPerMaterial)
@@ -82,14 +82,14 @@ Shader "OpenZ/L10Spindrift"
                 float sceneEye = LinearEyeDepth(SampleSceneDepth(i.sp.xy / i.sp.w), _ZBufferParams);
                 float eye = LinearEyeDepth(i.pos.z, _ZBufferParams);
                 a *= (half)saturate((sceneEye - eye) / 0.5);
-                                                                                                                                                  
+
                 [branch] if (_OzL10RockMaskOn.x > 0.5)
                 {
                     half rm = SAMPLE_TEXTURE2D_LOD(_OzL10RockMask, sampler_OzL10RockMask, float2(i.wp.x * _OzL10RockMaskOn.y, -i.wp.z * _OzL10RockMaskOn.z), 0).r;
                     a *= 1.0h - (half)smoothstep(0.05, 0.5, rm);
                 }
-                                                                                                                                             
-                                                                                                             
+
+                // sheet (a rock face, the wall, a bank) the wisp fades out, so no streak cuts through a rock
                 if (sceneEye < 400.0)
                 {
                     float2 suv = i.sp.xy / i.sp.w;

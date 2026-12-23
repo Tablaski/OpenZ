@@ -1,35 +1,35 @@
-                                                                                                                                    
-                                                          
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                              
-                         
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                     
-                                                                                          
-                                                                                                                                 
-                                                                                             
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                 
-                                                                                      
-                                                                                                                                 
-                                                                                                                          
-                                                                                                                                
-                                                                                                                      
-                                                                                                                                   
-                                                                                                                                      
-                                                                          
-                                                                                                                                   
-                                                                                                                                     
-                                                                      
-                                                                                                                                   
-                                                                          
-                                                                                                           
-                                                     
+// OpenZ (GPL-3.0) - version 1.1 item 214
+// the fort blast THROWS the trees.
+// Each tree still goes when the wave's front reaches it (OzTreeFall.Blast.cs: the queue, the pace of 4 a frame and 8 ms, the camp
+// keep-out of run 19), on the same flat front as the robots (BlastSurfaceTiming, off by default, makes a tree up a ridge wait for
+// the front drawn ALONG the ground instead: a switch for a side-by-side look only). Then, by its flat distance from the blast
+// (ThrowNear, ThrowMid):
+//  * near: uprooted (UprootShare of them: a burst of earth and clods at the foot) or snapped at the base, and THROWN: launched
+//    outward and up, tumbling crown first about an axis across the push (turned a little per tree), it flies, lands, bounces once
+//    when it lands hard, slams down flat and slides on until friction stops it (the tumble is held to what keeps the foot from swinging
+//    back towards the blast); earth, bark and leaves burst off at the launch and where it lands; the foot always ends at least the
+//    broken foot's shove (FarSkid.x) out from where it stood, so no thrown tree ends where it stood;
+//  * middle: snapped at the base and thrown less far (the same flight, slower and lower);
+//  * far: bent hard and broken over in the wave's direction: a fast fall from the foot (a strong first spin, no slow tip-over in
+//    place) while the broken foot is shoved outward (FarSkid), a hard landing and a rebound.
+// Never INTO the endings' set: a throw whose reach (flight + slide + half the tree, with a 20 % margin, and never less than the tree
+// lying from its shoved foot) would come within the crown + BlastSceneClear of the set, an endings' camera spot or the line between
+// them is made a middle throw, then a short throw, and only then broken over (the run-19 rule already keeps up a tree whose fall
+// alone would reach them); where the trees came to rest is counted (ThrowSetClosest).
+// The end of the level's ground (OzBlastGround.World): a throw that would leave it is made shorter to land inside it; where that
+// leaves less than a short throw, and for a near or middle tree that has no ground under it (past the end of the ground's
+// collider: the outer jungle of the rims), it is a SHORT snapped throw (the launch scaled down so the foot is thrown ShortThrow
+// metres, never more than its own throw). Past the end of the ground the log lands and lies on its own foot's height.
+// The felled trees lie as logs and sink away like the other fallen trees (OzTreeFall.life, then 3 s). While they lie on the ground
+// nothing runs for them each frame (they sleep until they sink); a log in the water rocks a little with a faint ring at its crown now
+// and then where the camera looks, as the run-19 fall's floating logs do.
+// Sounds: one grouped layer, never one per tree: the trees' notes (crack at the break, earth for an uprooting, whoosh for a throw,
+// thud and leaves where they land, a splash in the water, the scrape of a log sliding on over the ground, with dust at its foot) are
+// gathered per kind for a short window and played as ONE sound at the
+// middle of the notes on screen (louder for more trees), at most a few a second per kind and ThrowSoundsMost per blast; the counts
+// per kind (notes, sounds played, notes folded or capped) in ThrowStatus.
+// Switch: BlastThrow (true = on; false = the run-19 tip-over from the foot, for the before / after count).
+// Play check: return OpenZ.OzTreeFall.ThrowStatus();
 using System.Collections.Generic;
 using UnityEngine;
 

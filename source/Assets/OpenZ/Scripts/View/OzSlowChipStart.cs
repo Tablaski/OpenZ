@@ -1,28 +1,28 @@
-                                                                                                             
-                                                                                                                                    
-                                                                                                                             
-                                                             
-                                                                                                                              
-                                        
-                                                                                                                                      
-                                                                                                                                                
-                                                                                                                           
-                                                                                                             
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                     
-                                                                                                                              
-                                                                                           
-                                                                                                                           
-                                                                                                                                     
-                                                                                                                                  
-                    
+
+
+// OpenZ (GPL-3.0) - 1.5 kit issue8_linux_settings (GitHub issue 8): the first start on a slow graphics chip.
+// lighter settings himself. Now: when the game starts on a slow graphics chip and the player has never chosen any of the six
+// settings below, the game chooses them once and saves them:
+//   GRAPHICS QUALITY LOW, LIGHTEST FOR SLOW PCS on (SHADOWS off, AMBIENT OCCLUSION off, TREES AND PLANTS lightest, WRECKS AND
+//   DEBRIS light), FRAME RATE LIMIT 30.
+// 1.5 kit issue8_slow_chip_picture: and the LIGHTEST FOR SLOW PCS row 3D PICTURE SOFTEST (View/OzLowPicture.cs: the battlefield drawn
+// within 800x450 pixels on LOW, text sharp), under the same rules as the four rows below (it belongs to LOW, back to SHARP by itself above it).
+// Player.log says so ("[OpenZ Settings] first start on a slow graphics chip ..."). Every one of them stays a normal row in
+// OPTIONS > GRAPHICS; the first change by the player makes them his for good (the game never chooses again).
+// The owner's condition (12 Nov): the four LIGHTEST FOR SLOW
+// PCS rows chosen here belong to GRAPHICS QUALITY LOW only. They are only ever set together with LOW, and while a row still holds the
+// value this start gave it (oz_slow_chip_rows_v1, one bit per row), a higher GRAPHICS QUALITY (MEDIUM or HIGH) puts that row back on
+// its default by itself (SHADOWS on, AMBIENT OCCLUSION on, TREES AND PLANTS FULL, WRECKS AND DEBRIS FULL), live in OPTIONS or at the
+// next start, with one Player.log line. A row the player set himself (any change of it, even back to the same value later) is his
+// and keeps his value. Back on LOW nothing is chosen again. FRAME RATE LIMIT is no LIGHTEST row: it stays as chosen (its own row).
+// A slow chip = by its name (IsSlowChip): Intel's built-in graphics (HD, UHD, Iris, Xe; not Arc), the older built-in Radeon chips
+// (Vega, "Radeon Graphics", R2-R7 Graphics) and software drawing (llvmpipe, Microsoft Basic Render Driver ...). Everything else,
+// every NVIDIA chip, every Radeon RX and the newer built-in Radeons (680M and up) included, starts as before (HIGH).
+// here, they go back to the defaults (HIGH); on the slow chip again they are chosen again.
+// Not in the editor, not on the Mac (View/OzMacPerf.cs has its own budget), not in a test or capture start (-oz..., -take,
+// -batchmode). Called by View/OzPrefsMirror.cs before any setting is read (the Linux safety copy has given its values back by then).
+// Fast chips, and every player whose settings were not chosen here, never meet any of this (no row bit is ever saved for them, no
+// watcher is made).
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -32,7 +32,7 @@ namespace OpenZ
 {
     public static class OzSlowChipStart
     {
-                                                                                                                                             
+        /// <summary>0 / not there: nothing chosen yet; 1: chosen by the game and still as chosen; 2: the player's own from now on.</summary>
         public const string MarkKey = "oz_slow_chip_start_v1";
         /// <summary>The LIGHTEST FOR SLOW PCS rows that still hold the value this start gave them (bit i = RowKeys[i]); 0 / not there = none.</summary>
         public const string RowsKey = "oz_slow_chip_rows_v1";
@@ -44,15 +44,15 @@ namespace OpenZ
         public static readonly string[] Keys = { OzQuality.Pref, OzLightRows.ShadowsPref, OzLightRows.AoPref, OzLightRows.TreesPref, OzLightRows.WrecksPref, OzLowPicture.Pref, OzFpsCap.CapPref };   // 1.5 kit issue8_slow_chip_picture: + 3D PICTURE (Keys[5])
         public static readonly int[] Pick = { 2, 1, 1, 2, 1, OzLowPicture.Softest, 30 };
 
-                                                                                                                                                                                                           
-                                                                                                                                 
+        /// <summary>The five LIGHTEST FOR SLOW PCS rows (Keys[1..5]; 1.5 kit issue8_slow_chip_picture: + 3D PICTURE, default SHARP); their default value is 0 (SHADOWS on, AMBIENT OCCLUSION on, TREES AND
+        /// PLANTS FULL, WRECKS AND DEBRIS FULL). The values chosen for them belong to GRAPHICS QUALITY LOW (LowLevel).</summary>
         public static readonly string[] RowKeys = { OzLightRows.ShadowsPref, OzLightRows.AoPref, OzLightRows.TreesPref, OzLightRows.WrecksPref, OzLowPicture.Pref };   // 1.5 kit issue8_slow_chip_picture: + 3D PICTURE (bit 4 = 16, Keys[5])
         public static readonly string[] RowDefaults = { "SHADOWS on", "AMBIENT OCCLUSION on", "TREES AND PLANTS FULL", "WRECKS AND DEBRIS FULL", "3D PICTURE SHARP" };
         public const int AllRows = 31, LowLevel = 2;
 
         public enum Step { Nothing, Pick, TakeBack, PlayersOwn }
 
-                                                                                                 
+        /// <summary>The graphics chip's name says it is too slow for the default look.</summary>
         public static bool IsSlowChip(string name)
         {
             string n = (name ?? "").ToLowerInvariant();
@@ -68,8 +68,8 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                                       
-                                                                             
+        /// <summary>What this start does. mark: the saved mark; slow: this start's chip; anySaved: one of the six settings has a saved
+        /// value; asPicked: all six are exactly the chosen values.</summary>
         public static Step Decide(int mark, bool slow, bool anySaved, bool asPicked)
         {
             if (mark <= 0) return !slow ? Step.Nothing : anySaved ? Step.PlayersOwn : Step.Pick;
@@ -77,7 +77,7 @@ namespace OpenZ
             return Step.Nothing;
         }
 
-                                                                                                                                             
+        // ------------------------------------------------------------------ the LIGHTEST rows belong to LOW (the owner's condition, 12 Nov)
         /// <summary>The rows of `rows` (bits) that still hold the value this start gave them; a row with another value is the player's.
         /// values: the four rows' saved values in RowKeys order.</summary>
         public static int StillChosen(int rows, int[] values)
@@ -88,10 +88,10 @@ namespace OpenZ
             return m;
         }
 
-                                                                                                                                          
+        /// <summary>The rows that go back to their defaults now: every row still as chosen, once GRAPHICS QUALITY is above LOW.</summary>
         public static int GoBack(int rows, int quality) => Mathf.Clamp(quality, 0, 2) == LowLevel ? 0 : rows & AllRows;
 
-                                                                                                                    
+        /// <summary>The defaults of the rows in `rows`, for the log ("SHADOWS on, AMBIENT OCCLUSION on").</summary>
         public static string Names(int rows)
         {
             var l = new List<string>();
@@ -99,10 +99,10 @@ namespace OpenZ
             return string.Join(", ", l);
         }
 
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                       
-                                                                      
+        /// <summary>The start's look at the rows on a store (the engine's settings; the check uses a table), after the start's own step:
+        /// rows the player changed lose their bit, and above LOW the rows still as chosen are set to their defaults (0). Returns the
+        /// rows set back; `left` = the rows still as chosen afterwards (saved under RowsKey). With no row bit saved nothing is read or
+        /// written (fast chips, the player's own settings).</summary>
         public static int Settle(OzPrefsMirror.IStore s, out int left)
         {
             left = 0;
@@ -133,8 +133,8 @@ namespace OpenZ
         public static string BackLine(int quality, int back) =>
             $"{Tag} GRAPHICS QUALITY {OzQuality.Names[Mathf.Clamp(quality, 0, 2)]}: the LIGHTEST FOR SLOW PCS rows the slow graphics chip start chose for LOW are back on their defaults ({Names(back)}); a row the player set himself keeps his value";
 
-                                                                                       
-                                                                                                                                        
+        // ------------------------------------------------------------------ the start
+        /// <summary>This session: the rows still as chosen (0 = nothing to watch; the watcher is only made when it is not 0).</summary>
         static int liveRows;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -172,16 +172,16 @@ namespace OpenZ
                     Debug.Log($"{Tag} slow graphics chip start: the player has his own graphics settings, nothing is chosen for him{(slow ? " (" + chip + ")" : "")}");
                     break;
             }
-                                                                                                                                           
-                                                                                                                                      
-                               
+            // The rows chosen for LOW: a start above LOW (a quit in the same frame as the change, a settings copy put back) sets them back
+            // here, before any setting is read (OzLightRows reads its values at BeforeSceneLoad); while some still stand, the watcher
+            // follows OPTIONS.
             int had = PlayerPrefs.GetInt(RowsKey, 0);
             int back = Settle(new Engine(), out liveRows);
             if (back != 0 || had != PlayerPrefs.GetInt(RowsKey, 0)) PlayerPrefs.Save();
             if (back != 0) Debug.Log(BackLine(PlayerPrefs.GetInt(OzQuality.Pref, 0), back));
         }
 
-                                                                                                                                                                 
+        /// <summary>The watcher, only while some row still holds the value chosen for LOW (never on a fast chip, never for the player's own settings).</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Host()
         {
@@ -191,11 +191,11 @@ namespace OpenZ
             go.AddComponent<OzSlowChipWatch>();
         }
 
-        static readonly int[] live = new int[5];                                                                                          
+        static readonly int[] live = new int[5];                                         // 1.5 kit issue8_slow_chip_picture: + 3D PICTURE
 
-                                                                                                                                           
-                                                                                                                                          
-                                                                      
+        /// <summary>Once a frame (OzSlowChipWatch): a row the player changed becomes his; a GRAPHICS QUALITY above LOW sets the rows still
+        /// as chosen back on their defaults, live (saved values + OzLightRows.Reload, the path the 1.3 light rows check uses to put saved
+        /// values in force). False = nothing left to watch.</summary>
         internal static bool Tick()
         {
             if (liveRows == 0) return false;

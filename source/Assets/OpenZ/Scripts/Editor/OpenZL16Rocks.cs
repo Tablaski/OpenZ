@@ -7,16 +7,16 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                        
-                                                                                                                            
-                                                                                                                            
-                                                                                                                             
-                                                                                                                                
-                                                                                                                                       
-                                                                                                                              
-                                                       
-                  
+    /// <summary>
+    /// Level 16 rock, placed into the OPEN level 16 scene (the scene is never rebuilt):
+    /// - "5 Rock masses": the twelve natural rock masses of the level. Each of the 214 rock tiles gets ITS OWN SLICE of its
+    ///   mass (the faces whose centre lies over the tile), standing on the tile the rules block (two tiles south of the map
+    ///   entry, like every rock of the game), draped on the ground. Children Pillar (the slice, with its plants) and Damaged
+    ///   (the same slice broken off lower, fresh rock on the break) + the RockPillar component; toward a neighbouring rock tile
+    ///   the slice is closed with a fresh rock face that shows only once that neighbour is gone. One object per tile: no rule changes.
+    /// - "6 Rim rocks": the generated rock pieces that stand where nothing breaks (on the map sides), from the object list of
+    ///   the last blockout, each with its far version.
+    /// </summary>
     public static class OpenZL16Rocks
     {
         const string Dir = "Assets/OpenZ/Models/L16/Rocks";

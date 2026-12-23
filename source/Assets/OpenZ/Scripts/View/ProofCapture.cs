@@ -6,15 +6,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                            
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                           
-                                                                                                                                     
-                                                                                                              
-                  
+
+    /// <summary>
+    /// for proof stills. In this Linear project Graphics.Blit of a CaptureScreenshotAsTexture texture into a default (sRGB)
+    /// RenderTexture encodes the already-sRGB bytes a second time = every pixel brighter, the HUD hotbar 29 -> ~95 luma. Here:
+    /// <see cref="Frame"/> = ScreenCapture.CaptureScreenshotAsTexture() as it is (the bytes on screen), scaled on the CPU when a
+    /// width is asked (bilinear on the sRGB bytes, like ffmpeg / PIL), never through a Blit. Call after WaitForEndOfFrame.
+    /// <see cref="SelfCheck"/> (timeScale 0, one frame): the helper frame vs ScreenCapture.CaptureScreenshot(path) (the engine's own
+    /// PNG) and the hotbar luma; FAIL when MAE &gt; 3 or the hotbar luma &gt; 40 (the washed path reads ~95).
+    /// </summary>
     public static class ProofCapture
     {
         /// <summary>The screen as it is. width &lt;= 0 or &gt;= the screen width = full resolution.</summary>
@@ -57,7 +57,7 @@ namespace OpenZ
             return o;
         }
 
-                                                                                                                                          
+        /// <summary>The OLD (broken) path, kept only for the gamma A/B proof: GetTemporary default sRGB + Blit = double encode.</summary>
         public static Texture2D OldBlitFrame(int width)
         {
             var tex = ScreenCapture.CaptureScreenshotAsTexture();
@@ -114,8 +114,8 @@ namespace OpenZ
 
         public static bool LastOk; public static string LastCheck = "";
 
-                                                                                                                                   
-                                                                                                            
+        /// <summary>Gamma self-check at the start of a proof run (timeScale 0 while it runs): the helper frame vs the engine's own
+        /// ScreenCapture.CaptureScreenshot PNG of the same paused frame. Sets LastOk / LastCheck.</summary>
         public static IEnumerator SelfCheck(string dir, string tag)
         {
             float ts = Time.timeScale; Time.timeScale = 0f;
@@ -123,8 +123,8 @@ namespace OpenZ
             string refPath = Path.Combine(dir, "selfcheck_" + tag + "_ref.png");
             if (File.Exists(refPath)) File.Delete(refPath);
             yield return null; yield return null;
-                                                                                                                                 
-                                                                                                          
+            // the engine PNG is requested in the Update phase (called after WaitForEndOfFrame it comes back black in the editor)
+            // and captures the end of this frame, the same frame the helper grabs after WaitForEndOfFrame
             ScreenCapture.CaptureScreenshot(refPath);
             yield return new WaitForEndOfFrame();
             var mine = Frame();
@@ -146,8 +146,8 @@ namespace OpenZ
 
         public static string GammaStatus = "idle";
 
-                                                                                                                                  
-                                                                                                                                                 
+        /// <summary>The gamma A/B proof (Play, paused): gammaAB_&lt;map&gt;_ref.png (CaptureScreenshot), _new.jpg (helper, full),
+        /// _new_1920.jpg / _new_1280.jpg (helper scaled), _old.jpg (the old Blit path, 1280) + the numbers in gammaAB_&lt;map&gt;.txt.</summary>
         public static string GammaAB(string dir)
         {
             var g = ZGame.I; string map = g ? g.level : "menu";

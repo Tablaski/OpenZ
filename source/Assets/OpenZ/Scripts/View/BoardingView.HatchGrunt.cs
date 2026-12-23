@@ -4,39 +4,39 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                    
-                            
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                                             
-                                                                                              
-                                                                                                                                                 
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                      
-                                                                                                                                            
-                                                                                  
-                                                                                                                                         
-                                                                                               
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                
-               
-                                                                                                            
-                  
+
+
+
+    /// <summary>
+    /// <list type="bullet">
+    /// <item>Who: the grunt figure (the BS-01 robot: no RobotV3 type and no OzHeroLook) standing in the top hatch of the light tank (the v2
+    /// model the game draws; a testing panel v1 stays as before), and of the medium and heavy tank with their switch. A grunt crew with Alan or
+    /// Brad shows this plain grunt figure in the hatch too, so it grows with the row; their own boarding hop figure (OzHeroLook) and EvilZod
+    /// do not. Every other robot type, every other vehicle, seat and hatch: as before.</item>
+    /// <item>Size: <see cref="HatchGruntRow.size"/> x his size before (through CrewFit, so the boarding hop grows him over its last two keys and
+    /// the way out shrinks him back over its first two, as the Electrobot's fit always did; a sniped commander flies at it).</item>
+    /// <item>Place: <see cref="HatchGruntRow.fwd"/> toward the turret's front, <see cref="HatchGruntRow.face"/> along his own facing,
+    /// <see cref="HatchGruntRow.up"/> up, each x his drawn size (so the shift follows the vehicle size row and the factory roll-out, K386, as
+    /// he does). Up goes in before the light tank v2's weapon lift (its need sees it), the sideways shift after it (after its arms-in
+    /// centring, which would take a sideways shift back); the shift toward the turret front comes in as he rises (x SmoothStep of the pop),
+    /// so he goes up and down through the middle of the opening as before.</item>
+    /// <item>The light tank v2's weapon lift cap (LightV2LiftMax) grows with his size, so his rifle still comes up clear of the plate in
+    /// every frame it did before (his whole figure is bigger, so is the lift it needs).</item>
+    /// <item>The numbers are measured offline on the game's own models (the three v2 tanks with the lid open, the BS-01 grunt with his kit and
+    /// rifle posed by his hatch clips): over every turret angle (5 deg), the gun's whole pitch range, its recoil, his kick, a hit's jolt and
+    /// front and 7 cm up (at the tank's full size): the gun never meets him there (as today); resting (arms in, his rest look) and shooting
+    /// (at any angle) the open lid and the hatch rim come no closer than today; only the short jolt and rise / sink pass the rim deeper.</item>
+    /// <item>The medium and the heavy tank have no room for a bigger grunt: resting, his rifle already lies on the gun's mantlet in front of him
+    /// and his pack is at the open lid behind him. Their rows (x1.08, moved back along his facing and up) still let the gun go deeper into his
+    /// rifle at a few gun angles and put his pack up to 5 cm into the open lid, so they are off (<see cref="HatchGruntMediumHeavy"/> false):
+    /// </item>
+    /// </list>
+    /// Off (<see cref="HatchGruntOn"/> false) = the grunt as before. View only (nothing under Scripts/Sim).
+    /// </summary>
     public partial class BoardingView
     {
         public static bool HatchGruntOn = true;
-                                                                                                                                                                                                           
+        /// <summary></summary>
         public static bool HatchGruntMediumHeavy = true;
 
         public readonly struct HatchGruntRow

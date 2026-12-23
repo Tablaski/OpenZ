@@ -3,27 +3,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                     
-                                                                                                                                    
-                                                                     
-                                                                                                                                   
-                                                                                                                        
-                                                                                                                                      
-                                                                                                                           
-                                                                                                                               
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                    
-                                                                    
-                                                                                                                              
-                  
+
+    /// <summary>
+    /// Where the level cards of the battlefield
+    /// screen stand (OpenZMainMenu.BuildSelect) and how the row scrolls (OpenZMainMenu.Carousel.cs).
+    ///  * One, two or three levels: the 1.2 row, its numbers moved here unchanged (<see cref="Row"/>), so today's three cards stand
+    ///    exactly where they stood. No window, no arrows, no scroll.
+    ///  * Four or more levels where they all fit at the size of today's three (only 32:9: the 1.2 card is then held by its height,
+    ///    696 x 582 u): the 1.2 row of all of them, every card at today's size, the row centred (<see cref="AllFit"/>).
+    ///  * Elsewhere a carousel: every card keeps the size, the row place, the gap and the side of today's row of three; three show at
+    ///    once in today's three places (<see cref="Shown"/>); the others wait beside them, one gap apart, outside a window
+    ///    (<see cref="Window"/>: the three places plus the 24 u glow, a RectMask2D with a soft edge) and are not drawn and not
+    ///    clickable. A "&lt;" and a "&gt;" button stand in the side room at the row's two ends (<see cref="Arrow"/>), a short bar per
+    ///    level under the row shows which are in view (<see cref="PageBar"/>). Moving the selection past the window's edge, an arrow,
+    ///    or the wheel over the row slides the row by one card (<see cref="SlideDur"/>, eased, unscaled time); the selected card is
+    ///    always one of the three in view (<see cref="FirstFor"/>).
+    /// Pure numbers: the editor check (Editor/OzV13LevelGridCheck.cs) and the package's offline check use the same functions.
+    /// </summary>
     public static class OzLevelCarousel
     {
-                                                                                                                                   
-                                                                                                                         
+        /// <summary>One card's place: top-left x, y, width and picture height (canvas units, 1080 u tall, top-left origin). In the
+        /// carousel x is the place in the row at scroll 0 (card i: the first place + i x <see cref="Pitch"/>).</summary>
         public struct Slot
         {
             public float x, y, w, ih;
@@ -33,8 +33,8 @@ namespace OpenZ
 
         /// <summary>Cards in view at once in the carousel: today's three.</summary>
         public const int Shown = 3;
-                                                                                                                                        
-                                                                                
+        /// <summary>The slide by one card (s, unscaled time, OutCubic; the reduced-motion option makes it a cut, as every menu motion).
+        /// The wheel steps at most once per <see cref="WheelGap"/> s.</summary>
         public const float SlideDur = 0.3f, WheelGap = 0.15f;
         /// <summary>The arrow buttons: size, and the room between an arrow and the card beside it (more than the 24 u glow; at the 96 u
         /// side of 16:9 and narrower the arrow stands centred in the side room).</summary>
@@ -56,8 +56,8 @@ namespace OpenZ
             return s;
         }
 
-                                                                                                                                          
-                                                                                                                          
+        /// <summary>
+        /// picture, the row centred in the free band; a row of three never reaches under the commander's strip.</summary>
         public static Slot[] Row(int n, float CW)
         {
             var s = new Slot[n];
@@ -92,25 +92,25 @@ namespace OpenZ
             else if (card > first + visible - 1) first = card - visible + 1;
             return Mathf.Clamp(first, 0, MaxFirst(n, visible));
         }
-                                                                                                                  
+        /// <summary>The slide: from `from` to `to` (u), t01 = the share of <see cref="SlideDur"/> gone.</summary>
         public static float Ease(float from, float to, float t01) => from + (to - from) * OzEase.OutCubic(Mathf.Clamp01(t01));
 
-                                                                                                                       
-                                                            
+        /// <summary>The window (canvas rect): the places of the cards in view, plus the glow's room left and right and
+        /// <see cref="WinPadY"/> above and below.</summary>
         public static OzRect Window(Slot[] s, int visible)
         {
             float left = s[0].x - WinPadX, right = s[visible - 1].x + s[0].w + WinPadX;
             return new OzRect(left, s[0].y - WinPadY, right - left, s[0].H + 2f * WinPadY);
         }
-                                                                                                                                           
-                                        
+        /// <summary>The "&lt;" (dir -1) or "&gt;" (+1) button: in the side room, <see cref="ArrowGap"/> off the card beside it, centred on
+        /// the card's height.</summary>
         public static OzRect Arrow(Slot[] s, int visible, int dir)
         {
             float y = s[0].y + (s[0].H - ArrowH) * 0.5f;
             float x = dir < 0 ? s[0].x - ArrowGap - ArrowW : s[visible - 1].x + s[0].w + ArrowGap;
             return new OzRect(x, y, ArrowW, ArrowH);
         }
-                                                                                                                             
+        /// <summary>Level i's page bar: the n bars centred under the window, <see cref="PageDY"/> under the cards.</summary>
         public static OzRect PageBar(Slot[] s, int visible, int n, int i)
         {
             float all = n * PageW + (n - 1) * PageGap, mid = (s[0].x + s[visible - 1].x + s[0].w) * 0.5f;
@@ -130,16 +130,16 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                      
-                  
+    /// <summary>
+    /// 1.3 item 30: the fourth card, level 7 "Pyro Technics" (item 12, the lava level), ready to register. NOT in OzLevelDef.All
+    /// until item 12's level exists (its scene L07_Volcanic in the build, part B6, and its per-level switches, part B7): then
+    /// tools/register_l07.py of the item 30 package inserts <see cref="Def"/> into OzLevelDef.All (UI/OzLevelPreview.cs) in its place
+    /// <see cref="After"/>
+    /// the menu order is L02, L07, L16, L17, and the battlefield screen becomes the carousel by itself. The card's art is item 12's: the still Resources/OpenZ/Loading/L07_loading_1 (or
+    /// NO PREVIEW and the loading screen the plain name until they are made). The facts come from the map (L07_grid, item 12); the
+    /// chips below are the fallback, counted from the Zod map by item 12 (check/L07_lava_stats.json).
+    /// </summary>
+
     public static class OzLevelL07
     {
         public const string Id = "L07", Scene = "L07_Volcanic", Wordmark = "Wordmarks/mask_volcanic";
@@ -152,8 +152,8 @@ namespace OpenZ
         /// <summary>The level that level 7 follows in the menu: the menu lists the levels by number (L02, L07, L16, L17).</summary>
         public const string After = "L02";
 
-                                                                                                                                         
-                                                                                                                               
+        /// <summary>The menu's level ids in menu order, with level 7 in its place (after <see cref="After"/>) while it is not registered
+        /// yet: L02, L07, L16, L17 both before and after register_l07.py (the checks walk the levels in this order).</summary>
         public static string[] MenuOrder()
         {
             var ids = new System.Collections.Generic.List<string>();

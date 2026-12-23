@@ -3,13 +3,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                           
-                                                                                                                         
-                                                                                                                        
-                                                                                                                      
-                                                                                                                            
-                  
+
+    /// <summary>
+    /// colliders on 11 main bones, character joints with human-ish limits, Animator off, and an impulse from the killing
+    /// shot or blast (up and away, tumbling). Cheap: at most MaxActive simulating at once (others play the death clip),
+    /// bodies freeze (kinematic) once settled or after MaxSimSeconds, and the corpse stays like Z's dead robot sprite
+    /// until UnitView sinks it. Parts sit on the debris layer, which ignores itself and collides with the ground and decks.
+    /// </summary>
     public class RobotRagdoll : MonoBehaviour
     {
         public const int MaxActive = 14;
@@ -90,11 +90,11 @@ namespace OpenZ
             }
         }
 
-        public static bool CanStart() { if (CheckFull) return false; active.RemoveAll(r => !r || r.Frozen); return active.Count < MaxActive; }                                                                                               
+        public static bool CanStart() { if (CheckFull) return false; active.RemoveAll(r => !r || r.Frozen); return active.Count < MaxActive; }
 
-                                                                                                                   
-                                                                         
-                                                                                                                 
+        /// <summary>Turn this robot into a ragdoll and throw it. push = horizontal direction away from the killer,
+        /// strength 1 = rifle hit, ~2.5 = missile / explosion.</summary>
+        /// <summary></summary>
         public static float LastStrength, LastLift, LastAt, LastSpeed; public static int Launched; public static Vector3 LastPos;
         public static RobotRagdoll Launch(GameObject robot, Vector3 push, float strength) => Launch(robot, push, strength, 1f, 0u);
         /// <summary>lift = share of the upward throw (blast power at the robot); seed = per robot and blast (0 = Random).</summary>
@@ -120,7 +120,7 @@ namespace OpenZ
                 rb.maxDepenetrationVelocity = MaxPushOut; rb.solverIterations = 12; rb.solverVelocityIterations = 4;   // eased out of the ground, joints held together
                 b.gameObject.layer = layer;
                 var cap = b.gameObject.AddComponent<CapsuleCollider>();
-                float r = RobotV3.RagdollRadius(robot, d.name, d.radius) * scale;                                                                      
+                float r = RobotV3.RagdollRadius(robot, d.name, d.radius) * scale;                              // robot_models_v2 review: v3 body sizes
                 if (d.child != null && bones.TryGetValue(d.child, out var c))
                 {   // capsule along the bone, in the bone's local space
                     var local = b.InverseTransformPoint(c.position);
@@ -140,7 +140,7 @@ namespace OpenZ
                     j.swing1Limit = new SoftJointLimit { limit = d.lo.y }; j.swing2Limit = new SoftJointLimit { limit = d.lo.z };
                 }
             }
-            RobotV3.AddPads(robot, bones, rbOf, scale);                                                                                                                       
+            RobotV3.AddPads(robot, bones, rbOf, scale);                                                 // robot_models_v2 review: v3 shoulder pads never sink into the ground
             AddEnds(robot, bones, rbOf, scale, layer);                                                  // hands, feet and the held weapon rest on the ground too
             // throw: up and away from the killer, with tumble (Z: blasted robots fly; shot robots fall back)
             push.y = 0; if (push.sqrMagnitude < 1e-4f) push = Random.insideUnitSphere; push.y = 0; push.Normalize();

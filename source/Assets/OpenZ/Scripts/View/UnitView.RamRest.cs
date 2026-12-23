@@ -1,4 +1,4 @@
-                                                                                                            
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ

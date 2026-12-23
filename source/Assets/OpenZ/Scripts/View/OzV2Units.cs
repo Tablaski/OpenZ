@@ -5,26 +5,26 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                            
-                                                     
-                                                                                                
-                                                                                                                                  
-                                                                                                                                                                 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                               
-                  
+    /// <summary>
+    /// A unit drawn by one of two models (1.2 v2 units: the light tank first; the heavy tank keeps its own View/OzHeavyTank.cs, which this
+    /// follows line for line). The unit keeps its sim type in the rules (stats, weapons, sounds, voices, the computer's play, the minimap):
+    /// only the drawn model and its pictures change.
+    ///   v1 = the original model: Prefabs/&lt;V1Key&gt;, its materials and pictures, untouched;
+    ///   v2 = the new model: Resources/&lt;Dir&gt;&lt;V2Key&gt; (made by the unit's editor menu), its pictures in the same folder
+    ///        (icon_&lt;ArtName&gt;_v2_&lt;team&gt;, portrait_&lt;ArtName&gt;_v2_&lt;team&gt;) and ProductionBadge/x1..x4/face_&lt;FaceName&gt;_v2_&lt;team&gt;.
+    /// v2 carries every node name v1's code reads, so turret turn, barrel and head recoil, hatch, ladder, tread, damage effects, death,
+    /// break-apart and wreck run on it as on v1. ONE switch per unit: its own class's Version constant (View/OzLightTank.cs). The testing
+    /// overlay (P) places either model whatever the switch says (per unit: <see cref="Pin"/>).
+    /// </summary>
     public sealed class OzUnitModels
     {
         public readonly string Type, V1Key, V2Key, Dir, FrameNode, HatchPrefix, ArtName, FaceName, Label, MatPrefix, PanelKey;
         readonly System.Func<int> version;
 
-                                                                                                                              
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                          
+        /// <param name="frameNode">a node only the v2 model has (the frame of its modelled hatch): it marks a v2 view</param>
+        /// <param name="hatchPrefix">RoundHatch's node prefix of this type ("tank_"): the v2's modelled hatch is used, nothing is built</param>
+        /// <param name="matPrefix">the v2 materials' name prefix (no team roof panel on them: the team colour is in their paint mask)</param>
+        /// <param name="panelKey">the renderer key of v1's team roof panel (TeamPaint.PanelRules)</param>
         public OzUnitModels(string type, string v1Key, string v2Key, string dir, string frameNode, string hatchPrefix, string artName, string faceName,
                             string label, string matPrefix, string panelKey, System.Func<int> version)
         {
@@ -37,7 +37,7 @@ namespace OpenZ
         /// <summary>The testing overlay's two tiles of this unit (their drop spawns the sim type drawn as that model).</summary>
         public string TileV1 => Type + "@v1";
         public string TileV2 => Type + "@v2";
-                                                                                                                                         
+        /// <summary>VehicleLights / UnitBlinkers: the data entry of the v2 model ("&lt;type&gt;@v2"; v1 keeps "&lt;type&gt;").</summary>
         public string LightsKey => Type + "@v2";
 
         GameObject prefabV2; bool looked;
@@ -50,10 +50,10 @@ namespace OpenZ
                 return prefabV2;
             }
         }
-                                                                                                                    
+        /// <summary>Editor: forget what was looked up (the build menu calls it after it made the prefab).</summary>
         public void Forget() { prefabV2 = null; looked = false; art.Clear(); }
 
-                                                                                                                          
+        /// <summary>The model drawn when nothing else is asked: the switch (v1 while the v2 prefab is missing).</summary>
         bool HasV3 => Type == OzLightTank.Type && OzLightTank.Preview;
         public int Drawn => Version == 3 && HasV3 ? 3 : Version >= 2 && PrefabV2 ? 2 : 1;
 
@@ -62,7 +62,7 @@ namespace OpenZ
         // clears the editor pins, so the object itself owns the override.
         readonly Dictionary<ZObject, int> pinned = new Dictionary<ZObject, int>();
         internal void ClearPins() => pinned.Clear();
-                                                                                                                              
+        /// <summary>The testing overlay: this unit is drawn as model v (1 or 2) whatever the switch says.</summary>
         public void Pin(ZObject o, int v) { if (o != null && o.Type == Type && (v == 1 || v == 2 || (v == 3 && Type == OzLightTank.Type))) pinned[o] = v; }
         /// <summary>The model this unit is drawn as: its pin, else the switch.</summary>
         public int VersionOf(ZObject o) => o == null ? 0 : pinned.TryGetValue(o, out var v) ? v : Version;
@@ -76,7 +76,7 @@ namespace OpenZ
             return v >= 2 && PrefabV2 ? PrefabV2 : found;
         }
 
-                                                                                                                               
+        /// <summary>ZGame.Prefab: "&lt;V1Key&gt;" is the model the switch draws, "&lt;V2Key&gt;" always the new one.</summary>
         public GameObject PrefabFor(string key, GameObject found)
         {
             if (key == V2Key) return PrefabV2 ? PrefabV2 : found;
@@ -89,7 +89,7 @@ namespace OpenZ
             return found;
         }
 
-                                                                                                                                                    
+        /// <summary>Units of this type placed in a level scene at the start that ZGame.BindViews took over (see <see cref="SceneView"/>).</summary>
         public int SceneSwaps;
 
         /// <summary>ZGame.BindViews: a unit placed in the level scene is an instance of v1's prefab, bound as it is (it never passes
@@ -145,8 +145,8 @@ namespace OpenZ
         }
         static string Paint(Team team) { var k = TeamColors.Key(team); return k == "red" || k == "blue" ? k : UnitArt.HumanDrawnBlue ? "blue" : "red"; }
 
-                                                                                                                                           
-                                                                                                
+        /// <summary>UnitArt: this unit's v2 picture (kind "icon" = the production card picture, "portrait" = the crewed unit card picture)
+        /// while v2 is drawn; null otherwise (UnitArt then gives its own v1 picture).</summary>
         public Texture2D Art(string kind, string type, Team team)
         {
             if (type != Type) return null;
@@ -160,7 +160,7 @@ namespace OpenZ
             return v == 2 ? Load(kind + "_" + ArtName + "_v2_" + Paint(team)) : null;
         }
 
-                                                                                                                                          
+        /// <summary>OzBadgeArt.FaceFor: the badge face's unit key, "&lt;FaceName&gt;_v2" while v2 is drawn and its faces exist.</summary>
         public string FaceUnit(string unit)
         {
             if (unit != Type || Drawn < 2) return unit;
@@ -182,10 +182,10 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                                      
-                                                                                                                                         
-                  
+    /// <summary>
+    /// The two-model units (<see cref="OzUnitModels"/>) and the one-line hooks the game calls (ZGame, UnitArt, OzBadgeArt, TeamPaint,
+    /// RoundHatch, VehicleLights, UnitBlinkers, the testing overlay). A later two-model unit adds its OzUnitModels to <see cref="All"/>.
+    /// </summary>
     public static class OzV2Units
     {
         static OzUnitModels[] all;
@@ -209,37 +209,56 @@ namespace OpenZ
         }
 
         /// <summary>ZGame.SpawnUnitView.</summary>
-        public static GameObject ForUnit(ZObject o, GameObject found) { var u = o != null ? Of(o.Type) : null; return u != null ? u.ForUnit(o, found) : found; }
+        public static GameObject ForUnit(ZObject o, GameObject found) { if (o != null && o.Type == ZFlameTank.Type && OzMediumTank.Models.PrefabV2) return OzMediumTank.Models.PrefabV2; var u = o != null ? Of(o.Type) : null; return u != null ? u.ForUnit(o, found) : found; }
         /// <summary>ZGame.Prefab.</summary>
         public static GameObject PrefabFor(string key, GameObject found) { foreach (var u in All) found = u.PrefabFor(key, found); return found; }
         /// <summary>ZGame.BindViews.</summary>
         public static Transform SceneView(Transform t, ZObject o) { var u = o != null ? Of(o.Type) : null; return u != null ? u.SceneView(t, o) : t; }
         /// <summary>UnitArt.Icon / UnitArt.VehiclePortrait.</summary>
-        public static Texture2D Art(string kind, string type, Team team) { var u = Of(type); return u != null ? u.Art(kind, type, team) : null; }
+        static readonly Dictionary<Team, Texture2D> pyroTankPortraits = new Dictionary<Team, Texture2D>();
+
+        public static Texture2D Art(string kind, string type, Team team)
+        {
+            if (type != ZFlameTank.Type) return Of(type)?.Art(kind, type, team);
+            Team shown = TeamColors.Shown(team);
+            if (shown != Team.Neutral)
+            {
+                if (!pyroTankPortraits.TryGetValue(shown, out var portrait))
+                {
+                    string suffix = TeamColors.PortraitKey(team);
+                    portrait = Resources.Load<Texture2D>("OpenZ/FlameTank/portrait_pyro_tank_" + suffix);
+                    if (portrait) pyroTankPortraits[shown] = portrait;
+                }
+                if (portrait) return portrait;
+            }
+            return OzMediumTank.Models.Art(kind, ZMTank.Type, team);
+        }
         /// <summary>OzBadgeArt.FaceFor.</summary>
         public static string FaceUnit(string unit) { var u = Of(unit); return u != null ? u.FaceUnit(unit) : unit; }
         /// <summary>TeamPaint.PanelFor.</summary>
         public static bool NoRoofPanel(string key, Material m) { foreach (var u in All) if (u.NoRoofPanel(key, m)) return true; return false; }
         /// <summary>A view drawn as a v2 model (any two-model unit).</summary>
         public static bool IsV2(UnitView v) { var u = v && v.Obj != null ? Of(v.Obj.Type) : null; return u != null && u.IsV2(v.transform); }
-                                                                                                                                                  
+        /// <summary>RoundHatch.UseModelled: the v2 hatch frame node of a hatch spec's prefix ("tank_" -> the light tank v2's), or null.</summary>
         public static string FrameNodeFor(string prefix)
         {
             if (prefix == null) return null;
             foreach (var u in All) if (u.HatchPrefix == prefix) return u.FrameNode;
             return null;
         }
-                                                                                                                                                               
+        /// <summary>VehicleLights / UnitBlinkers: the data entry of this view: "&lt;type&gt;@v2" for a v2 view when the data has one, else the type.</summary>
         public static string LightsKey(UnitView v, System.Func<string, bool> has)
         {
             if (!v || v.Obj == null) return null;
-            var u = Of(v.Obj.Type);
+            bool sharesMediumTankHull = v.Obj.Type == ZFlameTank.Type;
+            var u = sharesMediumTankHull ? OzMediumTank.Models : Of(v.Obj.Type);
             if (u != null && has != null && has(u.LightsKey) && u.IsV2(v.transform)) return u.LightsKey;
+            if (sharesMediumTankHull && has != null && has(OzMediumTank.Type)) return OzMediumTank.Type;
             return v.Obj.Type;
         }
 
-                                                                                                   
-                                                                                               
+        // ---------------------------------------------------------------- the testing overlay (P)
+        /// <summary>The tile's name ("LIGHT v1" / "LIGHT v2"), null for other tiles.</summary>
         public static string TileLabel(string tile)
         {
             foreach (var u in All) { int v = u.TileVersion(tile); if (v != 0) return u.Label + " v" + v; }
@@ -256,7 +275,7 @@ namespace OpenZ
         {
             foreach (var u in All) if (u.TileVersion(type) != 0) { type = u.Type; return; }
         }
-                                                                                                                                   
+        /// <summary>The drop: the unit made from a two-model tile is drawn as the tile's model whatever the switch says.</summary>
         public static void PinTile(ZObject o, string tile)
         {
             foreach (var u in All) { int v = u.TileVersion(tile); if (v != 0) { u.Pin(o, v); return; } }

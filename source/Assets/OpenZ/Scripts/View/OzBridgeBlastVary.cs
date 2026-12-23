@@ -1,4 +1,4 @@
-                                                                                                                                           
+// OpenZ (GPL-3.0) - version 1.5, kit long_bridge_blast_vary_r6 (14 Nov 2026): the charges of a LONG bridge that dies in normal play looked
 // like one blast pasted three times (same size, same facing, same water columns at the same places, same beat). Here each charge of one
 // death draws its own turn about the vertical axis, size, moment, side and place; View/OzBridgeDeathExp.cs draws them.
 // VIEW ONLY and plain C#: no Sim type, no UnityEngine type. Its numbers come from its OWN generator (xorshift32, seeded from the clock

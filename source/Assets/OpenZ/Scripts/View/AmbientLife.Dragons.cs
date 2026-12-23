@@ -2,15 +2,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                              
-                  
+    /// <summary>
+    /// Level 7 "Pyro Technics": three lava dragons in the place of Z's volcanic birds (the original's pterodactyls, bird_volcanic_*,
+    /// abird.cpp). They ARE the eagle of the desert (the same soar, thermal circles, swoops, call timer, hit, fall, respawn from the map
+    /// edge), with their own model, size, call and hit sounds, embers instead of feathers, and routes over the four lava pits and the
+    /// border volcanoes. A swoop skims low over the lava field below its circle. View only, like every critter (no sim object).
+    /// Model contract (asset to make): Resources/OpenZ/Critters/LavaDragon (FBX), the critter clip layout of build_critters.py (24 fps:
+    /// flap 1-15, tuck 2, limp 6, stretch 1, glide 18, perch 20), bones "head", "wing_1_L", "wing_1_R", the shared critter palette atlas,
+    /// 4.5 m wingspan at scale 1, nose along +Z. Without the model nothing spawns (NewBird returns null) and the level simply has no dragons.
+    /// </summary>
     public partial class AmbientLife
     {
         [Header("Level 7")]

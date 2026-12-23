@@ -3,71 +3,71 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                           
-                                                                                                                                          
-                                                                                                                                         
-                                                                                          
-                                                                           
-                            
-                                                                                                                                             
-                                                                                                         
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                             
-                                                                                                                
-                                                                                                                                               
-                                                                                                      
-                                                                                                                                          
-                                                                 
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                        
-                                                                                                                                       
-                                                                                                                                             
-                                                                                                                                             
-                                                              
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                                                                                     
-                                                      
-                                                              
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                         
-                                                           
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                              
-                   
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                       
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                                      
-                                                                                                                                                     
-               
-                                                                                                                                           
-                                                                                                                                                
-                                                                                        
-                  
+    /// <summary>
+    /// OpenZ deviation DV138 "the computer flies its shuttles" (on top of DV118's playable shuttle, K256f's EMPTY shuttle and DV125's
+    /// routes). Before it the computer never used a shuttle: its order rounds leave every shuttle out, a computer team's order to one was
+    /// refused and only a human team's squad could board one. With DV138 each computer player (every <see cref="ZBot"/> that is not
+    /// ignored) runs one shuttle plan of its own beside its order rounds. Everything is behind ONE switch,
+    /// <see cref="ZWorld.CpuShuttleDeviation"/> (the game: on at every level start, off in 'Zod exact'; the static default is off and the
+    /// counted checks, the parity report and the computer's own checks keep it off unless they set it): with the switch off not one line
+    /// below changes a state, and the human's own shuttle obeys exactly the rules it had.
+    /// <para>THE RULE (every number is a constant of ZWorld below).</para>
+    /// <list type="bullet">
+    /// <item>WHOSE SHIPS. Every shuttle the computer's team owns with its pilot aboard: one from the level data or the testing panel, or one
+    /// it took EMPTY. One run at a time per computer player; a second ship waits where it stands.</item>
+    /// <item>EMPTY SHIPS. From <see cref="ZWorld.CpuShuttleEmptyFromSec"/> s of game time on (the player has the start for an empty ship of
+    /// his side), an empty shuttle (no pilot, the null team) standing where nobody of the other side defends it (the defence measure below,
+    /// 0 round the ship) is taken: the computer's nearest idle squad (as its order rounds see "idle"; not a squad that holds
+    /// a position or patrols, not the Electrobot) that can walk there (the same region of the bot's map) within
+    /// <see cref="ZWorld.CpuShuttleCaptureMaxPx"/> px is ordered into it, the same ENTER order the player gives (its leader becomes the pilot,
+    /// the others its passengers, K256f). One such order at a time; a squad that has not got in after
+    /// <see cref="ZWorld.CpuShuttleCaptureSec"/> s is stopped, and that ship is tried again only after 60 s, 120 s, 240 s, 480 s, at most
+    /// <see cref="ZWorld.CpuShuttleCaptureTries"/> times.</item>
+    /// <item>HOME. A ship's home is a landing spot near its own fort (out of every exit lane, off the gate faces, nobody of the other side
+    /// near, its own squads can walk to it), found once and looked at again when it comes back. A ship with nobody aboard that stands
+    /// farther than <see cref="ZWorld.CpuShuttleHomeNearPx"/> px from its home flies home first.</item>
+    /// <item>EMBARK. At home, in the last <see cref="ZWorld.CpuShuttleBoardLeadSec"/> s of the cooldown, the nearest idle squad within
+    /// <see cref="ZWorld.CpuShuttleBoardMaxPx"/> px that can walk to the ship's ramp is ordered into it (the player's ENTER order: the squad
+    /// walks round the hull to the ramp and boards). Not in after <see cref="ZWorld.CpuShuttleBoardSec"/> s: it is stopped and another squad
+    /// is tried (three squads, then a minute's pause).</item>
+    /// <item>THE TARGET (when the cooldown is over, the squad aboard): a flag of a NEUTRAL or ENEMY territory with NO DEFENCE: none of the
+    /// other side's robots or vehicles (shuttles do not count: they have no weapon) within <see cref="ZWorld.CpuShuttleSafeUnitPx"/> px,
+    /// none of its manned guns whose reach + <see cref="ZWorld.CpuShuttleGunMarginPx"/> px covers it, none of its forts whose gun's reach +
+    /// <see cref="ZWorld.CpuShuttleFortMarginPx"/> px reaches it from the walls; and a landing spot 3 to 10 tiles from that flag, in its
+    /// territory, where the same measure is 0 too, on which the landing spot rule lets the ship down now (ZWorld.ShuttlePadFree: its outline + 0.5 m and its
+    /// ramp lane, units counted), out of every exit lane, not an own repair station, from where the squad can walk to the flag. A fort's
+    /// territory has no flag: no ship is ever sent into a fort, and the fort's reach keeps it off the fort's surroundings. Flags at least
+    /// <see cref="ZWorld.CpuShuttleMinFlightPx"/> px away (nearer ones are the walkers'), first the flags none of its own units is on its
+    /// way to, then the nearest, the lower id on a tie. The way there must keep out of every enemy fort's and gun's reach as measured and pass
+    /// no vehicle and at most two robots of the other side within <see cref="ZWorld.CpuShuttlePathUnitPx"/> px; when the straight line does not, one middle point to the side is looked for (a DV125
+    /// route), else that flag is left. None: it waits
+    /// (looked at again every 10 s), its squad aboard.</item>
+    /// <item>THE FLIGHT: the shuttle's own flight (climb, cruise, strafe under fire, the air traffic, the landing rule). Once a second on the
+    /// way the target is measured again; taken by its own side, or defended now (the flag or the spot), before the descent: it turns to the
+    /// next target by the same rule, or flies home with its squad. It cannot land there (it hovers): the next spot near that flag, three
+    /// spots at most, then the next target or home.</item>
+    /// <item>UNLOAD AND CAPTURE: on the ground the computer gives EXIT (the player's command); once the squad stands outside, its leader
+    /// gets the order to that flag (the planner's own flag order) and the ship flies home at once. The run ends when the flag is the
+    /// computer's, when nobody of that squad is left, or after <see cref="ZWorld.CpuShuttleCaptureWatchSec"/> s; a ship lost in a run ends it
+    /// too.</item>
+    /// <item>COOLDOWN: the next run takes off no sooner than <see cref="ZWorld.CpuShuttleCooldownSec"/> s after a run ended (the owner: at
+    /// least two minutes, so the computer does not fly all the time), and the first one no sooner than <see cref="ZWorld.CpuShuttleFirstSec"/>
+    /// s into the match. The Easy computer's clock is 1.3 x slower here too (K434), and it does nothing before its start delay.</item>
+    /// <item>THE OTHER RULES: a ship of the computer stays out of its order rounds (as before), out of the idle sweep (DV70), and only this plan
+    /// orders it; the squads it sends are busy to the planner while they walk to a ship or to their flag, as every unit with an order. For
+    /// the other computer rules: <see cref="ZObject.CpuShuttleHeld"/> (a ship on its run, the squads of the plan) and
+    /// <see cref="ZWorld.CpuShuttleRepairSend"/> (the one repair order a computer may give its ship; a ship taken for a repair ends its run).</item>
+    /// </list>
+    /// Deterministic (lockstep, replays): game time, the object list's order, whole-number positions, ids on ties; no random draw (neither
+    /// the server's nor the bot's), no frame time, no view state. Every order is the player's own (SEND_WAYPOINTS ENTER / MOVE, EJECT_VEHICLE),
+    /// the ship's flight goal is set as SEND_WAYPOINTS sets it for a human team's ship.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV138: the one switch. The game sets it at every level start, off in 'Zod exact'. Headless default off.</summary>
         public static bool CpuShuttleDeviation = false;
 
-                                                                                                                                      
+        /// <summary>At least this long (s) between the end of one run and the next take-off.</summary>
         public const double CpuShuttleCooldownSec = 120.0;
         /// <summary>No run takes off before this game time (s).</summary>
         public const double CpuShuttleFirstSec = 120.0;
@@ -134,7 +134,7 @@ namespace OpenZ.Sim
         }
 
         /// <summary>DV138, the defence measure of the point (px) against team me: the other side's robots (1 each) and vehicles (3 each, not
-        /// shuttles) within CpuShuttleSafeUnitPx, its manned guns whose reach + CpuShuttleGunMarginPx covers it (3 each), its forts whose
+        /// shuttles) within CpuShuttleSafeUnitPx, its manned guns whose reach + CpuShuttleGunMarginPx covers it (3 each), its armed forts whose
         /// reach (CpuShuttleFortReachPx) gets there from the walls (100 each). 0 = undefended.</summary>
         public int CpuShuttleThreat(Team me, int px, int py) => CpuShuttleThreat(CpuShuttleFoes(me, cpuFoes), px, py);
 
@@ -147,7 +147,7 @@ namespace OpenZ.Sim
             list.Clear();
             foreach (var o in Objects)
             {
-                if (o.Destroyed || o.KillAt >= 0 || o.Owner == me || o.Owner == Team.Neutral) continue;
+                if (o.Destroyed || o.KillAt >= 0 || AreAllied(me, o.Owner) || o.Owner == Team.Neutral) continue;
                 if (o.IsFort || o.Kind == ZKind.Cannon || o.Kind == ZKind.Robot || (o.Kind == ZKind.Vehicle && !o.IsShuttle)) list.Add(o);
             }
             return list;
@@ -162,6 +162,7 @@ namespace OpenZ.Sim
             {
                 if (o.IsFort)
                 {
+                    if (!FortGunEnabled || o.FortGunDestroyed) continue;
                     if (fort < 0) fort = CpuShuttleFortReachPx();
                     if (BoxGap2(o, px, py) <= (long)fort * fort) n += 100;
                     continue;
@@ -174,7 +175,7 @@ namespace OpenZ.Sim
             return n;
         }
 
-        /// <summary>DV138: the straight way (px) keeps out of every enemy fort's reach (CpuShuttleFortReachPx from the walls, sampled every 16 px)
+        /// <summary>DV138: the straight way (px) keeps out of each armed enemy fort's reach (CpuShuttleFortReachPx from the walls, sampled every 16 px)
         /// and every enemy manned gun's (its reach + CpuShuttleGunMarginPx), and passes the other side's robots (1 each) and vehicles (3 each, not
         /// shuttles) within CpuShuttlePathUnitPx to a count of at most CpuShuttlePathUnitsMax (two robots; no vehicle).</summary>
         public bool CpuShuttleLineSafe(Team me, int x0, int y0, int x1, int y1)
@@ -190,9 +191,10 @@ namespace OpenZ.Sim
             }
             foreach (var o in Objects)
             {
-                if (o.Destroyed || o.KillAt >= 0 || o.Owner == me || o.Owner == Team.Neutral) continue;
+                if (o.Destroyed || o.KillAt >= 0 || AreAllied(me, o.Owner) || o.Owner == Team.Neutral) continue;
                 if (o.IsFort)
                 {
+                    if (!FortGunEnabled || o.FortGunDestroyed) continue;
                     if (fort < 0) fort = CpuShuttleFortReachPx();
                     for (int i = 0; i <= steps; i++)
                         if (BoxGap2(o, x0 + (long)(x1 - x0) * i / steps, y0 + (long)(y1 - y0) * i / steps) <= (long)fort * fort) return false;
@@ -364,7 +366,7 @@ namespace OpenZ.Sim
 
         static long CsD2(int ax, int ay, int bx, int by) => (long)(ax - bx) * (ax - bx) + (long)(ay - by) * (ay - by);
 
-                                                                                                                                                                  
+        /// <summary>One order of the plan to a unit: SEND_WAYPOINTS as the planner sends it, relayed to the bot's client view. True = the unit kept it.</summary>
         bool CsSend(ZObject u, ZWaypoint wp)
         {
             if (!W.SendWaypoints(Team, u, new[] { wp })) return false;
@@ -418,7 +420,7 @@ namespace OpenZ.Sim
         {
             if (cwFlag < 0) return;
             var f = W.Get(cwFlag);
-            if (f != null && f.Owner == Team) { CpuShuttleCaptures++; CsLog(CpuShuttleEventKind.Captured, null, flag: cwFlag, x: f.CenterX, y: f.CenterY); CsRunEnd("captured"); return; }
+            if (f != null && W.AreAllied(Team, f.Owner)) { CpuShuttleCaptures++; CsLog(CpuShuttleEventKind.Captured, null, flag: cwFlag, x: f.CenterX, y: f.CenterY); CsRunEnd("captured"); return; }
             bool any = false;
             foreach (int id in cwIds) { var r = W.Get(id); if (CsAlive(r) && r.Owner == Team) { any = true; break; } }
             if (f == null || !any || W.Time - cwSince > ZWorld.CpuShuttleCaptureWatchSec)
@@ -604,7 +606,7 @@ namespace OpenZ.Sim
             var foes = W.CpuShuttleFoes(Team, csFoes);
             foreach (var f in W.Flags)
             {
-                if (f == null || Gone(f) || f.Owner == Team || f.Id == skipFlag) continue;
+                if (f == null || Gone(f) || W.AreAllied(Team, f.Owner) || f.Id == skipFlag) continue;
                 long d = CsD2(s.ShuttleLineX, s.ShuttleLineY, f.CenterX, f.CenterY);
                 if (d < min2) continue;
                 if (W.CpuShuttleThreat(foes, f.CenterX, f.CenterY) > 0) continue;
@@ -764,7 +766,7 @@ namespace OpenZ.Sim
             }
             if (s.ShuttleAirborne || s.ShuttleTakeOffHeld)                                              // up there (coming down too: a new goal takes it up again) or about to take off
             {
-                bool bad = f == null || Gone(f) || f.Owner == Team || W.CpuShuttleThreat(Team, f.CenterX, f.CenterY) > 0 || W.CpuShuttleThreat(Team, csSpotX, csSpotY) > 0;
+                bool bad = f == null || Gone(f) || W.AreAllied(Team, f.Owner) || W.CpuShuttleThreat(Team, f.CenterX, f.CenterY) > 0 || W.CpuShuttleThreat(Team, csSpotX, csSpotY) > 0;
                 if (bad || s.ShuttleState == ZShuttleState.Hover)
                 {
                     if (!bad) { CsLog(CpuShuttleEventKind.Hover, s, flag: csFlag, x: csSpotX, y: csSpotY, note: s.ShuttleNoLand); csBadSpots.Add((csSpotX, csSpotY)); csSpotTries++; }
@@ -822,7 +824,7 @@ namespace OpenZ.Sim
                 }
                 CpuShuttleUnloads++;
                 var f = W.Get(csFlag);
-                bool order = lead != null && f != null && !Gone(f) && f.Owner != Team;
+                bool order = lead != null && f != null && !Gone(f) && !W.AreAllied(Team, f.Owner);
                 if (order) CsSend(lead, new ZWaypoint { mode = WpMode.Move, refId = f.Id, x = f.CenterX, y = f.CenterY, attackTo = true, playerGiven = true });
                 CsLog(CpuShuttleEventKind.Unloaded, s, unit: lead != null ? lead.Id : -1, flag: csFlag, note: order ? null : "no flag order");
                 if (order) { cwFlag = f.Id; cwSince = W.Time; }

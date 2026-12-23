@@ -1,8 +1,8 @@
 // OpenZ (GPL-3.0) - version 1.3, item 40: four lighter GRAPHICS rows for a slower processor and one helper switch (the laptop player,
-                                                                                                                                          
-                                                                                                                                    
+
+
 // the processor's cost there is drawing: every renderer is one draw call per pass (the forward pass, the depth-normals pass for the
-                                                                                                                                    
+// the processor's cost there is drawing: every renderer is one draw call per pass (the forward pass, the depth-normals pass for the
 // every row below removes whole passes or whole renderers; none of them lowers pixels.
 // Every row starts on today's look: with no saved value nothing in the game is touched (every Apply returns at its first lines, no object
 // is made, no event is hooked), none of them is ever switched on by the game itself, and a row set back puts back exactly the value it
@@ -50,11 +50,11 @@ namespace OpenZ
         public const string WrecksTip = "WRECKS AND DEBRIS|Full (default): up to 12 burnt wrecks stay on screen before they sink. Light: up to 4, and half as many flying wreck pieces at once. Units, shots and the rules are the same.|";
         public static readonly string[] TreesNames = { "FULL", "LIGHT", "LIGHTEST" }, WrecksNames = { "FULL", "LIGHT" };
 
-                                                                                                 
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                          
-                                                                           
+        // ------------------------------------------------------------------ the lighter numbers
+        /// <summary>TREES AND PLANTS LIGHT: the far versions from this camera height (OzL16DrawAhead.FarAbove, 110 today) and the full
+        /// versions this far past the picture's edge (OzL16DrawAhead.Margin, 32 today). LIGHTEST: FarAbove 0 = the far versions always; its
+        /// margin stays today's 32 (review: 0 saved next to nothing, the plant cells are far anyway, but let rocks and ruins change their
+        /// version right at the picture's edge while scrolling).</summary>
         public const float TreesLightFarAbove = 80f, TreesLightMargin = 16f, TreesLightestFarAbove = 0f, TreesLightestMargin = 32f;
         /// <summary>WRECKS AND DEBRIS LIGHT: wrecks and drawn parts that wait on camera (WreckSinkGate 12 / 480 today).</summary>
         public const int WrecksLightWrecks = 4, WrecksLightParts = 160;
@@ -208,7 +208,7 @@ namespace OpenZ
         static UniversalRenderPipelineAsset aoAsset; static readonly List<ScriptableRendererFeature> aoOff = new List<ScriptableRendererFeature>();
         static System.Reflection.FieldInfo rendererList;
 
-                                                                                                               
+        /// <summary>The renderers of a URP asset (the same private list GameBoot's test mode reads).</summary>
         static ScriptableRendererData[] Renderers(UniversalRenderPipelineAsset a)
         {
             if (rendererList == null) rendererList = typeof(UniversalRenderPipelineAsset).GetField("m_RendererDataList", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);

@@ -29,24 +29,24 @@ namespace OpenZ
         }
     }
 
-                                                                                                   
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                    
+    /// <summary>DV65: the flattened robot (baked copy of its drawn renderers) and its little show.
+    /// renderer list + property block, the baked meshes come from a small pool (returned when the pancake pops out), the console line
+    /// only with Verbose (a Debug.Log with its stack trace costs ~1 ms per call, also in the player log). PerfLegacy = the old path
+    /// (session-only switch for the before / after frame-time proof, RunOverPolishProof).</summary>
+
     public class SquashedRemains : MonoBehaviour
     {
         public static int Made, Live;
         public const float Life = 15f, FlattenTime = 0.16f, WobbleTime = 0.5f, PopOut = 0.35f;
         public const float FlatY = 0.07f, WideXZ = 1.45f;
-                                                                                                                                                   
+        /// <summary></summary>
         public static bool Verbose, PerfLegacy;
-                                                                                                       
+        /// <summary></summary>
         public static double LastMakeMs, MaxMakeMs;
-                                                                                                                                         
-                                                                                                                                                
-                                                                                                                                         
-                                                                                                     
+
+        /// <summary>
+        /// component), bake (renderer copies + BakeMesh), mark (ScorchDecals), fx (springs / bolts), sound (AudioDirector + OzSoundLog) and the
+        /// Stored as numbers (no allocation per squash); the text is built only when read.</summary>
         public static string LastSteps => Split(lastNo, LastMakeMs, lastSplit, lastParts, lastGc);
         public static string MaxSteps => Split(maxNo, MaxMakeMs, maxSplit, maxParts, maxGc);
         static readonly double[] lastSplit = new double[5], maxSplit = new double[5];
@@ -54,7 +54,7 @@ namespace OpenZ
         static string Split(int no, double ms, double[] s, int parts, int gc) => no == 0 ? "no squash yet" :
             string.Format(System.Globalization.CultureInfo.InvariantCulture, "make #{0} {1:F2} ms = setup {2:F2} + bake {3:F2} ({4} parts) + mark {5:F2} + fx {6:F2} + sound {7:F2}; gen-0 GCs inside {8}",
                 no, ms, s[0], s[1], parts, s[2], s[3], s[4], gc);
-                                                                                                                                       
+        /// <summary>Empty meshes put in the pool at level load (<see cref="Prewarm"/>): the first squashes allocate no Mesh.</summary>
         public static int PrewarmPool = 12;
         static readonly List<SkinnedMeshRenderer> warmBuf = new List<SkinnedMeshRenderer>(16);
         static readonly List<Renderer> rendBuf = new List<Renderer>(32);
@@ -80,7 +80,7 @@ namespace OpenZ
             float gy = game.GroundY(p.x, p.z);
             var go = new GameObject("SquashedRobot_" + v.Obj.Id);
             go.transform.SetPositionAndRotation(new Vector3(p.x, gy + 0.04f, p.z), Quaternion.LookRotation(dir, Vector3.up));
-            OzBodyGround.Pancake(go.transform, game, p, gy, dir, FlatY);                                                                                                                                                                                  
+            OzBodyGround.Pancake(go.transform, game, p, gy, dir, FlatY);
             var sr = go.AddComponent<SquashedRemains>();
             sr.s = RobotDeathRule.Hash(v.Obj.Id, vehicle != null ? vehicle.Id : 0, 63u) | 1u;
             int parts = 0;
@@ -94,14 +94,15 @@ namespace OpenZ
                 var r = rends[ri];
                 if (!r.enabled || !r.gameObject.activeInHierarchy || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
                 if (r.sharedMaterial && r.sharedMaterial.renderQueue >= 2450) continue;                       // glows, rings, decals stay behind
-                Mesh m = null; bool skinned = false;
-                if (r is SkinnedMeshRenderer sm) { m = TakeMesh("squash_" + sm.name); sm.BakeMesh(m, true); sr.baked.Add(m); skinned = true; }
+                Mesh m = null;
+                if (r is SkinnedMeshRenderer sm) { m = TakeMesh("squash_" + sm.name); sm.BakeMesh(m, true); sr.baked.Add(m); }
                 else if (r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh) m = mf.sharedMesh;
                 if (!m) continue;
                 var c = new GameObject(r.name); c.layer = r.gameObject.layer;
                 c.transform.SetParent(go.transform, false);
                 c.transform.SetPositionAndRotation(r.transform.position, r.transform.rotation);
-                c.transform.localScale = skinned ? Vector3.one : r.transform.lossyScale;
+                // BakeMesh(true) leaves vertices in renderer space. Keep the rig scale before flattening the parent.
+                c.transform.localScale = r.transform.lossyScale;
                 c.AddComponent<MeshFilter>().sharedMesh = m;
                 var nr = c.AddComponent<MeshRenderer>();
                 nr.sharedMaterials = r.sharedMaterials; nr.shadowCastingMode = r.shadowCastingMode; nr.receiveShadows = r.receiveShadows;
@@ -111,7 +112,7 @@ namespace OpenZ
                 parts++;
             }
             rendBuf.Clear();
-            OzBodyGround.PancakeSeat(go.transform, FlatY, WideXZ);                                                                                                                                                                                      
+            OzBodyGround.PancakeSeat(go.transform, FlatY, WideXZ);
             long sw2 = System.Diagnostics.Stopwatch.GetTimestamp();
             Made++; Live++;
             // oil / scrap splat (fades like the other ground marks), springs and bolts popping out, the scrap rattle and the hull bump
@@ -131,7 +132,7 @@ namespace OpenZ
             long sw4 = System.Diagnostics.Stopwatch.GetTimestamp();
             AudioDirector.Fire("dst_debris_metal", go.transform.position, v.Obj.Id, 0.9f);
             if (vehicle != null) AudioDirector.Fire("veh_suspension", go.transform.position, vehicle.Id, 1f);
-                                                                                                                                                   
+
             bool talk = PerfLegacy || Verbose;
             OzSoundLog.Add("runover", "squash", "runover_splat + death_robot_crush (voiceless) + dst_debris_metal + veh_suspension", talk ? $"robot {v.Obj.Id} ({v.Obj.Type}, {v.Obj.Owner}) under {(vehicle != null ? vehicle.Type + " " + vehicle.Id : "?")}: {parts} parts flattened" : "pancake", 1f, go.transform.position);
             if (talk) Debug.Log($"[OpenZ RunOver] SQUASH robot {v.Obj.Id} {v.Obj.Type} {v.Obj.Owner} under {(vehicle != null ? vehicle.Type + " " + vehicle.Id + " " + vehicle.Owner : "?")} at {go.transform.position:F1}: pancake of {parts} parts");
@@ -143,11 +144,11 @@ namespace OpenZ
             return sr;
         }
 
-                                                                                                                                              
-                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                         
-                                                                                              
+        /// <summary>
+        /// level-load warm-up, called by OpenZNukePrewarm's objects step (its JIT step also compiles this class, RunOverView and
+        /// OzDeathTrace): JITs UnitView.Squash, fills the mesh pool with <see cref="PrewarmPool"/> empty meshes and bakes one robot's skinned
+        /// renderers once into pool meshes (the native BakeMesh path and its buffers warm), which go back to the pool cleared. Lossless:
+        /// nothing is drawn, spawned or changed in the game. Returns a status line.</summary>
         public static string Prewarm()
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -202,7 +203,7 @@ namespace OpenZ
     public static class RunOverView
     {
         public static int Hits, Glances;
-                                                                                                      
+        /// <summary></summary>
         public static double LastHitMs, MaxHitMs;
 
         public static void Hit(ZGame game, ZEvent e, ZObject robot, ZObject vehicle)
@@ -219,7 +220,7 @@ namespace OpenZ
                 // head-on: a short topple forward in the vehicle's path (it then drives over him); glancing: thrown aside, gets up hurt
                 v.React(p - dir * 2f, 3, RobotDeathRule.Hash(robot.Id, vehicle != null ? vehicle.Id : 0, 63u), 0f, hold, e.flag ? 1f : 0.35f);
             }
-                                                                                                                                        
+
             AudioDirector.Fire("runover_push", p + Vector3.up * 0.8f, robot.Id, e.flag ? 0.85f : 1f);
             bool talk = SquashedRemains.PerfLegacy || SquashedRemains.Verbose;
             OzSoundLog.Add("runover", e.flag ? "hit_glancing" : "hit", "runover_push (bucket a / b)", talk ? $"robot {robot.Id} ({robot.Type}, {robot.Owner}) hit by {(vehicle != null ? vehicle.Type + " " + vehicle.Id : "?")}, -{e.value:0} HP" : "knock-down", 1f, p);

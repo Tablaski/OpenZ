@@ -6,38 +6,38 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                           
-                            
-                                                                                                                                           
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                     
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                                       
-                                                                                                                                                   
-                                                                                                                                             
-                                                                                                                                                  
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                                
-                                                                                                                                           
-                            
-               
-                                                                                                                                 
-                  
+
+
+    /// <summary>
+    /// serves every big tank view it finds (Unit editor or a level), so no prefab changes.
+    /// <list type="bullet">
+    /// <item>
+    /// Thick rolling clouds from both tracks (DustTrails, the ground's own colour and strength: sand full, dirt less, roads and concrete
+    /// faint, none on water): behind each track's rear and beside the tracks, spaced by the distance driven, bigger and denser with the speed,
+    /// x <see cref="DustScale"/> for the tank's size and weight; a ring of heavy puffs round both tracks when it sets off, more while it turns
+    /// (the tracks scrub), more on sand. <see cref="DustScale"/>: Mammoth 1.2, Bizon 1.3 (their size against the heavy tank).</item>
+    /// <item>EXHAUST: dark diesel smoke from the Bizon's two pipes and from the Mammoth's two rear deck stubs (code-built short pipes on pads,
+    /// see the pads below): puffs while it stands crewed, more and greyer driving, a thick dark burst on setting off and on a hard speed-up
+    /// (OzBigTankExhaust's own bursts and diesel chuff sound; the Mammoth gets the same component here). The smoke is the game's soft smoke
+    /// channel (leg_smoke) drawn denser than the shuttle's wisps (the old Bizon wisps read too faint); none empty, neutral, dead or off screen.</item>
+    /// <item>
+    /// tail lamps which already burn): a thin team-colour NEON tube along each side skirt's lower rim (one straight run per flat panel, 6 mm
+    /// proud of it, in a dark channel; soft bloom, grey and off when neutral); team-colour marker lamps blinking (two each); a turret SEARCHLIGHT
+    /// at night (the fort searchlights' drum and yoke, beam cone, ground pool, a real light only inside the night budget) sweeping slowly
+    /// round the turret's front; on the Bizon an amber rotating WORK BEACON (on while crewed). Every lamp fades with the vehicle colour fill
+    /// (its team colour follows TeamPaint's fill), switches with the crew, and dies with the tank (off at once, a fizzle).</item>
+    /// <item>PADS: every code-built part stands on a measured pad (kit_tools/pick_spots.py on the game GLBs: 13 roof probes, the pad's foot 2 cm
+    /// under the lowest, its top 3 cm over the highest), so nothing floats or sinks. The parts are not children of the tank (TeamPaint, the
+    /// burn and the wreck never touch them): three holders follow the tank's TankRoot, TankChassis and turret yaw node every frame, and the
+    /// parts are shown only while the hull (or the turret) renderer they stand on is (the break-up hides them with the hull).</item>
+    /// <item>
+    /// (OzBigTankWreck.Prepare) <see cref="CanMin"/>-<see cref="CanMax"/> of the game's own rocket fuel cans (OzFuelCan: the red painted
+    /// aluminium can with the grey metal top, a few crushed empties) are thrown out of the hull with physics, tumble, bounce, roll and lie with
+    /// the wreck (its own time); <see cref="CanFireMin"/>-<see cref="CanFireMax"/> of them burst on landing with a small fire puff and the
+    /// ignite sound.</item>
+    /// </list>
+    /// Switch: <see cref="On"/> (false before the level loads = 1.5 before this kit). Play check: View/OzBigTanksFxPlayCheck.cs.
+    /// </summary>
     [DefaultExecutionOrder(32050)]   // LateUpdate after UnitView, UnitAim and the flips placed the tanks
     public sealed partial class OzBigTanksFx : MonoBehaviour
     {
@@ -64,7 +64,7 @@ namespace OpenZ
         public const int CanMin = 10, CanMax = 16, CanFireMin = 2, CanFireMax = 4;
         public const string NeonOnEvent = "ngt_lamp_flicker", LampOffEvent = "ngt_light_fizzle", SearchOnEvent = "ngt_searchlight_on", CanFireEvent = "dst_fire_ignite";
 
-                                                                                                                        
+        // ------------------------------------------------------------------ proof counters (the Play check reads them)
         public static int Attached, DustVolleys, DustPuffs, SmokePuffs, SmokeBursts, NeonSwitchOns, SearchSwitchOns, BeaconSwitchOns, LampDeaths, PartsBuilt, PadsBuilt,
                           CanDeaths, CansThrown, CanFires, Breaks;
         public static string Last = "";

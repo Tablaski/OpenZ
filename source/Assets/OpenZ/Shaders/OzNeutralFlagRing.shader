@@ -1,19 +1,19 @@
-                                                                                                                                    
-                                                                                                                                      
-                                                                        
-                                                                                                                                  
-                                                          
-                                                                                                                                 
-                                                                                                                              
-                                                                                    
-                                                                                                  
-                                        
-                                                                                                                          
-                                            
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                  
-                                                   
+// OpenZ/NeutralFlagRing: the neutral flag's ground cue (View/OzNeutralFlagWaves.cs + OzNeutralFlagWaves.Ring.cs), drawn the way the
+// legacy shooter draws its capture rings (its surface-feedback sector ring while a capture runs, copied element by element; the capture
+// pop of that same ring is OpenZ/FlagCaptureFx's, already in the game):
+//   - light ADDED to the ground (premultiplied, alpha 0 = the legacy's "totalEmissiveRadiance +="): the ground's own texture stays
+//     visible through it; never paint, never a solid line
+//   - the ring: full within 6.5 cm of its radius, gone 16 cm out (a soft band, its edge spread over the pixel footprint: fwidth)
+//   - the sweep: the ring fills round from its start angle as the legacy's capture progress does, a brighter head at its front
+//   - 24 fine ticks on a band 38 cm inside the ring, lit where the sweep has passed
+//   - a wide soft halo either side of the ring (from 12 cm to 65 cm), a fifth of the ring's light
+//   - the breathing: 0.9 + 0.1 sin(8 t)
+//   (those centimetres are the legacy's, on its 4.85 m ring; here they are scaled to this ring's radius, _Ring.y, so every
+//   proportion of the legacy's ring is kept)
+// Per pixel from the distance to the pole, on the polar grid the view drapes over the rendered ground (the grid only carries the shape
+// of the ground; vertex colour alpha = its mask, 0 over water / down a step). The per-episode values (alpha, progress, night) arrive
+// in a property block; the light level by day / by night is the one thing added for this game (the legacy's terrain is lit for its
+// own exposure; by night the ground here is dark).
 Shader "OpenZ/NeutralFlagRing"
 {
     Properties

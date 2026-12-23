@@ -1,21 +1,21 @@
-                                                                                                                                                
+// OpenZ (GPL-3.0)
 // Numbers only, no Unity type: FlagView.Face.cs feeds it each frame, and the off-line harness runs this very file on plain .NET.
 namespace OpenZ
 {
-                 
-                                                                                                                                                                   
-                                                                           
-                            
-                                                                                                                                                                    
-                                                                               
-                                                                                                                                                                    
-                                                                                  
-                                                                                                                                                                      
-                                                                       
-                                                                                                                               
-               
-                                                                                          
-                  
+    /// <summary>
+    /// Where a flag's cloth flies about its pole so that its face is to the camera: the fly end lies across the view (along the view's right on the ground, or its
+    /// left), on the side nearer the wind, so every flag on screen agrees.
+    /// <list type="bullet">
+    /// <item>Dead band: the side changes only once the wind has crossed the view's line by more than Band (the sine of about 17.5 degrees), so a camera that hovers
+    /// round the wind's line never makes the cloth flip back and forth.</item>
+    /// <item>A fort's cloth never takes the side toward its central turret (FlagView's 62 degree cone): it takes the other side, which that cone never reaches, and
+    /// goes back only once the wanted side is BlockBand clear of the cone.</item>
+    /// <item>Eased: the yaw follows on a critically damped spring (Ease s, at most about MaxSpeed deg/s). A side change is one smooth sweep round the side nearer the
+    /// wind; a fort's goes round the side away from its turret.</item>
+    /// <item>The first step of a flag puts it on its side at once (the level's start, a flag added in the Unit editor).</item>
+    /// </list>
+    /// Angles in degrees, yaw as FlagView's pivot: the fly end at (cos yaw, 0, -sin yaw).
+    /// </summary>
     public static class OzFlagFace
     {
         public const float Ease = 0.3f, MaxSpeed = 300f, Band = 0.3f, BlockBand = 0.12f, SweepFrom = 120f;
@@ -24,8 +24,8 @@ namespace OpenZ
         /// <summary>One flag's cloth: its yaw and spring speed, the side it shows (+1 the view's right, -1 its left), set after its first step.</summary>
         public struct State { public float yaw, vel; public int side; public bool set; }
 
-                                                                                                                                                                       
-                                                                                                                                                                          
+        /// <summary>The side the wind wants, one for every flag (FlagView keeps it, once a frame): +1 the view's right, -1 its left. side: last frame's (0: none yet).
+        /// rx, rz: the view's right on the ground (unit). wx, wz: downwind (unit). It changes only once the wind has crossed the view's line by more than Band.</summary>
         public static int WindSide(int side, float rx, float rz, float wx, float wz)
         {
             float d = rx * wx + rz * wz;

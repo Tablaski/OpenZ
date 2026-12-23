@@ -7,27 +7,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                     
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                            
-                            
-                                                                                                                                               
-                                                                                            
-                                                                                                                                       
-                                                                                      
-                                                                                                                                
-                                     
-                                                                                                                                           
-                                                                                                                                              
-               
-                                                                                                                              
-                  
+    /// <summary>
+    /// K413 Play proof (the flying shuttle's smoke at its own height, not on the ground under it: View/FxV3/OpenZDamageStates.ShipLate.cs,
+    /// View/OzPlayableShuttle.PosedPuffs.cs), on level 16 in Play (menu OpenZ/V1.1/Shuttle: K413 Smoke Height Proof,
+    /// Editor/OzShipSmokeHeightMenu.cs). Counted PASS / FAIL lines, a CSV row for every frame that laid a puff and full-screen pictures from
+    /// the normal RTS camera at 70 m. Set-up: the CPU teams' orders removed, the other teams hold their fire, morning (day clock 0.10,
+    /// held), 60 fps, the full smoke set (as on HIGH). Health is set straight in the rules (test only) and given back at the end.
+    /// The probe (LateUpdate at order 206, after the smoke step at 205): each frame that laid damage puffs (K393's beat, trail and flame
+    /// tongues), each frame's lowest emitter point against that same frame's drawn hull's lowest point (the lowest corner of its box)
+    /// and the ground under it; the worst of those frames in the last 1.5 s counts (a trail puff lies between two of them).
+    /// <list type="bullet">
+    /// <item>H1 battered (45 %), 10 s at cruise: no puff born lower than 1 m under the hull's lowest point. Picture K413_air_smoke_70m.</item>
+    /// <item>H2 burning (20 %), 10 s at cruise: the same. Picture K413_air_fire_70m.</item>
+    /// <item>H3 the old path (the test switch off), 4 s battered at cruise: the puffs ARE born under the ship near the ground (the bug
+    /// seen again, so the probe can see it). Picture K413_before_old_path_70m.</item>
+    /// <item>H4 standing battered: the puffs from the hull's top, 4.0 .. 5.6 m over the ground (K393's look unchanged). Picture
+    /// K413_ground_smoke_70m.</item>
+    /// <item>H5 a crash landing (the rules' proof switch): K408's engine cut lays its two pod puffs on the drawn ship (not under 1 m below
+    /// the hull's belly, 3 m or more over the ground) and K256e's crash wisps come from the drawn low pod. Picture K413_crash_cut_70m.</item>
+    /// </list>
+    /// <see cref="Folder"/>
+    /// </summary>
     [DefaultExecutionOrder(206)]
     public sealed class OzShipSmokeHeightProof : MonoBehaviour
     {

@@ -1,13 +1,13 @@
-                                                                                                                               
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                             
-                                                                                                                  
-                                                                                                                                    
-                                                                                                                                                                           
-                                                                                                                     
-                                                                                                                                    
+
+//   - the enemy flag's day ring = the capture beacon's look (View/FlagBeacons.cs) in the owner's ground-disc colour, subtle: a ring that
+//     breathes (0.75 + 0.25 sin) and a wave that spreads from it to 1.8 x its radius every period, fading (1 - w)^2 x 0.7, both with
+//     the beacon's glow-ring profile (0 at 0.84 R, 0.55 at 0.95 R, 1 at 0.985 R, 0 at 1.05 R); x (1 - the flags' night). Drawn per
+//     pixel from the distance to the pole on a polar grid the view drapes over the rendered ground (the neutral waves' grid,
+//     OzNeutralFlagWaves: the grid only carries the ground's shape; uv1.z = its mask, 0 over water / down a step)
+//   - the lamp's halo: a soft round glow on a camera-facing quad at the ball, blinking with the ball (OzFlagLamp.hlsl); x the night
+// Per vertex: COLOR = colour (linear: ring = team disc colour, halo = team light colour) + a = the element's amount (0..1, faded by the view on captures; 0 = its vertices
+// collapse, no pixel runs); uv0 = ring (pole x, pole z, ring radius, 0) / halo (corner x, corner y, half size m, 0);
+// uv1 = (0 ring / 1 halo, phase seed in radians, ground mask, 0). Premultiplied: a ring is alpha-blended light, a halo added light.
 Shader "OpenZ/FlagMarks"
 {
     Properties

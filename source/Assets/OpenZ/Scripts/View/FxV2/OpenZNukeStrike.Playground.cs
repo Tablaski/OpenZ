@@ -3,16 +3,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                         
-                                                                                                                       
-                  
+    /// <summary>
+    /// 1.3 item 2 (View/OzUeNuke.cs): the Unit editor's NUKE flies the levels' own ending strike. BeginPlayground makes one more strike of
+    /// this class on a floor point: the same bomber (in the player's colour, PaintPlane with ours = false), flight, engine, fly-by whoosh,
+    /// launch alarm, bomb release, whistle, fall, exhaust and impact (the secondary blasts, the rumble, the bloom flash), with onImpact
+    /// at the impact (the caller's blast). What belongs to a level's ending stays out: no voice plan (it launches at once), no "Here comes
+    /// the delivery!", no slow motion (the editor owns the time scale), no Impacted event and no LastImpactTime / LastImpactPoint (the
+    /// endings, the victory, the end screen and the level fauna read those), no ending vignette, and it is never the current fort strike
+    /// (Active, SecondsToImpact, HoldSeconds and LaunchNow do not see it; a fort strike never joins it).
+    /// <see cref="PlaneBlurShare"/>
+    /// </summary>
     public sealed partial class OpenZNukeStrike
     {
         bool playground;
@@ -41,10 +41,10 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                    
+        /// <summary>
+        /// bomber writes into the motion vectors, so the game's motion blur (UnitLookMotionGate: CameraAndObjects, the MOTION BLUR option)
+        /// streaks it this much of 1.3's: a third = a light hint of speed. The option, its strength and every other object's blur are
+        /// untouched; the levels' ending bomber keeps its full streak. 1 = as in 1.3 (the plane's own renderer draws it).</summary>
         public static float PlaneBlurShare = 1f / 3f;
 
         MeshRenderer[] lightRs; MeshFilter[] lightMfs; Material[][] lightMats; Matrix4x4[] lightPrev; bool lightHadPrev;

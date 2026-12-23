@@ -7,14 +7,14 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                               
-                                                                                                                                       
-                                                                                                                                
-                                                                                                                               
-                                                                                                                              
-                                                                                                                    
-                  
+
+
+
+    /// <summary>
+    /// (humanoid_source/LEGACY_Robot_Clips.fbx, T-pose) are imported as Humanoid on their own avatar, and RobotBS01.controller
+    /// (a copy of Robot.controller with those clips and a humanoid upper-body mask) plays them on BS-01. Weapons per type sit
+    /// in the RightHandWeapon socket; WeaponHold and RobotRagdoll find the bones through Animator.GetBoneTransform.
+    /// </summary>
     public static class OpenZBS01
     {
         const string Dir = "Assets/OpenZ/Models/BS01", Anim = "Assets/OpenZ/Animation", Pref = "Assets/OpenZ/Prefabs", Mat = "Assets/OpenZ/Materials/Units";
@@ -264,8 +264,8 @@ namespace OpenZ.EditorTools
         };
         static readonly string[] Fingers = { "Thumb", "Index", "Middle", "Ring", "Little" };
 
-                                                                                                                                               
-                                                                                         
+        /// <summary>Humanoid description from the mixamorig names; tpose: arms swung out horizontally and legs straight in the avatar skeleton
+        /// (Unity's "Enforce T-Pose"), the mesh and bind pose are not changed.</summary>
         static HumanDescription Describe(GameObject src, bool tpose)
         {
             var inst = Object.Instantiate(src);

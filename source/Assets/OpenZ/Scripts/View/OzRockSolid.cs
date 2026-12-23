@@ -5,36 +5,36 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                         
-                                                                                      
-                            
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                           
-                                                                                         
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                          
-                                                                                       
-               
-                                                                                                                                   
-                                                                                            
-                  
+    /// <summary>
+    /// Version 1.1, item 331: the rocks are solid for the fort's big cannon when it is thrown off a falling fort, for its break-up pieces
+    /// (OzFortGunBreakup) and for the falling fort's heavy concrete chunks. A rock is a drawn pillar (RockPillar) without a collider, so
+    /// the thrown cannon could land in a rock and its pieces lay half inside it. Now:
+    /// <list type="bullet">
+    /// <item>the toss lands the cannon on free ground (<see cref="FreeLanding"/>, from FortGunView.StartToss): a landing place where the
+    /// landed cannon's box (+ <see cref="Margin"/>) would touch a rock (its drawn box), or where the last part of the flight (from
+    /// <see cref="ArcFrom"/> of it) would pass through a rock, moves to the nearest free place round the fort: the heading in 10 deg steps
+    /// (up to +-120 deg) and 1.5 m steps farther out (up to 6 m), the cheapest first; the place it moves to also clears every building's
+    /// and gun's map footprint. A landing that touches no rock stays exactly where it was drawn (as before), and every other number of the
+    /// toss stays as it was (no number of the fort's own sequence is drawn more);</item>
+    /// <item>around the landing (<see cref="ArmRadius"/>) and around a falling fort (<see cref="FortArmRadius"/>) every rock's standing
+    /// part (the pillar, or its stump) gets a collider of exactly its drawn shape (a static triangle mesh: the RockZ meshes from the stored
+    /// shapes in OzRockSolid.Meshes.cs because their meshes cannot be read at run time, readable rock meshes such as level 16's from their
+    /// own triangles, anything else its box), built one rock part per frame while the cannon flies. The colliders lie on a layer that the
+    /// layer table keeps out of every contact; only colliders that include that layer meet them (the cannon's pieces, the fallen fort's
+    /// heavy concrete chunks), so ragdolls, rock chunks, wreck parts, sandbags and every other body keep their contacts exactly as they
+    /// were. They are switched on only while those pieces need them (no ray of any other system meets a rock elsewhere or later);</item>
+    /// <item>a rock that the rules remove loses its collider at once; when a rock's standing part goes (the stump replaces the pillar, or
+    /// the rock is removed), a piece or chunk resting on it is woken and falls.</item>
+    /// </list>
+    /// The colliders stay with their rock part (children of it): hidden with it, shown with the stump. View only, no rule changes.
+    /// Switch: <see cref="Enabled"/> (off = the landing place and every contact as before).
+    /// </summary>
     [DefaultExecutionOrder(-40)]                                                                   // after ZGame's tick (-50): reads the frame's sim events before CombatView (50) clears them
     public sealed partial class OzRockSolid : MonoBehaviour
     {
         public static bool Enabled = true;
-                                                                                                                                              
-                                 
+        /// <summary>Clear air (m) between the landed cannon's box and a rock's drawn box (and, for a moved place, a building's or a gun's map
+        /// footprint).</summary>
         public static float Margin = 0.5f;
         /// <summary>The last part of the toss flight that must miss the rocks (share of the flight) and its clear air (m).</summary>
         public static float ArcFrom = 0.8f, ArcMargin = 0.4f;
@@ -84,10 +84,10 @@ namespace OpenZ
 
         /// <summary>A collider of a rock (made here).</summary>
         public static bool IsRock(Collider c) => c && Layer >= 0 && c.gameObject.layer == Layer;
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                                           
-                                    
+        /// <summary>... but a collider that includes the rock layer: the cannon's pieces and the fallen fort's heavy chunks. Its layer override
+        /// priority is raised above the rock collider's (0), so its "include" decides the pair although the layer table of the rock's side
+        /// says no, whatever rule the engine has for two equal priorities (no other collider of the game sets layer overrides, so no other
+        /// pair changes).</summary>
         public static void Include(Collider c)
         {
             if (!c || !Enabled || Layer < 0) return;
@@ -216,9 +216,9 @@ namespace OpenZ
 
         static bool Overlap(Bounds a, Bounds o, float m) => a.max.x + m > o.min.x && a.min.x - m < o.max.x && a.max.z + m > o.min.z && a.min.z - m < o.max.z;
 
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                              
+        /// <summary>What the landed cannon's box would touch (null = nothing): a rock's drawn box; for a `moved` place also a building's or a
+        /// gun's map footprint (the fort itself included); with `arc` a rock its flight's end passes. A drawn place is tested for rocks only,
+        /// so a landing that touches no rock is never moved (away from rocks every toss lands where it always did).</summary>
         static string Blocked(ZWorld w, Bounds box, Vector3 rel, Vector3 ext, Vector3 from, float apex, bool moved, bool arc)
         {
             for (int i = 0; i < rocks.Count; i++)
@@ -264,8 +264,8 @@ namespace OpenZ
             ArmNear(at, ArmRadius, TossArmSeconds);
         }
 
-                                                                                                                                        
-                                                                                                                                          
+        /// <summary>The standing parts of the rocks within `radius` of `at` become solid now (each one's collider is made over the next
+        /// frames, nearest first, or at once by <see cref="BuildNear"/>) for `seconds`, and as long as a cannon's pieces exist.</summary>
         public static void ArmNear(Vector3 at, float radius, float seconds)
         {
             if (!Enabled || Layer < 0) return;

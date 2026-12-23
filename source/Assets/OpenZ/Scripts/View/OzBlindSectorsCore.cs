@@ -4,30 +4,30 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-                 
-                                                                                                                            
-                                                                                                                               
-                                                                                                                             
-                                                                                     
-       
-                                                                                                                                    
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                            
-       
-                                                                                                                           
-                                                                                                                             
-                                                                                                                                 
-                                                                                                                           
-                                                                                                                             
-                                                                                                                                 
-                                                                                                                                
-       
-                                                                                                                                
-                                                                                                                               
-                                                                                                                             
-                  
+
+
+    /// <summary>
+    /// Plain C#, no engine types: AttackRangeRings.BlindSectors.cs lays the result on the
+    /// ground with the gun's range ring; the counted checks run it beside the rules.
+    ///
+    /// The rules (read here, never changed): a gun fires at a unit when the unit's centre lies within its range of the gun's centre
+    /// (Zod points_within_distance), no destroyable barrier (rock, tree, hut, map object, harbour wreck) lies on the tile line
+    /// between them (ZWorld.EngageBarrierBetween: every gun, the howitzer too; both directions, the end tiles included) and, for
+    /// direct fire (every gun but the howitzer, with the line-of-sight rule on), no sight blocker (ZSight: cliffs, buildings,
+    /// rocks, huts, tall props; a tower gun's own fort exempt) lies on that line (both directions, the end tiles excluded).
+    ///
+    /// Zod's tile line (ZPathFinder.Bresenham) from the gun's centre tile over n columns (x-major: |dx| >= |dy|, slope s =
+    /// |dy| / |dx| &lt; 1) puts column k at row floor(s (k + 1)) going out and at row ceil(s (k - 1)) coming back; the exact
+    /// diagonal is the diagonal. So a blocker k columns and m rows from the gun's tile stops every line that runs further than k
+    /// columns with a slope in [m / (k + 1), (m + 1) / (k + 1)) (out) or in ((m - 1) / (k - 1), m / (k - 1)] (back; k = 1:
+    /// m = 0 stops the whole octant), and the diagonal when m = k: a wedge from the gun's tile centre that starts behind the
+    /// blocker and runs to the ring. A barrier also closes its own tile (the end tile counts). The union of these wedges, octant
+    /// by octant, is exactly the set of refused cell centres, and between the centres it has straight edges: the sectors drawn.
+    ///
+    /// Compute() reads only public rule queries (Path.HasDestroyableBarrier, Sight.BlockedTile, and Sight.ClearUncached for the
+    /// tiles of an exempt fort); it changes nothing. Signature() is the cheap per-frame test that something in the box changed
+    /// (a tree felled, a rock / hut / building destroyed or rebuilt). Lists are reused: no allocations once they have grown.
+    /// </summary>
     public sealed partial class OzBlindSectorsCore                                                   // K333b: the side lines from the gun and the marks in OzBlindSectorsCore.FromGun.cs
     {
         public const int Tile = 16;
@@ -132,9 +132,9 @@ namespace OpenZ
             return dx >= 0 ? 6 : 5;
         }
 
-                                                                                                                           
-                                                                                                                                  
-                                                                                                                                 
+        // ------------------------------------------------------------------ the rules for one cell (checks and the audit)
+        /// <summary>The cannon types that fire over obstacles (ZObject.ArcingFire for a cannon: the howitzer); a gun of any other
+        /// type fires directly when the line-of-sight rule is on. For a gun that is only being placed (no object yet).</summary>
         public static bool DirectFireType(string cannonType) => ZWorld.LosDeviation && cannonType != "howitzer";
 
         /// <summary>The object whose sight tiles a gun centred on (cx, cy) px will ignore, before the gun exists: as ZSight.ExemptOf
@@ -150,9 +150,9 @@ namespace OpenZ
             return 0;
         }
 
-                                                                                                                                   
-                                                                                                                                   
-                                                        
+        /// <summary>The rules' verdict for a unit whose centre is (tx, ty) px, fired at by a gun centred on (gx, gy) with range r:
+        /// out of range, a destroyable barrier on the line, or (direct fire) a sight blocker on it. Allocates (the rules' own tile
+        /// walks): checks and the audit only.</summary>
         public static bool Refused(ZWorld w, int gx, int gy, int range, bool direct, int exemptId, int tx, int ty)
         {
             double dx = gx - tx, dy = gy - ty;
@@ -261,8 +261,8 @@ namespace OpenZ
             return Runs.Count > 0 || FullCircle;
         }
 
-                                                                                                                                  
-                                                                                                                         
+        /// <summary>A blocked tile of the exempt object (a tower gun's own fort) does not block this gun: asked of the rules' own
+        /// walk over that one tile (from its west neighbour to its east one, or north to south at a map edge).</summary>
         static bool ExemptTile(ZWorld w, ZObject ex, int exemptId, int x, int y)
         {
             if (ex == null) return false;

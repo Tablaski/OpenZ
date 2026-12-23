@@ -2,7 +2,7 @@
 //  - The far hills of a low shot are held low under the drawn sun's bearing only for the mission-start flyover, where the rising sun
 //    stands on the horizon. An ending (any hour) and a picture taken with ForceOn get the hills' natural crest there too: held low, the
 //    crest ran flat and ruler straight across the horizon behind the endings' blast.
-                                                                                                                                     
+//    crest ran flat and ruler straight across the horizon behind the endings' blast.
 //    shapes), and drawn plants whose lowest point stands more than FloatAbove m over the ground under them (leaves in the air).
 //    Call it in Play at any moment of an ending; it counts what the game camera drew in the frame before.
 using System.Text;
@@ -15,7 +15,7 @@ namespace OpenZ
         /// <summary>A plant counts as floating when its lowest point stands this far over the ground under its middle (m).</summary>
         public static float FloatAbove = 3f;
 
-                                                                                                                                                    
+        /// <summary>BuildFar: the hills are held low under the sun's bearing (only while the mission-start flyover shows the rising sun).</summary>
         static bool FarGapWanted()
         {
             var fly = ZodFlyover.Live;

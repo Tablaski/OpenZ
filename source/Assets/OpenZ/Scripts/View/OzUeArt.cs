@@ -6,15 +6,15 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                                   
-                                                                                                                                                              
-                                                                                     
-                  
+
+    /// <summary>
+    /// 1.2 item 6 (View/OzUnitEditor.cs; spec E047): the unit pictures as the editor's dock draws them, for every module (P3's list rows,
+    /// portraits, card and table, P4's drag ghost): the TEAM picture of a unit (robots and heroes their portrait, vehicles, guns and the
+    /// shuttle their crewed portrait); NEUTRAL = the blue picture in grey (luminance x 1.06, the prototype's grayscale(1) brightness(1.06));
+    /// the FLAG tile's picture (the prototype's flag on a pole over a dashed ring) and the OBSTACLE's wire cube (the prototype's picture:
+    /// faint #BFE3FF faces, #D6EEF6 edges and grid lines), both drawn in code on their dark well, since 1.3 only the stand-ins when a tile picture
+    /// controls are drawn with (gradients, dashes, discs, glows), made once in code.
+    /// </summary>
     public static class OzUeArt
     {
         /// <summary>The obstacle picture's edges and grid lines (prototype OBST_SVG strokes); its faces are #BFE3FF.</summary>
@@ -26,23 +26,23 @@ namespace OpenZ
         static readonly Dictionary<string, Texture2D> made = new Dictionary<string, Texture2D>();
 
         /// <summary>The picture of a palette id for a team (null when the game has none).</summary>
-        public static Texture Picture(string id, Team team)
+        public static Texture Picture(string id, Team team, bool useMatchVariant = true)
         {
             if (string.IsNullOrEmpty(id)) return null;
             if (id == OzLightTank.TileV2) return team == Team.Neutral ? OzNeutralArt.ForTile(id) : OzLightTank.Models.TileArt(id, team);
             if (id == OzLightTank.TileV3) return OzLightTank.PreviewArt(team);
             if (id == ZHovercraft.Type || id == ZGeneralBike.Type) return UnitArt.Icon(id, team);
-            if (id == OzUePlayground.Flag) { var t = Tile(FlagTilePath); return t ? t : FlagPicture(); }                                                                                            
+            if (id == OzUePlayground.Flag) { var t = Tile(FlagTilePath); return t ? t : FlagPicture(); }
             if (id == OzUePlayground.Obstacle) { var t = Tile(ObstacleTilePath); return t ? t : ObstaclePicture(); }
             if (id == OzUePlayground.Box) { var t = Tile(OzUeBoxes.TilePath); return t ? t : ObstaclePicture(); }   // 1.5 ue_boxes: a render of the box (kit ue_boxes)
             if (id == OzUePlayground.Grenades) return GrenadesPicture();
             if (OzUePlayground.IsPlatformId(id)) { var t = Tile(id == OzUePlayground.PlatformHigh ? PlatformHighTilePath : PlatformMidTilePath); return t ? t : OzUePlatformArt.Picture(id); }   // 1.3: the code-drawn one in View/OzUePlatformView.cs if it is missing
-            if (OzUeBlasts.Is(id)) { var t = Tile(OzUeSnowset.TilePathOf(id) /* 1.6 kit ue16_snowset_explosions */); return t ? t : NukePicture(); } /* 1.5 ue_explosions_6 */ if (id == OzUePlayground.Nuke) return NukePicture();                                                 // 1.3 item 2
-            if (team == Team.Neutral) return OzNeutralArt.ForUnit(id) ?? Grey(TeamPicture(id, Team.Blue));   // 1.2 item 167c: the empty vehicle's / gun's / shuttle's own neutral picture (View/OzNeutralArt.cs); the grey filter only where none
-            return TeamPicture(id, team);
+            if (OzUeBlasts.Is(id)) { var t = Tile(OzUeBlasts.TilePaths[OzUeBlasts.TypeOf(id)]); return t ? t : NukePicture(); } /* 1.5 ue_explosions_6 */ if (id == OzUePlayground.Nuke) return NukePicture();                                                 // 1.3 item 2
+            if (team == Team.Neutral) return OzNeutralArt.ForUnit(id) ?? Grey(TeamPicture(id, Team.Blue, useMatchVariant));   // 1.2 item 167c: the empty vehicle's / gun's / shuttle's own neutral picture (View/OzNeutralArt.cs); the grey filter only where none
+            return TeamPicture(id, team, useMatchVariant);
         }
 
-                                                                                                                                                                                                 
+        /// <summary></summary>
         public const string FlagTilePath = "OpenZ/UnitEditor/ue_flag_tile", ObstacleTilePath = "OpenZ/UnitEditor/ue_obstacle_tile",
                             PlatformMidTilePath = "OpenZ/UnitEditor/ue_platform_mid_tile", PlatformHighTilePath = "OpenZ/UnitEditor/ue_platform_high_tile";
         static readonly Dictionary<string, Texture2D> tiles = new Dictionary<string, Texture2D>();
@@ -65,7 +65,7 @@ namespace OpenZ
             return grenadesTile;
         }
 
-                                                                                                                                                                                                                        
+        /// <summary></summary>
         public const string NukeTilePath = "OpenZ/UnitEditor/ue_nuke_tile";
         static Texture2D nukeTile; static bool nukeWarned;
         static Texture NukePicture()
@@ -75,7 +75,7 @@ namespace OpenZ
             return nukeTile;
         }
 
-        static Texture TeamPicture(string id, Team team)
+        static Texture TeamPicture(string id, Team team, bool useMatchVariant)
         {
             if (id == OzUePlayground.Heroes)
             {
@@ -83,7 +83,7 @@ namespace OpenZ
                 return hero ? hero : UnitArt.Portrait("grunt", team);
             }
             if (ZBuildLists.IsRobot(id)) return UnitArt.Portrait(id, team);
-            return (Texture)UnitArt.VehiclePortrait(id, team) ?? UnitArt.Icon(id, team);
+            return (Texture)UnitArt.VehiclePortrait(id, team, useMatchVariant) ?? UnitArt.Icon(id, team, useMatchVariant);
         }
 
         /// <summary>Sets the picture on any RawImage (tiles, rows, portraits, the drag ghost), drawn as it is (the image's alpha kept).</summary>
@@ -96,8 +96,8 @@ namespace OpenZ
             img.color = new Color(1f, 1f, 1f, img.color.a);
         }
 
-                                                                                                                                           
-                                                                                 
+        /// <summary>The edge of a tile's picture well (spec E047): blue rgba(77,115,217,.65), red rgba(217,69,47,.55), neutral KHAKI 70 %,
+        /// by the colour the team is DRAWN in (YOUR TEAM COLOUR, D16).</summary>
         public static Color WellEdge(Team team)
         {
             var s = TeamColors.Shown(team);
@@ -183,7 +183,7 @@ namespace OpenZ
             return t;
         }
 
-                                                                                                                                       
+        /// <summary>White shapes for the round "i" badge, the OpenZ-only corner and the checkbox tick (64 px, anti-aliased).</summary>
         public static Texture2D Disc() => Shape("disc", 64, (x, y) => 31.5f - Mathf.Sqrt((x - 32f) * (x - 32f) + (y - 32f) * (y - 32f)));
         /// <summary>A ring of 1/16 of its size (1 u on a 16 u badge).</summary>
         public static Texture2D Ring() => Shape("ring", 64, (x, y) => { float r = Mathf.Sqrt((x - 32f) * (x - 32f) + (y - 32f) * (y - 32f)); return 2f - Mathf.Abs(r - 29.5f); });
@@ -217,8 +217,8 @@ namespace OpenZ
             return t;
         }
 
-                                                                                                                                                
-                                                                                                                                
+        /// <summary>An outer CSS box-shadow glow ("0 0 blur colour") round a w x h box, as a white alpha picture of (w + 2 blur) x (h + 2 blur)
+        /// units at 2 texels per unit; nothing under the box itself (CSS draws an outer shadow only outside the box).</summary>
         public static Texture2D Glow(float wU, float hU, float blurU)
         {
             string key = $"glow{wU:0.#}x{hU:0.#}b{blurU:0.#}";
@@ -355,9 +355,9 @@ namespace OpenZ
             return Mathf.Sqrt(ex * ex + ey * ey);
         }
 
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                              
+        // the ring: <ellipse rx 15 ry 4.5 stroke-width 1 stroke-dasharray "3 2">. A point (dx, dy from the centre) is on a dash when it lies
+        // within 0.5 of the ellipse's line (its distance: the normalised radius' excess over its gradient) and the length along the line
+        // from the ellipse's start (its right end, running down first, as SVG draws an ellipse) is in the first 3 of every 5.
         const float RingA = 15f, RingB = 4.5f; const int RingSteps = 512;
         static float[] ringArc;
 

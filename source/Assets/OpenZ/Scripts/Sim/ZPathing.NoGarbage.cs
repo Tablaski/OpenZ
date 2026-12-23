@@ -1,12 +1,12 @@
-                                                                                                                                      
-                                                                                                                                
-                                             
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                                
-                                                             
-                                                                                                                                    
-                                                                      
+// OpenZ (GPL-3.0) - version 1.4, speed-up 2 (fewer garbage-collector stutters). No rule change: the same tiles are tested in the same
+// order with the same numbers; only the small objects the old lines made on every rule tick are gone (proof: the kit's headless
+// fingerprints, every level, tick for tick).
+//  * The way-ahead tests of the v3 zones (UpdateZones, PassLiveStep, ActivatePassages, RouteEntersZone in ZPathV3.cs) made a new
+//    lambda at each call, and the locals it captured made a new closure object for every unit on every tick. Now each test is one
+//    kept delegate that reads the values its caller sets just before the call. AheadHits and RouteHits call it at once and keep
+//    nothing, so it reads exactly what the old closure held.
+//  * SegmentHits (ZLanes.cs) made two arrays of 4 numbers for every path segment it tested. ClipEdge is the same Liang-Barsky clip,
+//    one edge at a time, in the same order, with the same arithmetic.
 using System;
 
 namespace OpenZ.Sim

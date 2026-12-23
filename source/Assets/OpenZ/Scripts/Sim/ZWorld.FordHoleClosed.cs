@@ -3,27 +3,27 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                           
-                                                                                                                                                
-                                                                                                                                   
-                                                                                                                                             
-                                                                                                                                                   
-                                                                                                                
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                
-                                                                                                                                                   
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                                                         
-                                                                
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                         
-                  
+
+    /// <summary>
+    /// Version 1.6, kit rules16_ford_hole_and_burn_fix1 (on top of kit rules16_ford_hole_and_burn; owner N98 7 Dec 2026;
+    /// lead's decision 7/8 Dec after the editor check).
+    /// <para>Seen in the editor with the first kit: after a Pyro burn broke slab 19 of ford D1, a mech ordered across walked onto the ford's
+    /// OTHER slab (20, whole: no rule closed it), stopped at the edge of the hole standing on that slab, and the N14 standing wear sank it.</para>
+    /// <para>The rule (switch <see cref="IceHoleFordClosed"/>, default on; off = the first kit exactly):</para>
+    /// <para>(1) While ANY slab of a ford is broken, EVERY other slab of that ford (slabs whose tiles touch, also corner to corner, chained),
+    /// whatever its stage, is closed ground on the vehicle grids (IceSlabPath state 3, as the hole: Zod's vehicle grid, the heavy grid, the
+    /// player-order grids, the computer's ice grids): no path, end-of-path approach, player order, computer order, push or step aside takes a
+    /// vehicle onto it. A player's own move onto it stops at the near edge on LAND (kit l10_ice_orders_fix1's rule, through IceHoleShunned).
+    /// The ford opens again the tick the hole has refrozen. Never closed under a vehicle (kit 1's rule).</para>
+    /// <para>(2) A vehicle (every kind but the Bizon; not a shuttle, not an empty one) whose box is on an unbroken slab of such a ford gets a MOVE
+    /// to the nearest land in front of its orders (<see cref="RefIceEscape"/>, never player-given): the nearest 2 x 2 footprint with no slab
+    /// tile in it, reached over open ground (land and the slab(s) under its own box, never another slab, never the hole: a breadth-first walk
+    /// over the open tiles of Zod's vehicle grid, fixed order, at most <see cref="IceEscapeTiles"/> tiles). Its own orders resume on land, planned with the ford closed.
+    /// So it never stops on the ice to wait at the edge.</para>
+    /// <para>Kit 1's 3-tile rule for critical slabs of neighbouring fords / patches is unchanged. A ford with no open hole: unchanged (N36:
+    /// a player's order over cracked or critical ice is obeyed). Robots and the Bizon: unchanged. The ice rules (hits, wear, breaks, sinking,
+    /// heal, refreeze): unchanged. Whole numbers, object and slab order, no random draw, no clock, no dictionary.</para>
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>fix1 switch: a ford with an open hole is closed to vehicles as a whole, and a vehicle on it drives to the nearest land.</summary>
@@ -76,8 +76,8 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                                           
-                                                                                                                
+        /// <summary>IceHoleShunState hook (first line): the whole-ford closure. True with <paramref name="fs"/> = the state (3 closed; the
+        /// asked state while a vehicle is on it) when the rule decides; false = kit 1's rule decides.</summary>
         bool IceHoleFordState(IceSlab sl, int state, out int fs)
         {
             fs = state;

@@ -1,14 +1,14 @@
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                      
-                              
-                                                                                                                               
-                                                                                                                                   
-                                                                                                                
+
+// OpenZ (GPL-3.0) - version 1.2, owner item 86 : the frame-time trace of a
+// level's first seconds. Armed before a level loads (the menu OpenZ/V1.2/Blue Flyovers, the command line -oz-frametrace, or Arm from code),
+// it records EVERY frame from the level scene's load for Seconds s: the frame's length (ms) and what came on in that frame (the land beyond
+// the jungle's rim built, the distance rule's first collect, the HUD built, a briefing / flyover on or off, the jungle's low look, the side).
+// The frame rate cap and the vertical sync are taken off for those seconds only (the editor's 30 cap says nothing about frame times) and
+// put back. It writes a CSV (frame, t, dt, marks) and a one-page summary (per second: frames, mean, longest; frames over 33 and 50 ms;
+// heard or simulated changes.
+// Owner items 86 / 142: it also runs until Seconds after the first picture, marks the start work done before the first picture
+// (OzStartAhead.cs), and the summary ends with the verdict on the frames the player sees (OzStartFrameTrace.Seen.cs: PASS / FAIL).
+// Play check: OzStartFrameTrace.LastSummary, OzStartFrameTrace.LastFile, OzStartFrameTrace.LastSeen / LastPass.
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -105,14 +105,14 @@ namespace OpenZ
             Flag(sb, ref briefing, ZodBriefing.BriefingActive, "briefing on", "briefing off", t);
             Flag(sb, ref flying, ZodFlyover.Live != null && ZodFlyover.Live.Active, "flyover on", "flyover off", t);
             Flag(sb, ref lowLook, OzL16FlyoverFlora.LowLookOn, "low look on", "low look off", t);
-            Mark(sb, ref ahead, OzStartAhead.Done, "first-picture preparation (" + OzStartAhead.WorkMs.ToString("0") + " ms)", t);                                            
+            Mark(sb, ref ahead, OzStartAhead.Done, "first-picture preparation (" + OzStartAhead.WorkMs.ToString("0") + " ms)", t);
             TakePictures();                                                                              // the pictures' moments on screen (OzStartFrameTrace.Seen.cs)
             dts.Add(dt); ts.Add(t * 1000f); marks.Add(sb.ToString());
             if (t >= Seconds && SeenLongEnough(t)) Finish();                                            // and Seconds after the first picture (OzStartFrameTrace.Seen.cs)
         }
 
-                                                                                                                                            
-                                                                                                       
+        /// <summary>This level's distance rule has made its first collect (its own list of groups is there; the Watched counter alone still
+        /// holds the last level's number when a second level is traced in the same session).</summary>
         static readonly System.Reflection.FieldInfo DrawAheadGroups = typeof(OzL16DrawAhead).GetField("groups", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         static bool DrawAheadCollected()
         {

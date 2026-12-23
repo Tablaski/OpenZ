@@ -26,8 +26,8 @@ namespace OpenZ
         static string Key(string type) => type == "fort_front" || type == "fort_back" ? "fort" : type;
         static PhysicsMaterial bouncy;
         static PhysicsMaterial Bouncy() => bouncy ??= new PhysicsMaterial("DebrisBouncy") { bounciness = 0.38f, dynamicFriction = 0.55f, staticFriction = 0.7f, bounceCombine = PhysicsMaterialCombine.Maximum };
-                                                                                                                                          
-                                                                                                                                      
+        /// <summary>
+        /// The big model parts are heavy concrete: almost no bounce, high friction (they tumble, thud and stay).</summary>
         static PhysicsMaterial concrete;
         static PhysicsMaterial Concrete() => concrete ??= new PhysicsMaterial("DebrisConcrete") { bounciness = 0.04f, dynamicFriction = 0.8f, staticFriction = 0.95f, bounceCombine = PhysicsMaterialCombine.Minimum, frictionCombine = PhysicsMaterialCombine.Maximum };
 
@@ -47,7 +47,7 @@ namespace OpenZ
             return debrisLayer;
         }
 
-                                                                                                                          
+        /// <summary>Returns false when this building has no fracture cells (the caller falls back to charring).</summary>
         public bool Collapse(Vector3 blast, float power = 1f)
         {
             if (collapsed) return true;
@@ -60,7 +60,7 @@ namespace OpenZ
             fracture = Instantiate(pf, t.position, t.rotation);
             fracture.name = name + "_fracture";
             fracture.transform.localScale = t.lossyScale;
-            var tp = fracture.GetComponent<TeamPaint>(); if (tp) { tp.enabled = false; Destroy(tp); }                                                                   
+            var tp = fracture.GetComponent<TeamPaint>(); if (tp) { tp.enabled = false; Destroy(tp); }
             var palette = Palette(intact, obj.Type);
             var accent = TeamColors.Of(obj.Owner); bool owned = obj.Owner != Team.Neutral;
             int layer = GetDebrisLayer();
@@ -74,7 +74,7 @@ namespace OpenZ
             {
                 var go = c.gameObject; go.layer = layer;
                 go.GetComponent<Renderer>().motionVectorGenerationMode = MotionVectorGenerationMode.Object;   // flying chunks blur
-                Panelize(go, i, palette, accent, owned);                                                                                                     
+                Panelize(go, i, palette, accent, owned);
                 var mc = go.AddComponent<BoxCollider>(); mc.sharedMaterial = Bouncy();
                 var rb = go.AddComponent<Rigidbody>();
                 var sz = go.GetComponent<Renderer>().bounds.size;
@@ -109,11 +109,11 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                            
+        // The Voronoi cells (~2.3 m convex blobs whose UVs hit flat grey areas) read as grey boulders. Each cell now becomes a
         // The Voronoi cells (~2.3 m convex blobs whose UVs hit flat grey areas) read as grey boulders. Each cell now becomes a
         // wall PANEL (its two long sides, thin third side) or, every third one, a chunky block, coloured from the building's
         // own texture (cream walls, dark trim; imported olive paint turned to neutral khaki like TeamLit's degreen), about one
-                                                                                                                             
+
         static Mesh cube;
         static readonly System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Color>> palettes = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<Color>>();
         static readonly System.Collections.Generic.Dictionary<Material, Material> debrisMats = new System.Collections.Generic.Dictionary<Material, Material>();
@@ -157,18 +157,18 @@ namespace OpenZ
             if (i % 3 == 2) { float m = Mathf.Clamp(Mathf.Max(d[0], Mathf.Max(d[1], d[2])) * 0.38f, 0.35f, 1.0f); sc = new Vector3(m, m * 0.8f, m * 0.9f); }   // chunky block
             else { sc = new Vector3(d[0] * 0.6f, d[1] * 0.6f, d[2] * 0.6f); sc[thin] = Mathf.Clamp(d[thin] * 0.25f, 0.1f, 0.22f); }                       // wall panel
             if (!cube) cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-            sc *= 0.7f + 0.6f * (((i * 0.7548776f) % 1f));                                                                                 
+            sc *= 0.7f + 0.6f * (((i * 0.7548776f) % 1f));                                              // critic: pieces all the same size
             mf.sharedMesh = cube; t.localScale = Vector3.Scale(t.localScale, sc);
-                                                                                                                                 
-                                                                                                                               
+            // gate re-check: a cream building gave white "sugar cubes": every 4th piece from the darkest quarter (trim, frames),
+            // the rest from the lighter part, all pulled down ~20 % (cream blows out under the desert sun) and charred 20-45 %
             int n = pal.Count, q = Mathf.Max(1, n / 4);
             var c = owned && i % 8 == 3 ? accent : i % 4 == 1 ? pal[(i * 37 + 11) % q] : pal[q + (i * 37 + 11) % Mathf.Max(1, n - q)];
             c *= 0.8f; c.a = 1f;
             c = Color.Lerp(c, new Color(0.16f, 0.14f, 0.12f), 0.2f + 0.25f * ((i * 13) % 5) / 4f);
             var src = mr.sharedMaterial;
             if (src && !debrisMats.TryGetValue(src, out var dm))
-            {                                                                                                                  
-                                                                                         
+            {   // v2: keep the building's texture and its own team mode: olive paint -> neutral khaki like the intact building
+                // (team mode 0 left the imported olive camo green: "never a green team")
                 dm = new Material(src) { name = src.name + "_debris" };
                 debrisMats[src] = dm;
             }

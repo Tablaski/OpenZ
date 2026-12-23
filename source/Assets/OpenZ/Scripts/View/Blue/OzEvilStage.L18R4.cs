@@ -1,5 +1,5 @@
-                                                                                                                                              
-                                                                                                          
+// OpenZ (GPL-3.0) - version 1.5, level 18 "Bridge Game": ROUND 4 of the blue briefing's corner window (EvilZod's HQ window; the owner's notes
+// of 12 Nov evening, kit level18_briefings/kit_r4; rows of kits/level18/OWNER_NOTES_TRACKER_20261112.md):
 //  - 8.2 / 17 / 31  the two signs: NO posts. Each sign is mounted on a plain raised BACK BOARD at the stand's back edge (the stand's own dark
 //                   painted metal, as wide as the two signs), its lower edge just over the panel behind its own button, leaning back toward
 //                   the lens; the buttons stand in FRONT of them and lower. Nothing of the stand is in front of a sign.
@@ -16,11 +16,11 @@ namespace OpenZ
     public sealed partial class OzEvilStage
     {
         // ================================================================================================ 31: the signs on a back board
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                                 
-                                  
+        /// <summary>Owner addition 31 (third complaint).
+        /// SignsOnBoard false = round 3's free-standing plates on posts. The board: its foot's front edge (stand frame z; the panel's back rim
+        /// stands at -0.23 .. -0.26), its thickness, its lean back (deg; the signs lean with it), the margin over the signs' top and beside
+        /// them (m). The signs' lower edge over the panel (m along the board): over the domes' silhouette from every corner lens (down to 14 deg
+        /// from below).</summary>
         public static bool SignsOnBoard = true;
         public static float BoardZ = -0.215f, BoardThick = 0.025f, SignLean = 17f, SignLift = 0.16f, BoardTop = 0.03f, BoardSide = 0.04f, SignFront = 0.004f;
         /// <summary>Play check: the board and the two signs were built (3 wanted), the signs' lower edge over the panel (m).</summary>
@@ -61,8 +61,8 @@ namespace OpenZ
         }
 
         // ================================================================================================ 32: the blasts in the binoculars' lenses
-                                                                                                                                                    
-                                                                                                                                                       
+        /// <summary>Owner addition 32 : on each blast's flash beat a
+        /// warm glow comes up in both lenses (LensFlashRise s), dies over about LensFlashTau x 3 s; SLIGHT: the lens picture stays readable.</summary>
         public static float LensFlashK = 0.9f, LensFlashRise = 0.05f, LensFlashTau = 0.22f;
         public static Color LensFlashColor = new Color(1f, 0.52f, 0.22f);
         /// <summary>Play checks: the lens glow now (0 .. LensFlashK x the beat's strength), frames lit by it.</summary>
@@ -81,9 +81,9 @@ namespace OpenZ
         }
 
         // ================================================================================================ 8.1: the binocular close-up three-quarter on him
-                                                                                                                                            
-                                                                                                                                                      
-        public static bool BinocFollowHead = false; public static float BinocFollowMax = 60f;                                                                                                                                                              
+        /// <summary>Owner 8.1 (the close shot at 0:03-0:04 was head-on): ez_binoc's heading = his head's heading at the cut + BinocYaw (his
+        /// three-quarter from BS-01's side), held for the cut (no swim with the sweep). The heading taken is kept within +- BinocFollowMax.</summary>
+        public static bool BinocFollowHead = false; public static float BinocFollowMax = 60f;
         /// <summary>Play check: his head's heading taken at the last binocular cut (deg, stage frame).</summary>
         public static float L18BinocHeadYaw, L18BinocHeadRaw, L18BinocBodyYaw;
         float binocT0 = -99f, binocBase;
@@ -111,10 +111,10 @@ namespace OpenZ
         }
 
         // ================================================================================================ 36: head room in every corner picture
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                                             
+        /// <summary>Owner addition 36 : in every picture of the level 18 window EvilZod's hat top and
+        /// BS-01's head top (when they are inside the picture's width) stay at least HeadRoomTop of the picture's height under its top edge
+        /// (+ HeadRoomSafety for the hand-held sway, the push-in HeadRoomPush). Missing room: the lens pulls back along its own line (x 1.03 a
+        /// step, to HeadRoomMaxPull), then aims higher (2 cm a step, to HeadRoomMaxLift m). Worked out once a cut and only ever more (no pumping).</summary>
         public static bool HeadRoomGuard = true;
         public static float HeadRoomTop = 0.06f, HeadRoomSafety = 0.025f, HeadRoomPush = 0.09f, HeadRoomMaxPull = 1.6f, HeadRoomMaxLift = 0.35f;
         /// <summary>Play checks: the last cut's pull-back and lift, the worst head top in it (share of the picture's height under its top edge).</summary>
@@ -123,7 +123,7 @@ namespace OpenZ
 
         Framing L18HeadRoom(string n, Framing f)
         {
-            if (!HeadRoomGuard || !cam || !l18On || n == "ez_binoc") return f;                                                                                                                             
+            if (!HeadRoomGuard || !cam || !l18On || n == "ez_binoc") return f;
             hatK = EzHeight / 2.3f;
             if (camT0 != hrT0 || n != hrName) { hrT0 = camT0; hrName = n; hrMul = 1f; hrLift = 0f; }
             EzHead(out var ezTop, out _); SkPoints(out var skTop, out _, out _, out _);
@@ -141,8 +141,8 @@ namespace OpenZ
             return f;
         }
 
-                                                                                                                                              
-                                                                                                                                      
+        /// <summary>fixes_r5 (36): the hat's outline round the crown point, measured on EvilZod.fbx (proof/hat_measure.txt): (reach round the
+        /// socket, depth under it) in metres at his 2.3 m height; 8 points a ring. False = the crown point alone (round 4).</summary>
         public static bool HeadRoomHatRings = true;
         static readonly float[] HatRings = { 0.17f, 0.05f, 0.24f, 0.10f, 0.30f, 0.17f };
         static float hatK = 1f;

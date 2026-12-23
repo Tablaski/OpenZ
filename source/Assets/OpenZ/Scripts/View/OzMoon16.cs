@@ -1,20 +1,20 @@
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                           
-                                                                                  
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                               
-                                                               
-                                                                                                                                        
-                                                                                      
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                           
+// OpenZ (GPL-3.0)
+// No level had a moon disc: every level's sky is OpenZ/SkyGradient (level 10: OpenZ/L10Sky with stars and northern
+// lights), the first-person view's dome draws the sun by day and nothing at night (View/FlybySky.FpsView.cs), and DayNight's night key
+// light IS the moon (View/DayNight.cs: the 0.49 moonrise key, 0.56 - 0.80 night, 0.86 pre-dawn) with nothing drawn where it comes from.
+// This draws the moon disc there, on every level, for the game camera (the player's camera: the RTS view, the first-person view Alt+F, the
+// shuttle's first-person view, the start films and the ending, which all use it):
+//  - WHERE: exactly toward the night key light (-DayNight.sun.forward), so the shadows fall away from it and it moves with the clock;
+//  - WHEN: eased in over In0 .. In1 of the clock (it climbs from about 15 to 35 deg up while it comes) and out over Out0 .. Out1 (it sinks
+//    from about 33 to 12 deg while it goes); none by day, never a pop; NIGHT & RAIN off = no night = no moon (and eased out in
+//    OptionFadeSeconds if the option goes off during a night);
+//  - WEATHER: level 10's storm (the eased storm number, without the gusts) and snowfall dim it as they hide the stars; the city's night
+//    rain (OzWeather) and the jungle's rain (OzJungleWeather) dim it with their rain;
+//  - LOOK: one quad, the shader Resources/OpenZ/Sky/OzMoon16.shader (painted albedo map Resources/OpenZ/Sky/oz_moon16.png: grey seas,
+//    bright rays, bright limb, a soft cool halo), on the far plane: behind every land, rock, tree, building and unit; level 10's northern
+//    lights stay in front of it. Not drawn into any other camera (water / ice reflections, minimap, briefing stages, menu): RenderParams
+//    with the game camera only, and frustum-culled (the RTS camera at its 55 deg tilt never has it in view: nothing changes there).
+// View only: reads DayNight, the weather components and the camera; writes nothing anywhere else. One switch: OzMoon16.On.
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -108,10 +108,10 @@ namespace OpenZ
             if (!g || string.IsNullOrEmpty(g.level)) { Why = "no level"; return; }
             int scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
             if (scene != sceneSeen)
-            {                                                                                                                           
+            {   // checker 6 Dec: a new level starts from the option's own state (no 2 s moon at a night briefing with NIGHT & RAIN off)
                 sceneSeen = scene; dayNight = FindAnyObjectByType<DayNight>(); option = OzWeather.Enabled ? 1f : 0f;
             }
-            else if (!dayNight && Time.frameCount % 30 == 0) dayNight = FindAnyObjectByType<DayNight>();                                                                                                                     
+            else if (!dayNight && Time.frameCount % 30 == 0) dayNight = FindAnyObjectByType<DayNight>();   // checker 6 Dec: a DayNight made after the scene's first frame is still found (a search only while none is there)
             Light sun = dayNight && dayNight.sun ? dayNight.sun : RenderSettings.sun;
             if (!dayNight || !sun) { Why = "no DayNight or no key light"; return; }
 
@@ -122,7 +122,7 @@ namespace OpenZ
             ElevationDeg = Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg;
             HeadingDeg = Mathf.Repeat(Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg, 360f);
             if (levelLogged != g.level) { levelLogged = g.level; Debug.Log($"[OpenZ] moon (kit sky16_moon): level {g.level}, disc {DiameterDeg:0.0} deg, night window {In0:0.000}-{In1:0.000} in, {Out0:0.000}-{Out1:0.000} out, clock now {t:0.000}"); }
-            if (k <= 0.001f) { Why = ClockK <= 0.001f ? "day" : option <= 0.001f ? "NIGHT & RAIN off" : "weather hides it"; return; }                                                                                                 
+            if (k <= 0.001f) { Why = ClockK <= 0.001f ? "day" : option <= 0.001f ? "NIGHT & RAIN off" : "weather hides it"; return; }   // checker 6 Dec: constant strings (the clock was formatted into a new string every day frame)
             if (dir.y < -0.05f) { Why = "under the horizon"; return; }
             if (!Ready()) return;
             VisibleNow = k;
@@ -182,7 +182,7 @@ namespace OpenZ
             return true;
         }
 
-                                                        
+        /// <summary>One status line (proofs).</summary>
         public static string Status() =>
             $"OzMoon16: on {On}, visible {VisibleNow:0.00} (clock {ClockK:0.00}, weather {WeatherK:0.00}), elevation {ElevationDeg:0.0} deg, heading {HeadingDeg:0.0} deg, cameras {CamerasLast}, frames drawn {DrawFrames}{(string.IsNullOrEmpty(Why) ? "" : ", not drawn: " + Why)}";
     }

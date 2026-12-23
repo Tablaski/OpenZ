@@ -5,14 +5,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                      
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                              
-                                                                                            
-                  
+    /// <summary>
+    /// On a gun head this kit laid down (OzGunHeadSolid): the settle after the landing frame (a short bounce of up to
+    /// <see cref="OzGunHeadSolid.BounceMax"/> and a damped rock over its contact edge of up to <see cref="OzGunHeadSolid.RockDegMax"/>, its
+    /// lowest point never under its sink, <see cref="OzGunHeadSolid.SettleSeconds"/>), then exactly the planned pose and the log line; then
+    /// every 0.3 s a look at what it lies on: level 10 ice that broke under it hands it to the water rule (splash, the game's ripple); ground
+    /// that dropped (a crater, a bridge deck gone) lets it fall at 1 g onto it in the same pose. Idle once its wreck starts to sink (the sink
+    /// moves it) or another rule (water, lava) holds it. It waits while the game is paused.
+    /// </summary>
     public sealed class OzGunHeadRest : MonoBehaviour
     {
         internal OzGunHeadSolid.RestPlan plan; internal UnitView owner; internal ZObject unit;
@@ -126,7 +126,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                                       
+        /// <summary>UpdateToss, the landing frame: true = a planned head on ground or ice (the clang and dust; the water rule is not asked).</summary>
         bool HeadSolidDry() => headPlan != null && OzGunHeadSolid.On;
     }
 }

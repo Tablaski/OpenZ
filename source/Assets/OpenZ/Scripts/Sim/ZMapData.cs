@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace OpenZ.Sim
 {
@@ -15,19 +16,20 @@ namespace OpenZ.Sim
         public sealed class Obj
         {
             public int x, y; public string owner, kind; public int ot, oid, blevel, extra_links, health_percent;
-                                                                                                                                          
-                                                                                                                                                             
+            /// <summary>DV108 (Sim/ZHeroSquad.cs), entries of <see cref="ZMapData.heroes"/> only: the hero squad kind, its members' start
+            /// tiles (x0, y0, x1, y1, ...), how the view starts it ("lounger") and the tile of the campfire beside them; empty in every Zod entry.</summary>
             public string squad, start; public int[] at, camp;
             public string Category => kind.Split(':')[0];
             public string Type => kind.Split(':')[1];
         }
 
         public string file, planet;
+        public bool aiMap, skirmish;
         public int width, height;
         public int[] classes, tiles;
         public List<Zone> zones;
         public List<Obj> objects;
-                                                                                                                                                             
+        /// <summary>DV108 (Sim/ZHeroSquad.cs): extra hero squads placed on top of <see cref="objects"/> while the switch is on (Zod's maps: none).</summary>
         public List<Obj> heroes;
         /// <summary>DV152 (Sim/ZWorld.Lava.cs), level 7 only: per tile, row by row, 0 = no lava, 1 = lava crust, 2 = hot lava pool (the
         /// volcanic tileset's lava tiles, written by the level 7 import tool). Every lava tile keeps class Impassable as in Zod; only the
@@ -41,22 +43,56 @@ namespace OpenZ.Sim
         public bool LavaAt(int tx, int ty) => LavaKind(tx, ty) > 0;
         /// <summary>DV213 (Sim/ZWorld.Ice.cs), L10 or the L09 ice rule: per tile, row by row, 0 = none, 1 = open water, 2 = ice sheet, 3 = crossing; and the
         /// slab number (1..N) of a crossing tile. Every such tile keeps class Water as in Zod. Null or empty on every other map.</summary>
-        public int[] ice, iceSlab;
-        public bool HasIce => ice != null && iceSlab != null && width > 0 && ice.Length == width * height && iceSlab.Length == width * height;
+        internal int[] ice, iceSlab;
+        public bool HasIce => ice != null && iceSlab != null && width > 0 && height > 0 && ice.Length == (long)width * height && iceSlab.Length == ice.Length;
         public int IceKind(int tx, int ty) => !HasIce || tx < 0 || ty < 0 || tx >= width || ty >= height ? 0 : ice[ty * width + tx];
         public int IceSlabAt(int tx, int ty) => !HasIce || tx < 0 || ty < 0 || tx >= width || ty >= height ? 0 : iceSlab[ty * width + tx];
 
         public int WidthPix => width * ZConst.TILE;
         public int HeightPix => height * ZConst.TILE;
 
-        public static ZMapData FromJson(string json) => UnityEngine.JsonUtility.FromJson<ZMapData>(json);
+        const string WallMapFile = "p02_bb_orig10.map";
+
+        // Keep custom-map serialization compatible with recordings made before ice was added.
+        [Serializable]
+        sealed class IceLayout
+        {
+            public int[] ice = null, iceSlab = null;
+        }
+
+        public static ZMapData FromJson(string json)
+        {
+            var map = UnityEngine.JsonUtility.FromJson<ZMapData>(json);
+            if (map != null && map.file == WallMapFile && !map.aiMap)
+            {
+                var layout = UnityEngine.JsonUtility.FromJson<IceLayout>(json);
+                map.ice = layout?.ice;
+                map.iceSlab = layout?.iceSlab;
+            }
+            return map;
+        }
+
+        public (int Vehicles, int Robots, int Fort) FactoryTech()
+        {
+            int Maximum(string kind) => objects.Where(obj => obj.kind == kind)
+                .Select(obj => obj.blevel >= 0 && obj.blevel < 6 ? obj.blevel + 1 : 1).DefaultIfEmpty(0).Max();
+            return (Maximum("building:vehicle_factory"), Maximum("building:robot_factory"),
+                Math.Max(Maximum("building:fort_front"), Maximum("building:fort_back")));
+        }
+
+        public static Team ParseOwner(string owner) => owner switch
+        {
+            "red" => Team.Red, "blue" => Team.Blue, "green" => Team.Green, "yellow" => Team.Yellow,
+            "purple" => Team.Purple, "teal" => Team.Teal, "white" => Team.White, "black" => Team.Black,
+            _ => Team.Neutral,
+        };
 
         public ZClass ClassAt(int tx, int ty) =>
             tx < 0 || ty < 0 || tx >= width || ty >= height ? ZClass.Impassable : (ZClass)classes[ty * width + tx];
 
-                                                                                                                                      
-                                                                                                                                          
-                                     
+        /// <summary>zmap.cpp:598-615 GetTileWalkSpeed at a pixel: impassable 0, road 1.689, water 0.7, else 1. DV152: a lava tile (an
+        /// Impassable tile in Zod) walks at <see cref="ZWorld.LavaWalkSpeed"/> while the lava rule is on (only a robot the player sent in
+        /// is ever there).</summary>
         public double TileWalkSpeed(int px, int py)
         {
             if (px < 0 || py < 0) return 0;

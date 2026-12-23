@@ -5,16 +5,16 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                              
-                                                                                                                           
-                                                                                                                                         
-                                                                                                                           
-                                                                                                                               
-                                                                                                                                            
-                                                                                                                             
-                  
+
+
+
+    /// <summary>
+    /// slows robots on water tiles to 0.7 (ZMapData.TileWalkSpeed, ZConst.WATER_SPEED) and vehicles never path into water, so
+    /// there is no vehicle case. After UnitView has put a robot on the river bed, this lowers it so the water line sits at
+    /// bank by the real water depth (no pop at the tile edge). While a robot is in the water: ripple rings around the legs
+    /// (moving every .55 s, idle every 1.2 s), a small wake behind it, droplets + a ring on every footfall (foot bones), and a
+    /// the body. Wade points are published to shaders (_OZWadePoints / _OZWadeCount) for an optional water-shader foam ring.
+    /// </summary>
     [DefaultExecutionOrder(70)]   // after UnitView (60): UnitView places the robot, this lowers it into the water
     public class OpenZWading : MonoBehaviour
     {
@@ -26,10 +26,10 @@ namespace OpenZ
         [Tooltip("Robot height used when the renderer bounds cannot be read (m)")] public float fallbackHeight = 2.4f;
 
         public int Wading { get; private set; }
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                                     
+        /// <summary>
+        /// with its own water table (L16) a robot wades FULLY (the river's half-body water line) once <see cref="OwnWetFull"/> m of water
+        /// is over the walk surface, eased in from <see cref="OwnWetFrom"/> m (a dry bank stays dry). Off = the old ramp over 0.05-0.40 m,
+        /// which left robots in the shallow band round every pool (the walk surface is the drawn bed there) knee-deep with their legs out.</summary>
         public static bool OwnTableFullWade = true;
         public const float OwnWetFrom = 0.02f, OwnWetFull = 0.12f;
         /// <summary>1.5 kit crush_swamp_fix (the L16 Play check): the last robot on a water tile of a level with its own water table: the
@@ -147,16 +147,20 @@ namespace OpenZ
             w.wasDying = false;
             var p = t.position;                                                             // UnitView: ground + yOffset (+ recoil)
             bool waterTile = OpenZFxPlayer.IsWaterTile(p);
-            bool iceHolds = waterTile && OzL10IceWalk.Solid(p);                                                                                                                          
-            if (iceHolds) { waterTile = false; OzL10IceWalk.RobotFrames++; }
+            bool iceHolds = waterTile && OzL10IceWalk.Solid(p);
+            if (iceHolds)
+            {
+                waterTile = false;
+                OzL10IceWalk.RobotFrames++;
+            }
             float depth = waterTile ? waterY - p.y : 0f;                                    // water above the robot's feet on the bed
             float targetWet = depth > OpenZFxCatalog.WadeMinDepth ? Mathf.Clamp01((depth - OpenZFxCatalog.WadeMinDepth) / OpenZFxCatalog.WadeRampDepth) : 0f;
-                                                                                                                               
-                                                                                                                               
-                                                                                                                         
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                          
+            // sits at the water surface (no carved bed under the robot) the depth reads ~0 and nothing sank. On a water tile a
+            // robot is always wading: full wet, and the sink below brings the water line to half body (eased over .3 s).
+            // A level with its own water height per tile (level 16) has a walk surface cut 0.75 m under every pool: there the real
+            // depth decides, so a dry bank inside a swamp tile stays dry and shallow water wets by its depth. The forced "always
+            // wading" below and the "feet above the surface" sink are for levels with one flat surface and no carved bed.
+
             bool ownTable = OzWaterLevel.Has(game.level);
             if (!ownTable && waterTile && depth < OpenZFxCatalog.WadeMinDepth + OpenZFxCatalog.WadeRampDepth) targetWet = 1f;
             if (ownTable && OwnTableFullWade) targetWet = waterTile && depth > OwnWetFrom ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((depth - OwnWetFrom) / (OwnWetFull - OwnWetFrom))) : 0f;   // 1.5 kit crush_swamp_fix: in the swamp's shallow band (walk surface = drawn bed) fully in from 0.12 m, like the river
@@ -181,10 +185,24 @@ namespace OpenZ
             }
 
             if (iceHolds && OzL10IceWalk.LiftRobots && w.sink <= 0.001f && p.y < waterY - 0.005f)
-            {   // 1.6 kit l10_ice round 3: feet under the ice top: it stands on the ice (the team band goes up with it)
-                float up = waterY - p.y; t.position = new Vector3(p.x, waterY, p.z); OzL10IceWalk.Lifted++; OzL10IceWalk.LastLift = up;
-                if (w.skin) { w.skin.GetPropertyBlock(w.block, 0); float lo = w.block.GetFloat(AccentLoId), hi = w.block.GetFloat(AccentHiId); if (hi > lo) { w.block.SetFloat(AccentLoId, lo + up); w.block.SetFloat(AccentHiId, hi + up); w.skin.SetPropertyBlock(w.block, 0); } }
+            {
+                float lift = waterY - p.y;
+                t.position = new Vector3(p.x, waterY, p.z);
+                OzL10IceWalk.Lifted++;
+                OzL10IceWalk.LastLift = lift;
+                if (w.skin)
+                {
+                    w.skin.GetPropertyBlock(w.block, 0);
+                    float lo = w.block.GetFloat(AccentLoId), hi = w.block.GetFloat(AccentHiId);
+                    if (hi > lo)
+                    {
+                        w.block.SetFloat(AccentLoId, lo + lift);
+                        w.block.SetFloat(AccentHiId, hi + lift);
+                        w.skin.SetPropertyBlock(w.block, 0);
+                    }
+                }
             }
+
             // ---- FX (only on screen)
             bool moving = v.Obj.IsMoving;
             var pos = t.position; var surf = new Vector3(pos.x, waterY, pos.z);

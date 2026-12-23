@@ -9,36 +9,36 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                       
-                                                                           
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                          
-                                                                                            
-                                                                                                                                                            
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                                            
-                  
-                  
+    /// <summary>
+    /// The K256b Play proof of the playable shuttle (rule DV118, the polish round), on level 16 in Play (menu OpenZ/V1.1/Shuttle: K256b
+    /// Play Proof A / B / A clip pace, Editor/OzShuttlePolishMenu.cs). Modelled on the APC door proof (ApcDoorProof): counted PASS / FAIL
+    /// lines, the sound log, full-screen pictures from the normal RTS camera at the standard zoom (70 m), uncropped; extra close pictures are
+    /// named *_extra_close and are never the proof. Set-up: the CPU teams removed, morning (day clock 0.10, held), the red-side repair
+    /// station given to red, the camera following the ship's ground point.
+    /// Stages (A): S1 select + hover (the frame on the real outline, the name chip), S2 boarding through the rear ramp, S3 take-off /
+    /// cruise / a 90 degree re-order (jets always on, no ring in the air, the shadow, the frame on the flying ship, the lean, the
+    /// downwash, a LOW take-off for the particle share), S4 over the fort, the pyramid and a kapok cell + a 10 s hover (clearance, climb
+    /// speed, bob), S5 over the river (the red shadow, the error and "Can't land here!"), S6 three landings with Rachel forced (her line
+    /// never over Alan's), S7 a forced rough landing, S8 EXIT down the ramp, S9 a take-off beside trees (crowns leaning, the rustle), S10
+    /// through the parrots' circuit, S11 R to the repair station (the crane rolls away, a level hover turn, down ON the deck on the
+    /// rules' deck point and heading, no part in the station, no landing voices, the crane back after it left), S12 at night (the
+    /// searchlights), S15 the testing overlay (ALT+P): a shuttle of each side dragged in, drawn in full, the player's one flown and landed,
+    /// S14 shot down in the air over a blue group with a squad aboard (the break-up, everyone lost). Every take also counts that no robot
+    /// line ever plays over Rachel's landing line. (P, any level, also level 2): S15 alone.
+    /// (B, a fresh level start; also at clip pace): S13 destroyed on the ground with a squad aboard. (G) the weapons gallery: the ship flies back and forth
+    /// over open ground while every enemy weapon in turn fires at it (the rifles, guns, flame, lasers and tesla bolts of the seven
+    /// robots, the jeep, the three tanks, the missile launcher, an APC's crew, the four guns, grenades, then near the blue fort its own
+    /// gun), healed between them, every drawn shot counted (where it started, where it ended, its height over the ground: never at the
+    /// ship's ground point); then, each after a fresh start of the level with a squad aboard, kills by a rocket salvo, a howitzer shell,
+    /// the fort's gun and rifle fire (the break-up thrown along the killing round, the squad's bodies falling among the pieces).
+    /// Clip pace (A, B or G): the same staging at the natural pace, no pictures, waiting for a go.txt written after its ready.txt
+    /// (take_log.txt with CAPTION lines) for a recording. Output folder: <see cref="Folder"/> (built at run time from the project's place).
+    /// Test only.
+    /// </summary>
     public sealed partial class OzShuttlePolishProof : MonoBehaviour                              // + OzShuttlePolishProof.Order.cs (the door sounds' order)
     {
         public static string Report = "idle";
-                                                                                                                                             
+        /// <summary>A sub-folder name for the output (empty = the default); <see cref="Folder"/> builds the full path at run time.</summary>
         public static string OutDir = "";
         /// <summary>The output folder: the work tree's records folder found upward from the project at run time (its milestones'
         /// shuttle_polish_proof, or OutDir there), else the player's own data folder.</summary>

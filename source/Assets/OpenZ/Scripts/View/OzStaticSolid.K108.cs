@@ -2,16 +2,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                 
-                  
+    /// <summary>
+    /// The gun's break-apart at its death (View/OzGunBreakup.cs) and the statics' colliders. Every drawn part of a living gun carries a
+    /// collider of its exact drawn shape (a concave MeshCollider, a child of the part: the barrel, the collar, the turret), so the big pieces
+    /// of other deaths do not pass through it. A gun that dies loses them on its death event (Update, before its wreck is made); when the
+    /// view's death came first (a death set by hand, a test's kill), they were still on the barrel and the collar when those became thrown
+    /// wreck pieces, and the physics refused them with an error ("Concave Mesh Colliders are not supported when used with dynamic Rigidbody
+    /// GameObjects", one per collider), at a cost of milliseconds on the break's frame. Now the break drops the gun's colliders first
+    /// (<see cref="DropForBreak"/>, the same path as its death event), and any concave collider still under a part that is about to fly is
+    /// taken off (<see cref="ConcaveOff"/>); a thrown part keeps only its wreck piece's box (convex). View only.
+    /// </summary>
     public sealed partial class OzStaticSolid
     {
         /// <summary>The gun `simId` breaks apart now: its colliders go at once, as on its death event (what rested on it wakes). False: not

@@ -1,20 +1,18 @@
-                                                                                                                                        
-                                                                                                                                         
-                                   
-                                                                                                                                 
-                                                                                       
-                                                                                                                          
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                            
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                       
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                      
-                                                                                                                                   
-                                                        
+
+
+
+// OpenZ (GPL-3.0)
+//  * Every flyby Resources/OpenZ/Menu/<id>_preview[_k] (2560x1440, 60 fps) has a LIGHT twin <id>_preview[_k]_1080p30 (1920x1080,
+//    30 fps): the same frames (every second one), the same cuts, the same sound track.
+//    (View/OzMenuPerf.cs, "the AUTO pick"). Only a PC that falls behind switches to the light copies, and that is remembered on this
+//    PC (PlayerPrefs oz_menu_video_auto, with the graphics chip it was measured on: a new graphics card measures again). A later start
+//    on that PC opens the light copies at once. A PC that keeps up never changes: today's 2560x1440 60 fps.
+//  * FULL / LIGHT: the same choice by hand (oz_menu_video 1 / 2). There is no Options row in 1.3 (SOLUTION.md section 3); Name / Step
+//  * The still-picture fallback (no clip, or a VideoPlayer error) is untouched (UI/OzLevelPreview.cs).
+//  * 1.3 item 31 (GitHub issue 2, Linux): the Linux player has no H.264 decoder, so every 1.2 flyby failed there and the menu showed
+//    the still. Linux now opens its own copies <name>_vp8 (VP8 .webm, 1920x1080, 30 fps: item 23's light frames; Vorbis sound). The
+//    AUTO probe does not run there (one size only). Windows and Mac never open them (and their builds leave them out:
+//    fails on purpose: the still path's counted check).
 using UnityEngine;
 
 namespace OpenZ
@@ -32,7 +30,7 @@ namespace OpenZ
         /// <summary>The Linux twin's name: &lt;full clip name&gt; + this (VP8 .webm, 1920x1080, 30 fps, Vorbis sound; item 23's light frames).
         /// Unity's manual (video file compatibility): the format for Linux is a .webm container with VP8 video and Vorbis sound.</summary>
         public const string LinuxSuffix = "_vp8";
-                                                                                                                      
+        /// <summary>This player cannot decode the H.264 .mp4 flybys: the Linux player and the Linux editor.</summary>
         public static bool NoH264 => Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor;
         /// <summary>Checks only (Editor/OzV13LinuxMenuCheck.cs): the Linux copies on this PC too; never saved.</summary>
         public static bool ProofLinuxSet;
@@ -44,8 +42,8 @@ namespace OpenZ
         /// <summary>Every flyby fails on purpose (dev flag or a check).</summary>
         public static bool ForceFail { get { ReadArgs(); return devFail || ProofForceFail; } }
 
-                                                                                                                                      
-                                                                                                                                              
+        // ------------------------------------------------------------------ the AUTO pick's numbers (SOLUTION.md section 3 says why)
+        /// <summary>Seconds of playing video ignored first (decoder start, the first frames of a cut, a first-show shader compile).</summary>
         public const float WarmUp = 2f;
         /// <summary>Seconds of playing video per measured window.</summary>
         public const float Window = 4f;
@@ -60,14 +58,14 @@ namespace OpenZ
         public const float MaxDropShare = 0.05f;
         /// <summary>Menu frames a second: the in-game slow-computer tip's own line (UI/OpenZHud.SlowTip.cs: 45 fps, or 75 % of a lower limit).</summary>
         public const float SlowFps = 45f, SlowFpsShare = 0.75f;
-                                                                                                                                              
-                                                                          
+        /// <summary>A single frame longer than this is a hitch (loading, a garbage collection), not "falling behind": left out of the window,
+        /// as the slow-computer tip does (SlowTipHitch 0.25 s).</summary>
         public const float HitchSec = 0.25f;
         /// <summary>A SLIDE SHOW is not a hitch: frames over HitchSec (each under SlideMaxFrame; a longer one is a stall, such as a dragged
         /// window) for this many seconds in a row count as one window that falls behind.</summary>
         public const float SlideRunSec = 6f, SlideMaxFrame = 2f;
 
-        static int session = -1;                                                                                                                                     
+        static int session = -1;                                                                           // a dev flag's choice for this session only (never saved)
         static bool argsRead;
         static void ReadArgs()
         {

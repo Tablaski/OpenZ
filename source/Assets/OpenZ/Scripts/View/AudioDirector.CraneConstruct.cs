@@ -4,14 +4,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                   
-                  
+
+
+    /// <summary>
+    /// fade out). The event <see cref="CraneConstructId"/> is made here from the table's veh_crane_work (its bus, curve and distances), with
+    /// start, so the 5.65 s clip loops without a click), a loop at <see cref="CraneConstructDb"/> dB (his take is -15.9 LUFS: about -22 LUFS
+    /// before the bus and the distance curve). It starts at the clip's start with a <see cref="CraneFadeIn"/> s fade in and stops with a
+    /// <see cref="CraneFadeOut"/> s fade out (StopLoop). Logged in OzSoundLog as every loop start.
+    /// </summary>
     public partial class AudioDirector
     {
         public const string CraneConstructId = "veh_crane_construct";
@@ -55,7 +55,7 @@ namespace OpenZ
         /// <summary>Fades crane job `key`'s construction loop out (the repair ended or was called off).</summary>
         public void CraneConstructStop(string key) => StopLoop(key, CraneFadeOut);
 
-                                                                                                                                                 
+        /// <summary>The owner's construction clip is in the build (OzCraneLandEnd.OwnsWorkSound: the old repair-work noise stays out).</summary>
         public bool CraneConstructReady => CraneConstructDef() != null;
     }
 }

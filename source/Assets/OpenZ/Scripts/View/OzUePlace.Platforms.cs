@@ -4,11 +4,11 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                                                                                           
-                                                                                                           
-                  
+
+    /// <summary>
+    /// hologram colour at true size: the deck at its height, its uprights, the ramp's two sloped edges down to the footprint on the floor.
+    /// No room = #FF7A5E and the toast's words. The ramp's foot looks toward the viewer: the words say so.
+    /// </summary>
     internal sealed partial class OzUePlaceDriver
     {
         static readonly List<Vector3> platShape = new List<Vector3>(4);

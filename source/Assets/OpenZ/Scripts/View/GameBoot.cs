@@ -2,18 +2,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                         
-                                                                                                                             
-                                                                          
-                  
+    /// <summary>
+    /// 30, 60 or UNLIMITED (VSYNC), OzFpsCap). Test mode (PlayerPrefs "oz_testmode" = 1,
+    /// </summary>
+
+
+
     public static class GameBoot
     {
         public static bool TestMode => PlayerPrefs.GetInt("oz_testmode", 0) == 1;
-                                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                              
+
+        /// <summary>
+        /// >= 57 distinct frames / s in a 60 fps recording). Session only, never saved; the heat guard keeps it (HeatGuardRuntime).</summary>
         public static int CapFps = 60;
         public static bool DevArg(string a) { if (global::OpenZ.OzRelease.IsRelease) return false; foreach (var s in System.Environment.GetCommandLineArgs()) if (s.Equals(a, System.StringComparison.OrdinalIgnoreCase)) return true; return false; }   // prebuilt_release_exe_kit: the release exe ignores every dev / take flag (-ozdev, -cap72, -ozend, -ozfast, -ozautopilot)
         /// <summary>-ozdev on the command line (the editor counts as dev): gates the capture cap and the ending hotkeys.</summary>
@@ -22,14 +22,28 @@ namespace OpenZ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Init()
         {
-            OzCapsHonest.ClearStaleTestMode();                                           // 1.6 kit perf16_options: a leftover oz_testmode 1 never makes a normal player start a 30 fps test start (View/OzCapsHonest.cs)
+            ClearStalePlayerTestMode();
             if (TestMode) { QualitySettings.vSyncCount = 0; Application.targetFrameRate = 30; }
             else
             {
                 CapFps = OzFpsCap.Saved;                                                 // FRAME RATE LIMIT (Options): 60 unless the player chose 30, or -1 = UNLIMITED (VSYNC) (1.3 item 5)
                 if (!Application.isEditor && DevArg("-ozdev") && DevArg("-cap72")) { CapFps = 72; Debug.Log("[OpenZ] -ozdev -cap72: capture session, 72 fps cap (OBS take recipe)"); }
-                OzFpsCap.ApplyLimit(0);                                                                                                                                                                                                    
+                OzFpsCap.ApplyLimit(0);
             }
+        }
+
+        static void ClearStalePlayerTestMode()
+        {
+            if (Application.isEditor || !TestMode) return;
+            if (!OzRelease.IsRelease)
+            {
+                foreach (string arg in System.Environment.GetCommandLineArgs())
+                    if (arg.StartsWith("-oz", System.StringComparison.OrdinalIgnoreCase) &&
+                        !arg.Equals("-oz-api-restart", System.StringComparison.OrdinalIgnoreCase))
+                        return;
+            }
+            PlayerPrefs.DeleteKey("oz_testmode");
+            PlayerPrefs.Save();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -46,7 +60,7 @@ namespace OpenZ
             new GameObject("OZ_TestMode") { hideFlags = HideFlags.DontSave }.AddComponent<TestModeRuntime>();
             Debug.Log("OpenZ test mode: 30 fps, atmosphere, SSAO, shadows and MSAA off");
         }
-    
+
     }
 
     /// <summary>Test-mode render savings, undone on exit so the URP asset keeps its full look.</summary>

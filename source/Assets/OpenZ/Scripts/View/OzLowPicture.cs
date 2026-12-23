@@ -1,25 +1,25 @@
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                   
-                                            
-  
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                       
-                       
-                      
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                 
-                                                  
+// OpenZ (GPL-3.0)
+// His two logs: a 1280x720 window on GRAPHICS
+// QUALITY LOW gave 12-14 fps (the graphics chip 70-74 ms a frame), the whole game at 640x360 gave 22-23 fps (27-43 ms), and at
+// 640x360 every menu, HUD line and text is drawn at 640x360 too. LOW's pixel budget (View/OzLowScale.cs, 1440x810) does nothing in
+// his window: 1280x720 is already under it.
+//
+// THE ROW (OPTIONS > GRAPHICS, one of the LIGHTEST FOR SLOW PCS rows, after WRECKS AND DEBRIS): 3D PICTURE SHARP (default) / SOFT /
+// SOFTEST, saved as oz_lite_picture 0 / 1 / 2, live. It only changes the pixel budget OzLowScale draws LOW's 3D picture within:
+//   SHARP    LOW's own budget, exactly as before (1440x810, the lowest scale 0.3, the LOW asset's own upscale filter);
+//   SOFT     1024x576;
+//   SOFTEST  800x450.
+// The interface (screen-space overlay canvases: menus, HUD, every text) is drawn at the screen's own size on every step, so it stays
+// sharp. It acts only while GRAPHICS QUALITY is LOW (the scale of HIGH and MEDIUM is never touched; with MEDIUM or HIGH the row is
+// saved and waits). SOFT and SOFTEST may go down to scale 0.2 (an 800x450 picture still on a 3840x2160 screen) and upscale with the
+// bilinear filter (the LOW asset's own "Automatic" filter picks nearest-neighbour whenever the scale is exactly 1/2, 1/3, 1/4: on a
+// 1600x900 screen SOFTEST is exactly 0.5 and would show hard square pixels that crawl along thin lines while the camera scrolls).
+// SHARP puts the asset's own filter back. No feature is switched off on any step: the same passes, effects and lights, fewer pixels.
+// The first start on a slow graphics chip (View/OzSlowChipStart.cs) picks SOFTEST together with LOW, the other lightest rows and
+// FRAME RATE LIMIT 30, under the same rules as those rows (back to SHARP by itself when the player picks MEDIUM / HIGH, unless he set
+// the row himself). Mac: OzMacPerf owns the render scale there (OzLowScale stands aside), so the row is not built there (InOptions).
+// Player.log: one line a change, "[OpenZ Quality] LOW: ..." from OzLowScale while LOW is in force, else the row's own line here.
+// View only: no rule of the game reads any of it.
 using UnityEngine;
 
 namespace OpenZ

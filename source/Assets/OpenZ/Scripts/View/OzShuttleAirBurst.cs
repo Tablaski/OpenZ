@@ -1,10 +1,10 @@
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                         
-                                                                              
+
+// VIEW ONLY: when a playable shuttle is
+// destroyed IN THE AIR (its feet more than 0.5 m over the ground, the break-up's own test: flying, taking off or landing; every level, both
+// teams), the seventh test explosion exp_v2_7 (BURST, the white air burst, View/OzUeBlastFx.Airburst.cs) plays at the ship's centre in the
+// same frame, ON TOP of the ship's own death (OzShuttleBreakup), which is not changed, moved or re-timed. No rule, no damage, no Sim call:
+// the eight shard hits of its picture are drawn at the ground points its rule beats would have (0.35 s after the burst), but no blast is
+// sent to the rules. A ship destroyed on the ground keeps only its own death.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -15,7 +15,7 @@ namespace OpenZ
     {
         /// <summary>The switch (on): off = only the ship's own death, as before.</summary>
         public static bool On = true;
-                                                                                                                                            
+        /// <summary>Proof counters: bursts played (in the air), ship deaths on the ground left alone, refused (no effect player).</summary>
         public static int Played, GroundLeft, Refused;
         public static Vector3 LastAt; public static float LastAtTime = -1f; public static int LastShipId = -1;
 

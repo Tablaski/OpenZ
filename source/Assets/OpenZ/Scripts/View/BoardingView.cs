@@ -7,31 +7,31 @@ using Object = UnityEngine.Object;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                 
-                                                                                                                       
-                                                                   
-                                                                                                                  
-                                                                                                                            
-                                                                                                                                            
-                                                                                                                         
-                                                                                                                          
-                                                                                                                                
-                                                                                                                 
-                                                                                                                       
-                                                                                                                            
-                                                                                                                           
-                                                                                                                             
-                                                                                                                      
-                                                                                                                          
-                                                                                                                         
-                                         
-                                                                                                                        
-                                                                                                                             
-                                                                                                                             
-                                                                                                        
-                  
+
+
+    /// <summary>
+    /// Boarding animations, view side only: the Zod sim decides WHEN a robot enters or leaves (zserver.cpp:1375-1421
+    /// RobotEnterObject, zserver_events.cpp:631-731 exit_vehicle_event); this component only shows HOW (crew timing and boarding
+    /// anchors as in our earlier projects):
+    ///   roof hatch (light / heavy / missile_launcher; medium from its bounds): walk to *_Board_Approach, step to
+    ///     *_Board_LadderBottom, climb_ladder to *_Board_LadderTop, the *_HatchHinge swings open, walk to *_Board_HatchTop,
+    ///   jeep: step to the side next to DriverSeat and hop in (jump_takeoff -> seated_driver); the driver stays visible.
+    ///   cannons: walk behind CannonGunnerSeat and sit (seated_gunner); the gunner stays visible while the gun is crewed.
+    ///   APC / crane (imported, no anchors): rear door / side cab derived from the model bounds; the APC takes the whole squad.
+    ///   exits (APC and ejectable cannons, the only Zod ejections) run the same path backwards to the new robot.
+    /// Zod enters and ejects in the same tick and never waits, so nothing here blocks the sim: the boarding robot is a
+    /// ghost copy (the real UnitView is hidden by CombatView as before), the ejected robot's real view stays in place (only
+    /// its renderers hide) while a ghost climbs out to it, every animation fits a short budget (enter 0.7-1.3 s, about the
+    /// 1.1 s a grunt would need to walk the last 2 m from the footprint edge Zod enters at to the seat) and is squeezed into
+    /// <see cref="catchUp"/> as soon as the sim makes the vehicle act (moves, fires) or the new robot moves or fires.
+    /// Robots walk round the hull corners instead of through it (up to <see cref="detourTime"/> longer), vault up a flank
+    /// (never over the barrel), hop onto a raised turret hatch, keep their chest / shoulder team band and follow ZGame's
+    /// game speed (4x bot match, pause).
+    /// Extras from Zod: the tank lid (ZObject.LidOpen, zvehicle.cpp:198-240) opens the hatch and the commander pops out
+    /// (only then can a tank be sniped); a sniped driver's body is thrown out (ERobotTurrent, zplayer_events.cpp:1117-1134).
+    /// Reads World.Events in Update (after ZGame ticks, before CombatView clears them in LateUpdate) and poses everything in
+    /// LateUpdate after UnitView (order 60), so anchors follow the moving, tilting, recoiling vehicles.
+    /// </summary>
     [DefaultExecutionOrder(70)]
     public partial class BoardingView : MonoBehaviour                                    // DV87: + BoardingView.DriverFire.cs (the driver's own shots)
     {
@@ -122,6 +122,7 @@ namespace OpenZ
             // ui_combat_v1 hatch commander: body heights (own units), aim, recoil, shot sync with the vehicle's visible shots
             public float cmdHips = -1f, cmdShoulder, cmdTop, kick, lastFireSeen = -100f, shotAt = -1f;
             public Quaternion crewAim; public bool crewAimSet; public Transform crewMuzzle; public WeaponHold crewHold; public string crewKey;
+            public HatchWeaponClearance hatchWeapon;
             // crews_v1: split imported cannons carry the gunner with the turret (seat + facing in turret space, the prefab's rest pose);
             // a standing gunner keeps his feet on the base plate (MeshTopSampler); guns placed at run time are manned animated
             public bool seatOnTurret, bornLive, everCrewed, feetInit; public Vector3 seatInTurret, frontInTurret;
@@ -152,9 +153,9 @@ namespace OpenZ
             public float scaleT0, footT = -1f; public int seatK = -1;                              // task_apc_rear_door: scale window start, ramp-foot time, bench
         }
 
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                      
+        /// <summary>Boarding spots of the imported models (no anchors), as fractions of the model's own mesh bounds in the "Model"
+        /// child's space, so they stay on the geometry if the Model child is re-rotated or re-scaled. imported models face model +X.
+        /// </summary>
         public class GenSpots
         {
             public bool hasHatch; public Vector3 hatch; public float deck = -1f;                    // medium tank: round lid on the turret, hull deck
@@ -172,18 +173,16 @@ namespace OpenZ
             ["medium"] = new GenSpots { hasHatch = true, hatch = new Vector3(0.333f, 0.732f, 0.536f), deck = 0.394f },         // roof 2.6 m (antenna tip 3.55 m)
             ["apc"] = new GenSpots { hasDoor = true, door = new Vector3(0f, 0f, 0.5f), doorNormal = Vector3.left, inside = new Vector3(0.279f, 0.25f, 0.5f) },
             ["crane"] = new GenSpots { hasDoor = true, sideDoor = true, door = new Vector3(0.667f, 0f, 0f), doorNormal = Vector3.back, inside = new Vector3(0.667f, 0.02f, 0.386f),
-                                          hasHatch = true, hatch = new Vector3(0.689f, 0.537f, 0.702f) },                                                                              
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                         
-                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                                
-                                       
+                                          hasHatch = true, hatch = new Vector3(0.689f, 0.537f, 0.702f) },   // vehicles_nb_v1 NB24: cab roof hatch beside the boom (RoundHatch "crane")
+
+
+            // socket below in TurretYaw space. Checked offline with all six seated crews (grunt + the fat v3 psycho / tough / pyro / sniper /
+            // laser): >= 4.9 cm from the static base at every turret yaw (10 deg sweep), >= 10 cm from the barrel over its pitch range (+kick,
+            // howitzer recoil), >= 10 cm from the turret, everything above the gun root (tower plinth). Replaces the crews_v2 outrigger saddle
+            // (gatling), the ground stand 2.45 m out (howitzer) and the stand on the static base plate (missile cannon).
+            // The gatling's seat kit (in its TurretYaw mesh) is the earlier seat x1.32 about the gunner's hips, the hips 0.20 m back, 0.23 m up and
+            // tiny gunners, a slight seat redesign allowed), clear of the drum, the tilting head (-30 .. +46.5 with the kick) and the base at every
+            // 0.34 m out) on the deck.
             ["gatling"] = new GenSpots { hasSeat = true, turretSeat = true, seat = new Vector3(-0.95f, 1.13f, 1.50f), deckDrop = 0.945f, stepOut = new Vector3(0f, 0f, 0.75f) },          // beside the drum, levers at the yoke
             ["howitzer"] = new GenSpots { hasSeat = true, turretSeat = true, seat = new Vector3(0.10f, 0.95f, 1.62f), deckDrop = 0.715f, stepOut = new Vector3(0f, 0f, 1f) },         // the layer's seat on the carriage side at the trunnion
             ["missile_cannon"] = new GenSpots { hasSeat = true, turretSeat = true, seat = new Vector3(-2.42f, 0.15f, 0f), deckDrop = 0.715f, stepOut = new Vector3(-1f, 0f, 0f) },    // on a boom platform behind the pods
@@ -354,25 +353,32 @@ namespace OpenZ
                 case ZMTank.Type: r.mode = Mode.Roof; r.crewScale = 0.67f; r.lid = true; break;   // DV145: the medium tank's dome hatch (its hatch 0.77 x 0.85 m, the light tank v2's 0.73 x 0.69 m)
                 case "medium": r.mode = Mode.Roof; r.crewScale = 0.7f; r.lid = true; break;
                 case "heavy": r.mode = Mode.Roof; r.crewScale = 0.62f; r.lid = true; break;
+                case ZFlameTank.Type when r.round:
+                    r.mode = Mode.Roof;
+                    r.crewScale = 0.62f;
+                    r.lid = true;
+                    r.hatchTop = r.round.Frame;
+                    r.hinge = r.round.Hinge;
+                    break;
                 case OzBigTanks.Mammoth: case OzBigTanks.Bizon: r.mode = Mode.Roof; r.crewScale = 0.62f; r.lid = true; break;   // 1.5 DV180 / DV181: the turret hatch, the heavy tank v2's commander size
                 case "missile_launcher": r.mode = Mode.Roof; r.crewScale = 0.62f; break;
                 case ZHovercraft.Type: r.mode = Mode.Seat; r.crewScale = .71f * OzHovercraftView.VisualGrow; r.visible = true; break;
                 case "jeep": r.mode = Mode.Seat; r.crewScale = 0.62f * JeepGrowNow(r); r.visible = true; break;   // x the seat's measured gain (SeatGrow; the further-back driver's own: BoardingView.JeepSeat.cs)
-                case "apc": r.mode = Mode.Door; r.rearDoor = true; r.crewScale = 0.85f; r.lid = true; break;                                                                                              
+                case "apc": r.mode = Mode.Door; r.rearDoor = true; r.crewScale = 0.85f; r.lid = true; break;                   // DV87: the roof hatch its lone driver comes up through (RoundHatch "apc")
                 case "crane": r.mode = Mode.Door; r.rearDoor = false; r.crewScale = 0.8f; r.lid = true; break;   // vehicles_nb_v1 NB24: the cab hatch driver (DV31)
                 case ZWorld.ShuttleType: r.mode = Mode.Door; r.rearDoor = true; r.crewScale = 1f; break;   // DV118: the shuttle's rear ramp (ShuttleRearDoor; the bay's own fit)
                 default:
-                    if (o.Kind == ZKind.Cannon) { r.mode = Mode.Cannon; r.seatKey = SeatKey(v, o); r.crewScale = 0.72f * SeatGrowOf(r.seatKey); r.visible = true; }                                                                                                   
+                    if (o.Kind == ZKind.Cannon) { r.mode = Mode.Cannon; r.seatKey = SeatKey(v, o); r.crewScale = 0.72f * SeatGrowOf(r.seatKey); r.visible = true; }   // 2 Nov: x the gun's measured gain (SeatGrow by SeatKey: the gun v2 its own seat, the gun v1 1)
                     else { r.mode = r.hatchTop ? Mode.Roof : r.driverSeat ? Mode.Seat : Mode.Door; r.crewScale = 0.72f; r.visible = r.mode == Mode.Seat; }
                     break;
             }
             if (r.mode == Mode.Seat && !r.driverSeat && !r.gunnerSeat) r.mode = Mode.Door;   // a jeep model without seats boards like a cab
             // imported models (no anchors): measured spots in the Model child's space
             r.model = v.transform.Find("Model"); if (!r.model) r.model = v.transform;
-                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                        
-                                                                                                                                        
+
+
+            // (top 0.24 m under the gun top) is hidden whenever the gun faces the camera. There he rides a raised perch over that chair
+            // (GunnerPerch: seat, deck, grips, CannonTurretYaw-local), head 0.8 m (x0.72) over the housing. Ground guns keep the chair.
             if (o.Type == "gun" && o.Kind == ZKind.Cannon && v.OnTower && r.turret && !OzGun.NoPerch(v) && GunnerPerch.Build(r.turret, v))   // 1.2 v2 units: v1 only (the gun v2's gunner sits in view on its own chair: View/OzGun.cs)
             { r.gunnerSeat = null; LegacyTowerPerch.seat = GunnerPerch.Seat; r.gen = LegacyTowerPerch; }       // task_damage_fire_fix EXTRA: raised seat
             if (Gen.TryGetValue(o.Type, out var ms) && !r.hatchTop && !r.gunnerSeat && !r.driverSeat)
@@ -398,65 +404,65 @@ namespace OpenZ
         static bool Is(string n, string key) => n == key || n.EndsWith("_" + key);
 
         // ------------------------------------------------------------------ electrobot_v1 (model track): the per-type crew fit
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                
-                                          
+        /// <summary>
+        /// A figure's size in a vehicle is the vehicle's crewScale x its type's fit. The Electrobot (1.13 x a grunt, big
+        /// triangle through the turret, the collar or the lid above the rim nor through the collar / roof beside the well, his visible
+        /// height at most 1.15 x the grunt's; the jeep: his head under the windscreen frame, only the hands on the wheel; the APC door.
+        /// Cannons, the crane cab and the MLRS roof: ElectrobotFitDefault, proven in Play (OpenZ/Electrobot: 5 Crew Fit Check).
+        /// Every other type: 1.</summary>
+
+
         public static readonly Dictionary<string, float> ElectrobotFit = new Dictionary<string, float>
         { { "light", 0.69f }, { "medium", 0.66f }, { ZMTank.Type, 0.69f }, { "heavy", 0.69f }, { OzBigTanks.Mammoth, 0.69f }, { OzBigTanks.Bizon, 0.69f }, { "jeep", 0.81f }, { "apc", 0.87f } };   // DV145 the medium tank (Sim/ZMTank.cs)
         public static float ElectrobotFitDefault = 0.87f;
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                         
-                                                                              
+
+        /// <summary>
+        /// Every robot type was measured seated in each of
+        /// howitzer's and missile cannon's seat kits): the largest size with no part through the seat, the console, the gun or the jeep (the
+        /// hands may hold the wheel / grips, the boots may stand in the jeep's footwell). <see cref="SeatGrow"/> raises the seat's crewScale by its
+        /// biggest type's gain; <see cref="SeatFit"/> gives each type its own share of that (at most 1, so a fit only ever shrinks over the last
+        /// two keys of a boarding, as the Electrobot's always did). In the jeep the bulky types (psycho, tough, pyro, sniper, laser) put the head
+        /// through the windscreen frame at today's size: theirs is the size where it clears. A type not listed keeps today's size. The gun v2's
+        /// gunner already touched its box and the gatling's console was modelled round the small gunner: both seats were redone so that every
+        /// type sits at 0.95 of his standing size (the Electrobot 0.90 on the gatling): GenSpots "gatling" and the seat key "gun_v2" (SeatKey).
+        /// The gun v1 and the hatch commanders (the round hatch's collar already holds them): unchanged.
+        /// Off (<see cref="SeatsV2"/> false) = the sizes as before.</summary>
         public static bool SeatsV2 = true;
         public static readonly Dictionary<string, float> SeatGrow = new Dictionary<string, float>
         { { "jeep", 1.1f }, { "gatling", 1.32f }, { "gun_v2", 1.32f }, { "howitzer", 1.16f }, { "missile_cannon", 1.08f } };
         public static readonly Dictionary<string, Dictionary<string, float>> SeatFit = new Dictionary<string, Dictionary<string, float>>
         {
             ["jeep"] = new Dictionary<string, float> { { "grunt", 1f }, { "psycho", 0.727f }, { "tough", 0.745f }, { "pyro", 0.764f }, { "sniper", 0.836f }, { "laser", 0.8f }, { "electrobot", 0.736f } },
-            ["gatling"] = new Dictionary<string, float> { { "grunt", 1f }, { "psycho", 1f }, { "tough", 1f }, { "pyro", 1f }, { "sniper", 1f }, { "laser", 1f }, { "electrobot", 0.947f } },                                                                                 
+            ["gatling"] = new Dictionary<string, float> { { "grunt", 1f }, { "psycho", 1f }, { "tough", 1f }, { "pyro", 1f }, { "sniper", 1f }, { "laser", 1f }, { "electrobot", 0.947f } },   // its redone seat (GenSpots "gatling"): 0.95 of standing, the Electrobot 0.90
             ["gun_v2"] = new Dictionary<string, float> { { "grunt", 1f }, { "psycho", 1f }, { "tough", 1f }, { "pyro", 1f }, { "sniper", 1f }, { "laser", 1f }, { "electrobot", 1f } },   // the gun v2's redone seat (SeatKey): 0.95 of standing, every type
-            ["howitzer"] = new Dictionary<string, float> { { "grunt", 0.99f }, { "psycho", 0.931f }, { "tough", 0.983f }, { "pyro", 0.914f }, { "sniper", 0.931f }, { "laser", 1f }, { "electrobot", 0.825f } },                                                                            
+            ["howitzer"] = new Dictionary<string, float> { { "grunt", 0.99f }, { "psycho", 0.931f }, { "tough", 0.983f }, { "pyro", 0.914f }, { "sniper", 0.931f }, { "laser", 1f }, { "electrobot", 0.825f } },   // howitzer_grunt 2 Nov: the grunt 0.99 (was 0.931), his place: SeatPlace
             ["missile_cannon"] = new Dictionary<string, float> { { "grunt", 1f }, { "psycho", 1f }, { "tough", 0.981f }, { "pyro", 0.981f }, { "sniper", 1f }, { "laser", 1f }, { "electrobot", 0.886f } },
         };
         static float SeatGrowOf(string type) => SeatsV2 && type != null && SeatGrow.TryGetValue(type, out var g) ? g : 1f;
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                                       
+        /// <summary>A cannon's key in <see cref="SeatGrow"/> / <see cref="SeatFit"/>: its type, but "gun_v2" for the gun v2's model (it shares the
+        /// sim type "gun" with the gun v1, whose seat and sizes stay as they were). The gun v2's own seat (a small steel pan on a strut behind its
+        /// box, part of its turret mesh; CannonGunnerSeat 0.16 m higher and 0.36 m further back: GunV2Seat.SeatYawLocal) takes every robot type at
+        /// 0.95 of his standing size, clear of the box, the barrel through its pitch, slide and kick and the base at every turret angle, on the
+        /// </summary>
         static string SeatKey(UnitView v, ZObject o) => OzGun.Is(o) && v && OzGun.Models.IsV2(v.transform) ? "gun_v2" : o.Type;
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                               
+        /// <summary>Where a robot type's hips sit on a cannon seat, moved from its socket (m, in the socket's parent space: on the gun v2 its
+        /// CannonTurretYaw, +z = the back, -z = toward the box). The BS-01 grunt, the gun v2's usual gunner, sits 8 cm closer to the box than
+        /// the socket, so the hand he holds out is on the box's back plate (about 1 cm off it) instead of 9 cm short of it; the seat pan
+        /// reaches 12 cm further forward under him (gun_v2.glb), so he still sits on it. The other types are bigger and already reach: they
+        /// keep the socket. A seat key or type not listed: no shift. Off with <see cref="SeatsV2"/>.</summary>
         public static readonly Dictionary<string, Dictionary<string, Vector3>> SeatPlace = new Dictionary<string, Dictionary<string, Vector3>>
         {
             ["gun_v2"] = new Dictionary<string, Vector3> { { "grunt", new Vector3(0f, 0f, -0.08f) } },
-                                                                                                                                                
             // and 4.7 cm higher on the howitzer's seat (TurretYaw space, +x toward the barrel, +y up): his fists on the two levers, not in the
-                                                                                                                            
+            // and 4.7 cm higher on the howitzer's seat (TurretYaw space, +x toward the barrel, +y up): his fists on the two levers, not in the
+
             ["howitzer"] = new Dictionary<string, Vector3> { { "grunt", new Vector3(-0.065f, 0.047f, 0f) } },
         };
-                                                                                                                                              
-                                                                                                                                                   
+        /// <summary>The world shift of figure <paramref name="go"/>'s hips from the cannon seat's socket (<see cref="SeatPlace"/>). It turns,
+        /// kicks and scales with the gun (a fort tower's gun is drawn x 0.72, so is the shift). Zero for every other rig, seat and type.</summary>
         static Vector3 SeatPlaceShift(Rig r, GameObject go)
         {
-                                                                                                                                                 
+            // howitzer_grunt 2 Nov: a seat kit on an imported gun's turret (GenSpots turretSeat, no GunnerSeat node: the howitzer) is a point in
             // its TurretYaw space carried by the turret's yaw only (CarriedSeatRaw): the shift turns and scales (a fort tower's gun x 0.72) with it
             if (SeatsV2 && r != null && r.mode == Mode.Cannon && r.seatKey != null && go && !r.gunnerSeat && r.seatOnTurret && r.turret && I
                 && SeatPlace.TryGetValue(r.seatKey, out var turretRow) && turretRow.TryGetValue(FigureType(go) ?? "grunt", out var turretD))
@@ -478,7 +484,7 @@ namespace OpenZ
         {
             if (r == null || r.obj == null) return 1f;
             string key = r.seatKey ?? r.obj.Type;                                                             // the seat's key (SeatKey: the gun v2 its own, every other rig its unit type)
-            if (SeatsV2 && SeatFit.TryGetValue(key, out var seat))                                                                                                                               
+            if (SeatsV2 && SeatFit.TryGetValue(key, out var seat))                                             // 2 Nov: the seat's measured share per type (the BS-01 grunt has no RobotV3 type)
             {
                 string t = type ?? "grunt";                                                                     // no RobotV3 = the BS-01 grunt (EvilZod sits in none of these seats); not r.crewType: it can still name the last crew while a new one boards
                 return seat.TryGetValue(t, out var s) ? s : 1f / SeatGrowOf(key);                               // a type not measured keeps today's size
@@ -488,13 +494,12 @@ namespace OpenZ
         }
         static float CrewFit(Rig r, GameObject go) => r?.obj != null && r.obj.IsHovercraft ? JeepSeatOf(go).fit : HatchGruntFit(r, go, out float hg) ? hg : JeepFit(r, go, out float jf) ? jf : CrewFit(r, FigureType(go));   // the jeep driver: his type's share (BoardingView.JeepSeat.cs); row 54: the grunt in a tank's top hatch (BoardingView.HatchGrunt.cs)
         static float CrewStow(Rig r, GameObject go) =>
-            FigureType(go) == "electrobot" && r != null && r.obj != null && (r.mode == Mode.Seat || r.mode == Mode.Cannon) && (r.obj.IsHovercraft || ElectrobotStowIn.Contains(r.obj.Type)) ? 1f : 0f;
-                                                                                                                                          
-                                                                                                                                                
-        static string CommanderClip(Rig r, bool engaged) => FigureType(r.crew) == "electrobot" ? ElectroHatchClip : engaged ? "shooting" : "idle";
+            FigureType(go) == "electrobot" && r != null && r.obj != null && (r.mode == Mode.Seat || r.mode == Mode.Cannon) && ElectrobotStowIn.Contains(r.obj.Type) ? 1f : 0f;
+        /// <summary>The hatch commander's clip: the Electrobot rests his forearms on the collar (electro_hatch, no gun shown).</summary>
+        static string CommanderClip(Rig r, bool engaged) => FigureType(r.crew) == "electrobot" ? "electro_hatch" : engaged ? "shooting" : "idle";
         static float FitWindow(float from, float to) => Mathf.Abs(to - from) * 1.5f / (FitMaxPerFrame * 60f);   // SmoothStep's peak slope 1.5
 
-                                                                                                                                               
+        /// <summary>BuildEnter: 1 -> fit over the last two keys (ladder top to the hatch drop, the hop into the seat, the cab door).</summary>
         void FitEnter(Ghost g)
         {
             var r = g.rig; float fit = CrewFit(r, g.go); var keys = g.keys; int n = keys.Count;
@@ -505,7 +510,7 @@ namespace OpenZ
             g.stowA = 0f; g.stowB = CrewStow(r, g.go);
         }
 
-                                                                                                                                               
+        /// <summary>BuildExit: fit -> 1 over the first two keys after the seat / hatch (append: the preview's way out after backAt).</summary>
         void FitExit(Ghost g, bool append, int k0)
         {
             var r = g.rig; float fit = CrewFit(r, g.go); var keys = g.keys;
@@ -755,9 +760,9 @@ namespace OpenZ
             return new Vector3(c.x + sx * (r.box.extents.x + margin), 0, c.z + z);
         }
 
-                                                                                                                              
-                                                                                                                            
-                                                                          
+        /// <summary>
+        /// y = 0, 0.45 m outside the footprint) a straight walk from a to b has to pass, shortest way round; empty when the
+        /// way is clear or one end stands inside the footprint.</summary>
         List<Vector3> Around(Rig r, Vector3 aWorld, Vector3 bWorld)
         {
             var res = new List<Vector3>();
@@ -1092,7 +1097,7 @@ namespace OpenZ
         // ------------------------------------------------------------------ task_apc_rear_door: the ramp path
         public const float ApcWalk = 1.5f, ApcGap = 0.55f, ApcEnterBudget = 3.4f, ApcExitBudget = 3.2f;
         static readonly Dictionary<string, float> apcFit = new Dictionary<string, float>();
-                                                                                                                         
+        /// <summary>Per robot type: height at full size (m) and the scale that fits it in the bay (proof log).</summary>
         public static readonly Dictionary<string, Vector2> ApcFitLog = new Dictionary<string, Vector2>();
 
         /// <summary>The scale (x the robot's own) that makes this type ApcRearDoor.FitHeight tall: through the 1.45 m doorway and
@@ -1289,7 +1294,7 @@ namespace OpenZ
             // down, the ragdoll would drop through the roof into the fort); ground guns as before
             bool tower = Tower(r) && r.view.TowerFort;
             var from = tower ? r.view.TowerFort.position : r.root.position; float reach = tower ? 8f : 0f;
-            if (r.crew) { var c = r.crew; r.crew = null; 
+            if (r.crew) { var c = r.crew; r.crew = null;
                 bool openSeat=OzFpsFeel.Features(r.obj) && r.mode==Mode.Seat && (r.obj.IsHovercraft || r.obj.Type=="jeep");
                 if(c.activeSelf) Fling(c, from, 2.4f, r.crewBase, reach, openSeat); else Destroy(c); }
             foreach (var g in ghosts) if (g.rig == r && g.enter && !g.demo && !g.done && g.go) { var go = g.go; g.go = null; EndGhost(g, true); Fling(go, from, 2.4f, g.baseScale, reach); }
@@ -1507,9 +1512,9 @@ namespace OpenZ
                 if (r.crewPop > 0f) r.hatchWant = true;
                 if (r.crew)
                 {
-                                                                          
-                                                                          
-                                                                          
+
+
+
                 bool dyingAtEye=r.obj.Destroyed && OzFpsFeel.BreakDelay(r.obj)>0f;
                 bool vis = r.crewPop > 0.001f && !dyingAtEye;
                     if (r.crew.activeSelf != vis)
@@ -1551,13 +1556,12 @@ namespace OpenZ
             if (!go) return;
             r.crew = go; r.crewAnim = go.GetComponentInChildren<Animator>(); r.crewWeapon = FindWeapon(go); r.crewHips = FindHips(go); r.crewSkin = go.GetComponentInChildren<SkinnedMeshRenderer>(true);
             r.crewBase = go.transform.localScale.x; r.crewClip = null; r.crewPop = 0f; r.everCrewed = true;   // crews_v1: everCrewed
-            if (r.crewWeapon) r.crewWeapon.gameObject.SetActive(!r.visible && CrewGunShown(r, go));                                                                                                                                                                                      
+            if (r.crewWeapon) r.crewWeapon.gameObject.SetActive(!r.visible && FigureType(go) != "electrobot");   // the lid commander shoots (electrobot_v1: the
                                                                                                            // Electrobot shows no gun in a hatch: at his hip it would hang through the turret)
             if (r.lid)
             {   // ui_combat_v1 hatch commander: the gun in both hands along his aim (WeaponHold), body heights for the pop-out
                 r.crewHold = WeaponHold.Attach(go);
-                if (OzRobotStyle.Applied(go)) OzRobotHold98.Attach(go, r.crewType);
-                r.crewMuzzle = HatchMuzzle(go);
+                r.crewMuzzle = FindMuzzle(go);
                 r.cmdHips = -1f; MeasureCommander(r);
                 r.crewKey = CrewKey(r); r.crewAimSet = false; r.kick = 0f; r.shotAt = -1f;
             }
@@ -1586,12 +1590,12 @@ namespace OpenZ
 
         /// <summary>hatch_v1: the ONE decision point for the hatch driver popping out (view only: reads the sim lid state, never
         /// writes sim state; the deterministic sim is untouched). Extra view guards (e.g. veteran crews stay buttoned up) go here.</summary>
-        bool ShowHatchDriver(ZObject v) => v != null && (v.LidOpen || v.CraneGunUp || v.Resting || v.ApcDriverUp) && (!VeteranMarks.ButtonedUp(v) || v.BigTankUpHeld || VeteranCraneUp(v));   // vehicles_nb_v1 NB24: + the crane's driver while he shoots back (DV31); veterancy_v1 DV12: veterans stay inside; DV87: + the APC's lone driver while it fights   // 1.5 DV211 (kit bizon_mammoth_driver_up_r7): a veteran driver of a Mammoth / Bizon is up while it fights like any other (Sim/ZObject.BigTankUp.cs)
+        bool ShowHatchDriver(ZObject v) => v != null && (v.LidOpen || v.CraneGunUp || v.Resting || v.ApcDriverUp) && (!VeteranMarks.ButtonedUp(v) || v.BigTankUpHeld);   // vehicles_nb_v1 NB24: + the crane's driver while he shoots back (DV31); veterancy_v1 DV12: veterans stay inside; DV87: + the APC's lone driver while it fights   // 1.5 DV211 (kit bizon_mammoth_driver_up_r7): a veteran driver of a Mammoth / Bizon is up while it fights like any other (Sim/ZObject.BigTankUp.cs)
 
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                     
-                                                                            
+
+        /// <summary>ui_combat_v1 hatch commander (Zod ZVehicle::RenderLid, zvehicle.cpp:268-330: the "tank_fire" robot sprite over
+        /// and shoulders (commanderCut); he faces and aims at the vehicle's target while engaged (else along the barrel), kicks back
+        /// on each of his shots and jolts when the driver is hit.</summary>
         void PlaceCommander(Rig r, float dt)
         {
             float s = r.crewBase * r.crewScale * CrewFit(r, r.crew); var up = r.root.up;                   // electrobot_v1: the type's crew fit
@@ -1615,10 +1619,21 @@ namespace OpenZ
             if (r.kick > 0f) shown += (r.crewAim * Vector3.forward) * (0.07f * s * r.kick * r.kick);          // recoil: back, away from the aim
             t.position = Vector3.Lerp(hidden, shown, Mathf.SmoothStep(0, 1, r.crewPop));
             HatchGruntPlaceUp(r, t, ref shown, s);                                                           // row 54: the grunt in a tank's top hatch, up (View/BoardingView.HatchGrunt.cs)
-            LightV2HatchClear(r, t, up, shown, LightV2GunReady(r, engaged));   // 1.6 kit rules16_driver_guns check round: a resting light v2 driver holds his gun (View/BoardingView.DriverGuns.cs)                                                     // 1.2 light tank v2: the driver's arms, lift and weapon (View/BoardingView.LightV2Hatch.cs)
+            LightV2HatchClear(r, t, up, shown, engaged);                                                     // 1.2 light tank v2: the driver's arms, lift and weapon (View/BoardingView.LightV2Hatch.cs)
             HatchGruntPlaceSide(r, t, s);                                                                    // row 54: and sideways, after the light tank v2's arms-in centring
+            if ((r.obj.UsesHeavy1996 || r.obj.Type == ZFlameTank.Type) && r.turret && r.crewWeapon && r.crewWeapon.gameObject.activeSelf)
+            {
+                bool raised = r.crewPop >= .999f && engaged;
+                if (r.crewHold) r.crewHold.AimHatchArm = raised && r.crewType == "laser";
+                if (!r.hatchWeapon || r.hatchWeapon.transform != t)
+                {
+                    r.hatchWeapon = t.gameObject.AddComponent<HatchWeaponClearance>();
+                    r.hatchWeapon.Bind(r.turret, r.crewWeapon);
+                }
+                r.hatchWeapon.Pose(raised);
+            }
             Band(r.crewSkin, t, r.crewHips, s);
-            Play(r.crewAnim, ref r.crewClip, LightV2Clip(r, CommanderClip(r, LightV2GunReady(r, engaged))), 1f, 0.15f);          // electrobot_v1: his forearms on the collar; 1.2 light tank v2: idle once his arms are in
+            Play(r.crewAnim, ref r.crewClip, LightV2Clip(r, CommanderClip(r, engaged)), 1f, 0.15f);          // electrobot_v1: his forearms on the collar; 1.2 light tank v2: idle once his arms are in
         }
 
         /// <summary>Hips, shoulder-joint and helmet-top heights of the crew figure above its root, in its own (unscaled) units: the
@@ -1682,7 +1697,7 @@ namespace OpenZ
             if (r.shotAt > 0f && Time.time >= r.shotAt) { r.shotAt = -1f; CommanderShot(r); }
         }
 
-                                                                                                                                         
+        /// <summary></summary>
         public static int CommanderShots, CommanderRockets, CommanderRocketsLanded, CommanderFlames, CommanderLasers, Latches;
         /// <summary>bundle_main_E BS1: the latch clack when a vehicle's hatch / door locks shut and when it unlocks for the EXIT
         /// (the Tiger-style breech clank takes, pitched up a little: a lighter lock bolt).</summary>
@@ -1719,15 +1734,15 @@ namespace OpenZ
             CommanderRocketsLanded++;
         }
 
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                            
+        /// <summary>
+        /// bazooka rocket (back-blast, launch + flight roar, a small blast), the Pyro a flame burst (short range), the Laser his green
+        /// beam with its zip and zap; the others a muzzle flash. All a little quieter than the vehicle's own gun.</summary>
+
         void CommanderShot(Rig r)
         {
             if(OzFpsView.Mounted(r.obj.Id))return;
             var t = r.obj.AttackObject;
-            if (r.crewWeapon && !r.crewWeapon.gameObject.activeSelf) return;                               // electrobot_v1: a commander without his gun
+            if (r.crewWeapon && (!r.crewWeapon.gameObject.activeSelf || (r.hatchWeapon && r.hatchWeapon.Hidden))) return;
             if (t == null || t.Destroyed || !r.crew || !r.crew.activeInHierarchy) return;
             if (!r.crewMuzzle) r.crewMuzzle = FindMuzzle(r.crew);
             float s = r.crewBase * r.crewScale * CrewFit(r, r.crew);
@@ -1838,7 +1853,7 @@ namespace OpenZ
             var seatW = MP(r, r.gen.seat);
             if (r.gen.ground > 0f)
             {   // crews_v2 howitzer: on the ground `ground` m from the turret pivot, along the measured spot's bearing (clear of the base
-                                                                                          
+                // plate and the turret at all 72 turret angles: tools/howitzer_ground.py)
                 var pv = r.root.InverseTransformPoint(r.turret.position); var sl = r.root.InverseTransformPoint(seatW);
                 var dg = new Vector3(sl.x - pv.x, 0f, sl.z - pv.z); dg = dg.sqrMagnitude > 1e-6f ? dg.normalized : Vector3.left;
                 seatW = r.root.TransformPoint(new Vector3(pv.x, 0f, pv.z) + dg * r.gen.ground);
@@ -1860,12 +1875,12 @@ namespace OpenZ
         /// (sampled), else on the mount / pad of a tower gun, else on the ground beside the gun.</summary>
         Vector3 CarriedSeatRaw(Rig r)
         {
-            var w = TurretYawPoint(r, r.seatInTurret);                                                                                                 
+            var w = TurretYawPoint(r, r.seatInTurret);
             if (r.groundStand) return OnSurface(r, w);                                                     // crews_v2: howitzer gunner on the ground / tower top
             if (!r.standGunner || !r.baseT) return w;
             var l = r.baseT.InverseTransformPoint(w);
             if (r.baseTop != null)
-            {                                                                                                                                
+            {
                 // the plate's edge and his feet flipped between the plate and the ground every few frames. The spot now slides in toward
                 // the turret's axis until BOTH boots (0.18 m either side) stand on the plate: one stable footing per bearing.
                 var c = r.turretRestInit && r.turret && r.turret.parent ? r.baseT.InverseTransformPoint(r.turret.parent.TransformPoint(r.turretRestPos)) : Vector3.zero;
@@ -1882,10 +1897,10 @@ namespace OpenZ
             return OnSurface(r, w);                                                                        // off the plate
         }
 
-                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                          
+        /// <summary>
+        /// missile-cannon gunner drifted 6-45 cm per 0.5 s while his turret stood, the gatling's 5-7 cm): the carried seat followed the
+        /// turret node's FULL transform, so every recoil kick and pitch jolt threw the gunner around. The seat now turns with the
+        /// turret's yaw only, about the node's rest pivot: still exactly the old point at rest.</summary>
         Vector3 TurretYawPoint(Rig r, Vector3 local)
         {
             var t = r.turret; var p = t ? t.parent : null;
@@ -1907,7 +1922,7 @@ namespace OpenZ
                 var c = MountCentre(r); var d = w - c; d.y = 0f;
                 if (d.magnitude <= TowerMounts.MountRadius) { w.y = c.y; return w; }
                 float best = float.NegativeInfinity;                                                       // the highest fort surface under the boot footprint:
-                for (int k = 0; k < 5; k++)                                                                                                                             
+                for (int k = 0; k < 5; k++)                                                                // never sunk into the dome's slope (tools/check_crews_v2.py)
                 {
                     var q = w + (k == 0 ? Vector3.zero : Quaternion.Euler(0f, k * 90f, 0f) * new Vector3(0.15f, 0f, 0f));
                     if (TowerMounts.FortSurface(r.view.TowerFort, q, c.y + 0.3f, out var fy)) best = Mathf.Max(best, fy);
@@ -1978,11 +1993,11 @@ namespace OpenZ
             g.fitA = g.fitB = CrewFit(r, g.go); g.fitT0 = 0f; g.fitT1 = -1f; g.stowA = g.stowB = CrewStow(r, g.go);   // electrobot_v1: already fitted
         }
 
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                 
-                                                                                                                              
+        /// <summary>
+        /// A cannon's seated / standing gunner is a child of the yaw node UnitAim turns (TurretYaw on the imported
+        /// whatever order the scripts run in; his local seat offset stays (PlaceSeated re-poses him from the turret-space seat).
+        /// Unparent() puts him back under OZ_BoardingCrew before a snipe / death fling or when he gets up to leave.</summary>
+
         void HoldOnTurret(Rig r, Transform t)
         {
             var holder = r.mode == Mode.Cannon && r.turret ? r.turret : null;
@@ -1996,8 +2011,8 @@ namespace OpenZ
             SyncCrewPaint(r);
         }
 
-                                                                                                                                  
-                                                                                                          
+        /// <summary>The gun's TeamPaint paints every renderer under it (the parented gunner too) whenever its owner or char level
+        /// changes: the gunner gets his own paint back at once (his colours never change here).</summary>
         void SyncCrewPaint(Rig r)
         {
             if (!r.gunPaint || !r.crewPaint) return;

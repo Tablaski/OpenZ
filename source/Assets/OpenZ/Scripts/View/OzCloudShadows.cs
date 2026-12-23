@@ -5,38 +5,38 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                     
-                            
-                                                                                                                                         
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                          
-                                                                                                                                                 
-                                                         
-                                                                                                                                             
-                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                               
-                                            
-                                                                                                                                          
-                                                                                                                                      
-               
-                                                                                                                      
-                  
+
+    /// <summary>
+    /// Version 1.5 cloud shadows: soft, slow shadow patches of clouds sliding over the ground, as in the classic RTS games. 1.5 kit
+    /// 1.5 m/s) measured right but could not be seen; now several soft patches are on screen at once at the RTS camera (about 3 in a view, 20 to
+    /// 45 m across, edges fading over about 9 m), sunlit sand under a cloud's core is about 30 % darker at noon (the Play check's band: 22 to
+    /// 38 %), and a patch crosses the screen in about 45 s. Ground already in a cast shadow, every lamp, the sky light, emission, lava glow and
+    /// the fog of war are unchanged; units, vehicles, guns, buildings and map items take a smaller share (<see cref="UnitShare"/>), so the light
+    /// on a unit under a cloud matches the ground around it a little without making it hard to read.
+    /// <list type="bullet">
+    /// <item>Drawing: the ground shaders (OpenZ/Sand: L02, L07, L17; OpenZ/JungleGround: L16) and the environment class of OpenZ/TeamLit
+    /// (rocks, cliffs, the map-edge skirts, bridges, trees, palette props) read one tiling cloud picture (Resources/OpenZ/FX/OzCloudShadow.png)
+    /// twice, at two sizes and two drifts, through Shaders/OzCloudShadow.hlsl. TeamLit's other classes (units, vehicles, guns, buildings, map
+    /// items) take <see cref="UnitShare"/> of it (cloud_shadows_visible); water is never touched. The Unit editor's floor
+    /// (Resources/OpenZ/UnitEditor/OzUeFloor.shader) takes it on its two light floors (Desert dunes, Snow field) only. No keyword, no new shader
+    /// variant, no material change: globals only.</item>
+    /// <item>This component writes those globals every frame (LateUpdate) while a level with a row in <see cref="Rows"/> plays, and puts the
+    /// strength back to 0 when it goes (the menu, the Unit editor, a level without a row: the shaders read nothing then).</item>
+    /// <item>Strength now = the row's strength x (1 - NightGrade.NightK) (none at night: the moon's light keeps its shadows only) x (1 - the
+    /// rain: none under a shower, the sky is overcast) x <see cref="Master"/>. Wind: the fog of war's wind (OzFogOfWar.WindDeg), so both kinds
+    /// of cloud travel the same way.</item>
+    /// <item>Off switches (no menu row): PlayerPrefs <see cref="PrefKey"/> = 0 (read at the level start; nothing writes it), the player's
+    /// command line <c>-oz-clouds off</c> (the frame rate bench's A / B run), <see cref="Master"/> = 0 (checks, this session).</item>
+    /// </list>
+    /// Boot: by itself after every scene load in Play (as OzFogOfWar), on the ZGame object of a level that has a row.
+    /// </summary>
     public sealed class OzCloudShadows : MonoBehaviour
     {
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                               
-                                                                                                                                              
-                                                                                                         
+        /// <summary>One level's clouds. Strength: the share of the direct sun a full cloud takes (0 = none; the Unit editor's floor: the share of
+        /// its colour). Threshold / Softness: the shader's cover cut on the two-layer field (0.57 / 0.32 cover about 40 % of the ground, edges
+        /// fading over about 9 m at the 200 m tile: tools/sim_cloud_field.py of kit cloud_shadows_visible). TileA / TileB: the
+        /// picture's size on the ground (m) of the two layers; WeightB: layer B's share; SpeedA / SpeedB (m/s) and TurnB (deg, layer B's wind
+        /// turned from the main wind): two drifts, so the shapes slowly change as they travel.</summary>
         public struct Row
         {
             public string Level;
@@ -53,13 +53,13 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                        
-                                                                                                                                                  
-                                                                                                                                                 
-                                                     
-                                                                                                                                               
-                                                                                                                                                  
-                                                                                                                                                     
+        /// <summary>Every level with cloud shadows (all four are outdoor levels with a day; at night and in rain the clouds fade out by
+        /// themselves) and the Unit editor's playground (UE: on its two light floors only, Desert dunes and Snow field; the dark floors are night
+        /// sky graphics without a sun). A level without a row has none: the menu, the intro, any level added later until it gets its own row (an
+        /// indoor or space level stays without one).
+        /// cloud_shadows_visible strengths: measured in Play on 9 Nov (cloud_shadows' check), screen darkening under a full cloud = 0.41 x the
+        /// strength on L02 sand, 0.45 x on L16; aimed at about 30 % (the band 22 to 38 %): L02 0.40 -> 0.72, L16 0.38 -> 0.66, L07 / L17 (not yet
+        /// measured, the L02 factor assumed) 0.35 -> 0.70. If the Play check's NOON row is out of band: strength x (30 / measured %) once.</summary>
         public static readonly Row[] Rows =
         {
             new Row("L03", 0.72f),
@@ -71,11 +71,11 @@ namespace OpenZ
             new Row(OzUnitEditor.LevelId, 0.28f),                   // the Unit editor: its floor is darkened directly (no sun term), light floors only
         };
 
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                           
-                                                                                                                                                      
-                                                                                                                                                                 
+
+        /// <summary>cloud_shadows_visible: the share of a cloud that TeamLit's units, vehicles, guns, buildings and map items take (the ground
+        /// takes 1), written to _OzCloudA.y. Under a full L02 cloud a unit's sunlit side is about 12 % darker: the same light as the ground
+        /// around it, still clearly readable. 0 = the units are never touched (cloud_shadows' first rule).
+        /// everything under it): 0.85, so buildings, decor items, vehicles and units darken almost like the ground (about 24 % under a full L02 core).</summary>
         public static float UnitShare = 0.85f;
 
         public const string TexRes = "OpenZ/FX/OzCloudShadow", PrefKey = "oz_cloud_shadows", Arg = "-oz-clouds";
@@ -83,7 +83,7 @@ namespace OpenZ
         /// <summary>The rotation of layer B's frame in the shader (OzCloudShadow.hlsl: cos, sin of 37 deg); its drift is given in that frame.</summary>
         const float CosB = 0.79864f, SinB = 0.60181f;
 
-                                                                                                                             
+        /// <summary>Checks: a multiplier on the strength this session (0 = off, 1 = as the row says). Never saved.</summary>
         public static float Master = 1f;
         /// <summary>Checks: the drift stops (frames before / after at the same cloud spot). Never saved.</summary>
         public static bool Freeze;
@@ -170,7 +170,7 @@ namespace OpenZ
 
         void LateUpdate()
         {
-            if (!tex || Now.Strength <= 0f || ArgOff || PrefOff || OzFogOfWar.Wanted) { Write(0f); return; }                                                                                                                                       
+            if (!tex || Now.Strength <= 0f || ArgOff || PrefOff || OzFogOfWar.Wanted) { Write(0f); return; }
             if (!Freeze)
             {
                 float dt = Time.deltaTime;

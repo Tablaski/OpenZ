@@ -6,33 +6,95 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                    
-                                       
-                                                                                   
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                    
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                          
-                       
-                                                                                                                                         
-                                                                                          
-                                                                                                                                       
-                                                                                                           
-                                                                                                                                         
-                                                                                                                                             
-                  
+
+
+    /// <summary>
+    /// (-45: PointerOverUi of this frame) and before PlayerInput (0), which keeps the game's picking and orders (both teams through
+    /// View/PlayerInput.BothSides.cs):
+    ///  * the field input is held off while placing by click (OzUePick.HoldInput);
+    ///  * the hover (any unit, flag, obstacle or grenade crate under the pointer; a squad member = its leader; nothing over a panel);
+    ///  * a right click with NOTHING picked: on a unit it picks it (its inspector opens; that release gives no order), on a flag, an
+    ///  * a right click with units picked = the game's order; the hint toasts of the prototype where the game gives no order: a plain
+    ///    right-click on the obstacle ("CTRL + RIGHT-CLICK ATTACKS THE OBSTACLE", the units walk to it; armed units without explosives,
+    ///    plain or with Ctrl: "ONLY EXPLOSIVES HURT THE OBSTACLE: ...", the game's rule for map items), on empty hardware with no robot
+    ///    picked ("ONLY ROBOTS CLIMB IN. CTRL + RIGHT-CLICK ATTACKS IT"), a forced attack no picked unit can make ("THE PICKED UNITS HAVE
+    ///    NO WEAPON");
+    ///  * a left click on a flag, an obstacle or empty hardware (it picks no unit) shows that object; on empty ground: back to the list;
+    ///  * a box that picked more than one unit: "N UNITS SELECTED. DELETE REMOVES THEM.";
+    ///  * this frame's sim events (before CombatView clears them): "BLUE TOOK THE FLAG( FROM RED)", "BLUE GRUNT CLIMBED INTO THE LIGHT
+    ///    TANK", "OBSTACLE DESTROYED", "EMPTY LIGHT TANK DESTROYED", the flags' take counts, FieldChanged;
+    ///  * LateUpdate (after PlayerInput): the inspector follows the selection, then OzUePick.Changed / OzUePlayground.FieldChanged once.
+    /// Esc closers (OzUeKeys, after every module built): EscUnpick (70) unpicks, EscObject (60) leaves the flag / obstacle / empty hardware.
+    /// </summary>
     [DefaultExecutionOrder(-38)]
     public sealed class OzUeField : MonoBehaviour
     {
-                                                                                                                                  
+        /// <summary>Proof counters: units picked by a right click, objects shown by a click, hint toasts, event toasts.</summary>
         public static int RightPicks, ObjectClicks, Hints, EventToasts;
 
         OzUnitEditor ed;
+        ZObject liftCandidate;
+        bool lifting;
+        bool suppressRightRelease;
+        readonly List<ZObject> lifted = new List<ZObject>();
+        readonly List<Vector2Int> liftOffsets = new List<Vector2Int>();
+
+        bool TestingPointer(Mouse m, Keyboard kb, PlayerInput input, Vector2 mp, bool overUi)
+        {
+            var panel = OzBehaviorPanel.I;
+            if (panel && panel.RespawnPointTeam != Team.Neutral)
+            {
+                input.enabled = false; heldByUs = true;
+                if (m.rightButton.wasPressedThisFrame)
+                { suppressRightRelease = true; panel.FinishRespawnPoint(); return true; }
+                if (m.leftButton.wasPressedThisFrame && !overUi && OzUePlaceDriver.FloorPoint(ed, mp, out var p))
+                {
+                    var px = ZGame.WorldToPx(p);
+                    if (W.UnitTesting.SetRespawnPoint(panel.RespawnPointTeam, px.x, px.y))
+                    { panel.FinishRespawnPoint(); OzUeToast.Show("RESPAWN POINT SET"); }
+                    else OzUeToast.Show("CHOOSE CLEAR GROUND INSIDE THE FIELD");
+                }
+                return true;
+            }
+            if (m.leftButton.wasPressedThisFrame && !overUi && !OzUePick.InputHeld && OzUePick.Hover != null && OzUePick.Hover.IsUnit)
+            {
+                liftCandidate = OzUePick.Hover; leftDownAt = mp;
+                OzUePick.HoldInput(this, true);
+            }
+            if (liftCandidate == null) return false;
+            if (liftCandidate.Destroyed || W.Get(liftCandidate.Id) != liftCandidate) { ReleaseLift(); return true; }
+            input.enabled = false; heldByUs = true;
+            if (!lifting && (mp - leftDownAt).sqrMagnitude > PlayerInput.BoxSqr)
+            {
+                lifting = true; lifted.Add(liftCandidate); lifted.AddRange(liftCandidate.Minions);
+                foreach (var o in lifted)
+                {
+                    liftOffsets.Add(new Vector2Int(o.CenterX - liftCandidate.CenterX, o.CenterY - liftCandidate.CenterY));
+                    W.UnitTesting.Hold(o, true);
+                }
+            }
+            if (lifting && !overUi && OzUePlaceDriver.FloorPoint(ed, mp, out var ground))
+            {
+                var px = ZGame.WorldToPx(ground);
+                bool valid = true;
+                for (int i = 0; i < lifted.Count; i++)
+                    if (!W.UnitTesting.CanPlace(lifted[i], px.x + liftOffsets[i].x, px.y + liftOffsets[i].y)) valid = false;
+                if (valid) for (int i = 0; i < lifted.Count; i++)
+                    lifted[i].SetCords(px.x + liftOffsets[i].x - lifted[i].WidthPix / 2, px.y + liftOffsets[i].y - lifted[i].HeightPix / 2);
+            }
+            if (!m.leftButton.isPressed || !Application.isFocused || OzUeHooks.AnyModal)
+            {
+                if (!lifting && !overUi) OzUePick.Pick(new[] { liftCandidate }, kb != null && kb.shiftKey.isPressed);
+                ReleaseLift();
+            }
+            return true;
+        }
+        void ReleaseLift()
+        {
+            foreach (var o in lifted) W?.UnitTesting?.Hold(o, false);
+            lifted.Clear(); liftOffsets.Clear(); liftCandidate = null; lifting = false;
+            OzUePick.HoldInput(this, false);
+        }
         bool heldByUs;
         Vector2 rightDownAt, leftDownAt; bool rightOnField, leftOnField, leftWasDown;
         int leftReleaseFrame = -1; bool leftReleaseDrag; ZObject leftReleaseHover;
@@ -45,12 +107,20 @@ namespace OpenZ
 
         void OnDestroy()
         {
+            ReleaseLift();
             OzUnitEditor.UiReady -= RegisterEsc;
             if (heldByUs && ed && ed.Input) ed.Input.enabled = true;
         }
 
         void RegisterEsc()
         {
+            OzUeKeys.OnEsc(115, () =>
+            {
+                if (OzBehaviorPanel.I && OzBehaviorPanel.I.RespawnPointTeam != Team.Neutral)
+                { OzBehaviorPanel.I.FinishRespawnPoint(); return true; }
+                if (liftCandidate == null) return false;
+                ReleaseLift(); return true;
+            });
             OzUeKeys.OnEsc(OzUeKeys.EscUnpick, () =>
             {
                 var i = ed ? ed.Input : null;
@@ -74,11 +144,14 @@ namespace OpenZ
             // click-to-place owns the mouse: PlayerInput stays off (re-enabled in LateUpdate, after the HUD's own gating)
             if (OzUePick.InputHeld) { input.enabled = false; heldByUs = true; }
             var m = Mouse.current; var kb = Keyboard.current; var hud = OpenZHud.I;
-            if (m == null) return;
-            if (OzFpsView.On) { OzUePick.Hover = null; leftOnField = rightOnField = false; ScanEvents(w); return; }   // 1.5 fps_in_ue: the view's clicks are its own (fire); the sim events still go to the toasts
+            if (m == null) { ReleaseLift(); return; }
+            if (suppressRightRelease && m.rightButton.wasReleasedThisFrame)
+            { suppressRightRelease = false; rightOnField = false; OzUeHooks.RightPickFrame = Time.frameCount; }
+            if (OzFpsView.On) { ReleaseLift(); OzUePick.Hover = null; leftOnField = rightOnField = false; ScanEvents(w); return; }   // 1.5 fps_in_ue: the view's clicks are its own (fire); the sim events still go to the toasts
             Vector2 mp = m.position.ReadValue();
             bool overUi = (hud && (hud.PointerOverUi || hud.Modal)) || OzUeHooks.AnyModal || mp.x < 0f || mp.y < 0f || mp.x > Screen.width || mp.y > Screen.height;
             OzUePick.Hover = overUi ? null : HoverAt(input, w, mp);
+            if (TestingPointer(m, kb, input, mp, overUi)) return;
             bool placing = OzUePick.InputHeld;
             ScanEvents(w);
 
@@ -91,12 +164,12 @@ namespace OpenZ
                 leftReleaseHover = OzUePick.Hover;
             }
 
-                                                                                                                                    
+            // ---- right button: a click (no drag) picks with nothing picked; with units picked the game orders, the hints are ours
             if (m.rightButton.wasPressedThisFrame) { rightOnField = !overUi && !placing; rightDownAt = mp; }
             if (m.rightButton.wasReleasedThisFrame && rightOnField)
             {
-                rightOnField = false;                                                                                                                                                                                                
-                if (!overUi && !placing) RightClick(input, w, kb);
+                rightOnField = false;
+                if (!overUi && !placing && OzRightDrag.Click(m, OzRightDrag.SiteOrders)) RightClick(input, w, kb);
             }
         }
 
@@ -126,7 +199,7 @@ namespace OpenZ
                 if (u.Kind == ZKind.Robot) anyRobot = true;
             }
             if (OzUePlayground.IsObstacle(h))
-            {                                                                                                                                 
+            {   // the game's rule for map items (CanAttackObject): only explosives hurt the obstacle, so armed units without them are told so
                 if (anyArmed && !anyBlast) Hint(ExplosivesOnly);
                 else if (!ctrl) Hint(OzUePlayground.IsBox(h) ? "CTRL + RIGHT-CLICK ATTACKS THE BOX" : "CTRL + RIGHT-CLICK ATTACKS THE OBSTACLE");   // 1.5 ue_boxes
                 else if (!anyArmed) Hint("THE PICKED UNITS HAVE NO WEAPON");
@@ -148,25 +221,25 @@ namespace OpenZ
         /// <summary>A flag, an obstacle, empty hardware or a grenade crate shown in the STATS box by a click on the field: the click sound, as a
         /// dock tile's (every visible action has a sound).</summary>
         public const string ObjectClickSound = "ui_click";
-                                                                                                                                                          
+        /// <summary>The hint when the picked units are armed but none has explosives (rifles, machine guns, flames, lasers, the lightning gun).</summary>
         public const string ExplosivesOnly = "ONLY EXPLOSIVES HURT THE OBSTACLE: TOUGHS, TANKS, MECHS, MLRS, CANNONS";
         public const string PlatformExplosivesOnly = "ONLY EXPLOSIVES HURT A PLATFORM: TOUGHS, TANKS, MECHS, MLRS, CANNONS";
 
-                                                                                                                 
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                             
+        // ------------------------------------------------------------------------------------------------ hover
+        /// <summary>1.3 item 8 (the unit cap, View/OzUeCapBench.cs): the hover asked every unit of the field for its pick box every frame
+        /// (PlayerInput.ScreenRect: up to 8 corner projections, the mesh box of a vehicle). Now a unit whose drawn point is far from the
+        /// pointer on the screen is skipped first: farther than the projection of a HoverCullM sphere round it (x 1.5) and than HoverCullMinPx
+        /// (x the screen's scale), which no pick box of the game reaches (the shuttle, the biggest unit, is about 13 m; the drawn model sits
+        /// up to ~2 m off its sim spot; MinSize / Grow add at most 25 px). The unit picked is the same as before (the last one whose box
+        /// holds the pointer: a skipped unit's box never held it); points behind the camera are never skipped. HoverCull = false: the old
+        /// full pass (the bench's "same hover" check compares both on the same frames). View only.</summary>
         public static bool HoverCull = true;
         public const float HoverCullM = 20f, HoverCullMinPx = 80f;
         static readonly ProfilerMarker HoverMarker = new ProfilerMarker("OzUe.Hover");
-                                                                                                         
+        /// <summary>Checks: units skipped by the cull and asked for their box, the last frame.</summary>
         public static int HoverSkipped, HoverAsked;
 
-                                                                                                                                         
+        /// <summary>The bench's "same hover" check: the hover at a screen point with the cull as given (the field's own pass).</summary>
         internal static ZObject HoverProbe(Vector2 mp, bool cull)
         {
             var ed0 = OzUnitEditor.I; var input = ed0 ? ed0.Input : null; var w = ed0 ? ed0.World : null;
@@ -181,7 +254,7 @@ namespace OpenZ
             if (g != null && g.Views.TryGetValue(o.Id, out var v) && v && v.gameObject.activeInHierarchy) p = v.transform.position;
             else { p = ZGame.PxToWorld(o.CenterX, o.CenterY); if (g != null) p.y = g.GroundY(p.x, p.z); }
             var s = cam.WorldToScreenPoint(p);
-            if (s.z <= 0.5f) return false;                                                                                                                    
+            if (s.z <= 0.5f) return false;                                                                          // near or behind the camera: always asked
             float r = Mathf.Max(HoverCullM * focal / s.z * 1.5f, minPx);
             float dx = s.x - mp.x, dy = s.y - mp.y;
             return dx * dx + dy * dy > r * r;
@@ -226,8 +299,8 @@ namespace OpenZ
 
         /// <summary>Flag pick box height (the pole, View/FlagView.cs poleHeight 3.4 m, and its cloth).</summary>
         const float FlagHeightM = 3.6f;
-                                                                                                                                          
-                                                                          
+        /// <summary>Grenade crate pick box height: the game's own for a map item (PlayerInput.ScreenRect), so the crate under the pointer
+        /// is the one a right-click sends the picked robots to.</summary>
         const float CrateHeightM = 1.2f;
 
         /// <summary>The screen rect of an object's sim footprint extruded to a height (the flag's pole, the obstacle's 3 m box).</summary>

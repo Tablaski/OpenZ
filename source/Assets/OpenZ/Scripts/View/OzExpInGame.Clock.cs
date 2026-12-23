@@ -1,11 +1,11 @@
-                                                                                                                                         
+
 // UnityEngine, no Sim): the kit's off-Unity harness runs this file as it is (kit_tools/harness). VIEW ONLY: it reads the game clock the
 // view is given, it never writes a rule, and its random picks come from its own System.Random (never one the rules use).
 namespace OpenZ
 {
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                            
+    /// <summary>One turn that comes round at most once every <see cref="Every"/> seconds of game time. An event is OFFERED (a vehicle or
+    /// turret death, a turret head at the top of its flight): it takes the turn only when the turn is due, the event is on the screen and
+    /// the player can see it (MAYHEM fog). An event that does not take it (off the screen, under the fog) never uses the turn up.</summary>
     public sealed class OzExpTurn
     {
         public readonly double Every;
@@ -16,7 +16,7 @@ namespace OpenZ
         public double Last => last;
         public bool IsDue(double now, bool force) => force || now - last >= Every;
 
-                                                                                                                                         
+        /// <summary>True: this event may take the turn now (the caller plays its explosion and then calls <see cref="Take"/>).</summary>
         public bool Offer(double now, bool onScreen, bool visible, bool force = false)
         {
             if (!IsDue(now, force)) { NotDue++; return false; }

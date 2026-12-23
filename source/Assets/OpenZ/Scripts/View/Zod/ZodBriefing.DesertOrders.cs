@@ -46,7 +46,7 @@ namespace OpenZ
                 line.text += (i == 0 ? "" : " ") + c.line;
             }
             // Decompressed mono takes. Derive a compact jaw track once, before
-                                                                                
+
             if (clip.channels == 1 && clip.loadState == AudioDataLoadState.Loaded)
             {
                 int samples = clip.samples;

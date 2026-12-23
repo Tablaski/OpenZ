@@ -1,27 +1,27 @@
-                                                                                                                                              
-                                                                                                                       
+// OpenZ (GPL-3.0)
+// View only: reads the drawn water and the robot views, writes nothing to the rules.
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                          
-                                                                                      
-                                                                                                                                             
-                                                                                                                                   
-                            
-                                                                                                                         
-                                                                                                                   
-                                                                                                                                                
-                                                                                                                                     
-                                                                                                                        
-               
-                                                                                                                                         
-                                                                                                                                                                                                                    
-                                                                                                                                  
-                  
+    /// <summary>
+    /// The water round wading robots, in place of the flat pale rings OpenZWading threw out before (OpenZFxPlayer.Ripple: moving a ring of
+    /// radius ~1.95 m every 0.55 s, standing ~0.7 m every 1.2 s, a wake ring of ~1 m every 0.25 s, a ~0.85 m ring on every footfall and a
+    /// ~2.8 m ring when it walks in; a robot is about 0.7 m across at its waterline).
+    /// <para>ONE mesh and one renderer for every wading robot on screen (one draw call), rebuilt each frame on the water surface, soft edges
+    /// from the vertex alpha, in the water's own colours (OzWadeWake.Colours: the level's water material), darker at night:</para>
+    /// <list type="bullet">
+    /// <item>a soft broken foam collar hugging the legs at the waterline, pushed a little forward while it walks;</item>
+    /// <item>standing: two small soft ripples that leave the collar and are gone within about 0.25 m of it;</item>
+    /// <item>walking: a small soft ripple round each footfall (0.1 -> 0.4 m) and a short faint V wake (two soft lines from its sides, spreading
+    /// 8 deg, at most 1.4 m behind it at walking speed, laid where it walked, fading with its speed and ~1 s after it stops);</item>
+    /// <item>walking in: one soft ripple out to about 0.6 m (OpenZWading keeps its droplets and its swim sound).</item>
+    /// </list>
+    /// Everything scales with the robot size option (OzRobotScale). At full size no ripple is visible further than about 0.65 m from the
+    /// robot's middle, the wake about 1.2 m behind it and 1.2 m wide (Status() prints the farthest visible point measured, wake included). Lava: untouched (Feed / Entry / Step return false there: the old rings).
+    /// GRAPHICS QUALITY LOW: no V wake, one standing ripple. Off (<see cref="On"/> false) = the old rings (before / after proof).
+    /// </summary>
     [DefaultExecutionOrder(85)]   // after OpenZWading (70), which feeds it, and OzWadeWake (80)
     public sealed class OzWadeRipples : MonoBehaviour
     {
@@ -44,8 +44,8 @@ namespace OpenZ
         /// <summary>The most robots drawn at once (the nearest ones are fed first by OpenZWading's own order; the rest keep no ripples).</summary>
         public const int MaxRobots = 64;
 
-                                                                                                                                           
-                                                                                                         
+        /// <summary>Counted proof: robots fed, frames built, wake samples, footfall ripples, entries, old rings held; the farthest visible
+        /// point from a robot's middle (m, divided by its size) and the longest wake measured.</summary>
         public static int Fed, Builds, Samples, StepRipples, Entries, OldRingsHeld, Drawn;
         public static float WidestM, LongestWakeM;
 

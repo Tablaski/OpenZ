@@ -2,19 +2,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                           
-                                                                                                                                                                      
-                                                                                                                                                                 
-                                                                                                                                                                     
-                                                                           
-                                                                                                                                                                    
-                                                                                                                                                                
-                                                                                                                                                                      
-                                                                                                                                                          
-                                                                                                                             
-                                                                                                                                                 
-                  
+
+    /// <summary>
+    /// the sim, his walk, his timing and his pick box are unchanged. Cause: the door fit that shrinks a new vehicle in a factory or fort gate and grows it back as it
+    /// clears the door (View/UnitView.ExitGrow.cs, ExitFit.cs, ExitFit.K102.cs; row 44's seen-only profile) was for vehicles only: a robot leaves a door at full
+    /// size. Every robot fits the fort's gate; EvilZod (DV165's last defense, made inside the blue fort's gate) is about 5 m tall at full size, more than the gate's
+    /// outer mouth, so his head and gun went through its lintel and frame.
+    /// Now EvilZod, drawn inside a fort's modelled gate, takes the vehicles' gate fit as it is: the same profile (ExitDoors.Of: what the game camera sees, row 44),
+    /// his real drawn box (every renderer: his body's skinned box is measured as posed every frame, the gun and the cloak with it), the start just small enough
+    /// for every part of the gate ahead of him, the ceiling every frame at the place he is drawn, grown at the vehicles' rate (ExitDoors.GrowRate) as his tail clears
+    /// the mouth and the ramp walls, eased down if a ceiling ever falls under his drawn size (ExitFitK102), full size once he is out (at the latest after
+    /// ExitMaxSeconds). Only him, only out of a fort's modelled gate; every other robot and every vehicle exactly as before.
+    /// A start and a finish line go to the log (in a built exe: Player.log). Switch <see cref="On"/>: off = he walks out at full size as before.
+    /// </summary>
     public static class EvilExitGrow
     {
         public static bool On = true;
@@ -33,8 +33,8 @@ namespace OpenZ
     {
         float evilExitT0 = -1f; int evilExitUnder0;
 
-                                                                                                                                                                            
-                                                                                                                                                
+        /// <summary>ExitGrowBind, a robot born inside a building: EvilZod in a fort's modelled gate gets the vehicles' gate fit (ExitFitBind). The door axis is read as the
+        /// vehicles' (creation point -> exit point); exitStraight is set only while the fit binds: a robot's Sync never steers by it.</summary>
         void EvilExitBind()
         {
             evilExitT0 = -1f;

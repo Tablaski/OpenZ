@@ -3,16 +3,16 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                
-                  
+
+    /// <summary>
+    /// 1.2 item 6 (UI/OzUeControlsRoot.cs; owner 6k "zoom scale fit take too much space could be smaller"; spec E030-E036): the small
+    /// zoom control in the bottom-left corner (next to the dock when there is room, else at the play bar's height): a ruler of the TRUE
+    /// length on the ground at the free field's bottom row (the largest of 1, 2, 5, 10, 25, 50, 100, 250 m that fits in 64 u), the zoom
+    /// against the start, zoom out, fit (Home), zoom in, and the compass (its needle turns with the view; amber while turned or tilted;
+    /// a click glides back to north). The ruler keeps a 64 u box, so the buttons never move while the zoom changes.
+    /// in the bottom-left corner: the row at the right end of the BACKGROUND popover's VIEW header (UI/OzUeBackdropMenu.cs ViewHead; no plate
+    /// of its own, the popover blocks the field's clicks); the same buttons, tooltips and keys.
+    /// </summary>
     public sealed class OzUeZoomBar
     {
         public static readonly float[] RulerSteps = { 1f, 2f, 5f, 10f, 25f, 50f, 100f, 250f };

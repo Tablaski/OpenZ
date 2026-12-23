@@ -118,8 +118,8 @@ namespace OpenZ.Sim
             {
                 double aim = Math.Atan2(tx, tz) * 180 / Math.PI;
                 diff = (aim - HoverYaw + 540) % 360 - 180;
-                                                                                      
-                                                                                 
+
+
                 if (Math.Abs(diff) > 176 && Math.Abs(yawVelocity) > 16 && diff * yawVelocity < 0)
                     diff += Math.Sign(yawVelocity) * 360;
             }

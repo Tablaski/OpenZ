@@ -4,13 +4,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                         
-                                                                                            
-                  
+    /// <summary>
+    /// 1.2 item 6 (View/OzUnitEditor.cs; owner 6j, 6k; spec E021-E049): the state behind the editor's bottom controls, for every module:
+    /// the dock's team (RED / BLUE / NEUTRAL, remembered in oz_ue_team, default blue), the count per drop (x1 / x3 / x5 / x10 / x20, not remembered),
+    /// the dock's tab (remembered in oz_ue_dtab), PLAY / PAUSE (exactly as the pause menu pauses: the game's paused flag and a time
+    /// scale of 0, restored), the speed (the game's own speed, x1 x2 x4), the battle SOUND (remembered in oz_ue_sound), the dock open or
+    /// closed, and the camera's Fit, zoom steps, compass and centring (View/OzUeCamera.cs).
+    /// </summary>
     public static class OzUeControls
     {
         public const string TabRobots = "robots", TabVehicles = "vehicles", TabGuns = "guns", TabSpecial = "special";
@@ -47,7 +47,7 @@ namespace OpenZ
             Changed?.Invoke();
         }
 
-                                                                                                                                  
+        /// <summary></summary>
         public static readonly int[] CountSteps = { 1, 3, 5, 10, 20 };
         public static int Count => count;
         /// <summary>The dock cell of a count: the largest step it reaches (0 .. 4).</summary>
@@ -61,7 +61,7 @@ namespace OpenZ
             Changed?.Invoke();
         }
 
-                                                                                                  
+        /// <summary>"robots", "vehicles", "guns" or "special" (remembered, oz_ue_dtab).</summary>
         public static string Tab { get { Load(); return tab; } }
         public static void SetTab(string t)
         {
@@ -164,14 +164,14 @@ namespace OpenZ
         public static void CentreOn(Vector3 worldPoint) { var c = OzUeCamera.I; if (c) c.CentreOn(worldPoint); }
         public static float ZoomPercent { get { var c = OzUeCamera.I; return c ? c.ZoomPercent : 100f; } }
 
-                                                                                                        
+        /// <summary>The editor opened: a fresh session (the count back to x1, the dock open).</summary>
         internal static void Begin()
         {
             Load();
             count = 1; dockOpen = true; scaleBefore = 1f;
         }
 
-                                                                                                          
+        /// <summary>Leaving the editor: no listener of a dead session stays (ARCHITECTURE 5.6).</summary>
         internal static void ResetEvents() { Changed = null; PlayChanged = null; DockChanged = null; }
     }
 }

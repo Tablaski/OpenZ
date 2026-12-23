@@ -8,19 +8,19 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                           
-                                                                                                                                       
-                                                                              
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                      
-                                                                                         
-                  
+
+
+    /// <summary>
+    /// production_badge_v2: the import rule for the production badge art (Assets/OpenZ/Resources/OpenZ/ProductionBadge/x1..x4, baked by
+    /// or slightly minified, never magnified, so the rule is the crisp one: Default texture (OzBadgeArt builds the sprites), NPOT kept
+    /// (never rescaled), NO mip maps, Bilinear, Clamp, uncompressed RGBA32 (Standalone override too: no block artefacts on 1 u keylines),
+    /// sRGB, alpha is transparency, not readable, no mip streaming, max size = the next power of two at or above the file.
+    /// The folder is outside OzUiImageQuality's roots (Kit / UI / Menu), so the two rules never fight. The shipped .meta files already
+    /// carry these settings; this postprocessor keeps them on every reimport.
+    /// Menus: OpenZ / UI / Production Badge / Reimport Art (fix + reimport what is off-rule) and / Art Report (check only; also checks
+    /// every texture's pixel size against the layout: u size from OzLayout x tier, and the face-drift check: the md5 of the live card
+    /// art every baked face came from, OzProductionBadgeSources.txt, against the files in Resources/OpenZ/UI today; a new portrait or
+    /// </summary>
     public class OzProductionBadgeImporter : AssetPostprocessor
     {
         public const string Folder = "Assets/OpenZ/Resources/OpenZ/ProductionBadge/";

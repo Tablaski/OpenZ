@@ -1,12 +1,12 @@
 #ifndef OPENZ_RUST_INCLUDED
 #define OPENZ_RUST_INCLUDED
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                                
-                                                                                                                       
-                                                                               
-                                                                                              
+
+// rust overlay for TeamLit, on only where a material sets _Rust > 0 (every other TeamLit material keeps 0 = unchanged). No texture
+// (the wreck kit has vertex colours, no UVs): mesh-space 3D value noise, so the patches stay on the panels when the hull sinks.
+//   faded, chalky, mottled paint  ->  chipped specks round each patch  ->  orange-brown rust patches with a thin bare-steel rim
+//   + vertical rust streaks down the sides  + more rust low on the body (sills, wheel arches) and on the roof / bonnet
+//   + darker grime from just over the waterline down (world y vs _RustWaterY).
+// Fine detail fades with the pixel footprint (fwidth), so nothing shimmers at the RTS camera.
 
 float OZRHash(float3 p)
 {

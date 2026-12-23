@@ -2,18 +2,18 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                     
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                          
-                                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                     
-                  
+
+    /// <summary>
+    /// off-engine check runs exactly the code the game runs. View only: nothing here reads or writes the simulation.
+    /// <para>Every channel has the same shape, a damped back-and-forth: 0 before the shot; out to 1 in <see cref="Shape.Attack"/> s (an
+    /// ease-out: fast at the release, still at the peak); then back like a released spring, exp(-u / tau) (cos(w u) + sin(w u) / (w tau)),
+    /// through rest <see cref="Shape.ZeroAt"/> s after the peak and on to <see cref="Shape.Overshoot"/> of the peak the other way (the
+    /// forward rock after the backward one); from that turning point it settles without another swing (critically damped,
+    /// <see cref="Shape.Settle"/> s). A channel may start <see cref="Shape.Delay"/> s after the shot (the head and the free arm lag the body).</para>
+    /// <para>A new rocket while a kick still runs starts the new kick from where the old one is (<see cref="Channel.Trigger"/>: the old
+    /// value fades out in <see cref="CarryTau"/> s under the new kick), so a shot every reload interval never jumps and never drifts:
+    /// every term returns to 0 by itself, and a channel is never more than one rocket's peak.</para>
+    /// </summary>
     public static class ToughKickCurve
     {
         /// <summary>One channel's shape: attack (s), zero crossing after the peak (s), overshoot (share of the peak), delay (s), settle (s).</summary>

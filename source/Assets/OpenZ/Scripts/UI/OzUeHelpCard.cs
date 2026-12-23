@@ -5,12 +5,12 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                   
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor, View/OzUnitEditor.cs): the help card, DESIGN_SPEC E190-E193 (prototype C round 2d, word for word).
+    /// A "md" plate 490 u wide, 8 u under "?", its right edge on the button's right edge (1259,41.5 at 1920). MOUSE: 10 rows, key cap
+    /// column 124 u, text 13 u INK_2 (line 1.35), row gap 6; KEYS: two columns (key column 64 u). Closes on a click outside, Esc (the
+    /// popover closer, priority 110), "?" again, or H. Opens ui_panel_open, closes ui_panel_close.
+    /// </summary>
     internal sealed class OzUeHelpCard
     {
         internal const float W = 490f, Head = 36f, PadX = 12f, PadTop = 8f, PadBottom = 12f, RowGap = 6f, CapCol = 124f, CapColKeys = 64f, ColGap = 8f, TwoGap = 12f, Text = 13f;
@@ -115,7 +115,7 @@ namespace OpenZ
 
         internal bool EscClose() { if (!Open) return false; Close(true); return true; }
 
-                                                                                          
+        /// <summary>Under "?" (8 u), right edges flush, 12 u inside the canvas.</summary>
         internal static Rect Plan(Rect helpButton, Vector2 canvas, float height)
         {
             float w = Mathf.Min(W, canvas.x - 24f);
@@ -129,7 +129,7 @@ namespace OpenZ
             root.Place(new OzRect(Mathf.Round(r.x), Mathf.Round(r.y), W, Height));
         }
 
-                                                                                   
+        /// <summary>A press outside the card (and not on "?") closes it.</summary>
         internal void Tick(RectTransform helpButton)
         {
             if (!Open) return;

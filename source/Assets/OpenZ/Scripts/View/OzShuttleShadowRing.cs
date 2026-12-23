@@ -4,28 +4,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                     
-                            
-                                                                                                                                           
-                                                                                                                                
-                                                                                                                                           
-                                                           
-                                                                                                                                         
-                                                                                                                                             
-                                             
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                      
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                           
-                                                                              
-                                                                       
-               
-                  
+    /// <summary>
+    /// The playable shuttle's selection ring (rule DV118, view only; drawn by SelectionOverlay for a selected shuttle): a ring like every
+    /// unit's, made to fit the ship.
+    /// <list type="bullet">
+    /// <item>SIZE: its outer edge (the glow's) at <see cref="OzShuttleShadow.RingM"/> = 3.0 m x the units' own pulse (+-3.5 %), inside the
+    /// ship's selection frame (the twin from the ship's own model at the 70 m camera, its frame matched to the measured round-2
+    /// picture: ring / frame width 0.78 .. 0.84, at most 0.87 at the pulse peak, every heading; the light tank's is 0.92 .. 0.93); the old
+    /// ring was 4.2 m and 1.25 .. 1.33 x the frame.</item>
+    /// <item>BAND: the light tank's ring in metres (SelectionOverlay.GlowRing at 1.9 m: the glow from 0.40 m inside the edge, the bright
+    /// line 0.19 .. 0.12 m inside it, the outer glow to the edge), so its line has the tank's pixel width; the old ring scaled the band with
+    /// its radius (2.2 x the tank's).</item>
+    /// <item>WHERE: centred on the hull's middle (the ship's root: its plan outline is symmetric about it), every point laid on the drawn
+    /// surface under it (SelectionOverlay.Seat: the rendered ground, the crater dents, the water) 8 cm up, so no part of it sinks into a
+    /// slope (the lopsided crescents of round 2: a flat ring 25 cm over the rules' ground). From the RTS camera its far side lies behind
+    /// the 5 m hull, as any ground ring under a tall unit; the part beside the hull is the same on both sides.</item>
+    /// <item>WHEN: only while it stands: none on a repair station's deck (OzPlayableShuttle.DeckStation >= 0), none while a crash landing
+    /// is drawn (OzShuttleTouchdown.Active, until 0.4 s after it stands level, nor on its way down to one), then it fades in over 0.3 s;
+    /// with the pads' height (0.6 .. 0.05 m) it fades out at a take-off and in at a normal landing while the soft shadow does the opposite
+    /// (View/OzShuttleShadow.cs, 0.1 .. 0.8 m): never a frame without a mark.
+    /// Selected while it stands: at once, as every unit's ring.</item>
+    /// </list>
+    /// </summary>
     public static class OzShuttleShadowRing
     {
         /// <summary>The band: metres in from the outer edge and the alpha there (SelectionOverlay.GlowRing at the light tank's 1.9 m).</summary>
@@ -34,11 +34,11 @@ namespace OpenZ
         /// <summary>Fade in once it stands level, fade out, the pads' height over which it goes at a take-off, its lift over the surface (m).</summary>
         public static float FadeInSec = 0.3f, FadeOutSec = 0.15f, LiftFromM = 0.05f, LiftToM = 0.6f, LiftM = 0.08f;
         public const int Seg = 72;
-                                                                                                                                          
-                                                                                                     
+        /// <summary>Proof: rings drawn; frames it was left out on a deck / in a crash landing; draws that happened on a deck / in a crash
+        /// landing (0); the last drawn ring's alpha, outer radius (m), centre and ship id.</summary>
         public static int Draws, DeckHidden, TouchHidden, DrawnOnDeck, DrawnInTouch;
         public static float LastAlpha, LastOuterM; public static Vector3 LastCentre; public static int LastId = -1;
-                                                                                                      
+        /// <summary>Proof: draw no shuttle ring this frame (a picture with and without it).</summary>
         public static bool ProofHide;
 
         sealed class St

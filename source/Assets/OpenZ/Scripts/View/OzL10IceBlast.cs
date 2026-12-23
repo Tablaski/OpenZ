@@ -5,17 +5,17 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                 
-                                                                            
-                  
+
+    /// <summary>
+    /// View only (the crossings' wear from a blast is in the rules: Sim/ZWorld.IceBlast.cs).
+    ///   crack   every blast (OpenZFxPlayer.Exploded) over level 10 ice that holds (the ice sheet or a crossing slab that is not broken) leaves a
+    ///           crack star at that spot: the effects kit's crack stamp (T_IceCrack_Set{A,B,C}_Stage3, set and turn per blast), dark lines with a
+    ///           white crushed core, revealed from the centre in 0.25 s, radius 1.6 x the blast (1.2-4.5 m), 150 s, fading over the last 30 s,
+    ///           at most 48 (a blast inside a living crack grows that one). The burn decal is not drawn on ice any more (OzL10LifeR3.DentDecal).
+    ///   wreck   a vehicle wreck lying on a crossing slab that is cracked (stage 2 or worse) or broken, or inside a crack star, sinks slowly:
+    ///           14 s eased, 2.6 m down, tipping up to 12 degrees, a few bubbles; then hidden. A vehicle the ice itself took keeps its own sink.
+    /// Switch <see cref="On"/> (off = round 3: scorch on ice, wrecks stay).
+    /// </summary>
     [DefaultExecutionOrder(950)]
     public sealed class OzL10IceBlast : MonoBehaviour
     {
@@ -91,7 +91,7 @@ namespace OpenZ
             var sh = Resources.Load<Shader>(Res + "OzL10IceBlastCrack"); if (!sh) sh = Shader.Find("OpenZ/L10IceBlastCrack");
             if (!sh) { Debug.LogWarning("[OpenZ] L10 ice blast cracks: shader OpenZ/L10IceBlastCrack missing"); enabled = false; return false; }
             mat = new Material(sh) { hideFlags = HideFlags.DontSave, name = "L10_IceBlastCrack" };
-                                                                                                                                                   
+            // skeptic 28 Nov (kit l10_ford_fx): the shader's queue 2980 is drawn BEFORE the water sheet (OpenZ/WaterV4, 2990, premultiplied, alpha
             // 1 over the fords' sunk ground), so the star was painted over and never seen; with the switch on it is drawn just after the sheet
             if (OzL10IceView.FordFx) mat.renderQueue = 2995;
             string[] n = { "A", "B", "C" };
@@ -171,9 +171,9 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                                          
+        /// <summary>
+        /// 0.3 m lurch in 0.6 s), it lists slowly while the water wells up round it, the last third goes faster; bubbles thicken; a gulp and a
+        /// gurgle as the top goes under; then 2.5 s more down in the dark water before its view is put away (never at the surface). True: done.</summary>
         bool WreckSinkFx(W s, float t, float now)
         {
             const float After = 2.5f;

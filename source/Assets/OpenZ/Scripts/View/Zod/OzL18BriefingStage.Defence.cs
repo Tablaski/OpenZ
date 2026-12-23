@@ -1,11 +1,11 @@
-                                                                                                                                             
-                                                                     
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                          
+
+// OpenZ (GPL-3.0)
+// While the blue briefing's parades come over the three long bridges, the red robots of the level's start set are not drawn; in their place
+// the stage shows red squads in firing lines at the three south bridge heads: a kneeling row in front, a standing row behind it, every
+// rifle up and aimed north along its bridge, two runners taking their places in the first seconds. Nobody fires (nothing may hit the
+// parade). After the blasts each one takes his eye off the sights in his own time: the kneeling ones stand up, the rifles come down.
+// STAGING ONLY: the rules, the start set and the units themselves are untouched. At the hand-back (or a skip) the stage's robots are
+// destroyed and the level's own red robots are drawn again where the rules hold them. A pure function of the stage clock.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;

@@ -4,25 +4,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                     
-                                                                          
-                            
-                                                                                                                                     
-                                                                                                                               
-                                                                    
-                                                                                                                                      
-                                                                                                      
-                                                                                                                            
-               
-                                                                                                                     
-                                                                                         
-                  
+
+    /// <summary>
+    /// The winners' crowd. OpenZVictory.StartCheer hands over the cheering
+    /// robots; from then until the end screen, short Alan cheers ("Yeee-haa!", "Yeaaah!", "Oh yeah!", "We won!", "Who's the boss?" ...)
+    /// come from single robots of that crowd, one robot at a time with its own pitch, positional (the source follows the robot, on
+    /// CombatAudio's presence curve, SpatialBlend 0.85 so an off-centre crowd never goes silent), with the same light metallic robot
+    /// filter as Alan's radio voice. When the CPU wins, its robots cheer and taunt the player ("You've blown it!", "My granny shoots
+    /// straighter!"). "Blue's not your colour!" only when red beats blue.
+    /// <list type="bullet">
+    /// <item><b>Spaced</b>: a new cheer every BurstGap (first BurstSeconds) then Gap seconds, at most MaxConcurrent at once, at most
+    /// MaxUnderLead (quieter by UnderLeadDb) while one of the sequence's own Alan lines plays; a robot speaks again only after
+    /// RobotCooldown; a shuffle bag, no line twice in a row.</item>
+    /// <item><b>Never over Rachel</b>: OpenZVictory sets HoldForRachel before each of Rachel's end lines (it also waits until Busy is
+    /// false, max 2.5 s) and clears it when her line has finished; no cheer starts in between.</item>
+    /// <item>Stops at the end screen (fades 0.5 s: the sting stays clean) and when the scene ends. Pause freezes it.</item>
+    /// </list>
+    /// Clips: Resources/OpenZ/Audio/Voice/alan_*_1/_2 (recorded "Alan", already imported); missing ones are skipped.
+    /// Bus: AudioDirector's Voice/Robots gain (the VOICE slider). Status(): what played.
+    /// </summary>
     [DefaultExecutionOrder(210)]                                                             // after OpenZCheer (200) lifted the robots
     public sealed class OpenZCelebrate : MonoBehaviour
     {
@@ -49,13 +49,13 @@ namespace OpenZ
             "alan_we_won", "alan_weve_done_it", "alan_nice_one_win", "alan_whos_the_boss", "alan_too_easy", "alan_easy_peasy",
             "alan_excellent", "alan_cool", "alan_wipe_out", "alan_smokin", "alan_thats_toast", "alan_this_patch_is_ours",
             "alan_whoa_look_at_that",
-                                                                                                                                                              
+
             "alan_we_did_it", "alan_nice_one_lads", "alan_easy_gg", "alan_what_are_you_doing_after_this", "alan_time_for_rocket_fuel",
-                                                                                                                                                            
+
             "alan_thats_how_its_done", "alan_party_at_the_factory", "alan_told_you_wed_win", "alan_best_day_ever",
             "alan_polish_my_trophy",
-            "alan_il_cheers", "alan_il_total_wipeout",                                                                                                          
-            "alan_il_fuel_high_octane", "alan_il_fuel_boss_buying",                                                                                   
+            "alan_il_cheers", "alan_il_total_wipeout",
+            "alan_il_fuel_high_octane", "alan_il_fuel_boss_buying",
         };
         /// <summary>Only when the player won (his robots).</summary>
         static readonly string[] PlayerWon = { "alan_end_of_the_line", "alan_theyre_on_the_run" };
@@ -63,10 +63,10 @@ namespace OpenZ
         static readonly string[] CpuWon = { "alan_youve_blown_it", "alan_is_that_all_youve_got", "alan_my_granny_shoots_straighter", "alan_you_call_that_shooting", "alan_come_on_tin_cans" };
         /// <summary>Only when red beat blue.</summary>
         static readonly string[] RedBeatBlue = { "alan_blues_not_your_colour", "alan_gg_blue" };
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                            
+        /// <summary>
+        /// Every robot speaks with the same Alan voice,
+        /// so a CPU crowd shouting "Yeee-haa! Nice one!" sounded like OUR robots cheering our defeat. When the player lost, the crowd
+        /// has no whoops and no victory lines: only Z's loss lines (despair + insults at the commander) and the CPU taunts above.</summary>
         static readonly string[] PlayerLost =
         {
             "alan_youre_crap", "alan_youve_blown_it", "alan_we_hate_you", "alan_moron", "alan_its_over", "alan_rubbish", "alan_i_want_my_mum",
@@ -163,7 +163,7 @@ namespace OpenZ
             {
                 int i = Random.Range(0, bag.Count);
                 var t = bag[i];
-                if ((t.key == lastKey || (OpenZVoiceV3.CrowdAvoids(t.key) && bag.Exists(x => x.key != lastKey && !OpenZVoiceV3.CrowdAvoids(x.key)))) && bag.Count > 1) continue;                                                                                                     
+                if ((t.key == lastKey || (OpenZVoiceV3.CrowdAvoids(t.key) && bag.Exists(x => x.key != lastKey && !OpenZVoiceV3.CrowdAvoids(x.key)))) && bag.Count > 1) continue;   // never the same line twice in a row; REVIEW (voice_lines_v3): never the lead's own victory lines
                 bag.RemoveAt(i);
                 bag.RemoveAll(x => x.key == t.key);                                                   // the other take of that line waits for the next round
                 return t;

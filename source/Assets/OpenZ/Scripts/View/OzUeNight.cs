@@ -3,28 +3,28 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                
-                            
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                              
-                              
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                              
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                             
-                                                                                                                                                 
-                          
-               
-                  
+    /// <summary>
+    /// 1.5 kit ue_dust_night (the last Unity pass: the Unit editor has "no day/night clock", so the big tanks' night lamps, neon, searchlights and
+    /// beacons never show where the owner looks at the new tanks): the DAY / NIGHT switch in the Unit editor's BACKGROUND popover
+    /// (UI/OzUeBackdropMenu.cs). View only: no rule, nothing in any level changes. Default DAY at every visit (not remembered).
+    /// <list type="bullet">
+    /// <item><b>The clock</b>: NIGHT eases over <see cref="EaseSeconds"/> (smoothstep, real seconds: it also switches while the playground is
+    /// paused). The day clock fed to NightGrade.Apply goes DayTime (0.06) -> 0.40 .. 0.52 (NightGrade.Night's ramp, so NightGrade.NightK rises
+    /// smoothly with the ease) -> 0.62 (DayNight's moonlit night) when the ease ends; back the same way. So every night system of the levels
+    /// switches by its own rules: NightGrade.LightsOn (lamps, neon, searchlights, beacons: on from 0.34, off at 0.895), NightK (the glows, the
+    /// halos, the beams, the night grade volume: exposure, contrast, cool white balance, bloom threshold, vignette; TeamLit's moonlit rim and
+    /// fill on units).</item>
+    /// <item><b>The light</b>: the sun's colour and strength and the trilight ambient blend from the playground's own day (as the scene has
+    /// them) to DayNight's moonlit night keys (DayNight.Apply at 0.62 with the playground's city warmth, read once on a probe light, nothing
+    /// of the scene touched), by NightK. The sun keeps its direction (no shadow sweep across the field in one second).</item>
+    /// <item><b>The floor</b> (Resources/OpenZ/UnitEditor/OzUeFloor.shader, its colour is drawn in display colour and undoes the post chain):
+    /// globals _OZUeNight (rgb = the floor's night multiply, a = NightK) and _OZUeNightPool (x = how much the lamps' real lights light the
+    /// floor at night, as the levels' ground). Light floors (Desert dunes, Snow field) go to a cool moonlit tone, the dark studio floors dim a
+    /// little (their lines stay readable). The camera's clear colour follows (OzUeFloor sets it to the floor colour).</item>
+    /// <item><b>Leaving</b>: the next scene that loads gets the day grade back (NightGrade.Apply at DayTime), as OzUnitEditor.Start does for the
+    /// playground.</item>
+    /// </list>
+    /// </summary>
     [DefaultExecutionOrder(-30)]
     public sealed class OzUeNight : MonoBehaviour
     {
@@ -42,7 +42,7 @@ namespace OpenZ
         public static readonly float[] SegCells = { 41f, 41f };
 
         public static OzUeNight I { get; private set; }
-                                                                     
+        /// <summary>NIGHT chosen (the ease may still run).</summary>
         public static bool Night { get; private set; }
         /// <summary>0 day .. 1 night, the eased share (smoothstep of the linear ramp).</summary>
         public static float Share { get; private set; }
@@ -59,7 +59,7 @@ namespace OpenZ
         Light sun; Camera cam;
         int clears = -1, kind = -1;
 
-                                                                                                                           
+        /// <summary>UI/OzUeBackdropMenu.cs Build: the switch's driver on the editor's root (one per visit, DAY).</summary>
         public static void Ensure(OzUnitEditor ed)
         {
             if (!ed || ed.GetComponent<OzUeNight>()) return;
@@ -170,7 +170,7 @@ namespace OpenZ
                 nightAmbSky = RenderSettings.ambientSkyColor; nightAmbEq = RenderSettings.ambientEquatorColor; nightAmbGround = RenderSettings.ambientGroundColor;
             }
             catch (System.Exception e)
-            {                                                                                  
+            {   // the keys as DayNight had them on 9 Nov 2026 (its 0.56 key, city warmth 0.35)
                 Debug.LogWarning($"{OzUnitEditor.Tag} night look probe failed ({e.Message}): DayNight's night key used as written");
                 nightSun = Cool(new Color(0.68f, 0.76f, 0.94f)); nightInt = 0.42f;
                 nightAmbSky = Cool(new Color(0.13f, 0.16f, 0.26f)); nightAmbEq = Cool(new Color(0.12f, 0.13f, 0.19f)); nightAmbGround = Cool(new Color(0.06f, 0.06f, 0.08f));

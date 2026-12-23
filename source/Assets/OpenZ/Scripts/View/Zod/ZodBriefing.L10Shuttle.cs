@@ -1,20 +1,20 @@
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                    
-                                                                                                                                                         
-                                                                                                                               
-                                                                                                      
-                                                                                                                                 
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", red side: Alan and Brad hold the mission-start briefing from inside the crashing shuttle.
+// A line with "host": "shuttle" (zod_brief_L10, built by OzL10Briefing) on level 10 is held this way (the pattern of the level 16 / 18 hosts):
+//  - StartPerf calls ShuttleHostBegin after the two other hosts' rules: the opening on the soldiers' backs and the cut to Alan are not played,
+//    the commander is not in any picture (the stage's own camera rests: ZodStage.LoungerFeed with a camera that draws nothing), the window
+//    shows the DEATH CAM insert (OzL10BriefingStage.CamFeed: the rendered cabin of the intro's shuttle; NO SIGNAL while the video is missing),
+//    eyebrow LIVE FEED, channel SHUTTLE · CAM 01, and the plate / letterbox label is the speaker of the cue (ALAN, BRAD, COMPUTER).
+//  - The stage breaks the window up on the intercept (5.73 s) and folds it (6.10 s) while the line goes on: the ship's computer and Brad speak under the
+//    letterbox only. The window's usual close static at the end of the line is then not played again (it closed with its own).
+//  - Every other line, and every other level, runs exactly as before: ShuttleHostBegin answers false.
+// WRITTEN BY READING ONLY: compiled off-line against the project's code, never run in the engine. Remove this line once it runs.
 using UnityEngine;
 
 namespace OpenZ
 {
     public sealed partial class ZodBriefing
     {
-                                                                                  
+        /// <summary>Play check: lines held by the shuttle this session.</summary>
         public static int ShuttleHostLines { get; private set; }
         /// <summary>The window's opening of the shuttle line (s between the window opening and the first word).</summary>
         public static float L10Preroll { get; private set; } = OzL10Briefing.RedOpen;
@@ -90,8 +90,8 @@ namespace OpenZ
         public static void L10Speaker(string who)
         {
             if (!I || I.l10Perf == null || string.IsNullOrEmpty(who)) return;
-                                                                                                                                            
-                                                                                                                   
+            // round 4 (critic: the window's plate stayed ALAN while Brad spoke): ApplyRank sets the letterbox and subtitle labels only; the
+            // window's own name plate (ZodComms.NameLabel, written once when the window opens) is set here as well
             I.comms?.NameLabel?.Set(who);
             if (ZodComms.Host == who) return;
             ZodComms.Host = who; I.comms?.ApplyRank();

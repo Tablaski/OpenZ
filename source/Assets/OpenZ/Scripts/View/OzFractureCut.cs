@@ -3,26 +3,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                       
-                                                                                                                   
-                            
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                      
-                                                                                                               
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                    
-                   
-                                                                                                                                           
-                                                                                                                                 
-                                                                                                                               
-               
-                                                                                                                                     
-                  
+    /// <summary>
+    /// Version 1.1, item 375: the fort cannon's pieces break like real broken metal, not like clean boxes. The cuts of
+    /// <see cref="OzMeshSlice.Split"/> are straight planes closed by one flat convex cap; a cut made here instead:
+    /// <list type="bullet">
+    /// <item>follows a seeded fracture surface: the plane (tilted a few degrees, so no piece is a rectangular slab) minus a height field
+    /// h(u, v) >= 0 of long bends (1.5-2.5 m), a mid layer (0.4-0.7 m), a fine layer and small terrace steps (layered plate). Each side
+    /// keeps only what lies behind the plane minus ITS OWN field, so a piece only ever loses material (its collider stays inside the
+    /// plain cut's piece, apart from the small tilt); the depth is at most <see cref="MaxDepth"/> and never more than
+    /// <see cref="ThickShare"/> of the piece's own thickness behind the plane (thin plates stay whole);</item>
+    /// <item>the painted skin is subdivided near the break (edges up to <see cref="Edge"/>), clipped by that surface (linear on each
+    /// edge, every vertex attribute kept) and its painted lip is bent a few centimetres inward (a torn, dented plate edge);</item>
+    /// <item>the break is closed by a RELIEF cap stitched to the clipped skin's own outline (its loops; holes such as a bore stay
+    /// open), so the outline is as jagged as the break and the face has thickness and depth; no single-sided teeth, nothing leaning
+    /// out;</item>
+    /// <item>colours for the look (the pieces' materials read them): soot and scorch on the paint near the break, bright bare metal on the
+    /// ridges of the broken face, soot in its pits, rust and temper colours along its rim; the face UVs are in metres per repeat
+    /// (<see cref="TileMetres"/>) with a random turn and offset per cut, so no two faces line up and none shows a grid.</item>
+    /// </list>
+    /// Mesh space throughout (the pieces keep their source's object space). View only. If anything goes wrong the plain cut is used.
+    /// </summary>
     public static partial class OzFractureCut
     {
         // ------------------------------------------------------------------ tuning (metres, degrees)
@@ -46,7 +46,7 @@ namespace OpenZ
         /// <summary>Metres per repeat of the broken-face texture; the closed hidden sides' shade.</summary>
         public static float TileMetres = 3.0f, HiddenShade = 0.6f;
 
-                                                                                   
+        // ------------------------------------------------------------------ proof
         public static int Cuts, Fallbacks, Caps, CapTrisMade, Closures;
         public static float MaxMs, LastMs, Deepest, MsRefine, MsClip, MsLip, MsCap;
         public static string LastError = "-";
@@ -570,10 +570,10 @@ namespace OpenZ
             return h;
         }
 
-                                                                                                     
-                                                                                                                                                   
-                                                                                                                           
-                                                                                                             
+        // ------------------------------------------------------------------ the closed hidden sides
+        /// <summary>A side that was hidden inside the gun, closed by <see cref="OzMeshSlice.Close"/> (the head's underside, the sleeve's back, the
+        /// ring's top), dressed as the broken faces are, a shade darker: its cap UVs in metres (a random turn), its colour
+        /// <see cref="HiddenShade"/>. Call it right after Close on a piece that had no cap before.</summary>
         public static OzMeshSlice.Part Close(OzMeshSlice.Part p, Vector3 n, float w, float sc, System.Random rnd)
         {
             float rot = R(rnd, 0f, Mathf.PI * 2f); var off = new Vector2(R(rnd, 0f, 1f), R(rnd, 0f, 1f));

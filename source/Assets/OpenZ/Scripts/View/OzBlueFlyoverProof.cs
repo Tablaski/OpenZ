@@ -1,23 +1,23 @@
 #if UNITY_EDITOR
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                              
-                                                                                                                                    
-                                                                                   
-                                                                                                                                                 
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                            
-                                                                                                                                        
-                                                                                                                                             
-                                                                                                      
-                                                                                                                                            
-                                                    
-                                                                                                                      
-                                                                                                                                          
-                                                                                                   
+
+// OpenZ (GPL-3.0) - version 1.2, the blue flyovers (ZodFlyover.Blue.cs): the Play proof, the MP4 recording and the start frame trace, driven
+// from the menu OpenZ/V1.2/Blue Flyovers (Editor/OzBlueFlyoverMenu.cs). Started on the MainMenu scene in Play it deploys the level as the player
+// does with the side set to blue (the PLAY AS BLUE box on, or whatever arms the blue side: ArmBlue), survives the scene load, freezes the
+// simulation on the level's first frame (as the briefing does), hides the HUD, opens the briefing letterbox, plays the approved blue
+// briefing take and flies the level's blue shot list under it with the cuts on the dialog's breaks (ZodShotList.BlueBriefingLine), then hands
+// the camera back to the blue start view and gives the level back. Started inside a level that runs as blue it does the same there.
+// Until the blue briefing kit drives the flight itself, this is the way to see it.
+//  Proof     counted PASS / FAIL lines: the shots in order, the cuts on the line breaks, the sun disc in the frame (and the painted sky full) in
+//            shot 1, our fort in shots 1 and 4, the red fort in shots 2 and 3, the painted sky and the jungle's low look on while it flies,
+//            the hand-back exactly on the blue start view (the RTS camera's own pose, the focus the level placed), SPACE / ESC / a click
+//            skip (dip and cut home); pictures of every shot (its middle), the first frame and the landing.
+//  Record    the same flight recorded as an MP4 with the game's sound (the voices, the wind swell, the level's ambience): the Game view
+//            set to 1920 x 1080, fixed 30 steps a second (Time.captureFramerate), every finished frame to a JPG and the mixed sound rendered
+//            in step (AudioRenderer, as the game's own capture kit does), then ffmpeg joins them into
+//            blue_team/videos/flyover_<level>.mp4 (x264 CRF 17, AAC) and a frame sheet (2 frames a second) beside it. A GPU at 80 C or more
+//            holds the take until it is under 75 C.
+//  Skip test the flight skipped at 2.1 s of the dialog: the voice fades, the dip to black, the cut home within 1.6 s.
+//  Trace     owner item 86: OzStartFrameTrace armed, the level deployed from the menu as blue or as red; the trace writes the first 10 s.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -67,7 +67,7 @@ namespace OpenZ
             return Path.Combine(Application.persistentDataPath, "blue_flyovers_k75c", level ?? "");
         }
 
-                                                                                                                                                            
+        /// <summary>The staging folder of this version (the one with the blue team's approved voices), found from the project's place; "" = none.</summary>
         public static string Staging()
         {
             var d = new DirectoryInfo(Application.dataPath);

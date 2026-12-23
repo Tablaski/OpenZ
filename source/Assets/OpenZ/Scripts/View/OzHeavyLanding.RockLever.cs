@@ -3,17 +3,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                              
-                                                                                        
-                  
+    /// <summary>
+    /// The heavy landing (item 172) rocks a landed turret by up to 9 degrees about its pivot (5.6 at the rock's first peak, 4 already on the
+    /// first frame at 30 fps) and keeps its real lowest vertex on the ground every frame. A turret lying on its side touches the ground with a
+    /// point far from its pivot (the barrel's end, a long hull side: 2-4 m along the flight), so each degree of rock lifted the pivot by
+    /// lever x sin(rock): 0.2-0.4 m in one frame, 0.3-0.4 m up in all (the check's T2 after-landing steps 0.18-0.41 m, rises 0.30-0.38 m on
+    /// the medium tank, heavy, howitzer and missile cannon turrets). <see cref="TurretRockDeg"/> keeps the rock but caps it by the turret's
+    /// own lever (the farthest of its low points from the pivot along the flight): the pivot moves at most <see cref="RockLift"/> m with the
+    /// rock (asin(RockLift / lever) at the rock's peak). A short turret rocks as before (9 degrees up to a 0.5 m lever); a 3 m one about
+    /// 1.8 degrees. The bounce, the skid and the ground fit are unchanged; the fort cannon's landing is unchanged. View only.
+    /// Switch: <see cref="RockByLever"/> (off = 9 degrees for every turret, as before).
+    /// </summary>
     public partial class OzHeavyLanding
     {
         public static bool RockByLever = true;

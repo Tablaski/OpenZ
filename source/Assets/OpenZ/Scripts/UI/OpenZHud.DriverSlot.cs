@@ -3,28 +3,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                         
-                                                               
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                        
-                  
+    /// <summary>
+    /// 1.5 (Discord report 10 Nov;
+    /// driver should be clearly listed in the selection box of the tank. we cant
+    /// change icons but at least we can say Driver: Pscyco... ensure nothing overlaps and it fits correctly in the selection box where avatar
+    /// The rules were right (DriverType is the robot that got in), but the card showed the vehicle's own picture, whose art always has
+    /// a grunt at the controls, and named the driver only in the small muted line under the name. The card of a vehicle or gun (the shuttle
+    /// keeps its PILOT slot, UI/OpenZHud.ShuttleAboard.cs, which is the model here) now names its driver in the stat slot that read CREW:
+    /// "DRIVER" (GUNNER for a gun) over the driver's round face (<see cref="OzRoundFace"/>, the production badge's face; the Electrobot,
+    /// who has none, his card portrait cut round) and his name
+    /// ("PSYCHO", a hero's own name, "GRUNT ×4" for several), in the slot's own fonts, sizes and colours; a long name shrinks inside the
+    /// slot's box (OzText's fit), never past the panel's right edge. An empty one: a muted "NONE" beside the dim robot glyph. The crew count
+    /// moves to the line under the name ("CREW · 1 ROBOT"; an APC's passengers as before), so nothing shows twice. The portrait stays the
+    /// vehicle's own picture. Faces and words are looked up only when the driver changes: no new string while he stays.
+    /// </summary>
     public partial class OpenZHud
     {
         OzRoundFace driverFace; int driverUnitId = -1, driverKey; bool driverCard;
         string driverLabel = "DRIVER", driverValue = "NONE";
-                                                                                                                                              
-                                                                                                                                
+        /// <summary>The weapon value's box on a vehicle's / gun's card (118 elsewhere): from UnitWeaponX it ends 6 u before the driver's face
+        /// (UnitNadeLabelX); a longer weapon ("MACHINE GUN") shrinks a little inside it instead of touching the face.</summary>
         public const float DriverWeaponW = OzLayout.UnitNadeLabelX - 6f - OzLayout.UnitWeaponX;
-                                                                                                                            
+        /// <summary>Proof: the slot's words ("DRIVER PSYCHO") and its face ("psycho", "hero:brad", "" when none).</summary>
         public static string DriverSlotText = "", DriverSlotFace = "";
 
         /// <summary>A vehicle or gun whose card shows the DRIVER / GUNNER slot (not the shuttle: its PILOT slot).</summary>

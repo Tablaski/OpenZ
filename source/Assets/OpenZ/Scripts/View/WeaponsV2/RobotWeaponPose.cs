@@ -4,28 +4,28 @@ using static OpenZ.WeaponsV2Logic;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                 
-                                                                                                                      
-                            
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                                                       
-                                                                                                          
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                          
-                                                                          
-                                                                                                                      
-               
-                  
+
+    /// <summary>
+    /// weapons_v2: the body side of the robot weapons, one per grunt / psycho / sniper / tough / laser view (added by WeaponsV2Runner).
+    /// Runs at execution order 61: after UnitView (60) placed the root and the Animator wrote the clip pose, before UnitAim (62,
+    /// torso aim on top of this pose), WeaponHold (80, weapon + hand IK, asks ModifyAim / Kick) and BS01TypeKit (85).
+    /// <list type="bullet">
+    /// <item>
+    /// bazooka muzzle-up on the shoulder, raise it onto the target (0.38 s) and settle (0.22 s) before the first rocket (retry: the sim
+    /// gives that rocket 0.8 s of prepare, deviation DV11, and SyncToSim hurries the raise at 2-4x game speed; with DV11 off CombatView's
+    /// rocket waits for Ready through WeaponsV2.HoldMissile), aim along the rocket's real ballistic launch direction, then per rocket
+    /// a real recoil: the tube climbs 10 deg and shoves back along its axis, the body rocks back 7 deg about the planted feet (review
+    /// again 1.6 s after the last target (= ZWorld.ToughCarrySeconds). Servo whirr when it raises.</item>
+    /// <item>
+    /// shoot and nothing moves it, it kneels (right knee on the ground, left foot planted) or lies prone (propped on the elbows, legs
+    /// spread, head up) for the whole engagement: random but stable per engagement (WeaponsV2Logic.PickStance), prone only for long
+    /// shots; never while moving, wading, holding grenades or dying; it gets up the moment it moves. Procedural on the Humanoid bones
+    /// (segment directions + two-bone IK from the live bone lengths, feet / knee / elbows on the ground height), blended in / out
+    /// (kneel 0.45 / 0.35 s, prone 0.8 / 0.6 s). Hooks the clip names kneel_aim / prone_aim when the robot_models_v2 controller has them.
+    /// A slow deliberate aim sway and a rifle kick per aimed shot.</item>
+    /// <item>PSYCHO / GRUNT / LASER: muzzle climb and jitter per visible round (MG: every round of the burst).</item>
+    /// </list>
+    /// </summary>
     [DefaultExecutionOrder(61)]
     public class RobotWeaponPose : MonoBehaviour
     {
@@ -33,13 +33,13 @@ namespace OpenZ
         public string Type { get; private set; }
         public Transform Weapon { get; private set; }
         public Transform Muzzle { get; private set; }
-                                                                                                                                      
-                                                                                    
+        /// <summary>review: the psycho MG's lower barrel (BS01_Weapon_Psycho `Muzzle_B`, bs01/README_IMPORT.md): the rounds alternate
+        /// between the two barrels (they all came out of the top barrel).</summary>
         public Transform MuzzleB { get; private set; }
         public Transform BackBlast { get; private set; }
-                                                                                                                                          
-                                                                                                                                             
-                                                      
+        /// <summary>Weapon-local points (BS-01 weapon space: grip at 0, barrel -Z, up +Y; measured by tools/bl_probe_rig.py on the weapon
+        /// FBX): the sniper scope's front lens and the MG's ejection port on the receiver's right side (-X). Sockets named Scope / EjectPort
+        /// (robot_models_v2) override them.</summary>
         public Vector3 ScopeLocal = new Vector3(0f, 0.26f, -0.60f), EjectLocal = new Vector3(-0.13f, 0.22f, -0.30f);   // probe: scope y .05-.63 m top .31; receiver .18-.50
 
         ZGame game; Animator anim; bool human; Transform scopeSock, ejectSock, feedSock;
@@ -51,8 +51,8 @@ namespace OpenZ
 
         // ---- tough
         public ToughTimeline Tough { get; private set; }
-                                                                                                                                           
-                                                                                                     
+        /// <summary>
+        /// replaces the old 4.5 deg tilt + 12 cm root slide that dragged the planted feet.</summary>
         public const float RockBackDeg = 7f;
         float servoAt = -100f; Vector3 lastRoot; Quaternion lastRootRot; bool rootWritten;
         ZObject predicted; float nextScan; bool extWasBusy;
@@ -70,17 +70,17 @@ namespace OpenZ
         Transform hips, spine, chest, upperChest, neck, head, lUp, lLow, lFoot, lToe, rUp, rLow, rFoot, rToe, lArm, lFore, lHand, rArm, rFore, rHand;
         Transform[] poseBones; Quaternion[] animLocal, written; Vector3 hipsAnimPos, hipsWritten; bool hasWritten;
         float ankleH0 = -1f;
-                                                                                                                                         
-                                                                                                                                         
+        /// <summary>
+        /// stance, that stance plays the clips (down -> aim loop -> fire per aimed shot -> up) instead of the procedural pose.</summary>
         public static string KneelDownClip = "sniper_kneel_down", KneelAimClip = "sniper_kneel_aim", KneelFireClip = "sniper_kneel_fire", KneelUpClip = "sniper_kneel_up",
             ProneDownClip = "sniper_prone_down", ProneAimClip = "sniper_prone_aim", ProneFireClip = "sniper_prone_fire", ProneUpClip = "sniper_prone_up",
             ToughPrepare = "tough_prepare", ToughFire = "tough_fire";
         bool clipKneel, clipProne, hasToughPrepare, hasToughFire;
-                                                                                                                                   
+        /// <summary>false = this package does not drive the sniper stances (another owner, e.g. a UnitView patch, does).</summary>
         public static bool DriveStances = true;
         string clipState; float clipStateAt, shotClipAt = -100f; bool clipUpPlayed, stanceUp;
 
-                                                                                                                                        
+
         //      BS-01 snipers (kneel / prone clips) and Toughs (tough_prepare / tough_aim / tough_fire) through UnitView + UnitAim hooks, and
         //      holds the first rocket while tough_prepare raises the tube (UnitAim, BS01Stance.HoldsFire). With both packages in, only
         //      ONE may drive each thing: when a BS01Stance component sits on this view, this package steps back automatically (no
@@ -96,7 +96,7 @@ namespace OpenZ
             ext = GetComponent("BS01Stance");
             extStance = ext as BS01Stance;                                                            // v1.3 (item 25): read directly, no reflection each frame (the same assembly)
         }
-                                                                                                                                             
+        // v1.3: the three values as the reflection read them: the fallback while there is no stance (or it is gone), a missing pose reads ""
         bool ExtBusy => extStance ? extStance.Busy : false;
         string ExtPose => extStance ? extStance.Pose ?? "" : "";
         /// <summary>robot_models_v2's BS01Stance is holding this Tough's first rocket for tough_prepare (UnitAim holds it).</summary>
@@ -191,7 +191,7 @@ namespace OpenZ
             float now = Time.time, age = now - kickAt;
             if (Tough != null)
             {
-                if (TryBallistic(out var ball)) aim = KeepHeading(ball, aim);                                                                       
+                if (TryBallistic(out var ball)) aim = KeepHeading(ball, aim);
                 if (External) return aim;                                                            // retry: BS01Stance carries / lowers / climbs the tube (WeaponHold.carryPitch): only the ballistic launch line (+ the shove) from here
                 float carry = 1f - Tough.RaiseShown;
                 aim = Tilt(aim, Vector3.up, 38f * carry);                                            // carried muzzle-up on the shoulder
@@ -216,14 +216,14 @@ namespace OpenZ
             return aim;
         }
 
-                                                                                                                                             
-                                                                                                                                    
+        /// <summary>
+        /// the target, which UnitAim keeps within 75 deg of the chest, or the body front when UnitAim has no target yet).</summary>
         public const float MaxBallisticYaw = 20f;
 
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                       
-                                                                           
+        /// <summary>
+        /// a new engagement) swung the tube backwards through the helmet while UnitView was still turning the body (up to ~0.3 s).
+        /// The ballistic line keeps its elevation, its heading stays within MaxBallisticYaw of the incoming aim; for a target in front
+        /// both agree (a few degrees), so nothing changes there.</summary>
         static Vector3 KeepHeading(Vector3 ball, Vector3 aim)
         {
             var fb = new Vector3(ball.x, 0f, ball.z); var fa = new Vector3(aim.x, 0f, aim.z);
@@ -260,9 +260,9 @@ namespace OpenZ
 
         // ------------------------------------------------------------------------------------------ tough (runner hooks)
         public float ToughReadyIn() => Tough == null ? 0f : Tough.ReadyIn(Time.time);
-        public void OnToughFire() { if (Tough == null) return; Tough.OnFire(Time.time); OnRound(External ? 0f : 10f, 0.16f); if (!External && !View.Reacting) OnToughFireClip(); }                                                                                                                                 
+        public void OnToughFire() { if (Tough == null) return; Tough.OnFire(Time.time); OnRound(External ? 0f : 10f, 0.16f); if (!External && !View.Reacting) OnToughFireClip(); }   // review: BS01Stance plays its own tough_fire (retry: and climbs its own tube); rebase: never over a deaths_mech_v1 knockdown
 
-                                                                                                                                        
+        /// <summary>retry: the sniper is (going) prone: its first visible shot waits until it lies steady (prone down 0.8 s).</summary>
         public bool GoingProne => External ? ExtBusy && ExtPose == "prone" : Want == Stance.Prone && Current != Stance.Stand && poseRaw < 1f;
 
         /// <summary>The target the sim will engage (UnitAim.Predict's rule, zobject.cpp:1603-1853): the raise starts as soon as a
@@ -285,23 +285,23 @@ namespace OpenZ
             var o = View.Obj;
             bool target = (o.AttackObject != null && !o.AttackObject.Destroyed) || (predicted != null && !predicted.Destroyed);
             float before = Tough.Raise01;
-                                                                                                                                          
-                                                                                                                    
+            // retry, DV11 (ZObject.ToughPrepare.cs): the sim says when the first rocket leaves; raise faster if the normal raise + settle
+            // would not be done by then (game speed 2-4x), so the rocket always leaves a steady tube at Zod's speed
             var w = game ? game.World : null;
             if (w != null && o.ToughReadyAt > 0) Tough.SyncToSim(now, (float)(o.ToughReadyAt - w.Time) / Mathf.Max(0.25f, game.gameSpeed));
             Tough.Step(now, dt, target);
-            if (!WeaponsV2.Enabled) return;                                                                                                                                   
-            if (View.Reacting) { rootWritten = false; return; }                                                                                                                                   
-            if (!External) ToughClips(before);                                                                                                        
+            if (!WeaponsV2.Enabled) return;                                                           // review: the A/B toggle also turns the body recoil / brace / servo off
+            if (View.Reacting) { rootWritten = false; return; }
+            if (!External) ToughClips(before);                                                        // review: BS01Stance plays tough_prepare itself
             bool rising = External ? ExtBusy && !extWasBusy : before <= 0.01f && Tough.Raise01 > 0.01f;   // retry: with BS01Stance the whirr goes with ITS tough_prepare
             if (External) extWasBusy = ExtBusy;
             if (rising && now - servoAt > 1.5f && CombatAudio.I)
             {   servoAt = now; CombatAudio.I.PlayPitched("servo", transform.position + Vector3.up * 1.8f * scale, WeaponsV2.GainServo, 0.5f, o.Id, 1f, WeaponsV2.Pick(WeaponsV2.BankServo)); }
             if (External) return;                                                                     // retry: tough_fire (BS01Stance) kicks the body + steps back itself: never twice
             // body: braced into the tube while aiming, thrown back by each rocket (about the feet), then settles
-                                                                                                                                    
+
             // stand, the robot rocks onto its heels); it is no longer also slid 12 cm back, which dragged the planted feet over the ground
-                                                                                                                              
+            // stand, the robot rocks onto its heels); it is no longer also slid 12 cm back, which dragged the planted feet over the ground
             if (rootWritten && transform.position == lastRoot && transform.rotation == lastRootRot) return;   // UnitView did not place the root this frame
             float k = Kick(now - Tough.FiredAt), wob = Wobble(now - Tough.FiredAt - 0.15f);
             var F = Front();
@@ -315,7 +315,7 @@ namespace OpenZ
         {
             float now = Time.time; var o = View.Obj;
             if (View.Reacting)
-            {                                                                                                                                        
+            {
                 // (never EndClip here: that would cross-fade UnitView's shooting / idle over blast_airborne); the stance comes back after it is up
                 poseRaw = 0f; PoseWeight = 0f; hasWritten = false; clipActive = false; clipUpPlayed = false; prevInit = false;
                 return;
@@ -329,7 +329,7 @@ namespace OpenZ
             bool grenades = o.Grenades > 0 || (o.Leader != null && o.Leader.Grenades > 0);
             bool recent = engaged || now - lastEngagedAt < 1.5f;                                      // between rolls / target switch: stay down
             bool can = recent && !o.IsMoving && drawnSpeed < 0.35f && !wet && !grenades && !View.OnTower
-                       && WeaponsV2.Enabled;                                                                                                                     
+                       && WeaponsV2.Enabled;                                                          // review: the A/B toggle stands them up (was: stayed down)
             var target = SniperCoverView.Drawn(o, can ? Want : Stance.Stand);   // DV122: the rules' stance while they decide it (View/SniperCoverView.cs)
             if (!recent) engTarget = -1;
             // one pose at a time: blend the current one out before another comes in
@@ -350,10 +350,10 @@ namespace OpenZ
             ApplyPose();
         }
 
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                 
-                                                                         
+        /// <summary>The stance of the current engagement: picked once when a new engagement starts (a new target while standing, or any
+        /// target after 1.5 s without one; a target switch while down keeps the stance), WeaponsV2Logic.PickStance (random but stable:
+        /// hash of unit id + engagement number; prone only on long shots). Idempotent within an engagement, so robot_models_v2's
+        /// BS01Stance may ask it every frame (SniperGoesDown).</summary>
         public Stance EngagementStance()
         {
             var o = View != null ? View.Obj : null; float now = Time.time;
@@ -372,10 +372,10 @@ namespace OpenZ
             return Want;
         }
 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                         
-                                                                               
+        /// <summary>
+        /// for "sometimes" (stand 22 % / kneel 43 % / prone 35 % on long shots, kneel 40 % on short ones, stable per engagement), BS01Stance
+        /// alone always goes down. false = stay standing this engagement; pose = "kneel" / "prone" (null = BS01Stance's own choice: this
+        /// package is off, or the robot has no RobotWeaponPose yet).</summary>
         public static bool SniperGoesDown(Component stance, out string pose)
         {
             pose = null;
@@ -566,13 +566,13 @@ namespace OpenZ
             if (Type == "tough" && Tough != null) UpdateTough(dt);
             else if (Type == "sniper")
             {
-                if (External) MirrorExternal();                                                                                                   
+                if (External) MirrorExternal();                                                       // review: robot_models_v2 drives the stance
                 else if (human && DriveStances) UpdateSniper(dt);
                 SniperShootClip();
             }
         }
 
-                                                                                                                                             
+        /// <summary>review: BS01Stance's stance, read for the aim sway and the ground dust of the crack (its clips pose the body).</summary>
         void MirrorExternal()
         {
             EngagementStance();                                                                       // retry: engagement tracking (SniperGoesDown asks it too)
@@ -581,10 +581,10 @@ namespace OpenZ
             PoseWeight = Current == Stance.Stand ? 0f : 1f; poseRaw = 0f; hasWritten = false;
         }
 
-                                                                                                                                          
-                                                                                                                                           
+
+        //      Zod client fire cycle (parity P6: 0.778 s), which matched the drawn shots before; weapons_v2 draws an aimed shot only every
         //      1.05-1.6 s, so the robot kicked once or twice per visible shot with NO shot, also while the laser sight was on: exactly
-                                                                                                                                          
+        //      like the grunts' shooting, not like aiming. Now: one kick at the clip's own rate on each VISIBLE aimed
         //      shot (OnRound), then the pose holds still on the loop's start frame (the aim) until the next one. The sim is untouched.
         static readonly int ShootingHash = Animator.StringToHash("shooting");
         float kickFor = -100f, kickUntil = -100f; bool kickHold;

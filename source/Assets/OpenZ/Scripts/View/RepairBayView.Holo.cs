@@ -5,25 +5,25 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                              
-                                     
-                            
-                                                                                                                                            
-                                                                                                                                              
-                                                                   
-                                                                                                                                              
-                                                                                                                                          
-                                                                                     
-                                                                                                                                         
-                                                                                                                
-               
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                         
-                  
+
+    /// <summary>
+    /// ADDED to the station's work (the weld sparks, the arc flicker
+    /// and the green health pulse stay as they are), drawn with the bridge restore's own shader (Shaders/OzBridgeRestore.shader, construction
+    /// orange, never a team colour):
+    /// <list type="bullet">
+    /// <item>orange hologram motes stream from the crane (the hook's tip and two points under the gantry beam) into the hull on a soft arc:
+    /// most are hologram voxels (mode 0: the faint fill, neon edges, glitch flicker), some hot energy embers (mode 1), each with a faint glow
+    /// trail and a small glow where it sinks into the hull;</item>
+    /// <item>a soft construction-orange energy wash over the hull (mode 1, the bridge's fill): it fills from both ends of the hull toward its
+    /// middle as the health goes up, a bright band at its front, streaks along the hull, a short warm flash at every 20 % (with the green
+    /// pulse), and fades out in <see cref="FadeOut"/> s when the repair ends;</item>
+    /// <item>a warm orange light on the hull every <see cref="LightEvery"/> s (it reads at night), a quiet glassy hologram tink as motes
+    /// land (at most one every 0.28-0.5 s) and the bridge restore's soft ring when the vehicle is whole.</item>
+    /// </list>
+    /// Cheap: at most <see cref="MaxMotes"/> motes in the air (pooled, built once), the hull renderers listed once per vehicle, no garbage
+    /// per frame; nothing new starts while neither the station nor the vehicle is on screen. Switch <see cref="HoloOn"/> (test player
+    /// -ozbayholo 0); without the shader (OzBridgeRestore.Materials() null) the station works as before.
+    /// </summary>
     public partial class RepairBayView
     {
         public static bool HoloOn = true;
@@ -31,26 +31,26 @@ namespace OpenZ
         /// the tink's and the ring's level.</summary>
         public static float MoteEvery = 0.028f, MoteSize = 0.42f, WashTint = 0.16f, WashGain = 0.25f, FadeOut = 0.5f, LightEvery = 0.5f, TinkVol = 0.09f, RingVol = 0.12f;
         public const int MaxMotes = 80;
-                                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                               
+        /// <summary>Round 3 (critic 27 Nov: the wash turned the hull into flat orange plastic by day and a neon lamp at night; the motes must be
+        /// the main effect). WashRim on: the wash is the bridge's HOLOGRAM look at low strength (a faint 0.02-0.05 fill and grid, a thin
+        /// view rim on the silhouette, a slow scan line) plus a short flash at every 20 %; the hull's own paint always shows. WashAlpha its
+        /// strength, WashFlash the flash's extra, WashNight its share at full night (the hull never lights up). Off = round 2's energy wash.
+        /// Motes: about 35 a second (was 20), almost twice the size, at most 80 in the air (was 48), brighter, a denser glow trail; on an
+        /// apron repair they leave the crane in a higher, longer arc so the stream from the crane to the hull reads.</summary>
         public static bool WashRim = true;
         public static float WashAlpha = 0.2f, WashFlash = 0.3f, WashNight = 0.3f, LightGain = 0.8f;
         /// <summary>Round 3: the share of motes that are hologram voxels (the rest hot embers) and how far a voxel leans to the pale (the
         /// bridge's 0.35 read as pale paper confetti up close; 0.1 keeps it construction orange).</summary>
         public static float MoteHoloShare = 0.5f, MotePale = 0.1f;
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                            
-                                                       
+        /// <summary>Round 4 (critic 27 Nov: the motes read as big flat orange squares, confetti, a glowing tile swarm at night, no stream INTO
+        /// the vehicle). SparkMotes on: the motes are the bridge restore's own sparks (the effect player's wv2_spark material, construction
+        /// orange like OzBridgeRestore's Spark colour): a soft round spark SparkWidth m wide with a short tapered trail along its speed
+        /// (SparkTrail s of travel, at most SparkTrailMax m), about 1 / SparkEvery a second, at most MaxSparks in the air; born only at the
+        /// crane's one emitter (the hook's tip, or the middle under the gantry beam), all on ONE arc that ends ON the hull top, where each
+        /// shrinks and fades into it with a small glint. At night SparkNight of the brightness and no added light (the orange hull light is
+        /// day only). Off = round 3's cubes.</summary>
         public static bool SparkMotes = true;
-                                                                                                                                  
+        // Final batch (critic 28 Nov): 0.24-0.28 m (0.26 m on
         // average, was 0.15-0.2), 22 a second (was 15), at most 40 in the air (was 30), no white core (CoreMix 0, was 0.35) and intensity
         // 2.2 (was 4, which the tonemapper clipped to yellow-white), so the head stays OzBridgeRestore's orange (1, 0.62, 0.2).
         public static float SparkEvery = 1f / 22f, SparkWidthMin = 0.24f, SparkWidthMax = 0.28f, SparkTrail = 0.07f, SparkTrailMax = 0.55f, SparkIntensity = 2.2f,
@@ -58,7 +58,7 @@ namespace OpenZ
         public const int MaxSparks = 40;
         public static int SparkMaterialFails;
         static readonly int PaleMixId = Shader.PropertyToID("_PaleMix");
-                                              
+        /// <summary>Proof counters.</summary>
         public static int HoloJobs, Motes, MotesLanded, WashFrames, WashDraws, Tinks, Rings, HoloLights, HoloOffscreenFrames;
 
         /// <summary>The crane's two beam emitters (station frame: x east, z north, y up, m): under the gantry beam either side of the hook.</summary>
@@ -146,7 +146,7 @@ namespace OpenZ
         {
             if (!holos.TryGetValue(stId, out var h) || !h.active) return;
             h.active = false;
-            if (!h.rung && h.v && (h.progress >= 0.98f || (h.v.Obj != null && !h.v.Obj.Destroyed && h.v.Obj.Health >= h.v.Obj.MaxHealth)))                                                                                    
+            if (!h.rung && h.v && (h.progress >= 0.98f || (h.v.Obj != null && !h.v.Obj.Destroyed && h.v.Obj.Health >= h.v.Obj.MaxHealth)))   // whole: the last tick is past 0.95 only in health (Play proof round 1: no ring)
             {
                 h.rung = true; h.hitAt = now; Rings++;
                 var au = CombatAudio.I; if (au) au.PlayPitched("bay_holo_ring", h.hull.center, RingVol, 0f, h.veh, 1.1f, RingClips);
@@ -269,7 +269,7 @@ namespace OpenZ
             {
                 var hb = h.hookR.bounds; var tip = new Vector3(hb.center.x, hb.min.y + 0.05f, hb.center.z);
                 float up = tip.y - h.root.position.y; var flat = tip - beam; flat.y = 0f;
-                if (up > 1.2f && up < 7f && flat.sqrMagnitude < 9f) return tip;                                                                                                                 
+                if (up > 1.2f && up < 7f && flat.sqrMagnitude < 9f) return tip;                                                // the proof line once read the hook box 3.8 m off: then the beam
             }
             return beam;
         }

@@ -7,40 +7,37 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                           
-       
-                                                                                                                                 
-                                                                                                                     
-                                                                                                                               
-                                                                                                                                     
-                                                                                                                       
-                                                 
-       
-                                                                                                                                           
-                                                                                                                           
-                                                                                                                          
-                                                                                                                          
-                                                                                                                                       
-                                                                                                                     
-                                                                                     
-       
-                                                                                                                            
-                                                                                                                           
-                                                                                                                         
-                                                                                                                         
-                                                 
-       
-                                                                                                                            
-                                                                                                                            
-                                                                                                                             
-                                                                                                                               
-                                                                                                                            
-                                                                                                                               
-                                                                                                                        
-                                                                                                                          
-                                                                                                  
-                  
+
+
+    /// <summary>
+    ///
+    /// their two contact lines every ~.6 m (tank/MLRS .5 m wide, cars .32 m), the mech prints a foot on every stride
+    /// (stride phase = travel x 3.2 / PI, MechAnkle_L/R) with a dust puff, prints only on the ground (|support - ground| < .1)
+    /// them to linger, so here: solid for ~30 % of the life, then they dissolve grain by grain (wind blowing sand back
+    /// in), older end first, gone after 25-40 s.
+    ///
+    /// and appends a cross-section every 0.4-0.5 m of travel or 8 degrees of turn, so tracks curve smoothly with the path,
+    /// tanks pivoting in place leave twisted scuffs, jeeps weave. Jeeps: two tyre prints with chevron lugs; light / heavy
+    /// tanks, MLRS, APC, crane: wide tread prints (grouser bars, a clean centre gap, the two bands far apart); the medium
+    /// raised foot coming back down to the other foot's height, in the unit's own frame, so slopes, bobbing and body
+    /// wobble cancel out; distance cadence while the animator is culled off screen).
+    ///
+    /// Surfaces (TrackSurface): Zod tile classes (roads, water, rock; bilinear so edges fade over a tile) + the level's own
+    /// ground paint read back once from the GPU at 0.5 m (saturated = sand / dirt / flower fields = soft; grey = concrete,
+    /// asphalt = hard), so the L17 concrete plates stay clean while its rust-brown dirt patches take prints. Full prints
+    /// on sand / dirt, faint (0.2) on roads and concrete, none on water (the fx wading ripples own that), none on bridge
+    /// decks (DustTrails puts faint dust there).
+    ///
+    /// Rendering: ONE dynamic mesh (ring buffer of quads, 4 vertices each, only the quads written since the last upload are
+    /// sent), ONE material (OpenZ/TrackMark, SRP Batcher compatible), ONE draw call. The fade / dissolve runs in the shader
+    /// from the per-vertex birth time and the global _OZTrackTime, so nothing is touched per frame on the CPU; expired quads
+    /// collapse in the vertex shader. When traffic outruns the ring, new prints get a shorter life (capacity / write rate), so
+    /// a quad has always dissolved before it is recycled. Every vertex sits on the RENDERED ground (TER_* meshes rasterised
+    /// once to a 0.5 m height grid; one raycast per vertex against the walk layer only to tell bridge decks apart, only when a
+    /// section is added); the shader tests against the camera depth texture with a 10 cm tolerance (18 cm when only the
+    /// decimated COL_Terrain proxy is available) instead of the depth buffer, so the prints can never z-fight, never hide
+    /// under a bump of the drawn ground and never paint a unit or rock standing in front of them.
+    /// </summary>
     [DefaultExecutionOrder(80)]   // after UnitView (60) placed the units and OpenZWading (70) lowered the waders
     public partial class TrackMarks : MonoBehaviour   // 1.5 kit view_notes11 N9: partial (the dust devils' swept marks: TrackMarks.DevilSweep.cs)
     {
@@ -77,7 +74,7 @@ namespace OpenZ
         public float robotFootScale = 1f, mechFootScale = 1f;
 
         [Header("Look (sent to the material)")]
-        [Range(0f, 2f)] public float intensity = 0.65f;                                                                               
+        [Range(0f, 2f)] public float intensity = 0.65f;
         [Range(0f, 0.6f)] public float compress = 0.24f;
         [Range(0f, 0.4f)] public float groove = 0.13f;
         [Range(0f, 0.3f)] public float berm = 0.07f;
@@ -149,9 +146,9 @@ namespace OpenZ
         readonly List<int> stale = new List<int>();
         float cleanT;
 
-                                                                                                                   
-                                                                                                                                
-                                                                   
+        // ================================================================================================ install
+        /// <summary>Every game scene (a scene with a ZGame) gets one TrackMarks + DustTrails (PlayerPrefs "oz_tracks" = 0 turns
+        /// both off, "oz_dusttrails" = 0 only the dust).</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoInstall()
         {
@@ -303,7 +300,8 @@ namespace OpenZ
             Upload();
             if (shade) FlushContacts();
             Shader.SetGlobalFloat(TimeId, clock);
-            if (!OzL10Trails.HideRibbons) Graphics.DrawMesh(mesh, Matrix4x4.identity, mat, 0, null, 0, null, ShadowCastingMode.Off, false);   // 1.6 kit l10_u3: level 10 draws trenches instead
+            if (!OzL10Trails.HideRibbons)
+                Graphics.DrawMesh(mesh, Matrix4x4.identity, mat, 0, null, 0, null, ShadowCastingMode.Off, false);
         }
 
         /// <summary>Sends every quad written since the last upload (also those Stamp()ed by other scripts earlier this frame).</summary>
@@ -440,7 +438,7 @@ namespace OpenZ
                     Quad(s.e[m], s.e[m + 1], sec[m + 1], sec[m], new Vector2(u0, s.along), new Vector2(u1, s.along), new Vector2(u1, along), new Vector2(u0, along),
                          s.birth, clock, s.str, sb, s.life, ks);
                 }
-                if (OzL10Trails.Live) OzL10Trails.I.Strip(s.c, c, lat, r.width, s.along, along, kind, s.seed);   // 1.6 kit l10_u3: the trench in level 10's snow
+                if (OzL10Trails.Live) OzL10Trails.I.Strip(s.c, c, lat, r.width, s.along, along, kind, s.seed);
             }
             System.Array.Copy(sec, s.e, K + 1);
             s.c = c; s.cy = cy; s.lat = lat; s.along = along; s.birth = clock; s.str = sb; s.deck = deck;
@@ -565,7 +563,7 @@ namespace OpenZ
                     else if (l == nL && w == nW) grid[g] = c; else if (l == nL && w == 0) grid[g] = d;
                     else { var p = centre + front * (hl * (2f * l / nL - 1f)) + side * (hw * (2f * w / nW - 1f)); OnGround(ref p); grid[g] = p; }
                 }
-            if (OzL10Trails.Live) OzL10Trails.I.Foot(centre, front, length, width, kind, mirror);   // 1.6 kit l10_u3: the print in level 10's snow
+            if (OzL10Trails.Live) OzL10Trails.I.Foot(centre, front, length, width, kind, mirror);
             byte sb = (byte)Mathf.RoundToInt(Mathf.Clamp01(strength) * 255f);
             float ks = (float)kind + Random.value * 0.9f;                                                    // one dissolve seed per print
             for (int l = 0; l < nL; l++)
@@ -677,7 +675,7 @@ namespace OpenZ
             r.gait = wheeled ? Gait.Wheels : Gait.Treads;
             r.segLen = wheeled ? tyreSegment : treadSegment;
             var t = r.v.transform; var R = RootFrame(t);
-                                                                                                                             
+            // measure the model only (every Z_ vehicle prefab keeps its meshes under "Model"), never overlays parented later
             var model = t.Find("Model"); if (!model) model = t;
             float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
             float tcSum = 0f, tsSum = 0f, twSum = 0f, tlMax = 0f; int tn = 0;                               // track / tread meshes
@@ -769,21 +767,21 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                       
-                                                                                                                          
-                                                                                                                                     
-                                                                                                                           
-                                                                                                                           
-                                                                                                                              
-                                                                                                                     
-                                       
-                                                                                                                            
-                                                                                                                          
-                                                                                                                                 
-                                                                                                                            
-                                                                                                                 
-                  
+    /// <summary>
+    /// What the ground under a point is, for prints and dust. Built once per level (TrackMarks.Start):
+    /// - Zod tile classes (ZMapData.ClassAt), bilinear between tile centres so a print fades over ~1 tile at a road edge;
+    /// - the level's ground paint (TER_Ground's _BaseMap, planar over the terrain extent x -apron..W*2+apron, z apron..-(H*2+apron),
+    ///   level_terrain_data.py / paint_l0x_ground.py) blitted once to a 0.5 m grid and read back: saturation = soft ground
+    ///   (sand, dirt, flower fields), grey = hard (L17 concrete plates, asphalt); the orientation (u / v flips) is checked
+    ///   against the class grid and the best match used; the rendered albedo (Sand shader grading, _BaseColor) = dust colour;
+    /// - the walkable surface (ZGame.WalkLayer: COL_Terrain + bridge WalkDecks, ZGame.cs:116-128): a hit that is not
+    ///   COL_Terrain is a bridge deck;
+    /// - the RENDERED terrain height: the TER_* meshes (TER_Ground, TER_RiverBed, TER_Cliffs, TER_Apron, TER_QuayWalls; 1 m
+    ///   grid, blender_level_terrain.py:68-113, read/write enabled) rasterised once onto the 0.5 m grid nodes; the lookup
+    ///   splits each half-metre cell along the 1 m quad's fold, so it returns the drawn triangles exactly (RenderY). COL_Terrain
+    ///   is a 2-degree limited-dissolve copy (blender_level_terrain.py:170-183) up to ~9 cm off the drawn ground; prints on
+    ///   the drawn surface can use a tight depth tolerance, so units standing on a fresh print are not darkened.
+    /// </summary>
     public sealed class TrackSurface
     {
         public const float Cell = 0.5f;
@@ -836,7 +834,8 @@ namespace OpenZ
             var col = GameObject.Find("COL_Terrain");                                                       // ZGame.cs:46
             s.terrain = col ? col.GetComponent<Collider>() : null;
             s.walkMask = ZGame.WalkLayer >= 0 ? 1 << ZGame.WalkLayer : 0;
-            s.fallbackDust = s.City ? new Color32(118, 100, 88, 255) : s.map.planet == OzVolcanic.Planet ? OzVolcanic.FallbackDust : s.map.planet == OzWinter.Planet && OzWinter.Rules ? OzWinter.FallbackDust : new Color32(205, 160, 104, 255);   // 1.6 kit l10_u2 (level 10 winter rules)
+            s.fallbackDust = g.ConvertedArcticIce != null ? OzWinter.FallbackDust
+                : s.City ? new Color32(118, 100, 88, 255) : s.map.planet == OzVolcanic.Planet ? OzVolcanic.FallbackDust : new Color32(205, 160, 104, 255);
             s.fallbackSoft = (byte)(s.City ? 80 : 255);
             float windDeg = 28f;
             if (!OzUeDust.Here) try { s.ReadPaint(ref windDeg); }                                   // 1.5 ue_dust_night: no terrain paint in the Unit editor (OzUeDust answers)
@@ -867,11 +866,11 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                              
-                                                                                                                               
-                                                                                                                                 
-                                                                                                              
-                                                                                                           
+        /// <summary>Rendered terrain height at (x, z); false on holes (and on > 4 m steps inside a half-metre cell). The TER_
+        /// meshes are 1 m quads folded along one diagonal; the 0.5 m nodes hold their corners, edge midpoints and centres, and
+        /// the fold always runs corner -> centre, so each half-metre cell is split along the diagonal that joins its 1 m-lattice
+        /// corner (even, even node) to the 1 m cell centre (odd, odd node): the lookup is exact, not bilinear
+        /// </summary>
         public bool RenderY(float x, float z, out float y)
         {
             y = 0f;
@@ -952,7 +951,11 @@ namespace OpenZ
                 switch (map.ClassAt(tx + dx, ty + dy))                                                      // outside the map = Impassable (ZMapData.cs:33)
                 {
                     case ZClass.Road: roadW += w; break;
-                    case ZClass.Water: case ZClass.DeepWater: if (OzL10IceWalk.SolidTile(tx + dx, ty + dy)) roadW += w; else waterW += w; break;   // 1.6 kit l10_ice round 3: ice that holds takes prints
+                    case ZClass.Water:
+                    case ZClass.DeepWater:
+                        if (OzL10IceWalk.SolidTile(tx + dx, ty + dy)) roadW += w;
+                        else waterW += w;
+                        break;
                     case ZClass.Impassable: rockW += w; break;
                 }
             }

@@ -5,21 +5,21 @@ using System.Collections.Generic;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                       
-                                                         
-                  
+    /// <summary>
+    /// Version 1.2 item 62: the pacing of the no-way answer. Zod: a unit sent alone to attack a unit it cannot beat answers with a
+    /// no-way line instead of its acknowledgement, and still goes (zplayer.cpp DevWayPointsNoWay, zobject.cpp PlayAcknowledgeAnim).
+    /// Here: at most one no-way answer per <see cref="Gap"/> s (an order inside that gap gets its normal answer); the line is never the
+    /// one said last while the pool has another; it never starts over another voice: it waits until the voices have been quiet for
+    /// <see cref="After"/> s, at most <see cref="Wait"/> s after the order. A line that could not start in time is dropped and the gap
+    /// does not start (the next such order may say one).
+    /// </summary>
     public sealed class OzNoWayGate
     {
         /// <summary>Seconds between two no-way answers, the longest wait for quiet voices after the order, the breath after them.</summary>
         public double Gap = 25.0, Wait = 3.0, After = 0.25;
         double last = -1e9, askedAt, quietSince = -1.0;
         string lastLine, pending;
-                                                                                                                                          
+        /// <summary>Checks: lines asked (an order that may answer), said, orders inside the gap (normal answer), lines dropped.</summary>
         public int Asked, Said, Cooling, Dropped;
         public string LastLine => lastLine;
         public string Pending => pending;
@@ -73,11 +73,11 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                    
-                  
+    /// <summary>
+    /// Version 1.2 item 63: a shuffled bag of the LINES of a pool (not of its takes): every line once before any line comes again,
+    /// never the same line twice in a row (also where two bags meet). <see cref="Peek"/> gives the next line; <see cref="Take"/> marks
+    /// it said. A line that could not be said stays first for the next try, so no line is skipped by a busy moment.
+    /// </summary>
     public sealed class OzLineBag
     {
         readonly List<string> bag = new List<string>();
@@ -111,12 +111,12 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                          
-                  
+    /// <summary>
+    /// Version 1.2 item 63: when the cheer after a good kill (the "boom" lines) may come. Before, only once the fight there was over
+    /// (no armed enemy near the killer and the killer attacking nothing for quiet s) within the wait after the kill, else it was dropped:
+    /// in a battle the next enemy is always near, so it almost never came. Now: such a lull as before, or else lull s after the kill
+    /// whatever the fight; the caller then still waits for quiet voices, at most its wait after the kill.
+    /// </summary>
     public static class OzCheerRule
     {
         public static bool Moment(double now, double killAt, bool fight, double quietSince, double quiet, double lull) =>

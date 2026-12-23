@@ -9,28 +9,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                     
-                                                                                                                                     
-                                                                                               
-                                                                                                                                   
-                                                                              
-                  
+
+
+    /// <summary>
+    /// Robot types show (menus OpenZ > Robots v3: 4 (day) / 5 (night), Play mode): each robot type on its own, near the camera: grunt, psycho, tough, sniper, pyro, laser in
+    /// turn, SegmentSeconds (15 s) each. For every type a RED squad is spawned on open ground next to the camera focus, facing a BLUE
+    /// grunt squad (killable, harmless: it never shoots back) and a BLUE light tank (unkillable, harmless); the squad is ordered onto the
+    /// blue robots first and onto the tank at half time, so every type is seen attacking robots AND a vehicle. The next type replaces
+    /// the stage (the old units leave like a vehicle entering a repair bay: removed from the sim, not killed). The CPU bots are paused
+    /// for the show and put back after it (they would order the blue targets away), the clock is held at day (0.08) or night (0.62)
+    /// Test harness only: it writes sim state the way OpenZPyroFireShow / WeaponsV2Check do (spawns, orders, passive targets); the
+    /// rules, damage, ranges and timings of the fighting units are untouched.
+    /// </summary>
     public sealed class RobotTypesShow : MonoBehaviour
     {
         public static string[] Order = { "grunt", "psycho", "tough", "sniper", "pyro", "laser" };   // settable: harnesses may run a subset (RobotsV3DetailProof)
-                                                                                       
+        /// <summary>Seconds each type fights (about 15 s each).</summary>
         public static float SegmentSeconds = 15f;
         /// <summary>Camera height during the show (m; the default game view is 70 m, the close tactical view 22 m).</summary>
         public static float CameraHeight = 42f;
-                                                                                                 
+        /// <summary></summary>
         public static bool Overlay = true;
         /// <summary>Pause the CPU bots during the show (they would send the blue targets away or refuse red orders in bot-vs-bot).</summary>
         public static bool PauseBots = true;
@@ -175,8 +173,8 @@ namespace OpenZ
 
         ZObject AnyBlueRobot() { foreach (var o in blueRobots) if (Alive(o)) return o; return null; }
 
-                                                                                                                                    
-                                                                                                                               
+        /// <summary>The previous type's units leave the stage like a vehicle entering a repair bay (ZWorld.UnitEnterRepairBuilding:
+        /// DoKillMe(0), gone, not dead) and their views hide; corpses already on the ground stay until they pop out.</summary>
         void ClearStage()
         {
             foreach (var o in stage)

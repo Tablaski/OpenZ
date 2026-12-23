@@ -3,36 +3,36 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                            
-                                                                                                                             
-                                                                                                                             
-                                                                                                                      
-                                                                                                                            
-                                                                                          
-                            
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                 
-                                                                                                                        
-                                            
-                                                                                                                                
-                                                                                                                               
-                                                                                                                   
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                               
-                                                                                                                          
-                              
-                                                                                                                                   
-                                                                                                                          
-                                                                                                                            
-                                                          
-               
-                                                                                                                         
-                                                                                                                        
-                                                                                  
-                  
+
+    /// <summary>
+    /// A later version of the ship may be a unit: this component knows nothing of the map
+    /// item, the detail or the level, only its renderers, the game clock and the night share). EMISSION ONLY: no real light,
+    /// nothing in the night-light budget. Each light group is its own part of the model and gets its glow through its
+    /// renderer's property block (the ship's ONE material has a black emission tint, so the hull and the wreck never glow).
+    /// On the GAME clock (the rules' time): the same at any frame rate, still in a pause.
+    /// <list type="bullet">
+    /// <item>the amber position lamps: two sets in turn (<see cref="lampPeriod"/>, each lit <see cref="lampLit"/> s, set B half a
+    /// period after set A; A = the ship's left side, B = its right side), and each set's soft amber glow on the grass beside its
+    /// side (the game's ground-pool picture, NightMeshes.Pool: it drapes over the ground, no real light);</item>
+    /// <item>window band, flank ports, landing lights: steady with a faint flicker; the two engine mouths: a soft pulse
+    /// (<see cref="enginePeriod"/>);</item>
+    /// <item>THE NEON STRIPS (white in the emission picture, tinted here): the RUNNING strips (a hoop round each engine nacelle
+    /// behind its mouth, an arc over the roof behind the dome, a line under the window band) are cut into three sets of dashes
+    /// that light one after another, a full run every <see cref="neonRunPeriod"/> s, each set fading into the next
+    /// (<see cref="neonRunFade"/>), never quite dark between its turns (<see cref="neonRunFloor"/>); the BLINKING strips (a ring
+    /// on the roof, a ring round each pad) breathe once every <see cref="neonBlinkPeriod"/> s. Two colours chosen by the team
+    /// the ship is drawn in, a cool one and a warm one: the running strips take the colour that stands off the team paint (red
+    /// ship: ice cyan; blue ship: amber), the blinking strips the colour akin to it (red ship: hot orange-red; blue ship:
+    /// electric blue).</item>
+    /// <item>BLOOM: the game's bloom takes what is brighter than 1.63 (linear) by day (threshold 1.25 of the post volume) and 0.89
+    /// at night (NightGrade.BloomThreshold 0.95). A lit neon strip is written at <see cref="neonGain"/> x its tint (whose
+    /// strongest channel is 1): 4.0 by day (2.5 x the day threshold), 6.5 at night (7 x the night threshold), the picture's
+    /// white middle of the strip at full strength.</item>
+    /// </list>
+    /// <see cref="Mode"/>: 0 all lights, 1 damaged (the right side's lamp set and its ground glow dead, the band dim and
+    /// stuttering, the engines coughing, the blinking neon dead, the running neon stuttering), 2 dark (everything off).
+    /// View only. Play check: the level and emission properties below, ShowLamps.
+    /// </summary>
     public sealed partial class OzShuttleLights : MonoBehaviour
     {
         [Header("set by the menu OpenZ/L16 Jungle/14 (the model's light parts)")]

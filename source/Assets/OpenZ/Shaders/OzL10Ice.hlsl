@@ -1,9 +1,9 @@
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                       
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit l10_u3 (Unity step U3): the ice of level 10, drawn by the level's own
+// water (OpenZ/WaterV4) under the material keyword _WATER_L10_ICE, so every other level compiles and draws exactly as before. One water
+// sheet, one mask picture over the environment frame (L10_ice_mask.png: R ice thickness, 0 = open water; G crack density; B snow dust).
+// The look is effects spec 9-R3 with the 9-R4 numbers (level10_winter\effects\effects_kit\EFFECTS_SPEC.md): see-through ice that takes
+// its colour from the water under it, white-ice patches, bubbles and cracks read at depth with the refracted view (the fracture planes
+// move with the camera), wind-blown snow dust broken into short pieces, a sky sheen and a warm sun glitter. View only.
 #ifndef OZ_L10_ICE_INCLUDED
 #define OZ_L10_ICE_INCLUDED
 
@@ -22,7 +22,7 @@ SAMPLER(sampler_trilinear_repeat_aniso4);
 
 // the environment frame of the mask (world x -24..204, z -244..24: 228 x 268 m at 0.0654 m a texel)
 static const float4 kL10IceEnv = float4(-24.0, -244.0, 1.0 / 228.0, 1.0 / 268.0);
-                                                                                                                                 
+// spec colours, linear (sRGB #4FB2DA body, #D0EEFA / #A6DAF2 tint, #BEE0F2 milky, #EEF7FA bubbles, #F6FBFD cracks, #F2F5F8 dust)
 static const half3 kL10IceBody  = half3(0.0782, 0.4452, 0.7011);
 static const half3 kL10IceTint0 = half3(0.6308, 0.8550, 0.9560);
 static const half3 kL10IceTint1 = half3(0.3813, 0.7011, 0.8879);
@@ -46,16 +46,16 @@ float OzL10Noise(float2 p)
 TEXTURE2D(_OzL10IceTiles); TEXTURE2D(_OzL10IceSlabIdx); TEXTURE2D(_OzL10IceSlabT);
 TEXTURE2D(_OzL10IceStampA); TEXTURE2D(_OzL10IceStampB); TEXTURE2D(_OzL10IceStampC);
 float _OzL10IceSlabsOn;
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                          
+// look, set by View/OzL10IceView.cs (OzL10IceView.FordFx). x 1 = on (unset or 0 = every line of this file works exactly as before the kit),
+// outline, young ice as the lane's own ice, broken seam; OzL10IceView.FxNoPlate), w free. With it on the slab table has 16 rows:
+// row 7 = the crack's load point x, z (m), its turn (rad), its size (m); row 8 = crack front 0..1, opacity, fresh 0..1 (a crack that just ran),
+// water in the cracks 0..1; row 9 = stamp set 0..2, the fine branches' turn (rad) and size (m), metres of new ice skin grown into a hole.
+
+
 float4 _OzL10FordFx;
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                      
+// BindStamps, watched once a second). Without it the crack star of a load is NOT drawn: an unbound stamp reads flat grey, and every "line"
+// term below then filled the cracked slab over its whole tile rectangle in the crack colour (white with the ford fx, dark before it).
+
 float _OzL10IceStampsOk;
 // the even bed seen under ford ice (albedo; x the ice's own light, so dark at night). Skeptic 28 Nov: = View/OzL10Rim.cs BedFloorAlbedo
 // (0.16 0.24 0.30), the floor exe g's ford ice already shows over deep water (measured sRGB 121 158 175), so the ice keeps exe g's colour and
@@ -70,9 +70,9 @@ float4 _OzFordGrid;
 half4 OzL10TileAt(int2 t) { if (t.x < 0 || t.y < 0 || t.x >= (int)_OzFordGrid.x || t.y >= (int)_OzFordGrid.y) return half4(0, 0, 0, 0); return LOAD_TEXTURE2D(_OzL10IceTiles, t); }
 half OzL10TileOpen(int2 t) { half4 s = OzL10TileAt(t); return s.r + s.g; }
 
-                                                                                                                                     
-                                                                                                                                                
-                                                                                                                                          
+
+// MakePoly), never the slab square. Table rows: 1 = (centre x, z, has polygon), 2..6 = vertices (x, z) two a row, 9 vertices + the first again.
+// sd = signed distance to the outline (m, + inside), dRay = distance to the nearest radial crack running out of a star point (0.8-1.7 m).
 bool OzL10HolePoly(float2 xz, int si, out float sd, out float dRay)
 {
     sd = -1000.0; dRay = 1000.0;
@@ -97,11 +97,11 @@ bool OzL10HolePoly(float2 xz, int si, out float sd, out float dRay)
         dRay = min(dRay, length(xz - a - dv * tr) + 0.035 * max(tr, 0.0) / L);
     }
     sd = inside ? dmin : -dmin;
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                       
-                                                                            
+
+    // and the young ice that closes it were one polygon with straight sides almost on the slab's own tile rectangle). The outline is
+    // RAGGED: it gives way INWARD by 0 to 0.42 m along a slow noise with a finer one on top (inward only, so the hole never reaches
+    // the slab's tile border, where the per-tile picture would cut it straight). Hole, rim, radial cracks, skin and young ice all read
+    // this one distance. _OzL10FordFx.z 0 = the straight outline as before.
     if (_OzL10FordFx.z > 0.5) sd -= (float)(OzL10Noise(xz * 0.85 + 3.3) * 0.70 + OzL10Noise(xz * 2.9 + 9.1) * 0.30) * 0.42;
     return true;
 }
@@ -170,10 +170,10 @@ void OzL10SlabMask(float2 xz, inout half4 m)
     }
 }
 
-                                                                                                                
-                                                                                                                                                      
-                                                                                                                                                 
-                                                                                                                     
+// the load's cracks in slab space: shown where the stamp's growth distance is reached; water in them at stage 3
+// round 3 (critic): the core read about 2x wider (a blurred read of the stamp) and drawn dark (open crack,
+// never brighter than the ice round it, so it never glows at night), a white halo relative to the ice; round a broken slab's hole the blue-green
+// thickness rim, its shadow line and the star's radial cracks; while it refreezes a pale seam along the old outline.
 static const half3 kL10CrackCore = half3(0.0080, 0.0290, 0.0480);
 static const half3 kL10IceRim = half3(0.2086, 0.6514, 0.6308);   // sRGB #7ED3D0, the ice's thickness
 half4 OzL10Stamp(int set, float2 uv)
@@ -218,7 +218,7 @@ half3 OzL10SlabCracks(float2 xz, half3 ice)
     half4 c = OzL10Stamp(set, uv);
     half cr = max(c.r, (half)saturate(OzL10StampBias(set, uv, 1.6) * 2.2));   // a blurred read: the line about 2x wider, no ghost lines
     half grow = (half)smoothstep(c.b - 0.03, c.b, s.b);
-    half wetK = 0.5 * s.a * saturate(cr * 1.5) * c.a;                                                                                                                    
+    half wetK = 0.5 * s.a * saturate(cr * 1.5) * c.a;
     ice = lerp(ice, min(kL10OpenWater, ice), wetK);
     half core = saturate(cr * grow);
     ice *= 1.0 + 0.35 * c.g * grow * (1.0 - core);
@@ -260,8 +260,8 @@ half3 OzL10SlabCracksFx(float2 xz, half3 ice, half3 lit, float2 off)
             ice = lerp(ice, ice * 0.4, (half)(saturate(1.0 - hray / 0.016) * step(0.02, o)) * 0.6 * s.r);
         }
         else
-        {                                                                                                                             
-                                                                                                                                      
+        {
+            // white outline (the frame of the "white square"); now only short frozen scars along the ragged line, about a third of it
             half heal = (half)saturate(1.0 - abs(hsd) / 0.06) * 0.5 * (half)(1.0 - smoothstep(0.30, 0.95, s.g));
             if (_OzL10FordFx.z > 0.5) heal *= 0.6 * (half)smoothstep(0.50, 0.72, OzL10Noise(xz * 1.4 + 7.7));
             ice = lerp(ice, fracture, heal);
@@ -302,27 +302,35 @@ half3 OzL10SlabCracksFx(float2 xz, half3 ice, half3 lit, float2 off)
     ice = lerp(ice, fracture, saturate(lineK * (0.82 + 0.5 * tip) + fine * 0.7));
     half seam = (half)saturate((c.r - 0.72) * 3.6) * grow;
     ice = lerp(ice, ice * 0.4, seam * 0.5);
-    half wetK = (half)saturate(q8.w) * saturate(c.r * 1.5) * c.a * grow;                                                                         
+    half wetK = (half)saturate(q8.w) * saturate(c.r * 1.5) * c.a * grow;                       // water only where the stamp says a crack is open
     ice = lerp(ice, min(kL10OpenWater * lit * 1.6, ice), wetK * 0.7);
     return ice;
 }
-half4 OzL10IceMask(float2 xz) { half4 m = SAMPLE_TEXTURE2D(_L10IceMask, sampler_L10IceMask, (xz - kL10IceEnv.xy) * kL10IceEnv.zw); OzL10SlabMask(xz, m); return m; }   // 1.6 kit l10_ice: + the broken / refreezing slabs
+half4 OzL10IceMask(float2 xz, float4 convertedRect)
+{
+    bool converted = convertedRect.z > 0;
+    float4 rect = converted ? convertedRect : kL10IceEnv;
+    float2 uv = (xz - rect.xy) * rect.zw;
+    half4 m = SAMPLE_TEXTURE2D(_L10IceMask, sampler_L10IceMask, converted ? clamp(uv, 0.001, 0.999) : uv);
+    if (!converted) OzL10SlabMask(xz, m);
+    return m;
+}
 // the mask edge is angular (0.05 m softening in the picture): ice where R > 0.15
 half OzL10IceCover(half4 m) { return (half)smoothstep(0.12, 0.17, m.r); }
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                                 
+// 1.6 kit l10_u2 round 4 (critic round 3: dark tile-stepped patches on the ice at the crossings): where the map ground mesh has holes the
+// ice looks down onto the deep river bed and read dark in tile steps; under intact ice the water seen below is never darker than a
+// floor (albedo xyz x the water's own light; w 1 = on). Global, set by View/OzL10Rim.cs (BedFloor); unset = off.
 float4 _OzL10BedFloor;
 half3 OzL10BedClamp(half3 under, half3 lightN) { return _OzL10BedFloor.w > 0.5 ? max(under, (half3)_OzL10BedFloor.xyz * lightN) : under; }
 // the ice's own surface: T_Ice_Normal at a 2 m tile, strength 0.18 (no flow, no waves)
 half2 OzL10IceSlope(float2 xz) { return UnpackNormalScale(SAMPLE_TEXTURE2D(_L10IceNormal, sampler_L10IceNormal, xz * 0.5), 0.18).xy; }
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                    
-                                                                                   
+// The ice's surface above is ONE read of T_Ice_Normal at a 2 m tile (strength 0.18; three or four 0.5-0.8 m bumps a tile). Its slope steers
+// the sun / moon glitter, the northern lights' reflection and the sky sheen, so seen from far the same bright spots stood in a 2 m grid.
+// OzL10IceSlopeFar below is now that SAME 2 m read (same bumps, strength and turn) hex-tiled at EVERY distance: no distance blend,
+// so the surface is fixed to the world as in 206c, only without the repetition. OzL10FarK, OzL10NoiseD and OzL10IceSlopeRead are no
+// longer used. OzL10IceShade is again the code from before kit l10_ice_far_detile.
+
+
 float OzL10FarK(float3 P, float d0, float d1) { return smoothstep(d0, d1, distance(_WorldSpaceCameraPos.xyz, P)); }
 float3 OzL10NoiseD(float2 p)   // OzL10Noise with its gradient: x value, yz d/dp
 {
@@ -390,22 +398,22 @@ half3 OzL10IceShade(float3 P, half3 V, half3 N, half4 M, half3 under, half3 sunC
     float2 off = -vxz / (1.31 * sqrt(max(1.0 - dot(vxz, vxz) / 1.716, 0.05)));       // refracted view ray: metres of shift per metre of depth
     half3 lit = ambient + sunColor * (saturate(L.y) * shadow);
 
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                  
-                                                                                                                                          
-                                               
+    // colour from whatever the camera saw UNDER it (the refracted scene picture): on a ford that is the map ground the snow shader sinks
+    // under the water sheet lane by lane, in tile rectangles, with every trail stamp, bed-detail patch and depth step in it, so each of them
+    // showed through the clear ice as a darker straight-edged plate. Since kit l10_owner28b the only ice left on the level is the fords and
+    // their rim, so the ice now stands over ONE even pale bed (share _OzL10FordFx.y, 0.92), lit by the ice's own light: unit shadows still
+    // fall on it, it is as dark as the ice at night, and nothing under the sheet can draw a shape in it any more.
+    // (skeptic 28 Nov: the water sheet only; the floes, OzL10IceFloe.shader, pass their own even `under` and keep their look: that shader
+    // does not include OpenZWaterContact.hlsl)
+
 #if defined(OPENZ_WATER_CONTACT_INCLUDED)
     if (_OzL10FordFx.x > 0.5) under = lerp(under, kL10FordBed * lit, (half)saturate(_OzL10FordFx.y));
 #endif
 
     // see-through: the water under the ice, tinted (thin ice clearer, thick ice bluer), a little body scatter
     half3 tint = lerp(kL10IceTint0, kL10IceTint1, M.r);
-                                                                                                                                    
-                                                                                                      
+    // body share 0.38 (spec 0.15 assumed the river's turquoise water under the ice; level 10's open water is dark navy since U3, so
+    // the ice takes more of its own colour to reach the measured C5 / C1b ice, sRGB about 83 122 153)
     half3 ice = lerp(under * tint, kL10IceBody * lit, 0.38);
 
     // milky / white ice patches (1-4 m)
@@ -439,12 +447,12 @@ half3 OzL10IceShade(float3 P, half3 V, half3 N, half4 M, half3 under, half3 sunC
     dust *= (half)smoothstep(0.3, 0.7, OzL10Noise(float2(pw.x / 1.2, pw.y / 0.5)) * 0.65 + OzL10Noise(float2(pw.x / 3.1, pw.y / 1.3) + 17.3) * 0.35);
     ice = lerp(ice, kL10IceDust * lit, dust * 0.55);
 
-                                                                                                                                     
+
     [branch] if (_OzL10TrailTx.z > 0.5)
     {
         half4 trl = SAMPLE_TEXTURE2D_LOD(_OzL10Trail, sampler_L10IceMask, (xz - _OzL10TrailRect.xy) * _OzL10TrailRect.zw, 0);
-        half scuff = (half)smoothstep(0.3, 0.85, trl.g);                                                                                                                               
-        if (_OzL10FordFx.x > 0.5) ice = lerp(ice, max(ice, kL10IceDust * lit), scuff * 0.45);                                                                                                         
+        half scuff = (half)smoothstep(0.3, 0.85, trl.g);
+        if (_OzL10FordFx.x > 0.5) ice = lerp(ice, max(ice, kL10IceDust * lit), scuff * 0.45);   // kit l10_ford_fx (asked by kit l10_polish_ice, C-a): a print is never darker than the ice it lies on
         else ice = lerp(ice, kL10IceDust * lit, scuff * 0.45);   // kit l10_owner28b: the prints no longer kill the sky sheen / glint round them (dust term removed: a darker patch)
     }
     // sky sheen (F0 0.06, Schlick), killed by dust, weaker on cracks
@@ -471,8 +479,8 @@ half3 OzL10IceShade(float3 P, half3 V, half3 N, half4 M, half3 under, half3 sunC
     else ice = OzL10SlabCracks(xz, ice);   // 1.6 kit l10_ice: the load's cracks on a crossing slab (View/OzL10IceView.cs)
     return ice + sunColor * glint;
 }
-                                                                                                                                              
-                                                                                                                                      
+// kit l10_ford_fx: the water's cheap mirror of objects kept 40 % on the ice: a dark tank mirrored in the lane read as a dark tank-sized patch
+// lying on the ice beside it. Frosted, dusted ice keeps 10 % of it. Switch off: 40 % as before.
 #define OZL10_ICE_REFLK(k) ((half)(1.0 - (_OzL10FordFx.x > 0.5 ? 0.9 : 0.6) * (k)))
 #else
 #define OZL10_ICE_REFLK(k) ((half)1.0)

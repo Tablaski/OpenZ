@@ -1,26 +1,26 @@
 #if UNITY_EDITOR
-                                                                                                                 
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                      
-                                                                                                                                   
-                                                                                    
-                                                                                      
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                 
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                      
+// OpenZ (GPL-3.0) - epic flybys, the island steps (editor only; the game's rules and normal play are untouched):
+//  - set-up "lounge_at": the scenario places a lounger ITSELF: a robot of its own (tag, team, type, hp_k) stands so that the antic's
+//    lounger lies with its middle at x z, turned so the lying robot's feet point to `face` (a campfire; without it, to the camera),
+//    the parasol at `parasol` (else the antic's own layout). Free flat land is checked as the antic checks it (no water, no blocked
+//    tile, no map object, no campfire of the take, 0.12 m of slope, nothing standing there); a place that fails moves to the nearest
+//    one that passes within nudge_m (default 1 m). In the pre-roll the robot begins LYING at once with the antic's own lounger model,
+//    parasol and lie clip (the hero squad's level-start lie: AnticRun Hold + StartLying) and keeps lying until the antic's own cancel
+//    gets it up: an enemy within lounge_wake_m, its own target (an enemy within its weapon's reach, 15 m for a grunt), a hit, a
+//    missile landing near, or the cue "wake"; then the lounger and the parasol pop off the antic's way and it fights as any unit.
+//  - cue "croc_catch": from t (for window_s seconds) the robot of squad `tag` that wades where a crocodile can come up beside it
+//    (pick: camera = the one nearest the middle of the frame at the bite, default; longest = the one that waded longest; near = the
+//    one nearest x z) is CAUGHT by the nearest free crocodile of its water: the animal goes under first when it is up (approach
+//    "dive", default: the rule's dive, 1.2 s; "direct": it comes up at once), then comes up beside the robot and the rule's own rise,
+//    lunge and bite take it (ZWorld.CrocScenarioCatch: a normal crocodile death). kind: roll (the slow death roll), fast (the fast
+//    dive) or any (the view's own pick). A miss tries again while the window lasts.
+//  - cue "wake": the lying robots of squad `tag` get up now (the antic's own cancel).
+//  - "via" on units and order cues: order:move / order:attack_move through these points first (x, z pairs), each leg a plain move.
+//  - start / order "hold": the game's own HOLD POSITION order (the player's H key): the squad stays where it stands and fires at
+//    what comes within its reach, never chases. lounge_at "hold": true gives the lounger's robot the same order.
+//  - what the camera sees: a catch and the blue robots at frame 0 are logged "seen" only when nothing stands between the lens and
+//    the robot (a collider of the scene, or the drawn body of a gun or vehicle); the catch's pick prefers a robot the lens will see.
+//  - cue "log_landing": who is alive and who stands ashore in `box` [x0, x1, z0, z1] (default the island), per squad.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -33,9 +33,9 @@ namespace OpenZ
     {
         static string XZ(Vector3 p) => p.x.ToString("F1") + "," + p.z.ToString("F1");
 
-                                                                                                                     
-                                                                                                                                   
-                                                                           
+        // ================================================================== orders through waypoints, hold position
+        /// <summary>The take's orders (a unit's start and the order cues): "hold" = the game's hold-position order; with `via` the
+        /// waypoints first; anything else the flyby's own Order.</summary>
         string OrderIsland(ZObject u, string mode, float x, float z, float[] via)
         {
             if (mode == "hold")
@@ -375,7 +375,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                            
+        /// <summary>The animal shows on the water (it dives first, unless the cue says "direct").</summary>
         static bool Surface(ZCroc c) => c.State != ZCrocState.Under && c.State != ZCrocState.Dive;
 
         /// <summary>Every captured frame: the queued catches, step by step; the view's catch (roll / fast dive) for the next bite.</summary>

@@ -4,34 +4,34 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                
-                            
-                                                                                                                                       
-                                                                                                                                    
-                                                                  
-                                                                                                                                       
-                                                                                                                                           
-                                                                                              
-               
-                                                                                                                    
-                  
+    /// <summary>
+    /// K419b, a Play proof's staging guard (test only; added to the proof's own object, so it ends with the proof). Run 28 lost the
+    /// shuttle in the middle of three proofs: the route proof's night flight and the damage smoke proof's repair stage never ran, the roof
+    /// rounds proof's ship fell to one shell. The proofs held the other teams' fire ONCE at their start, so every squad the factories
+    /// and forts built later fired freely, and the fort's big gun has no attack radius to hold.
+    /// <list type="bullet">
+    /// <item>Every 0.25 s every unit and gun of another team (not neutral) holds its fire: its attack radius 0, the old value kept for
+    /// the end (units made later are caught within 0.25 s). <see cref="holdDefenders"/> false leaves the forts' roof defenders free
+    /// (the roof rounds proof wants exactly their rounds).</item>
+    /// <item><see cref="quietFortGuns"/>: the forts' big guns are quiet for the proof (the rule's switch, put back at the end).</item>
+    /// <item><see cref="guardHp"/>: the ship's hit points far over any single hit, filled up every frame (its own back at the end). Proofs
+    /// that stage the ship's health themselves (the damage smoke stages) leave it off.</item>
+    /// </list>
+    /// The rules, the ship's flight and the look are untouched; this only decides whether the stage keeps its ship.
+    /// </summary>
     [DefaultExecutionOrder(-50)]
     public sealed class OzProofHoldFire : MonoBehaviour
     {
         /// <summary>The ship's hit points while guarded.</summary>
         public const int GuardHp = 100000000;
-                                                                                                                                       
+        /// <summary>Proof counts (all guards so far): units and guns that held their fire, hits topped up on a guarded ship.</summary>
         public static int Held, HitsTopped;
 
         ZWorld W; ZObject ship; Team me; bool guardHp, quietFortGuns, holdDefenders, fortGun0, quieted, released, lostSaid;
         int max0 = -1; float t; System.Action<string> log;
         readonly Dictionary<ZObject, int> held = new Dictionary<ZObject, int>();
 
-                                                                                                                             
+        /// <summary>Adds the guard to the proof's object (or sets the one there again) and holds the fire at once.</summary>
         public static OzProofHoldFire Attach(GameObject host, ZWorld w, ZObject ship, Team me, bool guardHp, bool quietFortGuns, bool holdDefenders, System.Action<string> log)
         {
             if (!host || w == null) return null;

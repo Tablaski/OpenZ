@@ -5,21 +5,21 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                               
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                                    
-                                                                                                                                                        
-                                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                              
-                           
-                                                                                                                                          
-                                                                                                                                         
-                                                         
-                  
+
+    /// <summary>
+    /// numbers, so the drawn shape and the rules cannot drift:
+    ///  * the WALK surface: an invisible MeshCollider on ZGame.WalkLayer (deck, ramp, its walls), the trick of the bridges' WalkDeck. ZGame.GroundY
+    ///    and GroundPoint then lift every robot, vehicle, gun, ghost, ring and shot end, and the mouse lands on the deck. Its edges run down the
+    ///    middle of the closed rail and wall tiles (the sides of the rules' shape, 1 m in): a robot is drawn up to 2 m off its sim spot, so a robot
+    ///    on the deck beside the rail does not drop off it and one on the ground beside the wall does not pop up onto it. So the mouse does not rely on
+    ///    it alone: ZGame.GroundPoint asks MouseRay, the rules' RayOnBody: a click on a far rail or kerb counts on the platform, not on the floor behind;
+    ///  * the BODY: the fort's cream concrete, 2 m panel joints on the tile grid, a dark chevron ramp so the slope reads, a low gunmetal kerb
+    ///    (drawn only, 0.4 m), thin edges in the hologram colour so it belongs to the sandbox set. Casts and takes shadows. It goes darker as
+    ///    it loses health.
+    /// Destroyed (CombatView asks OzUeHooks.PlatformDied, before the deaths of what stood on it: the platform's Death event comes first):
+    /// the walk surface goes at once, what lay on the deck goes with it, the model sinks 1.5 s into the dust as a level 16 pyramid does,
+    /// with the game's own stone break, dust and sounds.
+    /// </summary>
     public sealed class OzUePlatformView : MonoBehaviour
     {
         public ZObject Obj { get; private set; }
@@ -341,7 +341,7 @@ namespace OpenZ
             if (tossLanded)
             {
                 if (!on(tossed.position)) return false;
-                HeadRemoved("a Unit editor platform's deck gone (TossedOffDeck)"); Destroy(tossed.gameObject); tossed = null;   // 1.6 kit fx16_gun_head_solid_fix2 (N93 round 3): the log line
+                Destroy(tossed.gameObject); tossed = null;
                 return true;
             }
             if (!on(tossTo)) return false;
@@ -420,7 +420,7 @@ namespace OpenZ
             return b.Make("UePlatformWalk");
         }
 
-                                                                                                   
+        /// <summary>The drawn body: submeshes 0 deck and walls, 1 ramp, 2 kerb, 3 edges.</summary>
         internal static Mesh Body(ZWorld.PlatformInfo p, Vector3 c, float kerb, float kerbWide, float edge)
         {
             var b = new Build(4);

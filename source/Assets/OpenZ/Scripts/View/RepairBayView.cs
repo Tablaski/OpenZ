@@ -6,20 +6,20 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                          
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                            
-                  
+
+    /// <summary>
+    /// while a station heals the vehicle on its pad (ZObject.RepairBay.cs: RepairingUnit + RepairOccupantId) the hoist hook is down over it
+    /// (BuildingAnimView), and here the weld work: bursts of 0.5-1.3 s with short pauses, each burst moving to a new spot on the hull (top
+    /// edges, upper flanks), a white-hot core, falling orange sparks and a blue-white arc flicker light every 0.06-0.14 s
+    /// (FxManager.WeldSparks) with the arc crackle (bld_repair_weld, 3D at the spot); every 20 % of health added a green ring pulses out
+    /// from under the vehicle with a green glow and a soft tick (bld_repair_tick). Nothing while the station is idle, neutral or destroyed;
+    /// the work stops the frame the vehicle is called off. View only, the sim is not touched. Boots itself in level scenes (ZGame present).
+    /// </summary>
     [DefaultExecutionOrder(80)]
     public partial class RepairBayView : MonoBehaviour   // 1.6 kit repair16_station: + the orange hologram stream (View/RepairBayView.Holo.cs)
     {
         public static bool AutoBoot = true;
-                                                                                                     
+        /// <summary>Proof counters: weld sparks drawn, weld bursts started, health pulses.</summary>
         public static int Sparks, Bursts, Pulses;
         static bool hooked;
 

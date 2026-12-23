@@ -1,30 +1,30 @@
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                             
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                          
-                                                                                                                                         
-                                                       
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                      
-                                                    
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                        
-                                                                                               
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                 
-                                                                                                                               
+// OpenZ (GPL-3.0)
+// The flight itself is the level's shot list (ZodFlyover.L18.cs: B18 as blue, L18 as red); this class watches which shot is on screen and
+// how far into it (ZodFlyover.CineShown) and puts the story there. VIEW ONLY: the rules hold the three centre bridges at health 0 from
+// tick 0 (the map file's own start state); nothing here is a unit, a collider of the game, a rule or a save.
+//   BLUE (PLAY AS BLUE): while EvilZod counts his bridges the three long decks stand whole (the stage's own copies of the level's bridge
+//     model over the hidden destroyed ones) and three columns of blue Mammoths and heavy tanks drive over them toward the red fort
+//     (OzL18BriefingStage.Convoy.cs). On the cut into the shot `three_blasts` his palm has met the wrong button: PressToBlast later the
+//     west bridge goes, then the middle, then the east one (BlastGap apart; three charges a span), with the game's own explosion, its
+//     bridge break-up, the bridge kit's own chunks, water columns and the ruin fire; every tank on a deck is thrown, its turret flies off
+//     spinning (classic Z), it hits the water and goes up in it (OzL18BriefingStage.Blast.cs); the tanks behind a deck brake too late and
+//     go over the broken end one after another (Convoy.cs). Each blast kicks the camera inside the flight's picture (FlightKick). From
+//     its blast on a span shows the level's real destroyed model: at the hand-back the picture IS the rules' start state.
+//   RED: the briefing opens a moment after the blasts: three fresh fireballs on the broken spans, the cloud rising, the last hulls going
+//     under, three smoke pillars. No decks, no convoy.
+// EVERYTHING IS A PURE FUNCTION OF THE CLOCK: tau = seconds from the cut into `three_blasts` (blue) or from the first frame of the flight
+// (red), read from the shot on screen and the seconds into it. A held frame (ZodFlyover.HoldShot) shows the running flight's picture, a
+// paused briefing stands still. Only the one-shot effects (fireballs, chunks, splashes, sounds) are fired when the clock passes their
+// second, and only when it passes it going forward.
+// NOTHING OF THE STAGE SURVIVES THE HAND-BACK: at the hand-back, on a skip (any second) or when the scene goes, every deck copy, tank,
+// turret and chunk is destroyed, the real destroyed bridges are shown and the rubble the blasts left is retired. Only the three smoke
+// pillars and a quiet fire crackle stay and fade out over AfterglowSeconds of play (they are smoke: nothing a unit could touch).
+// NOTHING IS BUILT IN THE FRAME IT FIRST SHOWS: decks, tanks, pillars and sound clips are made ready (hidden) in the first frame of the
+// flight, which in the game is the level's first frame, under the load tail and the letterbox.
+// SOUNDS: 2D on the stage's own sources at the world level, ducked by ZodFlyover.DipDuck under a voice, every start in the sound log
+// (source "L18B"): engines under the columns, each blast (explosion, steel collapse, water column, groan, debris rain), each hull and
+// turret hitting the water, steam, the fire. The camera's own whooshes are the shot list's (its `whoosh` flags).
+// It exists on level 18 only and does nothing while no shot list flies. Play checks: return OpenZ.OzL18BriefingStage.Status();
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -41,7 +41,7 @@ namespace OpenZ
         public const string PressShot = "three_blasts";
         public const string SfxRes = "OpenZ/Audio/Sfx/";
         public static OzL18BriefingStage I { get; private set; }
-                                                                                                                                            
+        // <numbers: kit_tools/voices_build.py wrote the same ones into the voice clip's pause (clock.json numbers); change both or neither>
         /// <summary>Blue: seconds from the press to the west bridge's first charge, from one bridge to the next, from one charge of a span to the next.</summary>
         public static float PressToBlast = 1.30f, BlastGap = 0.45f, ChargeGap = 0.12f;
         // </numbers>
@@ -54,7 +54,7 @@ namespace OpenZ
         bool Parades => (blue && hasPress) || (!blue && RedParade && cars.Count > 0);
         /// <summary>The smoke and the fire crackle that stay after the hand-back fade out over this many seconds of play.</summary>
         public static float AfterglowSeconds = 90f;
-                                                                                       
+        /// <summary>False = silent stage (a check that wants pictures only).</summary>
         public static bool Sounds = true;
         /// <summary>Play checks: flights staged, span blasts fired, hulls gone under, actors alive now, releases, the last warning.</summary>
         public static int Flights, BlastsFired, HullsSunk, Released, SoundsStarted;
@@ -183,7 +183,7 @@ namespace OpenZ
             {   // the drone's rush of air: the dive at the opening, the pass round the banner
                 if (!rushed && tau < -(BlueOpen + BluePressClock) + 0.6f) { rushed = true; Play("brief_l18_dive_rush", "demo-flyby-whoosh", GainRush, 1f, false, 0.9f); }
                 if (Crossed(2.2f - BluePressClock, forward)) Play("brief_l18_pass_rush", "sd_body_whoosh_a", GainRush * 0.7f, duck, false, 0.7f);
-                if (FpvRush && Crossed(FpvRushTau, forward)) Play("brief_l18_fpv_rush", "demo-flyby-whoosh", GainRush * FpvRushGain, duck, false, FpvRushPitch);                                                                                       
+                if (FpvRush && Crossed(FpvRushTau, forward)) Play("brief_l18_fpv_rush", "demo-flyby-whoosh", GainRush * FpvRushGain, duck, false, FpvRushPitch);
             }
             if (blue && hasPress && forward && shotWas == AirShot && shot != AirShot) AirAtCut = InAir(tau);   // counted for the Play check
             FlightKick(tau);                                                                            // after the flight's pose of this frame
@@ -221,7 +221,7 @@ namespace OpenZ
         /// <summary>A second flight in one visit (the Play check's DebugBriefing): the actors are made again from nothing.</summary>
         void Rewind() { Scrap(); built = false; buildFailed = false; Prepare(ZodFlyover.Live); }
 
-                                                                                                                                          
+        /// <summary>Every actor of the stage is destroyed and the real bridges are shown (a failed build, a release, a rewind).</summary>
         void Scrap()
         {
             ShowReal(true); DisposeBanner(); DefenceOff();
@@ -308,9 +308,9 @@ namespace OpenZ
         /// <summary>The robots' march (while a squad or the banner Psycho walks), the banner's cloth (carried and in the air), the drone's rush of air.</summary>
         public static float GainMarch = 0.2f, GainFlap = 0.22f, GainRush = 0.3f;
         AudioSource march, flap; float marchK, flapK; bool rushed;
-                                                                                                                                                      
-                                                                                                                                                  
-                                                                                                                                                      
+        /// <summary>
+        /// and engines, plainly heard from the first frame (about 10 LU under the voice in the open, a little lower under a line: BedDuckShare of
+        /// the lines' duck), fuller when the lens is near a column (BedFar .. BedNear m, down to BedThin), and CUT DEAD by the first blast.</summary>
         public static float BedMarch = 0.85f, BedTracks = 0.45f, BedEngines = 0.42f, BedDuckShare = 0.35f, BedNear = 45f, BedFar = 150f, BedThin = 0.72f, BedCutSeconds = 0.06f;
         AudioSource tracks; float bedCutK = 1f;
         float BedNearK()
@@ -345,9 +345,9 @@ namespace OpenZ
             return clip;
         }
 
-                                                                                                                                          
-                                                                                                                                       
-                                                                                
+        /// <summary>
+        /// "Actually, sir, so are we!") gets the drone rush of the other flights instead of the wind-swell dip; every other red camera
+        /// whoosh stays in its place, RedDipGain lower (0.5 = -6 dB).</summary>
         public static float RedDipGain = 0.5f, RedCutRushGain = 0.8f;
         public static string RedRushShot = "red_cut_off";
         public static int RedRushes, RedDipsLowered;
@@ -396,7 +396,7 @@ namespace OpenZ
             bool bed = blue && Parades, boom = false; if (bed) foreach (var s in spans) if (s.fired) boom = true;
             bedCutK = !bed ? 1f : Mathf.MoveTowards(bedCutK, boom ? 0f : 1f, Time.unscaledDeltaTime / Mathf.Max(0.01f, boom ? BedCutSeconds : 0.25f));
             float bedK = bed ? Mathf.Lerp(1f, duck, BedDuckShare) * BedNearK() * bedCutK : duck;
-            bool own = OwnerMarchTick(bed, boom, bed ? Mathf.Lerp(1f, duck, BedDuckShare) * bedCutK : duck, bus);                                                                                            
+            bool own = OwnerMarchTick(bed, boom, bed ? Mathf.Lerp(1f, duck, BedDuckShare) * bedCutK : duck, bus);
             if (bed && wantE > 0f && !tracks && !boom && !own) tracks = Loop("brief_l18_tracks", "sd_tracks_loop");
             if (tracks) { tracks.volume = BedTracks * bus * bedK * enginesK; tracks.pitch = 0.9f; if (boom && bedCutK <= 0.001f) StopLoop(ref tracks, "brief_l18_tracks", "the bridges go: the parade is cut dead"); }
             if (engines) { engines.volume = (bed ? BedEngines * bedK * (own ? OwnerBedEngines : 1f) : GainEngines * duck) * Bus() * enginesK; engines.pitch = 0.92f + 0.1f * enginesK; if (enginesK <= 0.001f && wantE <= 0f && engines.isPlaying) { engines.Stop(); OzSoundLog.Add("L18B", "brief_l18_engines", engines.clip ? engines.clip.name : null, "STOP loop (no tank drives)"); engines = null; } }
@@ -423,7 +423,7 @@ namespace OpenZ
             int down = 0; foreach (var s in I.spans) if (s.blown) down++;
             string pose = "";
             if (I.staged)
-            {                                                                                                                          
+            {   // the game camera's pose as this frame was drawn (the recorder writes it into frame_log.csv: the flights' angle proof)
                 var cm = Camera.main;
                 if (cm)
                 {

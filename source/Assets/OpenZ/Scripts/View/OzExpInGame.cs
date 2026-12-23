@@ -1,4 +1,4 @@
-                                                                                                                                            
+
 // no Sim file, no rule, no damage, no DV row; the random picks are this file's own System.Random (OzExpPick), the clock is read from the
 // rules (ZWorld.Time) and never written. The seven test explosions of the Unit editor (View/OzUeBlastFx*.cs) in the game:
 //  - 45: exp_v2_6 (SHOCK) ON TOP of every building destruction (not bridges), at the building's centre on the ground, scaled to its footprint
@@ -29,22 +29,22 @@ namespace OpenZ
         /// <summary>The turns (s of game time), the sizes and flash gains (look numbers: the Unity worker tunes them from the clips).</summary>
         public const double SwapEvery = 60.0, HeadEvery = 60.0;
         public static float BuildingFlash = 0.6f, MegaFlash = 0.6f, MegaScale = 1f, BuildingMin = 0.4f, SwapMin = 0.5f, SwapMax = 0.9f, SwapPerM = 1f / 6f, HeadMinH = 4f;   // round 3 R3.40 (kit megacannon_big_r3): MegaScale 0.45 -> 1 (the fort's own building scale)
-                                                                                                                                                             
-                                                                                                                                                    
-                                                                                                                                               
-                                                                                      
+        /// <summary>
+        /// With the GEYSER (MegaScale 1: about 14 m over the roof of 7.2 m) exp_v2_1 COLUMN at the same base on the roof plane at
+        /// MegaColumnScale (0.9: about 15-18 m over it, the fire column), MegaColumnDelay s of game time later so the fire builds, its flash x
+        /// MegaColumnFlash. MegaColumnScale 0 = the GEYSER alone (as R3.4).</summary>
         public static float MegaColumnScale = 0.9f, MegaColumnDelay = 0.15f, MegaColumnFlash = 0.85f;
-                                                                                                                                                      
-                                                                                                                                                    
-                                                                                                                                                       
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                                                                               
-                                                                                 
+        /// <summary>
+        /// While the player plays (<see cref="SceneNow"/> null) FLAK's (exp_v2_5, the thrown head's
+        /// air burst) cloud, heart and wisps live FlakSmokeLife times as long (0.4: the dark cloud gone at about 2.5 s instead of 6.2 s, the last wisp
+        /// at about 3.3 s instead of 7.4 s, x sqrt of its scale); the burst itself, its fire, flash, fragments and ground dust as made. Every scene
+        /// (the briefings, flyovers, the endings, the films, a scene camera) and the Unit editor keep the long smoke. QuickSmoke off = the long
+        /// smoke everywhere, as before this kit. FlakSmokeLife is read when a level starts (the short channels are made for it). Counts: FLAKs
+        /// played in a level with the short smoke / with the long one.</summary>
         public static bool QuickSmoke = true;
         public static float FlakSmokeLife = 0.4f;
         public static int QuickSmokes, LongSmokes;
-                                                                                                                                   
+        /// <summary>Proof only (the check menu, the film takes): the next on-screen death / head takes its turn at once.</summary>
         public static bool ForceSwap, ForceHead;
         /// <summary>Counts for the checks.</summary>
         public static int Buildings, Megas, Swaps, Heads, HeadLandings, HeadSounds, Refused, Warms, FogFrames;
@@ -142,9 +142,9 @@ namespace OpenZ
             finally { z.UeFlatY = float.NaN; }
         }
 
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                             
+        /// <summary>Plays explosion `type` (OzUeBlasts.Column .. Airburst) with its origin at O, k times its size, its flash x flash, the rules'
+        /// beats drawn at their own times (x sqrt k) and places, no damage. flatY: the ground of its beats (NaN = the real ground).</summary>
+        /// <param name="delay">round 3 R3.40: its first beat this many s of game time later (0 = now). It is made now, so it is never refused later.</param>
         public static bool Play(int type, Vector3 O, float k, float flash, float flatY = float.NaN, float delay = 0f)
         {
             var r = Ensure();
@@ -176,11 +176,11 @@ namespace OpenZ
         /// player plays and QuickSmoke is on; 1 for every other explosion and moment.</summary>
         public static float SmokeLife(int type) => QuickSmoke && type == OzUeBlasts.Flak && FlakSmokeLife > 0f && FlakSmokeLife < 1f && PlayerPlays() ? FlakSmokeLife : 1f;
 
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                            
+        /// <summary>1.5 A38: why the player does not play now (null = he plays: a level, the normal RTS camera his, the rules running). The fog of
+        /// war's one gate (View/OzFowGate.cs Decide on View/OzFogOfWar.Gate.cs GateInputsNow), read whether the fog is on or off in OPTIONS: a
+        /// briefing (red or blue), a flyover, the ending (the glide, the strike, the nuke, the outro scenes, the end screen), a scene's window, a
+        /// flyby recording, a capture camera, a scene camera (the RTS camera off or gone, the screen taken), the rules waiting for a scene (the
+        /// briefings, the chase film), the computer playing the player's side (demo); "no level" in the menu and the Unit editor.</summary>
         public static string SceneNow()
         {
             var f = OzFogOfWar.I;
@@ -204,7 +204,7 @@ namespace OpenZ
         static bool Seen(ZObject o) => o == null || !OzFogOfWar.Covers(o);
 
         // ------------------------------------------------------------------------------------------------ 45: buildings, the megacannon
-                                                                                                                             
+        /// <summary>LegacyMatch.BuildingDeath: exp_v2_6 on top of every building's own destruction (not a bridge).</summary>
         public static void BuildingDied(ZObject o, Vector3 p)
         {
             if (!BuildingOn || o == null || o.IsBridge || !InLevel()) return;

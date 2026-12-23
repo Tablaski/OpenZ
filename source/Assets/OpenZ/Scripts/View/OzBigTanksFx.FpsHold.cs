@@ -1,14 +1,14 @@
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                                     
-                                                                                                        
+// OpenZ (GPL-3.0)
+// Cause: the big tanks' code-built parts (kit big_tanks_fx: pads, side neon, team marker lamps and their halos, the head
+// lamp housings, the exhaust stubs, the searchlight's drum / yoke / lens / halo / beam and its light, the Bizon's amber work beacon and its turning
+// light) are NOT children of the tank's view (three holders under OZ_BigTanksFx follow its nodes), so the first-person view's hold of the unit's
+// own model (View/OzFpsView.cs) never covered them: with the hull held off they floated round the eye, their camera-facing halos filled the
+// screen and the beacon's light swept over the gun in front of the eye at every turn. (The view's per-picture hold cannot take them either:
+// measured 11 Nov, solid parts stayed drawn with forceRenderingOff set at the picture's start.)
+// Now, while the first-person view holds that tank (OzFpsView.Holds: the view on, or its glide near the eye, the same rule as its lamp glows in
+// View/VehicleLights.cs), its three holders are switched off (the parts and their lights with them) and switched on again exactly when the view
+// leaves it (Esc, its key again, another unit, the tank gone). The searchlight's ground pool (on the ground ahead, not a holder part), the dust, the
+// exhaust smoke and every other tank are untouched. View only; the rules (Scripts/Sim) are not touched.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -16,7 +16,7 @@ namespace OpenZ
 {
     public sealed partial class OzBigTanksFx
     {
-                                                                                                                                                        
+        /// <summary>N27 proof counters: holders switched off / on again, the parts (renderers) and real lights of the last tank switched off.</summary>
         public static int FpsHides, FpsShows, FpsHiddenParts, FpsHiddenLights;
 
         /// <summary>N27: the tank record's three holders on or off (false: the parts and their lights not drawn). Returns false without a record.</summary>
@@ -74,8 +74,8 @@ namespace OpenZ
         }
     }
 
-                                                                                                                                                   
-                                                                                                                                            
+    /// <summary>N27 (PRIVATE): switches the viewed big tank's own code-built parts off while the first-person view holds it (see the file's head).
+    /// One small object for the whole run; it runs after OzBigTanksFx placed the parts (order 32050) and before the camera draws.</summary>
     [DefaultExecutionOrder(32060)]
     public sealed class OzBigTanksFpsHide : MonoBehaviour
     {
@@ -115,7 +115,7 @@ namespace OpenZ
             Others(fx);                                                                                      // 1.5 close_hide_all_parts_r6
         }
 
-                                                                                                                                                   
+        // stayed): every OTHER big tank the eye's fade (OzFpsFeel) has taken half away or more gets its three holders switched off too (marker lamps
         // stayed): every OTHER big tank the eye's fade (OzFpsFeel) has taken half away or more gets its three holders switched off too (marker lamps
         // and halos, head lamp housings, exhaust stubs, pads, neon, searchlight and beacon with their real lights), on again exactly when that
         // fade falls under half, the view's fades are over or the tank is gone. Never the viewed tank (its hold above). Its state (power, the

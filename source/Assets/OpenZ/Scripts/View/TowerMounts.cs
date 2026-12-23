@@ -7,39 +7,37 @@ using Object = UnityEngine.Object;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                               
-                                                                                                                                
-                                                                                                                          
-                                                                                                                               
-                                                                                                     
-       
-                                                                                                                     
-                                                                                                                                 
-                                                                                                 
-       
-                                                                                                                        
-                                                                                                                     
-       
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                     
-                                           
-                                                             
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                               
-                                                                           
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                
-                                                                                                                                
-                                        
-                  
+
+
+    /// <summary>
+    /// (fort-local px (16,0) (112,0) (16,48) (112,48), bfort.cpp:534-548; ZWorld.MarkFortTurretCannons / PlaceCannon). The sim
+    /// keeps the Zod spot; the VIEW seats each such cannon exactly on the centre of its tower pad of the imported fort (Z_fort,
+    /// fort_front and fort_back), on a short gunmetal ring mount, so it reads as mounted. Before this the scene placement
+    /// (OpenZSetup.FortRoofY: cap centroid - 0.35 m) was 0.35 m off-centre and 0.35 m sunk, and at run time UnitView put every
+    /// cannon on the terrain under its sim centre (3.7 m off the pad and 9 m down, inside the fort).
+    ///
+    /// (+-6.93, +5.34), about 3.4 m across. The pad of a cannon = the fort-local quadrant of the cannon's sim centre (column 1 =
+    /// -x, column 7 = +x, row 0 / row 3 = the two z sides; works for fort_front's 180 deg turn).
+    ///
+    /// Static helpers (UnitView, BoardingView, the socket audit) + a component on the ZGame object that builds the ring
+    /// mounts (one per pad, every fort, OZ_TowerMounts root, hidden with the fort). View only, Zod parity untouched.
+    ///
+    /// the tower top is an octagonal plate (1.82 m across, top 9.24) at x +-6.986 (not +-6.92: 6.6 cm off), a groove, a flat ledge
+    /// ring at 9.00 from r 1.2 to r 1.6-1.8, then the dome. crews_v2's 1.0 m disc covered only the plate, so the 2.1 m square gun base
+    /// hung 0.5 m past it at its corners, 0.4 m over the ledge. And FootprintCentreLocal read mesh.bounds, which OpenZTurretSplit sets
+    /// to the WHOLE model on every part: it returned the model centre (howitzer x 0), so the howitzer's real plate (centre x -0.538)
+    /// sat 0.39 m off the pad centre. Now:
+    ///  * pad centres = the measured plate centres (+-1 cm);
+    ///  * the mount is a turret-ring plinth standing ON the ledge and covering plate and groove: steel drum r 1.42 (the square base
+    ///    only overhangs at its 4 corners, by 12 cm), dark foot flange r 1.48 set 10 cm into the ledge (covers the cap seams), a dark
+    ///    groove band with 16 bolt heads, a dark seam ring on its top, top 0.10 m over the plate. Two submeshes (steel, dark);
+    ///  * FootprintCentreLocal = the part's own geometry (submesh bounds);
+    ///  * rest heading = the tower's exact outward diagonal (fort yaw +-45 / +-135): the four guns are mirror images (was the raw
+    ///    centre-to-pad angle, 46.4 / 52.7 deg: a different skew on every tower). PlayerPrefs oz_tower_diag = 0: the old angle;
+    ///  * tower gunners come up on the ledge at r 1.75 (LedgeRadius), clear of the plinth (crews_v2's stand at r 1.76 is kept).
+    /// HowitzerV2Setup puts the howitzer's turret pivot on its real turntable (-0.42 -> -0.546), so the turret no longer orbits
+    /// 9 cm off its ring when it turns.
+    /// </summary>
     [DefaultExecutionOrder(55)]
     public class TowerMounts : MonoBehaviour
     {
@@ -64,7 +62,7 @@ namespace OpenZ
         public const float PlinthFootRadius = 1.48f, PlinthFootDepth = 0.34f;
         /// <summary>The cannon's base sits 1 cm into the mount top (never co-planar).</summary>
         public const float SeatSink = 0.01f;
-                                                                                                                                              
+        /// <summary>Tower cannons are drawn at this scale (OpenZSetup: "scaled to the tower top"); run-time placed ones get it too.</summary>
         public const float CannonScale = 0.72f;
         /// <summary>A missile cannon's launcher (two rocket boxes in front of its turn axis) reaches further out than the other tower
         /// guns: at CannonScale its boxes hang over the tower top's rim when it turns. On a tower it is drawn at this scale, so the
@@ -88,7 +86,7 @@ namespace OpenZ
             int lx = cannonLocX - fortLocX, ly = cannonLocY - fortLocY;
             return (lx == 16 || lx == 112) && (ly == 0 || ly == 48);
         }
-                                                                                
+        /// <summary>Same in map tiles (level builder names type_x_y).</summary>
         public static bool IsTurretTile(int fortX, int fortY, int cannonX, int cannonY) => IsTurretSpot(fortX * 16, fortY * 16, cannonX * 16, cannonY * 16);
 
         public static ZObject FortOf(ZWorld w, ZObject cannon)
@@ -103,9 +101,9 @@ namespace OpenZ
             var l = fort.InverseTransformPoint(world);
             return (l.x >= 0f ? 1 : 0) + (l.z >= 0f ? 2 : 0);
         }
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                   
+        /// <summary>The pad for a Zod turret spot (lx 16 / 112 = west / east, ly 0 / 48 = north / south row): the pad whose world
+        /// south row (ly 48) on the north pads too (both rows lie north of the fort's centre), two howitzers on one pad.</summary>
+
         public static int PadForSpot(Transform fort, int lx, int ly)
         {
             float sx = lx >= 64 ? 1f : -1f, sz = ly < 24 ? 1f : -1f;                            // east = +x, north = +z (world z = -px y)
@@ -122,13 +120,13 @@ namespace OpenZ
         /// <summary>Where the cannon's root (its base, the model pivot) goes: pad centre, on top of the ring mount.</summary>
         public static Vector3 SeatWorld(Transform fort, int pad) => PadWorld(fort, pad) + fort.up * (MountHeight - SeatSink);
 
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                                    
-                                                                                                           
-                                                                                                                                    
-                                                                                     
+
+        /// <summary>
+        /// cannon, used by UnitView at run time and by the editor (TowerGunSeat: the saved L02 / L17 scenes and OpenZSetup's level
+        /// build), checked by both gates. Until now only UnitView applied it: the scenes kept OpenZSetup.FortRoofY's placement (root on
+        /// the cap centre, and that is what every edit-mode Game / Scene view and edit-mode capture shows.
+        /// Root = seat - rot * (FootprintCentreLocal x scale): the base plate centre (= the turret's turn axis within 1 cm on every
+        /// type) on the measured plate centre, the root on the plinth top.</summary>
         public static Vector3 SeatRoot(Transform fort, int pad, Quaternion rot, Vector3 footprintLocal, float scale) => SeatWorld(fort, pad) - rot * (footprintLocal * scale);
         /// <summary>tower_gun_fix: the root yaw (world, deg) of a seated tower cannon (= UnitView's yaw + modelYaw).</summary>
         public static float SeatYaw(Transform fort, int pad, string type) => OutwardHeading(fort, pad) + RestYawOffset(type);
@@ -142,17 +140,17 @@ namespace OpenZ
             unit.rotation = rot;
             unit.position = SeatRoot(fort, pad, rot, FootprintCentreLocal(unit), Mathf.Abs(unit.lossyScale.x));
         }
-                                                                                                                                          
-                                                                              
+        /// <summary>tower_gun_fix: scene root of the plinths baked for edit mode (TowerGunSeat). Build() hides it and builds the run-time
+        /// plinths (same mesh, same pads), so Play never shows two.</summary>
         public const string BakedRootName = "OZ_TowerMounts_Baked";
 
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                          
+        /// <summary>
+        /// pointer into a GROUND tile (ZGame.GroundPoint), but a tower pad stands 9.2 m up and 3.7 m from Zod's turret spot: pointing at a
+        /// pad gave a tile behind / beside the tower (inside the fort: not placeable), and even the spot's own tile was off by one (the
+        /// ghost's top-left was the tile under the pointer, the pad is the centre of a 2x2 spot). This finds the Zod turret spot
+        /// (bfort.cpp:534-548 local px (16,0) (112,0) (16,48) (112,48)) whose pad the pointer ray passes over: the ray meets the pad-top
+        /// plane within the pad radius + PickSlack m. Returns the spot's top-left tile, the seat (UnitView's tower seating: pad centre on
+        /// the mount, the gun's base plate centred, x CannonScale) and the rest heading for a cannon of `type`.</summary>
         public static bool TurretSpotUnderRay(ZGame g, Ray ray, string type, out Vector2Int tile, out Vector3 seat, out float yawDeg)
         {
             tile = default; seat = default; yawDeg = 0f;
@@ -207,10 +205,10 @@ namespace OpenZ
         /// (UnitAim.ModelYaw), the shooter project's gun faces -z.</summary>
         public static float RestYawOffset(string type) => type == "gatling" || type == "howitzer" || type == "missile_cannon" ? -90f : 180f;
 
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                                               
+        /// <summary>
+        /// The point of a gun that goes on the pad centre, in its root space (y 0): the centre of its fixed base plate
+        /// (the split imported "Base" mesh: the howitzer's plate centre is 0.12 m behind its turn axis, the gatling's and missile
+        /// </summary>
         public static Vector3 FootprintCentreLocal(Transform unit)
         {
             if (!unit) return Vector3.zero;
@@ -288,19 +286,19 @@ namespace OpenZ
         [Tooltip("Plinth drum / top: warm grey painted steel (sRGB)")] public Color mountColor = new Color(0.52f, 0.53f, 0.55f);
         [Tooltip("howitzer_towers_v1: foot flange, groove band, bolt heads, top seam ring: dark gunmetal (sRGB)")] public Color darkColor = new Color(0.21f, 0.22f, 0.24f);
         [Range(0f, 1f)] public float metallic = 0.4f, smoothness = 0.45f;
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                                         
+        /// <summary>
+        /// The plinth's steel group (the top the gun stands on,
+        /// the chamfer and the drum) in the fort's own cream as painted concrete with a very subtle grain (CapTexture: faint tonal
+        /// variation, sparse pores, one fine joint ring + 4 short radial joints, slight edge wear; no cracks, no dirt). The dark flange,
+        /// groove band, 16 bolt heads and top seam ring stay gunmetal. CapConcrete = false: the old grey steel top. View only.</summary>
         public static bool CapConcrete = false;   // bundle_ending_bugs (3b): no cream concrete cap any more (see GunPadsOnly)
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                      
+        /// <summary>
+        /// A pad shows its mount ONLY while a living cannon (gun / howitzer / missile cannon) stands on it, so gun-less towers
+        /// keep the model's own black tops from the start (no swap when the fort falls, both forts, both levels, day + night); the
+        /// mount under a gun is a small neat pedestal: dark gunmetal (the tower top's colour family, never the white cap), radially
+        /// PedestalScale x the measured plinth (drum r 1.42 -> 1.28, foot 1.48 -> 1.33: still on the ledge, r 1.2-1.8), the gun's
+        /// square base covers most of it. GunPadsOnly = false: the old plinth on every pad.</summary>
+
         public static bool GunPadsOnly = true;
         public const float PedestalScale = 0.9f;
         [Tooltip("Pedestal steel group, dark gunmetal (sRGB)")] public Color pedestalColor = new Color(0.27f, 0.28f, 0.30f);
@@ -425,8 +423,8 @@ namespace OpenZ
             return m;
         }
 
-                                                                                                                                      
-                                                                                                                             
+        /// <summary>
+        /// The fort's own TeamLit base material (m01_fort_v2_base_mat, night class 2 = building), or null.</summary>
         Material FortTemplate()
         {
             foreach (var o in game.World.Objects)
@@ -467,12 +465,12 @@ namespace OpenZ
             return m;
         }
 
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                 
-                                                                                     
+
+
+        /// <summary>
+        /// +-6 %, mid +-4.5 %, fine +-3 %, faint low stains -5 %, pores -8 %, cast-slab joints 3 cm wide at -15 % (rings r 0.30 /
+        /// 0.80, 4 diagonal joints r 0.30-1.10, 4 axis joints r 0.80-1.10) plus CapNormal grooves; slight edge wear. Still clean
+        /// painted concrete: no cracks, no dirt. sRGB, mipmapped, clamped.</summary>
         public static Texture2D CapTexture(Color baseSrgb, int size = 512)
         {
             var px = new Color32[size * size];
@@ -550,9 +548,9 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ plinth mesh (howitzer_towers_v1)
-                                                                                                                                       
-                                                                                                                        
-                                                                                                                                     
+        /// <summary>Plinth profile, pad-local (r, y from the pad top: the plate 0, the ledge -0.24), one lathe band per segment (crisp
+        /// edges between bands, smooth around the ring). Group 0 = steel, 1 = dark. Same numbers as the package preview
+        /// </summary>
         static readonly (Vector2[] prof, int grp)[] Plinth =
         {
             (new[] { new Vector2(1.48f, -0.34f), new Vector2(1.48f, -0.19f), new Vector2(1.45f, -0.165f), new Vector2(1.42f, -0.165f) }, 1),   // foot flange, 10 cm into the ledge

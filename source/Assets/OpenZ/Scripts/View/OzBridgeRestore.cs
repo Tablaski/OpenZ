@@ -6,25 +6,25 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                  
-                            
-                                                                                                                                            
-                                                                                                      
-                                                                                                                                     
-                                                                                                   
-                                                                                                                                               
-                                                                                                                                        
-                                                      
-                                                                                                                                            
-                                                                    
-               
-                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                          
-                                                                            
-                  
+    /// <summary>
+    /// 1.5 bridge_restore_r3 (VIEW ONLY: the rules repair the bridge exactly when they did; units never wait for this). Before: the whole
+    /// bridge appeared in one frame with round tan puffs over it. Now, over <see cref="Span"/> s:
+    /// <list type="bullet">
+    /// <item>the bridge's own intact model is cut into puzzle pieces (slices along the deck, each split down the middle; the cuts are real:
+    /// triangles clipped at the planes, so the pieces together are exactly the intact bridge);</item>
+    /// <item>the wreck turns into orange light and fades, a faint hologram of the whole bridge appears where it will stand (the Unit
+    /// editor's hologram look, Shaders/OzBridgeRestore.shader mode 0, construction orange);</item>
+    /// <item>the pieces fly in as half-transparent holograms on short eased arcs, one after another from BOTH ends toward the middle, and turn
+    /// solid as they lock in: a small clank, a little low dust and a few sparks at the joint; the last piece in the middle locks with a
+    /// heavier thud and a short metallic ring;</item>
+    /// <item>meanwhile the construction-orange energy fill (the flag capture's wash, mode 1) sweeps along the deck from both ends and fades
+    /// as the bridge becomes normal; then the normal bridge.</item>
+    /// </list>
+    /// The automatic repair is known in advance (ZObject.NextAutoRepairTime): the animation runs on the rules' clock in the last
+    /// <see cref="Span"/> s before it, so the bridge is whole the moment it becomes passable. A crane's repair is only known when it happens:
+    /// then the same animation runs right after it (the deck already carries units, as the rules say). Off (<see cref="On"/> false) = the
+    /// earlier look (chunks rising 3.5 s before, the swap, the haze puffs).
+    /// </summary>
     public static class OzBridgeRestore
     {
         public static bool On = true;
@@ -37,8 +37,8 @@ namespace OpenZ
         /// <summary>The cut's share of one frame (ms): it runs over the frames after the bridge is destroyed, long before its repair.</summary>
         public static float CutBudgetMs = 1.5f;
         /// <summary>Sound levels (under the voices: the announcer and the robots keep their own levels above these).</summary>
-        public static float ClankVol = 0.145f, LockVol = 0.29f, RingVol = 0.19f, EnergyVol = 0.27f, BedVol = 0.42f;                                                                                                                                                                                                                                  
-                                                                                                                                                                                                                                                                                
+        public static float ClankVol = 0.145f, LockVol = 0.29f, RingVol = 0.19f, EnergyVol = 0.27f, BedVol = 0.42f;   // 1.5 kit crane_repair_look_r6 (A9): were 0.32 / 0.8 / 0.42 / 0.38 / 0.7; measured: the restore's loudest 400 ms was 1.3 dB OVER Rachel's line and 7.4 dB over the crane's loop, now about 7 dB under her, at the loop's level
+        /// <summary>1.5 kit crane_repair_look_r6 (A9): the restore's sounds fade in from its start, fade out from the moment the bridge stands, and fade out from where they are when the restore is cut short (s). <see cref="SoundFades"/> false = plain one-shots.</summary>
         public static float SoundFadeIn = 0.4f, SoundFadeOut = 0.8f, SoundFadeCut = 0.5f;
         public static bool SoundFades = true;
         public static int SoundGroups, SoundShared, SoundCuts;
@@ -94,7 +94,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                                  
+        /// <summary>AudioDirector.OnRevived: the kit plays the rebuild bed at the start of its animation (true = do not play it again).</summary>
         public static bool OwnsRebuildSound(int id) => On && ((host && host.SoundTaken(id)) || (Materials() != null && !(host && host.Failed(id))));
 
         public static string Status() => $"bridge restore {(On ? "on" : "off")}, {Span:0.00} s: runs {Runs} (before the rules' repair {PreRolls}, after a crane's {PostRolls}, rushed {Rushed}, stopped {Aborted}), "
@@ -350,12 +350,12 @@ namespace OpenZ
         readonly Dictionary<int, (System.Collections.IEnumerator job, OzBridgeRestore.CutResult res, ZObject o)> jobs = new Dictionary<int, (System.Collections.IEnumerator, OzBridgeRestore.CutResult, ZObject)>();
         readonly List<int> jobsDone = new List<int>();
 
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                      
+
+        // The restore's sounds (the bed, the energy rise, the seams' clanks, the last lock, the ring) are ONE group under one gain:
+        // it fades in over SoundFadeIn s from the restore's start, stays, and fades out over SoundFadeOut s from the moment the bridge stands
+        // (the end of the animation's span); a restore that is cut short (the bridge destroyed again) fades out over SoundFadeCut s from
+        // where it is. A second bridge that starts its restore while a group is still at full level shares that group: no second bed /
+        // energy / ring (its own clanks and its lock still sound), and the group holds until the later bridge stands.
         internal sealed class SoundGroup
         {
             public int id, sharers; public string bed; public ZGame game; public double startSim, endSim;
@@ -430,7 +430,7 @@ namespace OpenZ
         internal bool Failed(int id) => failed.Contains(id);
         internal bool SoundTaken(int id) => soundTaken.TryGetValue(id, out var t) && Time.time - t < 6f;
 
-                                                                                                                                                      
+        /// <summary>Starts the bridge's cut, a share of each frame (<see cref="OzBridgeRestore.CutBudgetMs"/>), from the moment it is down.</summary>
         internal void StartPrepare(ZObject o, GameObject[] v)
         {
             if (cuts.ContainsKey(o.Id) || jobs.ContainsKey(o.Id) || failed.Contains(o.Id)) return;
@@ -490,7 +490,7 @@ namespace OpenZ
             if (!r.Start(this, g, o, v, cuts[o.Id], left)) { r.Dispose(); return false; }
             runs[o.Id] = r; soundTaken[o.Id] = Time.time;
             OzBridgeRestore.Runs++; if (left > 0f) OzBridgeRestore.PreRolls++; else OzBridgeRestore.PostRolls++;
-            OzBridgeRestore.Last = $"#{o.Id} {o.Type} {OzBridgeKit.Biome(g.level)}: {(left > 0f ? $"{left:0.00} s before the rules' repair" : "after the repair")} at game time {g.World.Time:F2}";
+            OzBridgeRestore.Last = $"#{o.Id} {o.Type} {OzBridgeKit.Biome(g.BridgeLevel)}: {(left > 0f ? $"{left:0.00} s before the rules' repair" : "after the repair")} at game time {g.World.Time:F2}";
             Debug.Log("[OpenZ] bridge restore: " + OzBridgeRestore.Last);
             return true;
         }
@@ -550,8 +550,8 @@ namespace OpenZ
                 simT0 = postRoll ? g.World.Time : g.World.Time - (span - left);
                 intact = v.Length > 0 ? v[0] : null; wreck = v.Length > 2 ? v[2] : null;
                 if (wreck == intact) wreck = null;
-                jungle = g.level == "L16";
-                var biome = OzBridgeKit.Biome(g.level);
+                jungle = g.BridgeLevel == "L16";
+                var biome = OzBridgeKit.Biome(g.BridgeLevel);
                 dust = biome == "city" ? new Color(0.6f, 0.58f, 0.55f) : biome == "jungle" ? new Color(0.5f, 0.42f, 0.32f) : new Color(0.78f, 0.66f, 0.5f);
                 OzRuinFires.End(o.Id);                                                                   // the deck comes back: no fire under it
                 root = new GameObject("OZ_BridgeRestore_" + o.Id);

@@ -5,13 +5,13 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                                 
-                                                       
-                  
+
+    /// <summary>
+    /// A soft cinematic vignette (URP Vignette override, 0.33, smooth, black) on a runtime global volume of its own
+    /// (the OpenZ_PostFX asset is never modified) during the level-start fly-by (Zod's briefing) / mission banner; the moment the
+    /// player gets control (ZodBriefing hands over, else OpenZHud.ControlAt = the HUD entrance) it eases to 0 over 1.5 s and the
+    /// volume is removed. Never on during normal play.
+    /// </summary>
     public class OzStartVignette : MonoBehaviour
     {
         public static float Intensity = 0.33f, FadeSeconds = 1.5f;

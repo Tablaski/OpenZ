@@ -3,31 +3,31 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                              
-                                                       
-                            
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                               
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                      
-                                                                                                                           
-                                                                                                                                           
-                                                                                                                                         
-                                     
-               
-                                                                                                                             
-                  
+
+
+    /// <summary>
+    /// Tough's bazooka as plain C# without engine types, so the off-engine replay runs this exact code. View only: nothing in the
+    /// simulation changes (targets, timing, damage, range, rate). The component <see cref="ToughAimEase"/> feeds it every frame.
+    /// <para>Before: WeaponHold laid the tube, and squared the chest, onto the raw aim of this very frame: UnitAim's pick (the sim's
+    /// target, else its own 0.25 s check of the first enemy in range, a dying target counting as none) turned by RobotWeaponPose onto its
+    /// own pick (the sim's target, else ITS own 0.25 s check). So every kill dropped the tube and the chest onto the body front in one
+    /// 0.03-0.10 s after the drop: there and back, and so did a short step, where the body turned at its walking rate.</para>
+    /// <para>Now, per Tough, from that raw aim:</para>
+    /// <list type="number">
+    /// <item>hold: while the raw aim has no target (a kill, the gap until the next target check, a short step in the fight), the last aim
+    /// on a target is kept for <see cref="HoldSecs"/> (the sim's carry window, after which the tube is lowered to the carry anyway), at
+    /// most <see cref="TwistMax"/> off the body front (UnitAim's own torso limit); not while he walks off on an order to go elsewhere;</item>
+    /// <item>confirm: a jump of the aim (more than <see cref="SwitchDeg"/> in one frame) is followed once the new aim has held
+    /// <see cref="SwitchHold"/> s when it is on the sim's own target, <see cref="PredictHold"/> s while it is only the views' guess of
+    /// the next one (the sim may pick another); a jump back in that time is never followed; at once while a rocket waits for the tube;</item>
+    /// <item>ease: the drawn heading and elevation follow critically damped (<see cref="SmoothTime"/>, at most <see cref="MaxSpeed"/>
+    /// deg/s; <see cref="HurrySmooth"/> / <see cref="HurrySpeed"/> while a rocket waits), never a step out of rest;</item>
+    /// <item>fire gate: <see cref="HoldsFire"/> while the drawn tube is more than <see cref="LagTol"/> deg (+ the follow lag of a steadily
+    /// moving aim) off a target aim (UnitAim keeps the rocket within its own wait cap, the sim's detonation time unchanged), so a rocket
+    /// leaves along the tube.</item>
+    /// </list>
+    /// Angles in degrees; heading = Unity's yaw (atan2(x, z)), elevation + = up. Deterministic: inputs only, no random draw.
+    /// </summary>
     public sealed class ToughAimEaseCore
     {
         // ------------------------------------------------------------------------------------------------ numbers (live-tunable)
@@ -58,11 +58,11 @@ namespace OpenZ
         /// turn: UnitView turns it at 400 deg/s): SmoothTime x this and MaxSpeed = CarrySpeed, so the tube stays close to the turning body.</summary>
         public static double CarrySmooth = 0.3, CarrySpeed = 900.0, BodyTurn = 30.0;
 
-                                                                                                                          
-                                                                                                                                          
-                                                                                              
+        // ------------------------------------------------------------------------------------------------ proof counters
+        /// <summary>Frames eased; holds started (aim kept through a target gap); switches followed after their wait; jumps never followed
+        /// (the aim came back within the wait); frames the fire gate held a rocket.</summary>
         public static int Frames, Holds, Switches, JumpsIgnored, GateFrames;
-                                                                                                                                  
+        /// <summary>Largest one-frame step of the raw aim and of the drawn aim since <see cref="ResetCounters"/> (deg).</summary>
         public static double MaxStepRaw, MaxStepDrawn;
         public static void ResetCounters() { Frames = Holds = Switches = JumpsIgnored = GateFrames = 0; MaxStepRaw = MaxStepDrawn = 0; }
 
@@ -71,10 +71,10 @@ namespace OpenZ
         double yaw, elev, yawVel, elevVel;              // drawn
         double goalYaw, goalElev;                       // adopted aim
         double prevYaw, prevElev, prevStep;             // last frame's wanted aim and its step (jump detector)
-        double rawPrevYaw, rawPrevElev;                                                        
+        double rawPrevYaw, rawPrevElev;                 // last frame's raw aim (proof counter)
         double heldYaw, heldElev, lastOnAt = double.NegativeInfinity, waitFrom = -1, prevBody, trackRate;
 
-                                                                                                     
+        /// <summary>The drawn heading / elevation after the last <see cref="Step"/> (deg).</summary>
         public double Yaw => yaw;
         public double Elev => elev;
         /// <summary>True while the drawn tube is more than LagTol off a target aim (a rocket should wait).</summary>

@@ -2,24 +2,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                             
-                            
-                                                                                                                                        
-                                                                                                                                        
-                                               
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                           
-                                                                                    
-                                                                                                                                         
-               
-                                                                                               
-                  
+
+
+    /// <summary>
+    /// Drawn shots clear the terrain: a shooter standing in water or low ground (any robot or vehicle) fires along a path that
+    /// rises from the muzzle over the bank, and tower guns launch from the muzzle above the fort and arc clear of the fort mesh.
+    /// VIEW ONLY: the sim's hits, damage and flight times are untouched; only the drawn path bends.
+    /// <list type="bullet">
+    /// <item><see cref="Obstacle"/>: the height a drawn shot must clear at a point: the walkable ground (ZGame.GroundY: terrain, banks,
+    /// bridge decks) and a live fort's body (FortGunView.FortTopAt: walls, tower pads, the guns on them, the big turret, the flag pole;
+    /// the shooter's own pad excluded).</item>
+    /// <item><see cref="LiftGravity"/>: ballistic shells / rockets / grenades (OpenZFxPlayer.Launch, OpenZHeavyShells): the arc keeps its
+    /// end points and flight time; only its height grows (the visual gravity rises until the arc clears every sample by the margin).</item>
+    /// <item>Straight rounds (bolts, tracers, MG, laser, sniper) and direct rockets and shells are no longer lifted: they end on what they
+    /// </item>
+    /// <item><see cref="ArcHeight"/>: the pyro's flame stream (OpenZPyroFlamePool): the parabola height over the straight stream.</item>
+    /// </list>
+    /// The first 0.5 m (the muzzle) and the last metre (the target / impact) are never tested.
+    /// </summary>
     public static class ShotClearance
     {
         public static bool Enabled = true;
@@ -28,7 +28,7 @@ namespace OpenZ
         /// <summary>Highest lift over the straight line (m): a shot never climbs higher than this to clear a bank.</summary>
         public const float MaxLift = 9f;
         const int N = 14;
-                                                                                                 
+        /// <summary>Stats (Play proof): arcs raised, rounds bent, flame streams arced.</summary>
         public static int ArcsRaised, RoundsBent, FlamesArced;
         static readonly float[] gaps = new float[N + 1];
 

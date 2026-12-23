@@ -1,11 +1,11 @@
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                          
-                  
+
+
+    /// <summary>
+    /// slides the barrel that fired (each its own envelope), UnitView.ApplyRecoil jolts the hull back per shot as before, and this
+    /// rocks the suspension toward the side of the barrel that fired (VehicleMotion spring, like the MLRS per-side kick).
+    /// </summary>
     public partial class UnitView
     {
         /// <summary>Degrees of the heavy tank's per-barrel hull roll / pitch kick (VehicleMotion spring; MLRS uses 1.6 / -1.2).</summary>

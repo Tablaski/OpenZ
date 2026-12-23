@@ -3,23 +3,23 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                                 
-                                                                                                
-                                                                           
-                                                                                            
-                                                                                                                              
-                                                                                                                                            
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                       
-                                                             
-                  
+    /// <summary>
+    /// Level 16: the gravel paths from the doors (every factory, the repair bays, the radars, both forts' gates) to the nearest
+    /// main road. They are drawn by the ground shader (Shaders/JungleGround.shader, OZJLayers, after the height blend): a gravel
+    /// picture of its own (grey pebbles of mixed sizes on pale earth, 160 points per metre like the ground's layers) is laid over
+    /// the grass and the verge where the path picture says so, softly (the grass shows through a little), in loose drifts with
+    /// pale bare-earth lanes between them, ragged overgrown edges with a brownish bare-earth margin, pebbles thinning out one by
+    /// one into the grass and a few grass tufts inside. No wheel ruts, no specks. No road tile,
+    /// no studs, no kerb, no rule: units, paths and the map are untouched.
+    /// This sets the shader's globals on level 16 and takes them away on every other level:
+    ///   the path picture (Resources/OpenZ/Ground/L16_gravel_tracks.png, 8 points per metre over the map's tiles: R the path,
+    ///   G the pebble density, B the bare-earth margin), the gravel pictures (L16_gravel_stones.png: pebble colour, A = each pebble's rank;
+    ///   L16_gravel_stones_aux.png: pebble cover, contact shadow, earth detail), the strength, the earth and verge colours (stored
+    ///   values, as the ground's own tints) and the fade with distance (1.5 FAILS A7, kit factory_path_zoom_r3: none; it was full under
+    ///   0.075, none over 0.1 ground metres per screen point, so the paths went when the player zoomed out; JungleGround.shader also keeps
+    ///   the layers on a path's footprint where the far picture, which has no paths, would take over).
+    /// Statics: Play can tune them (Apply() after a change).
+    /// </summary>
     public static class OzL16GravelTracks
     {
         public const string PictureRes = "OpenZ/Ground/L16_gravel_tracks";

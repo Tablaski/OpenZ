@@ -3,19 +3,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                
-                                                                                                                                    
-                                                                                                   
-                  
+    /// <summary>
+    /// K256f (rule DV118, view only): an EMPTY shuttle (no pilot, the null team: Sim/ZWorld.ShuttleEmpty.cs) looks like the game's other
+    /// empty vehicles: dark. Its lamps, neon strips and engine glow (OzShuttleLights) and its exhaust wisp (OzShuttleExhaust) are off
+    /// (mode 2), its night lights have no pilot to work them (OzShuttleNightLights asks <see cref="Dark"/>), its paint is the empty grey
+    /// (TeamPaint through UnitView.SetOwner, as every vehicle). The moment the squad that took it sits inside (CaptureHold: the capture is
+    /// shown when the boarding figures are in), the lights come on in that team's neon colours.
+    /// Fitted to every shuttle the testing panel drops (UI/OzCheatShuttle.cs) and to every map-placed one, whose view it also makes
+    /// (<see cref="SpawnMapShuttles"/>, called by ZGame right after level 16's own ship is bound).
+    /// </summary>
     [DefaultExecutionOrder(210)]
     public sealed class OzShuttleEmptyLook : MonoBehaviour
     {
-                                                                                                                             
+        /// <summary>Proof counters: looks fitted, switches to dark and to lit, views made for map-placed shuttles.</summary>
         public static int Made, Darkened, Lit, MapViews;
         OzPlayableShuttle ship; OzShuttleLights lights; OzShuttleExhaust exhaust; int dark = -1; Team shown = (Team)(-1);
 

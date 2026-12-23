@@ -13,25 +13,25 @@ using Debug = UnityEngine.Debug;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                         
-                                                                                                                                            
-                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                              
-                       
-                                                                                                                                         
-                                                                                                                                            
-                                                            
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                   
-                                                                              
-                  
+    /// <summary>
+    /// 1.2 items 171 / 171b (a dropped unit drawn as a flat cyan shape for a few seconds in the Unit editor, then its real model): the editor
+    /// compiles a shader variant the first time something draws with it and shows a cyan stand-in until that is done. Every change of a game
+    /// shader (TeamLit above all, which draws every unit) throws that shader's compiled variants away, so after such a change the first unit
+    /// of each look came in cyan. This compiles the variants the game draws with BEFORE they are needed:
+    ///   - the list: Resources/OpenZ/Shaders/OzWarmVariants.shadervariants (the built game warms the same list: View/OzShaderWarm.cs). Made
+    ///     from every game shader under Assets/OpenZ (the ones its materials, its Resources folders, the always-included list and
+    ///     <see cref="UnitShaders"/> name) x the keyword sets the render pipeline sets at run time (<see cref="GlobalSets"/>), each pass taking
+    ///     only its own keywords and the materials' own keywords; plus every variant of those shaders, of the pipeline's lit / unlit / particle
+    ///     shaders and of the UI shader that the editor saw drawn in Play (merged after each Play, <see cref="SeenPath"/>). Variants are only
+    ///     ever added;
+    ///   - editor load, every script reload and every import of a game shader or material: each variant is drawn once into a tiny hidden
+    ///     texture with BACKGROUND compiling, the unit shaders first, never more than <see cref="InFlight"/> compiles at a time, so nothing
+    ///     waits and the editor stays usable while it runs;
+    ///   - Play start: what the units need first (<see cref="Rank"/> 0 and 1) and is still not compiled is compiled at once before the game
+    ///     starts (a progress bar when it takes long, at most <see cref="PlayStartCapSeconds"/> s, it can be cancelled; usually nothing is left).
+    /// The editor's own background compiling stays on (Project Settings, Editor); only these hidden draws pick their compile mode.
+    /// Report: Logs/oz_shader_warmup.txt (menu OpenZ/Shaders/Warm-up report).
+    /// </summary>
     [InitializeOnLoad]
     public static class OzShaderWarmup
     {
@@ -91,8 +91,8 @@ namespace OpenZ.EditorTools
             Schedule("editor load / script reload");
         }
 
-                                                                                                                
-                                                                                                                                   
+        // ------------------------------------------------------------------------------------------------ when
+        /// <summary>Starts a run two editor frames from now (after the import or reload that asked for it has finished).</summary>
         public static void Schedule(string why)
         {
             runReason = why;
@@ -110,13 +110,13 @@ namespace OpenZ.EditorTools
         static void Begin()
         {
             if (EditorApplication.isCompiling || EditorApplication.isUpdating) { Schedule(runReason); return; }
-            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;                                                
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;   // batch mode without graphics: nothing draws
             List<Item> items;
             try { items = Build(!EditorApplication.isPlayingOrWillChangePlaymode); }
             catch (Exception e) { Debug.LogWarning("[OpenZ Shaders] warm-up list failed: " + e.Message); return; }
             lastItems = items;
             string sig = Signature(items);
-            if (SessionState.GetString(DoneKey, "") == sig) return;                                                          
+            if (SessionState.GetString(DoneKey, "") == sig) return;   // this editor session warmed exactly this list already
             queue = items; at = 0; requested = 0; drawn = 0; notCompiled = 0; skipped = 0; runSig = sig;
             runStart = EditorApplication.timeSinceStartup;
             if (!ticking) { ticking = true; EditorApplication.update += Tick; }
@@ -205,13 +205,13 @@ namespace OpenZ.EditorTools
             if (compiledNow > 0 || capped || cancelled || sw.Elapsed.TotalMilliseconds > 300.0) Debug.Log("[OpenZ Shaders] " + line);
         }
 
-                                                                                                                    
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                     
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                  
+        // ------------------------------------------------------------------------------------------------ the list
+        /// <summary>The keyword sets the pipeline sets at run time, with "likely" = the set the game shows most (PC look: cascaded sun shadows,
+        /// soft, SSAO). All three renderers (Settings/PC_Renderer, Quality/OZ_Renderer_Medium and _Low) are Forward+: the cluster light loop is
+        /// always on and the per-pixel / per-vertex additional-light keywords never are; shadows use per-light soft quality, so only
+        /// _SHADOWS_SOFT (never the LOW / MEDIUM / HIGH ones); the sun has cascades (PC, Medium, the lite presets), one map (Low, a lite preset)
+        /// or no shadow; SSAO is on or off (test mode); fog is off (menus, Unit editor) or linear (every level); additional-light shadows
+        /// (spot / point lights with shadows) on or off. The first sets are the Unit editor's and a level's usual ones.</summary>
         public static List<(string[] kw, bool likely)> GlobalSets()
         {
             var o = new List<(string[], bool)>();
@@ -309,8 +309,8 @@ namespace OpenZ.EditorTools
                 for (int p = 0; p < n && same; p++) same = s.FindPassTagValue(sub, p, LightMode).name == s.FindPassTagValue(p, LightMode).name;
                 if (same) return sub;
             }
-                                                                              
-                                                                                
+
+
             return -1;
         }
 
@@ -365,8 +365,8 @@ namespace OpenZ.EditorTools
             return info;
         }
 
-                                                                                                                                      
-                                                                                                         
+        /// <summary>Whether the pass has an instanced variant: its own keyword list says so, or (when no pass list names the built-in
+        /// keyword at all) the shader declares it and the pass is a lit / depth / shadow pass.</summary>
         static bool PassInstanced(ShaderInfo info, int p) => info.passKw[p].Contains(Instancing)
             || (!info.passReportsInstancing && info.instancing && info.passType[p] != PassType.ScriptableRenderPipelineDefaultUnlit);
 
@@ -385,8 +385,8 @@ namespace OpenZ.EditorTools
             list.Add(new Item { shader = s, pass = p, type = info.passType[p], globals = g.ToArray(), locals = l.ToArray(), inst = inst, rank = rank, key = key });
         }
 
-                                                                                                                                          
-                                    
+        /// <summary>Makes the list (and writes the collection when it gained variants and <paramref name="write"/>): the hidden draws, in
+        /// warm-up order.</summary>
         static List<Item> Build(bool write)
         {
             var list = new List<Item>(); var keys = new HashSet<string>();
@@ -502,7 +502,7 @@ namespace OpenZ.EditorTools
             }
         }
 
-                                                                                                                                                           
+        /// <summary>After Play: the variants the editor saw drawn (all shaders) go to <see cref="SeenPath"/>, and the game's ones join the list.</summary>
         static void MergeSeen()
         {
             try
@@ -562,7 +562,7 @@ namespace OpenZ.EditorTools
             return true;
         }
 
-                                                                                                                                  
+        /// <summary>Every global keyword the hidden draws switch (saved before and put back after each batch of draws).</summary>
         static readonly HashSet<string> Universe = new HashSet<string>
         {
             "_CLUSTER_LIGHT_LOOP", "_MAIN_LIGHT_SHADOWS", "_MAIN_LIGHT_SHADOWS_CASCADE", "_MAIN_LIGHT_SHADOWS_SCREEN", "_SCREEN_SPACE_OCCLUSION",

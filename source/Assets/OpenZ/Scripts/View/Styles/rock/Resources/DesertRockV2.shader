@@ -1,13 +1,6 @@
-                                                           
-                                                                                                                     
-                                                                                                
-                                                                                               
-                                                                      
-                                                                                                                 
-                                                                                                                             
-                                                                                                                               
-                                                                                                                         
-                                                                                                            
+
+
+
 Shader "OpenZ/DesertRockV2"
 {
     Properties
@@ -176,7 +169,7 @@ Shader "OpenZ/DesertRockV2"
             half _UnitLook; half _PaintFromAlpha; half4 _UnitRamp; half4 _UnitShade; half4 _UnitKick;   // unitlook_v2
             half _SeeThru;
             half _OZCamFade;   // K440: the cut near the game camera (OzShuttleCamFade, per renderer; 0 = drawn as always)
-            half _LegacyHeavy; half4 _HeavyLook;                                        
+            half _LegacyHeavy; half4 _HeavyLook;
             half _UseNormalMap; half _BumpScale; half _UseMaskMap; half4 _EmissionMapColor; half _EmissionNight;   // fort_v2 optional maps
             half _Rust; float _RustWaterY; float _RustScale;   // task_l17_wreck_rust_sink (OpenZRust.hlsl; 0 = off)
             float4 _OzWindPalm; float4 _OzWindPalm2;   // palm_wind (PalmWind.cs run-time palm copies only; w 0 = still)
@@ -187,25 +180,25 @@ Shader "OpenZ/DesertRockV2"
         // night package (NightGrade): 0 by day .. 1 at night, and the cool moonlit rim colour (linear), globals
         half _OZNight;
         half4 _OZNightRim;
-        half4 _OZNightFill;                                                                                                 
-                                                                                                                               
-                                                                                                                               
-                                                                                                                             
+        half4 _OZNightFill;
+
+
+
         float4 _OZSeeThru[16];
         float _OZSeeThruCount;
         #include "../DesertVisibility.hlsl"
         // teamcolor_v2 globals (TeamReadability; 0 until set = the v1 look): _OZTeamLook = (accent vivid, livery tint, team
         // panels, neutral grey), _OZTeamRim = (day team rim mix, night team rim mix, team rim gain, night panel lift)
         half4 _OZTeamLook;
-                                                                                                                                    
-                                                                                                                                    
+
+
         half4 _OZToyKhaki; half _OZToyKhakiRef;
-                                                                                                                          
-                                                                                                                                    
+
+
         half4 _OZSheen;
         half4 _OZTeamRim;
-                                                                                                                                                   
-                                                                                                               
+
+
         half4 _OZEmptyLook; half4 _OZEmptyLook2; half4 _OZEmptyGun;
         float4 _OZSeeThruParams;   // x = rock coverage kept in the hole, y = soft rim (fraction of the radius), z = front margin (m), w = rim darken
         half OZSeeThruCut(float3 positionWS)
@@ -258,11 +251,8 @@ Shader "OpenZ/DesertRockV2"
         {
             OZDesertClip(positionCS,max(_OZCamFade,OZDesertFade(world,normalWS)));
         }
-                                                                                                                             
-                                                                                                                               
-                                                                                                                               
-                                                                                                                             
-                                                                                                                            
+
+
         float4 _OZPalmWind;    // global (PalmWind): downwind x, downwind z, strength (flags: desert 1, city 0.4; 0 = still), gust 0-1
         float4 _OZPalmWindK;   // global (PalmWind): crown sway (rad), trunk bend (rad), frond tip flutter (m), 0
         float OZPalmHash(float2 p)
@@ -340,14 +330,7 @@ Shader "OpenZ/DesertRockV2"
             #include "Assets/OpenZ/Shaders/OpenZRust.hlsl"                                               // task_l17_wreck_rust_sink: procedural rust overlay (_Rust > 0 only)
             #include "Assets/OpenZ/Shaders/OzSnowCover.hlsl"   // 1.6 kit l10_u3: snow on objects (_OzSnowAmount 0 = unchanged)
 
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                               
-                                                                                                                              
-                                                                                                                                    
-                                                                                                                                   
+
             float _OZShadowRecvBias;
             float3 OZShadowRecvPos(float3 positionWS, float3 nGeoWS)
             {
@@ -367,12 +350,7 @@ Shader "OpenZ/DesertRockV2"
             #endif
             }
 
-                                                                                                                        
-                                                                                                                  
-                                                                                                            
-                                                                                                                        
-                                                                                                                          
-                                                                                                                             
+
             half OZNightClass()
             {
                 if (_NightClass > -0.5) return _NightClass;
@@ -470,7 +448,7 @@ Shader "OpenZ/DesertRockV2"
 
             half Band(half h, half lo, half hi) { return smoothstep(lo - 0.015, lo + 0.015, h) * (1 - smoothstep(hi - 0.015, hi + 0.015, h)); }
 
-                                                                        
+
             half OliveMask(half3 albedo)
             {
                 half3 hsv = RgbToHsv(albedo);
@@ -503,18 +481,15 @@ Shader "OpenZ/DesertRockV2"
 
             half3 ApplyTeam(half3 albedo, half3 maskAlbedo, half areaMask, half4 vcol, half texA, half dilated, float objY, out half maskOut)
             {
-                                                                                                                          
-                                                                               
+
+
                 half3 hsv = RgbToHsv(albedo);
-                                                                                                                           
-                                                                                                                       
-                                                                                                                              
-                                                                                                                             
-                                                                              
+
+
                 half3 mh = RgbToHsv(maskAlbedo);
                 half softMask = OliveMask(maskAlbedo) * smoothstep(_SatMin + _MaskSatBoost - 0.05, _SatMin + _MaskSatBoost + 0.03, mh.y) * areaMask;
-                                                                                                                               
-                                                                                                                        
+
+
                 if (_UnitLook > 0.5 && _PaintFromAlpha > 0.5) softMask = smoothstep(0.3, 0.7, texA);
                 // toypaint_v1: toy albedos (_PaintFromAlpha 2): alpha 0 = not paint, 0.5 = khaki paint, 1 = team panel (paint too)
                 if (_UnitLook > 0.5 && _PaintFromAlpha > 1.5) softMask = smoothstep(0.12, 0.38, texA);
@@ -526,7 +501,7 @@ Shader "OpenZ/DesertRockV2"
                 else if (_TeamMode > 1.5 && _TeamMode < 2.5)       // robot skin armour: vertex alpha, plus olive paint the alpha missed
                     mask = max(max(smoothstep(0.3, 0.7, vcol.a), softMask),
                                _CreamToTeam * smoothstep(0.1, 0.2, dot(maskAlbedo, half3(0.2126, 0.7152, 0.0722))));   // cream plates (blurred), not the dark joints
-                else if (_TeamMode > 2.5)                                                     
+                else if (_TeamMode > 2.5)
                     mask = step(0.5, texA);
                 if (_UnitLook > 0.5 && _TeamMode > 2.5) mask = smoothstep(0.3, 0.7, texA);   // unitlook_v2: mip-soft plates, no red / grey speckle
                 // no green team: leftover low-saturation army green / bright lime becomes neutral grey metal
@@ -535,9 +510,9 @@ Shader "OpenZ/DesertRockV2"
                 half3 other = HsvToRgb(half3(frac(hsv.x + _HueShift), saturate(hsv.y * _SatScale * (1 - degreen)), hsv.z * _ValScale));
                 half shade = clamp(RgbToHsv(maskAlbedo).z / _TeamRef, _ShadeMin, _ShadeMax);
                 half3 team = lerp(_TeamColor.rgb, half3(1, 1, 1), _TeamLift);
-                team.g = max(team.g, team.b * 0.32);                                                                                                        
-                                                                                                                               
-                                                                                                                           
+                team.g = max(team.g, team.b * 0.32);
+
+
                 half paint = mask;
                 half3 ozToyOther = other;   // toypaint_v1: the toy albedo's own paint colour (used below instead of the flat _NeutralPaint)
                 if (_OZToyKhaki.w > 0.001 && _PaintFromAlpha > 1.5)
@@ -553,10 +528,10 @@ Shader "OpenZ/DesertRockV2"
                     half accent = saturate(band + _OwnerPart);                                            // robots: chest + shoulder band
                     mask = _OwnerPart > 0.5 ? max(mask, 0.85) : mask * accent;
                     half nshade = clamp(RgbToHsv(maskAlbedo).z / _TeamRef, 0.8, 1.08);
-                    other = lerp(other, SRGBToLinear(_NeutralPaint.rgb) * _BaseColor.rgb * nshade, saturate(paint - mask));                                                  
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                            
+                    other = lerp(other, SRGBToLinear(_NeutralPaint.rgb) * _BaseColor.rgb * nshade, saturate(paint - mask));
+
+
+
                     half v2on = step(0.5, _OZTeamVivid.w), owned = saturate(_OZTeamVivid.w - 1.0);   // 1.5 vehicle_colour_fill: the owned share (w 1 + share; 0 / 1 as before at w 1 / 2)
                     half3 npaint = SRGBToLinear(_NeutralPaint.rgb) * _BaseColor.rgb;
                     half3 accentCol = owned > 0.999 ? (half3)_OZTeamVivid.rgb : lerp(dot(npaint, half3(0.2126, 0.7152, 0.0722)).xxx * 0.35, (half3)_OZTeamVivid.rgb, owned);   // 1.5 vehicle_colour_fill
@@ -571,10 +546,8 @@ Shader "OpenZ/DesertRockV2"
                     mask = max(mask, ppan);
                     gOZPaintPanel = ppan;
                 }
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                              
-                                                                                                                                                                    
+
+
                 if (_UnitLook > 0.5 && _PaintFromAlpha > 1.5 && _Accent > 0.5)
                 {
                     half ozOwned = saturate(_OZTeamVivid.w - 1.0), ozSet = step(0.5, _OZTeamVivid.w);   // 1.5 vehicle_colour_fill: the owned share
@@ -586,10 +559,10 @@ Shader "OpenZ/DesertRockV2"
                 // toypaint_v1: the vertex-palette unit (shooter-project cannon, hue-band paint, no UVs for a toy albedo) gets the same empty
                 // grey: teamcolor_v2's neutral grey (lum x 0.94) x 0.6
                 else if (_UnitLook > 0.5 && _Accent > 0.5 && _PaintFromAlpha < 0.5 && _UseVertexColor > 0.5 && _TeamMode > 0.5 && _TeamMode < 1.5)
-                    other = lerp(other, other * half3(0.60, 0.575, 0.545), saturate(paint - mask) * step(0.5, _OZTeamVivid.w) * (1 - saturate(_OZTeamVivid.w - 1.0)) * _OZTeamLook.w);                                                
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                     
+                    other = lerp(other, other * half3(0.60, 0.575, 0.545), saturate(paint - mask) * step(0.5, _OZTeamVivid.w) * (1 - saturate(_OZTeamVivid.w - 1.0)) * _OZTeamLook.w);
+
+
+
                 if (_OZFortPaint.w > 0.001)
                 {
                     half3 ozOh = RgbToHsv(other);
@@ -599,10 +572,8 @@ Shader "OpenZ/DesertRockV2"
                     other = lerp(other, _OZFortPaint.rgb * lerp(clamp(0.55 + 0.45 * ozFl, 0.62, 1.1), clamp(0.78 + 0.22 * ozFl, 0.86, 1.1), ozToyPaint), saturate(max(ozWarm * (1 - mask), ozToyPaint)));   // half the tonal range: darker paint still reads cream
                 }
                 half3 c = lerp(other, team * shade, mask);
-                                                                                                                               
-                                                                                                                    
-                                                                                                                       
-                                                                                             
+
+
                 half stroke = Band(hsv.x, _HueMin - 0.08, _HueMax + 0.04) * smoothstep(0.05, 0.09, hsv.y);
                 half dm = (1 - mask) * dilated * smoothstep(0.07, 0.13, hsv.z) * stroke * areaMask;             // grey metal never
                 c = lerp(c, (_Accent > 0.5 ? SRGBToLinear(_NeutralPaint.rgb) * _BaseColor.rgb : team) * clamp(hsv.z / _TeamRef, _ShadeMin, 1.0), dm);
@@ -624,7 +595,7 @@ Shader "OpenZ/DesertRockV2"
                     if (_TriVertical > 0.5) { uvx = float2(v * 0.35, i.positionWS.z * _TriScale * 3.0); uvz = float2(v * 0.35, i.positionWS.x * _TriScale * 3.0); }   // columns, not layers
                     half4 tx = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uvx);
                     half4 tz = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uvz);
-                                                                                                                                   
+
                     half4 ty = SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, float2(i.positionWS.x * _TriScale, v), 5);
                     if (_Stylize > 0.5)
                     {
@@ -643,8 +614,8 @@ Shader "OpenZ/DesertRockV2"
                 half3 vc = _VertexColorSRGB > 0.5 ? SRGBToLinear(i.color.rgb) : i.color.rgb;
                 half3 albedo = tex.rgb * lerp(half3(1, 1, 1), vc, _UseVertexColor);
                 if (_TopBlend > 0)
-                {                                                                                                          
-                                                                                                                          
+                {
+
                     float up = normalize(i.normalWS).y;
                     half topW = smoothstep(_TopMin, _TopMax, up) * _TopBlend;
                     float2 wp = i.positionWS.xz;
@@ -700,15 +671,8 @@ Shader "OpenZ/DesertRockV2"
                     teamMask = max(teamMask, ozTp);
                     panel = max(panel, ozTp);
                 }
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                   
-                                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                                       
-                                                                                                                                           
-                                                                             
+
+
                 if (_LegacyHeavy > 0.5)
                 {
                     half3 hLumW = half3(0.2126, 0.7152, 0.0722);
@@ -722,15 +686,9 @@ Shader "OpenZ/DesertRockV2"
                     half hR = clamp(hL / max(_HeavyLook.x, 1e-3), 0.5, 1.25);        // the texel's shading relative to the khaki
                     half3 hTc = (half3)_OZTeamVivid.rgb / hK;                        // the readable team colour of the siblings' toy panels (linear, SetVector; _TeamColor goes through SetColor's sRGB step)
                     half3 hOwn = lerp(hRaw, hTc * hR * _HeavyLook.w + hRaw * (1 - _HeavyLook.w), hTeam * hOwned);
-                    half3 hGrey = lerp(hL * _HeavyLook.z, _HeavyLook.y * hR, hPanel) * half3(1.0, 0.985, 0.955);                                       
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                                                       
-                                                                                                                                                  
-                                                                                                                                                        
-                                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                         
+                    half3 hGrey = lerp(hL * _HeavyLook.z, _HeavyLook.y * hR, hPanel) * half3(1.0, 0.985, 0.955);
+
+
                     if (_OZEmptyV1.x > 0.5)
                     {
                         half4 eG = lerp(_OZEmptyLook, half4(_OZEmptyGun.xyz, _OZEmptyLook.w), step(1.5, _OZEmptyV1.x));   // body, team, metal, contrast
@@ -753,8 +711,8 @@ Shader "OpenZ/DesertRockV2"
                         eV = max(eV, hL * smoothstep(0.25, 0.40, hL) * (1 - eP));                                            // light metal parts (rocket noses, light stripes) keep their own light grey, as on v1
                         hGrey = eV * half3(1.038, 0.995, 0.941);                                                            // v1's empty grey (0.48, 0.46, 0.435), luminance 1
                     }
-                                                                                                                             
-                                                                                                                                     
+
+
                     half hTop = 0;
                     if (_OZPanelY.w > 0.001 && _OZTeamLook.z > 0.001)
                         hTop = OZPanelRect(i.objXZ) * OZPanelAbove(i.objY) * smoothstep(0.5, 0.72, normalize(i.normalWS).y)
@@ -765,7 +723,7 @@ Shader "OpenZ/DesertRockV2"
                     panel = teamMask;
                 }
                 half ozRust = 0;
-                if (_Rust > 0.001)                                                                                                           
+                if (_Rust > 0.001)
                     albedo = OZRustOverlay(albedo, float3(i.objXZ.x, i.objY, i.objXZ.y), normalize(i.normalWS), i.positionWS, _Rust, _RustWaterY, _RustScale, ozRust);
                 if (_Stylize > 0.5)
                 {   // black armour, joints and guns -> a readable dark gunmetal (added, so painted detail keeps its value order)
@@ -851,16 +809,8 @@ Shader "OpenZ/DesertRockV2"
                     half trim = pow(1 - tndv, _RimPower) * (0.35 + 0.65 * saturate(d.normalWS.y * 0.5 + 0.5));
                     c.rgb += ((half3)_OZTeamGlow.rgb * _OZTeamRim.z - _RimColor.rgb) * (_OZTeamRim.x * trim * (0.35 + 0.65 * tsunK) * (1.0 - saturate(_OZNight)) * saturate(_OZTeamVivid.w - 1.0));   // 1.5 vehicle_colour_fill
                 }
-                                                                                                                             
-                                                                                                                           
-                                                                                                                             
-                                                                                
-                                                                                                                            
-                                                                                                                             
-                                                                                                                  
-                                                                                                                            
-                                                                                                                                  
-                                                                                                                            
+
+
                 half ozUnit = OZUnitOn();
                 half ozKd = OZKickerDot(d.normalWS, d.viewDirectionWS);
                 half ozKw = fwidth(ozKd);                                        // derivatives outside flow control
@@ -872,8 +822,8 @@ Shader "OpenZ/DesertRockV2"
                     // bare metal (joints, barrels, boots, guns): low-saturation texels that are not team paint; paint gets less
                     half ozMx = max(max(albedo.r, albedo.g), albedo.b), ozMn = min(min(albedo.r, albedo.g), albedo.b);
                     half ozMetal = (1.0 - saturate(teamMask)) * (1.0 - smoothstep(0.10, 0.30, (ozMx - ozMn) / max(ozMx, 1e-3)));
-                                                                                                                                       
-                                                                                                                         
+
+
                     half ozMatte = step(0.5, _UnitShade.w);
                     ozMetal *= 1.0 - ozMatte;
                     half ozSm = saturate(s.smoothness + lerp(_OZSheen.y, _OZSheen.z, ozMetal) * (1.0 - ozMatte));
@@ -885,13 +835,8 @@ Shader "OpenZ/DesertRockV2"
                     c.rgb += ozKcol * (OZKicker(ozKd, ozKw, _UnitKick.x, _UnitKick.y) * _UnitKick.z
                                        * (0.35 * (1.0 - saturate(_OZNight)) + 0.65 * ozSunK) * lerp(0.5, 1.0, ozVis));
                 }
-                                                                                              
-                                                                                                                            
-                                                                                                                           
-                                                                                                                           
-                                                                                                                               
-                                                                                                                             
-                                                                                
+
+
                 half2 nk = OZNightRimFill(nClass);
                 half nightRim = saturate(_OZNight) * nk.x;
                 half nightFill = saturate(_OZNight) * nk.y;

@@ -4,37 +4,37 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                         
-                                 
-                            
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                         
-                                    
-                                                                                                                                         
-                                                                                                                     
-                                                                                                                                             
-                                                                                                                                             
-                                                                                      
-                                                                                                                                        
-                                                                                                                              
-                                                                                                                                                                
-                                                                                                                     
-                                                                         
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                                                                                                                            
-                                                                                                                                           
-                                              
-               
-                                                                                                                                       
-                                                                                                                            
-                                                                                                        
-                  
+    /// <summary>
+    /// The shuttle's big blast (rule DV118, view only: the kill, the damage and the crew's deaths are the rules' as before). Shot down in
+    /// the air the ship used to burst with the light tank's small table blast and no blast sound of its own: from the RTS camera it read
+    /// as an egg cracking and a small puff. Now every AIR death (burst, split and the rifles' crack alike) blows the hull apart with the
+    /// game's own big explosion:
+    /// <list type="bullet">
+    /// <item>the second explosion type's BIG look (OpenZFxPlayer.Exp2, Exp2Kind.Big: white core, orange billows, red halo, flash,
+    /// starburst spikes, hundreds of sparks, embers, metal debris, maroon smoke, its orange light) at the hull's middle, sized for the
+    /// ship (U <see cref="BlastUBurst"/> / <see cref="BlastUSplit"/> / <see cref="BlastUCrack"/> m, a fort-class blast; the heavy tank's
+    /// is 4.8), in its AIR form (OpenZFxPlayer.Exp2Air: no ground light, fire ring, rolling billows, burning secondaries or flat ring on
+    /// the ground under it);</item>
+    /// <item>under it the game's table blast of a big vehicle, scaled to the ship (<see cref="BlastS"/>, the heavy tank's 2.1): its dark
+    /// air-burst smoke, sparks, embers and fire clouds round it (the air-burst gate keeps it off the ground);</item>
+    /// <item>its sounds: the heavy vehicle death boom (the "vdeath" heavy bank, as every big vehicle's death) and, <see cref="RumbleDelay"/>
+    /// s later, the deep rumble layer of the big shells' impacts (the heavy bank pitched to <see cref="RumblePitch"/>, as OpenZHeavyShells),
+    /// plus the big explosion's own fire roar, debris rain and shrapnel tinks;</item>
+    /// <item>one short camera kick (the howitzer impact's <see cref="KickPx"/> px, through OpenZFxShake.Kick: the SCREEN SHAKE and CALM
+    /// SCREEN settings decide, the gate's cooldown does not hold it back (as a building's collapse); none off screen);</item>
+    /// <item>then <see cref="SecondariesBurst"/> (split 3, crack 2) small burning pockets bursting round the fireball in its first half second (exp2 Small, air
+    /// form, each with the satellite boom of the medium explosion) and a dark smoke column rising from the blast for
+    /// <see cref="ColumnSec"/> s (beside the break's dark cloud);</item>
+    /// <item>the pieces start with the blast's impact (<see cref="BigThrow"/>): thrown out of it harder (body panels out x<see cref="BodyOutK"/>,
+    /// domes / pods / ramp leaf x<see cref="HeavyOutK"/>, legs x<see cref="LightOutK"/>, the crack also x<see cref="CrackOutK"/>), spinning
+    /// x<see cref="SpinK"/> (the 14 rad/s cap kept), the split's own out-throw x<see cref="SplitOutK"/> (its second blast still splits it wider): the landing field about 1.55-1.9 x as wide (the kit's twin); the crew's bodies are thrown
+    /// with them x<see cref="CrewK"/> (BoardingView.ShuttleCrewLost's hook). The pieces' look (K256k), their rest and solid rules (K256h2,
+    /// K331b / K331d) are not touched.</item>
+    /// </list>
+    /// Destroyed on the GROUND the ship now plays the same big explosion in its ground form every time, as the big vehicles' deaths do
+    /// (before: the light tank's blast, the medium exp2 at 45 %), with the same boom and rumble, its wreck fire and scorch.
+    /// Switch: <see cref="BigBlast"/> (off = the old small blasts and throw, an error in the log once).
+    /// </summary>
     public sealed partial class OzShuttleBreakup
     {
         /// <summary>Switch: the big blast and its throw (on).</summary>
@@ -43,7 +43,7 @@ namespace OpenZ
         public static float BlastUBurst = 6.2f, BlastUSplit = 6.8f, BlastUCrack = 5.6f, GroundU = 5.6f, BlastS = 2.4f, BlastLegRadius = 6f;
         /// <summary>The boom (x the heavy bank's gain, its pitch), the rumble (x the heavy bank's gain, its pitch, its delay s).</summary>
         public static float BoomGain = 1f, BoomPitch = 0.88f, RumbleGain = 0.8f, RumblePitch = 0.72f, RumbleDelay = 0.12f;
-                                                                                                    
+        /// <summary>The camera kick (px at the 1080 px reference, the howitzer impact's).</summary>
         public static float KickPx = OpenZFxCatalog.ShakeHowitzerImpactPx;
         /// <summary>The small burning pockets: how many per break (burst, split, crack), when (s), their size (x U), how far out (x U).</summary>
         public static int SecondariesBurst = 2, SecondariesSplit = 3, SecondariesCrack = 2;
@@ -53,13 +53,13 @@ namespace OpenZ
         /// <summary>The throw out of the blast (air breaks only): out / up per kind, the crack's extra, the spin; the crew's throw.</summary>
         public static float BodyOutK = 2.3f, BodyUpK = 1.9f, HeavyOutK = 2.0f, HeavyUpK = 1.45f, LightOutK = 1.8f, LightUpK = 1.3f, CrackOutK = 1.3f, CrackUpK = 1.2f, SpinK = 1.6f, CrewK = 1.6f;
         /// <summary>A heavy shell's split: its own out-throw x this (its second blast, unchanged, then splits the field: kept within range).</summary>
-        public static float SplitOutK = 1.15f;                                                                                                                            
+        public static float SplitOutK = 1.15f;   // K419a: was 0.9: the split's launch median 6.5 m/s or more, the farthest piece inside 50 m (tools/twin_split_launch.py)
 
-                                                                                                                
+        // ------------------------------------------------------------------ counts (the Play proof reads them)
         public static int BigAirBlasts, BigGroundBlasts, BigExp2Played, BigBooms, BigRumbles, BigKicks, BigSecondaries, BigColumnPuffs, BigThrows, BigFallbacks;
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                                
+        /// <summary>The last break's big blast: the exp2 kind played ("Big air", "Big ground", "-" = none), its size unit, where; its boom /
+        /// rumble heard (CombatAudio played it), the kick given; the pieces' launch out of the blast (relative to the ship's own velocity,
+        /// m/s: the slowest, the median, the fastest, the body panels' slowest), their spin (rad/s, median), the crew's throw factor.</summary>
         public static string LastBigKind = "-"; public static float LastBigU, LastBigTime = -1f; public static Vector3 LastBigAt, LastBreakVel;
         public static bool LastBoom, LastRumble, LastKick; public static int LastSecondaries;
         public static float LastLaunchMin, LastLaunchMedian, LastLaunchMax, LastBodyLaunchMin, LastSpinMedian, LastCrewK = 1f;

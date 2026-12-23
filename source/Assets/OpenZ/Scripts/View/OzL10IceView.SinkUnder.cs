@@ -3,27 +3,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                       
-                                                                                                                                               
-                                                                                                                                        
-                                                         
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                              
-                                                                                                                                            
-                                                                                                                         
-                                                                                                                                               
-                                                                                                                                       
-                                                                                                                                             
-                                                                                                       
-                  
+
+
+    /// <summary>
+    /// Everything from the frame the hull's low end goes into the water to about eight seconds after it is gone; everything before it (the
+    /// cracks, the break's burst, the plates, the snow dust, the lurch, the tilt, the slide, the frozen turret) stays as it was.
+    ///   IMPACT     a crown of 16 (jeep) .. 30 (Mammoth) water streaks round the entering end, each a string of round drops on its own arc
+    ///              (up 1.8..3.4 m, out 3..5 m for a heavy, back in the water after 1.2..1.7 s, each landing with a small splash), a white
+    ///              column in the middle, a sheet of water slapping back over the deck, the floes round the hole jump.
+    ///   GOING DOWN a live white foam band on the exact waterline all round the hull (churning puffs + flat foam 1..1.5 m wide, re-drawn every
+    ///              0.07 s), a spray burst at each deck corner as it goes under, water pouring across the deck toward the low side, big
+    ///              air bubbles breaking round the hull.
+    ///   GULP       a mound of white water (1.5..2.4 m wide, 0.5..1 m high) rising and collapsing outward, a burst of air, an uneven ring wave
+    ///              running out to the hull's half length + 4 m that kicks and shoves the floes; in the middle of a ford (drawn ice close
+    ///              round) the water surges up over the rim and leaves a dark wet sheen on the ice that fades over about 7 s.
+    ///   AFTER      5.5 (light) .. 7.5 s (Mammoth) of bubble domes coming up (big first, smaller and rarer), 2..4 big bursts that the sound
+    ///              contract's pop follows, a foam patch that spreads and breaks up, a few ice chips bobbing; then calm.
+    ///   NIGHT      the six channels are the game's own lit water puffs (smoke flipbook + noise foam) plus a brightness floor that follows the
+    ///              night grade (<see cref="UnderNightFloor"/>): lighter than the moonlit ice and the dark water, far under the bloom.
+    /// Sounds asked (sound contract of SINK2.md): l10_ford_under_impact, _rush (+0.2 s), _gulp, _bubbles (+0.3 s), _pop (at each big burst).
+    /// Switch <see cref="SinkUnder"/> (false = the going-under of the fix round after exe 17 exactly).
+    /// </summary>
     public sealed partial class OzL10IceView
     {
         /// <summary>THE switch of polish round 2 (read every frame of a sinking). false = the going-under as after exe 17.</summary>
@@ -48,7 +48,7 @@ namespace OpenZ
         /// <summary>Sound volume per vehicle (jeep .. heavy tank / Bizon / Mammoth, all three full): passed to every contract event (the table
         /// sets the level; kit sound16_sink_under's levels assume 1.0 for a heavy tank). Jeep 0.56, light 0.66, medium 0.81.</summary>
         public static float UnderVolLight = 0.5f, UnderVolHeavy = 1f;
-                                                               
+        /// <summary>Counted proof for the look hook.</summary>
         public static int UnderImpacts, UnderCrownStreaks, UnderColumns, UnderSlaps, UnderBandMade, UnderCornerBursts, UnderPourPuffs, UnderBubbles, UnderMounds,
             UnderRingWaves, UnderWashes, UnderWashPatches, UnderBubbleBursts, UnderBigBursts, UnderAfterFoam, UnderChips, UnderDone,
             UnderSndImpact, UnderSndRush, UnderSndGulp, UnderSndBubbles, UnderSndPops, UnderSndMissing;

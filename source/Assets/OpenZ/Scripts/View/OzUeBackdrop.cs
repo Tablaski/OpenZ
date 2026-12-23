@@ -3,23 +3,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                       
-                                                       
-                                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                           
-                  
+
+
+    /// <summary>
+    /// 1.2 item 6 (View/OzUnitEditor.cs; owner 6, 6b: "studio backgrounds made in code ... change background in one click", "stylish and
+    /// subtle lines and smaller lines and more of them"; spec section 8, E013-E019): the playground's code-drawn floor. Ten line styles
+    /// drawn in world metres on the flat 320 x 200 m field (View/OzUeFloor.cs, Resources/OpenZ/UnitEditor/OzUeFloor.shader) and the three
+    /// SHOW options of the background popover. The style table below is prototype C round 2d's (colours sRGB, the shader composites in
+    /// display colour, so the floor looks as the prototype drew it). Remembered in oz_ue_backdrop, oz_ue_lines, oz_ue_labels, oz_ue_motion.
+    /// Two LIGHT styles added at the end (11 Snow field, 12 Desert dunes; the ten keep their order, colours
+    /// and the default 1), drawn with Micro-hex's and Topographic's lines in a dark ink. On a light floor the field's marks take a dark ink
+    /// too (LightFloor, Ink, InkKeyline: View/OzUeDraw.cs, its labels on their dark plates; the game's selection rings and order dots:
+    /// OzUeHooks.DarkMarks, View/SelectionOverlay.cs).
+    /// A 13th style at the end, 13 Arctic, a light floor too. Its floor is not drawn by the line styles: it is
+    /// level 10's own snow ground with its trails (View/OzUeArctic.cs, View/OzUeArcticFloor.cs); the look below gives its colour to the
+    /// popover picture, the camera's clear colour and the field marks' ink. It keeps its own FLOOR LINES choice (oz_ue_arctic_lines,
+    /// default off). With the kit's switch off (OzUeArctic.On false) twelve styles are offered, as before.
+    /// </summary>
     public static class OzUeBackdrop
     {
         /// <summary>The style tables' length: the twelve of 1.2 / 1.3 and 13 Arctic (1.6 kit ue16_arctic_backdrop).</summary>
@@ -31,7 +31,7 @@ namespace OpenZ
         public static readonly string[] Names = { "Survey grid", "Dot lattice", "Micro-hex", "Topographic", "Range rings",
                                                   "Scan lines", "Triangle mesh", "Blueprint", "Tactical map", "Carbon hatch",
                                                   "Snow field", "Desert dunes", "Arctic" };
-                                                                                           
+        /// <summary>One line per style for its tooltip (spec 8.2 "Name / note").</summary>
         public static readonly string[] Notes =
         {
             "Steel blue square grid 1 / 10 / 50 m with small + marks",
@@ -53,7 +53,7 @@ namespace OpenZ
         /// floor (1.3 item 26: dark lines, a dark highlight, the field's marks in a dark ink).</summary>
         public struct Look { public Color32 floor, tint, hi, c1, c2, c3; public bool live, light; }
 
-                                                                                                           
+        /// <summary>Spec 8.2 (prototype C round 2d, THEMES), in style order.</summary>
         public static readonly Look[] Looks =
         {
             L("#05090F", "#7FB0EA", "#A8D4FF", "#5F8FC8", "#7FB0EA", "#A8D4FF"),
@@ -73,9 +73,9 @@ namespace OpenZ
             Light("#E8EDF5", "#F6F9FC", "#1E3A5C", "#102542", "#16304E", "#16304E"),
         };
 
-                                                                                                                                           
-                                                                                                                            
-                                                                                              
+        /// <summary>Style 4 (Topographic): the height between two neighbour contours of the fixed height field, so the average gap between
+        /// them is 2.6 m (the prototype's contours(): 2.6 x the mean slope of the field sampled every 3 m; computed once by
+        /// tools/p2_floor_reference.py with the same hash and noise as the shader).</summary>
         public const float ContourStep = 0.015812737f;
 
         const string KeyStyle = "oz_ue_backdrop", KeyLines = "oz_ue_lines", KeyLabels = "oz_ue_labels", KeyMotion = "oz_ue_motion", KeyArcticLines = "oz_ue_arctic_lines";
@@ -126,7 +126,7 @@ namespace OpenZ
         public static bool Motion { get { Load(); return motion; } }
         public static void SetMotion(bool on) { Load(); if (motion == on) return; motion = on; Save(KeyMotion, on, "floor light motion"); }
 
-                                                                                                                      
+        /// <summary>The style's "hi" colour (the obstacle hologram mixes it toward #E6EFE9, spec 3.2 HOLO).</summary>
         public static Color HiColor => Looks[Style].hi;
         /// <summary>The style in use's look.</summary>
         public static Look Current => Looks[Style];
@@ -159,7 +159,7 @@ namespace OpenZ
             Changed?.Invoke();
         }
 
-                                                                                                          
+        /// <summary>Leaving the editor: no listener of a dead session stays (ARCHITECTURE 5.6).</summary>
         internal static void ResetEvents() { Changed = null; }
 
         static Look L(string floor, string tint, string hi, string c1, string c2, string c3, bool live = false)
@@ -167,7 +167,7 @@ namespace OpenZ
         static Look Light(string floor, string tint, string hi, string c1, string c2, string c3)
             { var l = L(floor, tint, hi, c1, c2, c3); l.light = true; return l; }
 
-                                                              
+        /// <summary>"#RRGGBB" to an opaque Color32.</summary>
         public static Color32 Hex(string h)
         {
             int v = Convert.ToInt32(h.Substring(1), 16);

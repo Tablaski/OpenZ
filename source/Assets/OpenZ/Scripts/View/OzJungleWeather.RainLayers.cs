@@ -2,20 +2,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                       
-                           
-                                                                                                                                     
-                                                                                            
-                                                                                                       
-               
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                         
-                  
+    /// <summary>
+    /// The way good top-down games show jungle
+    /// rain): THIN, SHORT, see-through grey-blue streaks, about half as many as before (2,600 at full rain against 5,200), slanted
+    /// with the spell's wind, in three depth layers so it reads as depth and not as a sheet of lines over the picture:
+    /// <list type="table">
+    /// <item>FAR (55 to 102 % of the view distance): 1,500 fine streaks, opacity 0.20, the main system of OzJungleWeather.cs.</item>
+    /// <item>MID (30 to 55 %): 850 streaks, opacity 0.17, a little wider and faster.</item>
+    /// <item>NEAR (12 to 30 %): 250 larger, fainter (0.12), faster streaks close to the camera.</item>
+    /// </list>
+    /// Every streak is drawn "over" with that opacity (never added light: no white line on dark ground), in a cool grey-blue taken
+    /// from the sky (the haze colour of the moment, pulled toward grey-blue, at most 0.8 bright), half lit by the scene. The rain is
+    /// carried by the world: the wet darker ground with its sheen, softer splash rings, the grey veil, the sound (OzJungleWeather.cs).
+    /// The layers share the streak material (one colour, one opacity rule) and switch off with the rain.
+    /// </summary>
     public sealed partial class OzJungleWeather
     {
         [Header("Rain depth layers (the main streak system is the far layer)")]
@@ -30,7 +30,7 @@ namespace OpenZ
 
         ParticleSystem midStreaks, nearStreaks;
         public int LayerDrops => (midStreaks ? midStreaks.particleCount : 0) + (nearStreaks ? nearStreaks.particleCount : 0);
-                                                                                                                          
+        /// <summary>Proof: the streak colour of this frame (stored values) and the opacity of the three layers.</summary>
         public Color RainTintNow { get; private set; }
         public string LayersStatus() => $"rain layers: far {(streaks ? streaks.particleCount : 0)}/{Mathf.Min(dropsAtFull, maxDrops)} a {rainAlpha:F2}, mid {(midStreaks ? midStreaks.particleCount : 0)}/{midDrops} a {midAlpha:F2}, near {(nearStreaks ? nearStreaks.particleCount : 0)}/{nearDrops} a {nearAlpha:F2}; tint ({RainTintNow.r:F2}, {RainTintNow.g:F2}, {RainTintNow.b:F2}); cover {streakCover:F2}";
 

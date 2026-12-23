@@ -1,34 +1,34 @@
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                             
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                        
-                                                                      
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                           
-                                                                                                                    
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                         
-                                               
-                                                                                                                               
-                                                                                                                                        
-                                                                                                                                    
-                                                                                               
-                                                                                                                               
+
+// OpenZ (GPL-3.0)
+// The scene L18_start of blue_scenes.json plays on the evil HQ as every blue
+// scene does; this part adds what only it has, built and shown for that scene alone (every other scene: the room as it was):
+//  - THE MAIN WINDOW: an armoured steel wall across the lens side of the room with one wide opening (MODELLED: Resources/OpenZ/L18Cut/
+//    L18_WindowWall: plates, a deep splayed embrasure, the armoured frame with its rivets, the shutter box with its slats, the sill; in
+//    the room's own steel). The scene's first picture (`win_two`) looks in through it from outside and HOLDS through "Three bridges!":
+//    the frame round both robots, EvilZod at the sill, BS-01 behind his shoulder. The wall casts no shadow (the robots' approved lights
+//    reach them as before); a warm dawn light comes in with the lens.
+//  - THE BINOCULARS (MODELLED: L18_Binoculars, porro glasses: stepped barrels, rubber eyecups and armour rings, coated front glass, a
+//    focus wheel, strap lugs): at his eyes in both hands, then in the right hand alone (the free fist goes up on "victory"). On BS-01's
+//    last word a short WIND-UP (the glasses 2 cm up and in, the shoulders rise), then he tears them down in an ARC (out in front of the
+//    chest, then down and out to the right hip) with a small overshoot and a hard stop. From the wind-up's first frame the glasses are
+//    RIGID IN HIS GRIP (hand pose x the grip's own fixed offset: they cannot leave the fist); at his eyes before that they follow his head.
+//  - THE CONSOLE with TWO BIG RED MUSHROOM BUTTONS at his left hip (MODELLED: L18_Console: bevelled housing, yellow collars, dark
+//    bases, warning stripes, a cable conduit, two lit picture plaques standing behind the buttons: a cup, a bridge: ButtonPlates). The
+//    buttons stand ButtonHalf x 2 apart: more than a palm, so the wrong one reads. Beat `pat_console` (a = seconds to the contact) runs
+//    the whole gag on the clock, counted back from the press: the hand comes down, pats the panel twice (sharp contacts, round lifts),
+//    hovers over the cup button with a small dip, slides to the bridge button and comes down flat on it: the dome sinks and STAYS down
+//    under his palm (the palm does not lift again until the wind-up), its lamp flashes, the clunk, a kick.
+//  - Never still: through the blasts he keeps the glasses up and leans slowly toward the glass (beat `lean_glass`).
+//  - THE BLAST LIGHT through the window (set beat `flash`), the alarm's two chirps (faded out, no click) and its red lamp (`alarm_chirp`).
+//  - Framings: win_two (through the window), l18_two / l18_calm (both, with the sill and one jamb of the window in the picture), console.
+// New EvilZod beats: binoc_up (a 2 = both hands), look_out, binoc_sweep (hold = seconds), fist_up_l, pat_console (a = seconds to the press),
+// lean_glass (a = degrees, hold = seconds), binoc_windup, binoc_off, point_window (the open hand thrown out at the window: his model has
+// no pointing finger), hand_l_hip, binoc_sink.
+// Human limits: every hand target is inside the arm's reach from its own shoulder, the elbows bend about their measured hinges
+// (OzPoseRig.IkArmHinge: no wrist turn is made), the head follows the stage's own look rule (45 degrees at most on this scene). COUNTED
+// IN PLAY, every frame of the scene (L18Status): each elbow's bend (never straight, never over 150), the head's turn from the chest
+// (45 at most), each wrist's turn since the scene began (none wanted): L18JointOver must be 0.
+// The blasts' SOUND is the full-screen stage's (OzL18BriefingStage): the window adds none of its own, so nothing sounds twice.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -53,7 +53,7 @@ namespace OpenZ
         /// centres, the dome's radius, its travel, the dome's top over the panel (the model's own numbers: L18_Console).</summary>
         public static Vector3 ConsoleFromShoulder = new Vector3(-0.50f, -0.72f, 0.22f); public static float ButtonHalf = 0.225f, ButtonR = 0.11f, ButtonTravel = 0.024f;
         public const float DomeRise = 0.085f, ConsoleModelTop = 1.0f;
-                                                                                                                                
+        /// <summary>The two lit picture plaques behind the buttons (a cup, a bridge). The owner may drop them: false.</summary>
         public static bool ButtonPlates = true;
         /// <summary>The binoculars: ahead of his eyes and under them (m at 2.30), half the distance of his two grips, their size.</summary>
         public static float BinocAhead = 0.17f, BinocDrop = 0.015f, BinocGripHalf = 0.105f, BinocSize = 1.25f;
@@ -176,7 +176,7 @@ namespace OpenZ
                     if (t.name.EndsWith("_Foot")) continue;
                     t.SetParent(low ? consolePed : consoleTopT, true);
                     if (t.name.EndsWith("_PlateIcons")) { t.gameObject.SetActive(false); continue; }               // the old drawn icons: the two picture plates stand in their place (L18Plates)
-                    if (t.name.EndsWith("_PlateBack")) { t.gameObject.SetActive(false); continue; }                                                                                                                                                            
+                    if (t.name.EndsWith("_PlateBack")) { t.gameObject.SetActive(false); continue; }
                 }
                 domeB = L18Piece(consoleTopT, NukeNear ? "L18Con_DomeCup" : "L18Con_DomeBridge"); if (domeB) domeRest = domeB.localPosition;   // the dome that goes down: the wrong button
                 L18Plates(plateBack);
@@ -205,9 +205,9 @@ namespace OpenZ
                     // through the window from outside: the steel frame round the picture, both robots inside it (the sill hides their shins)
                     f = new Framing { look = WinTwoLook, dist = WinTwoDist, fov = WinFov, elev = -1f, yaw = -2f, wide = true, subject = 0 }; return true;
                 case "l18_two":
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                                                                                  
+                    // both, through the window from outside but nearer than the first picture: the sill along the bottom and the window's left jamb
+                    // (BS-01's side) in the picture's edge, so the place stays readable in every wide (critic fail 6); room over a raised fist.
+                    // By maths at the wall's plane: lens L18TwoDist out, the picture there 1.8 m high from under the sill, the jamb 0.1-0.2 m in.
                     f = new Framing { look = L18TwoLook, dist = L18TwoDist, fov = WinFov, elev = -1f, yaw = -3f, wide = true, subject = 0 }; return true;
                 case "l18_calm":
                     // the calm closing picture: a little wider, nearly level
@@ -238,11 +238,11 @@ namespace OpenZ
                         f = new Framing { look = lChest + new Vector3(0f, 0.25f, 0f), dist = LowDist, fov = 30f, elev = LowElev, yaw = LowYaw, wide = false, subject = 1 }; return true;
                     }
                 case "l18_coffee":
-                                                                                                                                                     
+                    // "Now, where's my coffee": the room's own medium on him, a little wider and moved toward the stand: both whole signs beside him
                     f = ResolveHq("ez_med"); f.look += new Vector3(CoffeeShift, 0f, 0.08f); f.dist *= CoffeeWide; return true;
                 case "console":
-                                                                                                                                                     
-                                                                                                                     
+                    // the insert: over the panel from the lens side and his far side, looking down at the two domes and the plaques behind them; his
+                    // arm comes in from the top. The lens stands well inside the wall's inner face (critic fail 14).
                     f = new Framing { look = consoleTop + new Vector3(-PlateOut * 0.5f, 0.30f, 0.10f) + new Vector3(Mathf.Cos(InsertYaw * Mathf.Deg2Rad), 0f, -Mathf.Sin(InsertYaw * Mathf.Deg2Rad)) * InsertLeft, dist = InsertDist * InsertBack, fov = InsertFov, elev = InsertElev, yaw = InsertYaw, wide = true, subject = 0 }; return true;   // the two domes AND both whole plates over them
             }
             return false;
@@ -372,7 +372,7 @@ namespace OpenZ
             Vector3 overCup = W(DomeTop(true) + new Vector3(0.03f, HoverHigh, -0.06f)), overBridge = W(DomeTop(false) + new Vector3(0f, HoverHigh * 0.8f + l18DomePress, 0f));
             Vector3 onBridge = W(DomeTop(false) + new Vector3(0f, 0.012f, 0f));
             float toPress = pressAt - now;
-            if (toPress <= 0f) return onBridge;                                                                                                                                                   
+            if (toPress <= 0f) return onBridge;                                                         // flat on the pressed dome, and it stays there (no hover over the button: critic fail 12)
             if (toPress <= PatFallAt) { float u = 1f - toPress / PatFallAt; return Vector3.Lerp(overBridge, onBridge, u * u); }          // the fall: faster and faster
             if (toPress <= PatSlideAt) { float u = 1f - (toPress - PatFallAt) / (PatSlideAt - PatFallAt); u = u * u * (3f - 2f * u); return Vector3.Lerp(overCup, overBridge, u); }
             if (toPress <= PatHoverAt)
@@ -386,8 +386,8 @@ namespace OpenZ
             if (since < reachT) { float u = since / reachT; u = u * u * (3f - 2f * u); return Vector3.Lerp(patFrom, edge, u); }
             float v = Mathf.Clamp01((since - reachT) / Mathf.Max(0.05f, free - reachT));
             if (v >= PatLeg) { float u = (v - PatLeg) / (1f - PatLeg); u = u * u * (3f - 2f * u); return Vector3.Lerp(edge2, overCup, u); }
-                                                                                                                                               
-                                                                                                                 
+            // along the panel's near edge (clear of both domes), the palm down onto the panel twice: a sharp contact at a quarter and at three
+            // quarters of the leg, a round top between them (critic fail 13: the bounce was the other way round)
             float q = v / PatLeg;
             Vector3 p = Vector3.Lerp(edge, edge2, q * q * (3f - 2f * q));
             p.y = Mathf.Lerp(p.y, W(consoleTop).y + 0.012f, 1f - Mathf.Abs(Mathf.Cos(q * Mathf.PI * Mathf.Max(1, Pats))));
@@ -492,7 +492,7 @@ namespace OpenZ
                 float glow = glowFrom >= 0f ? FireGlowI * Mathf.Clamp01((clock - glowFrom) / 0.8f) * (0.72f + 0.28f * Mathf.PerlinNoise(clock * 5.3f, 9.7f)) : 0f;   // the bridges burn outside
                 l18Blast.intensity = Mathf.Max(flash, glow);
             }
-            L18LensFlash();                                                                                                                                                            
+            L18LensFlash();
             if (l18Dawn && dt > 0f) l18Dawn.intensity = DawnI * (0.96f + 0.04f * Mathf.PerlinNoise(clock * 0.7f, 2.3f));
             L18Dressing();
             if (dt > 0f) L18JointGate(rig);
@@ -534,7 +534,7 @@ namespace OpenZ
             + $"pats {L18Pats}, chirps {L18Chirps}, flashes {L18Flashes}, camera {camName}, props wall {(L18Piece(l18Root, "L18WindowWall") ? "ok" : "MISSING")} / console {(consoleTopT ? "ok" : "MISSING")} / binoculars {(binoc ? "ok" : "MISSING")}, "
             + $"joint gate {L18JointFrames} frames, {L18JointOver} over a limit{(L18JointOver > 0 ? " (" + L18JointWorst + ")" : "")}: elbows {L18ElbowMin:F0}-{L18ElbowMax:F0} deg bent, head {L18HeadMax:F0} deg from the chest at most, wrists {L18WristMax:F1} deg turned at most";
 
-                                                                                                                                   
+
         public const string L18LensRes = "OpenZ/L18Cut/L18_BinocLens", L18LensGlowRes = "OpenZ/L18Cut/L18_BinocLens_E";
         public const string L18PlateCoffeeRes = "OpenZ/L18Cut/L18_PlateCoffee", L18PlateNukeRes = "OpenZ/L18Cut/L18_PlateNuke";
         /// <summary>The wrong button is the one NEARER to him (his palm falls on it without a stretch); the coffee button is the outer one.</summary>
@@ -557,8 +557,8 @@ namespace OpenZ
         public static float FireGlowI = 16f; float glowFrom = -10f;
         /// <summary>BS-01's lunge at the hand: where he ends from his mark (m, stage frame), the seconds it takes, his lean, the turn toward the console.</summary>
         public static Vector3 LungeTo = new Vector3(-0.14f, 0f, 0.80f); public static float LungeSeconds = 0.26f, LungeLean = 15f, LungeYaw = -48f, LungeBack = 0.55f;
-                                                                                                                                                   
-                                                                                                                                      
+        /// <summary>
+        /// throws both mittens UP at the hand on the button: their reach from his chest (m at his own size) and their lift.</summary>
         public static float LungeReach = 0.30f, LungeLift = 0.24f;
         /// <summary>The coffee line's medium (l18_coffee): the picture's shift toward the stand (m, stage x) and how much wider than the room's ez_med.</summary>
         public static float CoffeeShift = -0.24f, CoffeeWide = 1.14f;
@@ -595,7 +595,7 @@ namespace OpenZ
         void L18Plates(Material back)
         {
             if (!consoleTopT) return;
-            if (SignsOnBoard) { L18BoardSigns(back); return; }                                                                                                                                 
+            if (SignsOnBoard) { L18BoardSigns(back); return; }
             Material steel = null;
             for (int i = 0; i < 2; i++)
             {
@@ -672,10 +672,10 @@ namespace OpenZ
             mr.renderingLayerMask = LightMask; mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false; mr.lightProbeUsage = LightProbeUsage.Off;
         }
 
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                                  
+        /// <summary>
+        /// Cables of the HQ that sag across a corner of the picture, a hand's width from the
+        /// lens, soft in the scene's depth of field. The pictures that have their own near thing (the commander's arm, his leg, the sill and
+        /// the console's edge) and the plain ones get none. Built from the picture's own lens at the cut; they stand still in the room.</summary>
         void L18Dressing()
         {
             if (camName == l18CamWas) return;

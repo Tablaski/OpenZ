@@ -3,29 +3,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                                                          
-                                                                                          
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                            
-                  
-                                                                                                                                               
-                                                                                                                                                    
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                
-                                                                                                                                                
-                                                                                    
-                  
+    /// <summary>
+    /// 1.2 owner item 148 (the MLRS v2): every MLRS rocket leaves the mouth of the tube that just
+    /// emptied, along that tube, from its very first drawn frame. The MLRS proofs found 2 of 24 (L02) and 5 of 23 (film 15) drawn v2 rockets
+    /// nearer another tube, their first drawn frame up to 1.33 m out of the mouth and 0.46 m off the tube's axis (v1 0.39 m / 0.19 m).
+    /// Cause, three parts, all in the drawing (the tube order itself was right: v1's 01..08 round robin, the tube hidden = the tube fired):
+    ///  1. ONE FRAME LATE: a rocket starts where the tube's mouth was drawn LAST frame (CombatView 50 and MlrsSalvo 55 read it in Update,
+    ///     before UnitView, UnitAim's aim (62) and the launcher kick (66) pose this frame); on v2 the muzzles ride on the kicked box
+    ///     (MlrsSideKick puts it back to its rest only after those Updates), so the start point carried last frame's kick and slew;
+    ///  2. ITS OWN WAY OUT: a rocket flies its ballistic curve to ITS landing point from that start (OpenZFxPlayer.Launch): the ripple's
+    ///     rockets 2-8 land spread round the target (up to 4.5 m), a launcher at its elevation stop or kicked up points elsewhere, so the
+    ///     curve leaves up to 30 deg (and at the closest shots more) off the tube's axis;
+    ///  3. THE FIRST STEP: it is first drawn a whole frame along that curve (StepProjectiles advances before it draws), more after a slow frame.
+    /// Now an MLRS rocket is bound to its tube (UnitAim.OnFire names the tube's muzzle the same frame it hides the tube's rocket; the rocket
+    /// takes it when it starts on that muzzle's place) and is DRAWN, after every pose of this frame (this LateUpdate runs after the aim and
+    /// the kick):
+    ///  * IN THE MOUTH (its first <see cref="TubeHoldM"/>, a quarter of a short flight at most): on the tube's live axis out of its live mouth
+    ///    by the distance it has flown (it rides with the launcher's turn and kick); its first drawn frame at most <see cref="TubeFirstMaxM"/> out;
+    ///  * FREE: from the point it left the mouth along the line it left by, one smooth turn (a cubic curve: leaving along the tube, arriving
+    ///    along its own path) onto its own curve, which it joins exactly after about <see cref="TubeBlendM"/> of flight (half its remaining
+    ///    flight at most): never back, never a kink, and a launcher turning on never swings it.
+    /// Its landing point and time and the sim's blast are untouched (past the turn it is on its own curve); its body points along the way it is
+    /// drawn. View only. Switch: <see cref="TubeExit"/> (off = the drawing before).
+    /// </summary>
     public partial class OpenZFxPlayer
     {
         /// <summary>The switch (off = a rocket starts on its ballistic curve from where the mouth was last frame, as before).</summary>
@@ -33,8 +33,8 @@ namespace OpenZ
         /// <summary>The distance flown on the tube's axis (m), the distance over which it turns onto its own curve (m), and the farthest its
         /// first drawn frame is out of the mouth (m).</summary>
         public static float TubeHoldM = 0.6f, TubeBlendM = 2.4f, TubeFirstMaxM = 0.45f;
-                                                                                                                                      
-                                                                      
+        /// <summary>Statistics (the proofs): rockets bound to their tube, rockets named a tube but started elsewhere (not bound), the
+        /// farthest first drawn frame out of the mouth (m).</summary>
         public static int TubeBound, TubeMissed;
         public static float TubeFirstAlongMax;
 

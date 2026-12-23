@@ -4,18 +4,18 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                    
-                                                                                    
-                                                                                                                          
-                                                                                       
-                                                                                                                        
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                           
-                                                                                                           
-                  
+
+    /// <summary>
+    /// The flyby / menu-clip / level-start camera feel. Off unless <see cref="On"/> is set (the capture
+    /// recipes, ZodFlyover while it flies, or the exe argument <c>-oz-camfeel</c>).
+    ///  - Handheld: low-frequency Perlin on pitch / yaw / roll, <see cref="HandheldDeg"/> (0.15-0.3 deg; 0.22 default) at
+    ///    0.18-0.35 Hz, never per-frame jitter (the row bans random per-frame jitter).
+    ///  - Impulse: every blast (OpenZFxPlayer.Exploded, FxManager.Exploded) adds a kick by tier and distance: amplitude
+    ///    = TierDeg(s) / (1 + distance / 45 m), a damped 7-9 Hz wobble that is gone in 0.5 s; blasts behind the camera count half.
+    /// Applied like OpenZFxShake (beginCameraRendering, removed in endCameraRendering), so RtsCamera / CaptureKit / ZodFlyover, picking
+    /// and the UI never see it and nothing accumulates. While On, the gameplay OpenZFxShake is muted (one shake, not two).
+    /// The clock is Time.captureFramerate-aware (fixed-step recordings stay deterministic frame to frame).
+    /// </summary>
     public static class CaptureCamFeel
     {
         public static float HandheldDeg = 0.22f, HandheldHz = 0.26f, ImpulseDecay = 0.5f, MaxKickDeg = 1.1f;
@@ -52,7 +52,7 @@ namespace OpenZ
             foreach (var a in Environment.GetCommandLineArgs()) if (a.Equals("-oz-camfeel", StringComparison.OrdinalIgnoreCase)) { On = true; break; }
         }
 
-                                                                                                                                                          
+        /// <summary>Tier by M12 strength: shell 0.85 -> 0.16 deg, rocket 1.2 -> 0.3, vehicle 1.7 -> 0.5, building 2.15 -> 0.7, nuke 4.5 -> 1.1.</summary>
         public static float TierDeg(float s) => Mathf.Clamp(0.42f * (s - 0.45f), 0f, MaxKickDeg);
 
         static void OnBlast(Vector3 at, float s)

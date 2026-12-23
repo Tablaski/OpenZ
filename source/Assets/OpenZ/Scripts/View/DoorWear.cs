@@ -7,23 +7,23 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                     
-                                                                                      
-                                                                                                                                       
-                                                                                                                                       
-                                      
-                  
+
+    /// <summary>
+    /// fort and factory doors. Each door gets a small patch (about 2-4 m) of soft robot boot prints and a few scuffs in front of its
+    /// DRAWN door (FactoryView.DoorOnGround; Zod's footprint edge if a building has no rig), walking out along Zod's creation point ->
+    /// exit, densest at the threshold and fading into the ground. Never long lines or paths between buildings (WL1: BasePropDecor
+    /// stays off), never on water or roads (the Zod tile classes), hidden under the building itself by the depth test, faint on hard
+    /// ground (TrackSurface.MarkStrength). Drawn with TrackMarks' own OpenZ/TrackMark
+    /// look (multiplies the lit ground, ZTest Always + the camera depth texture with a 10 cm tolerance: never z-fights, never paints a
+    /// unit standing on it), each print's corners on the RENDERED terrain + 2 cm, so it conforms. View only, never the sim; one static
+    /// mesh, one draw call per level.
+    /// </summary>
     public class DoorWear : MonoBehaviour
     {
         public static bool On = true;
         public static DoorWear I { get; private set; }
         public int doors, prints, skipped;
-                                                                                                             
+        /// <summary>Door thresholds (world, y = 0) and their exit directions, for the proof shots.</summary>
         public readonly List<Vector3> Doors = new List<Vector3>();
         public readonly List<Vector3> DoorDirs = new List<Vector3>();
         /// <summary>Start0: the first steps land just past the door's ramp / sill (a print under the ramp is hidden by the depth test
@@ -111,8 +111,8 @@ namespace OpenZ
             return p;
         }
 
-                                                                                                                              
-                                                                                                     
+        /// <summary>Road or water (Zod's tile classes): no wear there. Under the building itself the prints are hidden by the
+        /// camera depth test (a print only draws where the ground is the nearest surface).</summary>
         static bool Blocked(ZWorld W, Vector2 p)
         {
             int tx = Mathf.FloorToInt(p.x * 0.5f), ty = Mathf.FloorToInt(-p.y * 0.5f);

@@ -2,13 +2,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                      
-                                   
-                  
+    /// <summary>
+    /// Version 1.4: the OPTIONS row FOG LOOK (ADVANCED tab, right under FOG OF WAR; like it, the label is not in OzSettingTips.TabRows, so
+    /// every existing row keeps its place; in the main menu and in the pause menu). CLOUD SEA (default), CLOUD BANKS or MIST LAYERS: how the
+    /// fog of war's clouds look (View/OzFogOfWar.Looks.cs). Each planet has its own colours for every style, chosen by the level. Saved in
+    /// oz_fog_look at once, read at every level start, and live: a change in the pause menu shows on the next frame (only the cloud's
+    /// numbers change). View only.
+    /// </summary>
     public static class OzFogLookOption
     {
         public const string Pref = "oz_fog_look";
@@ -35,7 +35,7 @@ namespace OpenZ
         public static void Step(int dir)
         {
             Index = Index + (dir < 0 ? -1 : 1);
-            OzFogOfWar.LookFromOptions(Index);                                                                                                                                        
+            OzFogOfWar.LookFromOptions(Index);                                                       // shown at once in a running match; the testing panel's session style is dropped
         }
     }
 }

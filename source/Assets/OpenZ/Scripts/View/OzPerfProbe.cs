@@ -8,20 +8,20 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                            
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                 
-                                                                                                                         
-                                                                                                                                   
-                                                                                                 
-                                                                                                                            
-                                                                                                                      
-                  
+
+
+    /// <summary>
+    /// started with -ozperf, or the editor menu OpenZ > Perf > Probe: start is used in Play. While it runs:
+    ///  - uncapped: Application.targetFrameRate -1, vSync 0, GameBoot.CapFps -1 (so the heat guard also comes back to uncapped);
+    ///  - every WindowS seconds (5 s) one Player.log line "[OpenZ Perf] ..." and one CSV row: fps (avg, 1 % low), CPU frame /
+    ///    main-thread / render-thread ms and GPU ms from FrameTimingManager (avg + p95), GC bytes allocated per frame, batches /
+    ///    SetPass / draw calls / triangles, enabled lights (with shadows), live units, the GPU temperature, and a HEAT flag when
+    ///    any fps cap was active in the window (drop those rows: they are not uncapped numbers);
+    ///  - -ozperfstorm (with -ozperf): 30 s into each level the night rain storm is forced (OzWeather.Force: night + rain, 900 s),
+    ///    so the heaviest weather moment is repeatable in the exe; the window is marked "storm".
+    /// Nothing is saved (no PlayerPrefs), nothing is drawn, the sim is not touched. Mark("nuke") labels the current window.
+    /// Counters a release player does not expose (GC Allocated In Frame needs a development build) are written as -1.
+    /// </summary>
     public class OzPerfProbe : MonoBehaviour
     {
         public static OzPerfProbe I { get; private set; }
@@ -45,7 +45,7 @@ namespace OpenZ
         public static void Begin(string why)
         {
             if (I) return;
-            var go = new GameObject("OZ_PerfProbe");                                                                                                                                         
+            var go = new GameObject("OZ_PerfProbe");
             DontDestroyOnLoad(go);
             I = go.AddComponent<OzPerfProbe>();
             I.Init(why);
@@ -53,7 +53,7 @@ namespace OpenZ
 
         public static void End() { if (I) Destroy(I.gameObject); }
 
-                                                                                                                                  
+        /// <summary>Labels the current window (e.g. "nuke", "fort fall", "exp2 salvo") in the log line and the CSV row.</summary>
         public static void Mark(string label) { if (I) I.mark = string.IsNullOrEmpty(I.mark) ? label : I.mark + "+" + label; }
 
         // ------------------------------------------------------------------ state
@@ -85,8 +85,9 @@ namespace OpenZ
             }
             catch (System.Exception e) { csv = null; Debug.LogWarning("[OpenZ Perf] no CSV (" + e.Message + "); the log lines still come"); }
             windowStart = Time.unscaledTime;
+            string heat = HeatGuardRuntime.LimitEnabled ? $"heat hold {HeatFps} fps at {HotC} C until {CoolC} C" : "thermal FPS limit off";
             Debug.Log($"[OpenZ Perf] probe ON ({why}): uncapped (target fps -1, vSync 0; was cap {capBefore}, target {targetBefore}, vSync {vsyncBefore}), " +
-                      $"{WindowS:0} s windows, heat hold {HeatFps} fps at {HotC} C until {CoolC} C, GC counter {(gcRec.Valid ? "on" : "n/a (release player)")}, " +
+                      $"{WindowS:0} s windows, {heat}, GC counter {(gcRec.Valid ? "on" : "n/a (release player)")}, " +
                       $"CSV {CsvPath ?? "none"}");
         }
 
@@ -94,8 +95,8 @@ namespace OpenZ
         {
             int t = TempSource != null ? TempSource() : HeatGuardRuntime.GpuTempC;
             if (t > maxTemp) maxTemp = t;
-            if (!hot && t >= HotC) { hot = true; Debug.Log($"[OpenZ Perf] GPU {t} C: holding {HeatFps} fps until {CoolC} C (windows flagged HEAT)"); }
-            else if (hot && t >= 0 && t < CoolC) { hot = false; Application.targetFrameRate = -1; Debug.Log($"[OpenZ Perf] GPU {t} C: uncapped again"); }
+            if (!hot && HeatGuardRuntime.LimitEnabled && t >= HotC) { hot = true; Debug.Log($"[OpenZ Perf] GPU {t} C: holding {HeatFps} fps until {CoolC} C (windows flagged HEAT)"); }
+            else if (hot && (!HeatGuardRuntime.LimitEnabled || (t >= 0 && t < CoolC))) { hot = false; if (HeatGuardRuntime.HeldFps == 0) Application.targetFrameRate = -1; Debug.Log($"[OpenZ Perf] GPU {t} C: heat hold released"); }
             if (hot && Application.targetFrameRate != HeatFps) Application.targetFrameRate = HeatFps;
             if (hot || Application.targetFrameRate > 0 || QualitySettings.vSyncCount > 0) capped = true;
             int sh = SceneManager.GetActiveScene().handle;

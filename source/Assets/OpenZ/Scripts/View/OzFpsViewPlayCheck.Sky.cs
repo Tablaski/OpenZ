@@ -50,7 +50,7 @@ namespace OpenZ
             // ---- (2) the sky in the view, day and night, and its unload
             yield return SkyRow(dn);
 
-                                                                                                            
+
             yield return LeaveRow(dn);
 
             // ---- (4) left click fires

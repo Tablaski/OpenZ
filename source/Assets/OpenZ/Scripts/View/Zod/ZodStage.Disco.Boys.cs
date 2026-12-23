@@ -35,9 +35,9 @@ namespace OpenZ
                 if(lFoot) { lPos=lFoot.position;lRot=lFoot.rotation; }
                 if(rFoot) { rPos=rFoot.position;rRot=rFoot.rotation; }
             }
-                                                                             
-                                                                               
-                                                                           
+
+
+
             Quaternion fingerFrame;
             Vector3 indexLocal;
             float handScale;

@@ -3,22 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                        
-                            
-                                                                                                                                 
-                                                                                                                 
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                         
-                                                                      
-                                                                                                 
-               
-                                                                                                                       
-                  
+
+    /// <summary>
+    /// On top of
+    /// AttackRangeRings.BlindSectors (same sectors, the rules' own cells, redrawn when a blocker goes):
+    /// <list type="bullet">
+    /// <item>the side lines start at the gun's base and run straight past the blocker's edge out to the ring (OzBlindSectorsCore
+    /// .FromGun.cs: thin pale dashes, one even line from the gun; a wedge too small to matter gets none);</item>
+    /// <item>the blind ground gets a pale cool veil instead of a darkening (blindVeilDay / blindVeilNight, its strength blindDarkDay /
+    /// blindDarkNight): a faint haze that greys the ground a little and lifts it, lighter than the ground under it (on dark grass and
+    /// at night it lifts, on bright sand it mostly greys), so it never reads as a shadow; it fades in just behind the blocker;</item>
+    /// <item>the ring's dots over each blind arc show at about half their brightness (blindRingDim, blindRingFade), eased over the arc's
+    /// ends: the ring itself shows where the gun cannot reach;</item>
+    /// <item>a small x in the team's colour in every big blind wedge (blindMarks), faint.</item>
+    /// </list>
+    /// Calm: nothing pulses; the ring's dots keep their slow crawl and pass softly in and out of a dim arc. View only.
+    /// </summary>
     public partial class AttackRangeRings
     {
         [Header("Blind sectors seen from the gun")]
@@ -42,8 +42,8 @@ namespace OpenZ
             public Color32 markTint;
         }
 
-                                                                                                                                          
-                                                                                     
+        /// <summary>After a rebuild of the sectors: the ring's blind arcs (where the ring's line passes over blind ground, the cells just
+        /// inside it blind for every gun of the ring) and the marks' tint.</summary>
         void BlindArcs(Blind b, Ring r)
         {
             if (b.arcDim == null) b.arcDim = new float[ArcBins];
@@ -69,7 +69,7 @@ namespace OpenZ
                 sum += arcRaw[(i + w + 1) % ArcBins] - arcRaw[(i - w + ArcBins) % ArcBins];
             }
             Team team = r.team;
-            Color tc = team == Team.Red ? TeamColors.DiscRed : team == Team.Blue ? TeamColors.DiscBlue : TeamColors.DiscEmpty;
+            Color tc = TeamColors.Disc(team);
             float mx = Mathf.Max(1f, Mathf.Max(tc.r, Mathf.Max(tc.g, tc.b)));
             var mc = Color.Lerp(new Color(0.93f, 0.95f, 1f), new Color(tc.r / mx, tc.g / mx, tc.b / mx), blindMarkTeam);
             b.markTint = new Color32((byte)(mc.r * 255f), (byte)(mc.g * 255f), (byte)(mc.b * 255f), 0);
@@ -77,12 +77,12 @@ namespace OpenZ
 
         Ring dimRing; Blind dimBlind; int dimFrame = -1, dimCountFrame = -1;
 
-                                                                                                                                                
+        /// <summary>This frame's ring dots of rings that show blind sectors / of those, the dots dimmed over a blind arc (the proof).</summary>
         public int BlindRingDots { get; private set; }
         public int BlindDimDots { get; private set; }
 
-                                                                                                                                                   
-                                                                                                                                               
+        /// <summary>Build's hook: a ring dot's colour at the ring angle ang (rad) with alpha a: white (the ring's own colour) or, over a blind arc
+        /// of this ring's own sectors (drawn this frame), darker and fainter (blindRingDim, blindRingFade), eased at the arc's ends.</summary>
         Color32 BlindRingDot(Ring r, float ang, byte a)
         {
             var white = new Color32(255, 255, 255, a);
@@ -104,12 +104,12 @@ namespace OpenZ
             return new Color32(c, c, c, (byte)Mathf.RoundToInt(a * Mathf.Lerp(1f, blindRingFade, k)));
         }
 
-                                                                                                                                      
+        /// <summary>Build's hook: a dot's soft rim in the dot's own colour (alpha 0), so a darker dot keeps no bright edge.</summary>
         static Color32 BlindRim(Color32 core, Color32 white0) => core.r == 255 && core.g == 255 && core.b == 255 ? white0 : new Color32(core.r, core.g, core.b, 0);
 
-                                                                                                                                        
-                                                                                                                                           
-                                                                                      
+        /// <summary>BuildBlind's strength of dot d on a ring that two or more guns of a type share (the cells blind for all of them are
+        /// drawn): a side line stays whole (from the gun) when the blind ground along its edge is blind for every gun of the ring, else it
+        /// goes whole; a mark stays when its centre is blind for every gun.</summary>
         float SharedDot(Blind b, int d, float a)
         {
             var core = b.core; var q = core.Dots[d];

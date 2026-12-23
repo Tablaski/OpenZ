@@ -20,9 +20,9 @@ namespace OpenZ
         /// <summary>1.2 item 64: the second Unit editor picture (UE_loading_2, made as UE_loading_1 was: 2560 x 1440, 8-bit RGB, the same
         /// import); UE_loading_1 stays in the project, no longer shown.</summary>
         public const string Path = "OpenZ/Loading/UE_loading_2";
-                                                                                                                                          
-                                                                                                                                          
-                                                       
+        /// <summary>The pictures the Unit editor's loading screen picks from, at random each time it shows, never the same one twice in a
+        /// row (UE_loading_2 / _3 / _4: 2560 x 1440, 8-bit RGB, the same import; UE_loading_1 stays unused). Shown = the one picked last,
+        /// LastPick its index (-1 none yet).</summary>
         public static readonly string[] Paths = { Path, "OpenZ/Loading/UE_loading_3", "OpenZ/Loading/UE_loading_4" };
         public static string Shown = Path;
         public static int LastPick = -1;
@@ -41,11 +41,11 @@ namespace OpenZ
         public static int Attached;
         public static Rect LastUv;
         public static Vector2 LastSize;
-                                                                                                                                      
-                                                                                                                                               
+        /// <summary>Checks: the UNIT EDITOR click (OpenZMainMenu.UnitEditorStarts) the last picture was put on for, and the one whose
+        /// loading screen the proof held (-1 none). The picture goes on in the click's own frame, before the proof's next step runs.</summary>
         public static int AttachedFor = -1, HeldFor = -1;
-                                                                                                                                           
-                                                                                                                                                   
+        /// <summary>The Play proof only (View/OzUeProof.Plain.cs, set before its first click on UNIT EDITOR): that loading screen stays up
+        /// at least ProofHoldS seconds, so the proof's picture is taken on it (the editor loads the playground within the menu's 1.2 s).</summary>
         public static bool ProofHoldNext;
         public const float ProofHoldS = 5f;
         static bool hooked, warned, lost;
@@ -107,8 +107,8 @@ namespace OpenZ
 
         Rect Cover() => tex ? OzLevelPreview.Cover((float)tex.width / Mathf.Max(1, tex.height), (float)Screen.width / Mathf.Max(1, Screen.height)) : new Rect(0, 0, 1, 1);
 
-                                                                                                                                       
-                                                                                                           
+        /// <summary>Checks (the Play proof): the picture is on the screen now: the poster drawn with its picture at full strength, the
+        /// loading screen faded in, the poster over the whole screen. state = the same in words.</summary>
         public static bool OnScreen(out string state)
         {
             var p = shownBy ? shownBy.poster : null;

@@ -2,22 +2,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                            
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                        
-                                                    
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                           
-                                                                                                                                     
-                                                                                                                                             
-               
-                                                             
-                  
+    /// <summary>
+    /// DV108 hero squads, the aim of the heroes.
+    /// <list type="bullet">
+    /// <item><b>The torso aim.</b> The robot torso aim (SolveRobot: the spine turns the upper body and the rifle onto the target) finds
+    /// its three spine bones by the grunt rig's names; the real Alan and Brad models name them otherwise, so their torso never turned to
+    /// the target: the rifle was laid along the body's front and the upper body and head stayed in the clip's pose. For a hero the
+    /// three bones are now taken from his humanoid rig (Spine, Chest, UpperChest: root to tip), so the heroes aim exactly as the grunts
+    /// do (the same solve, limits and ease).</item>
+    /// <item><b>The face on the target.</b> While a hero aims (the torso aim has a target), his neck and head turn the face (the
+    /// model's face marker) to the target point: the neck <see cref="HeroNeckShare"/> of the turn, the head the rest, at most
+    /// <see cref="HeroLookMax"/> deg from the pose (natural limits), eased in over <see cref="HeroLookIn"/> s and out over
+    /// <see cref="HeroLookOut"/> s, the look point followed over <see cref="HeroLookFollow"/> s (a new target never snaps the head).
+    /// On top of the animated pose every frame (never accumulated). A/B in Play: <see cref="HeroHeadLook"/>, <see cref="HeroTorso"/>.</item>
+    /// </list>
+    /// View only. Every robot that is not a hero: untouched.
+    /// </summary>
     public partial class UnitAim
     {
         public static bool HeroTorso = true, HeroHeadLook = true;

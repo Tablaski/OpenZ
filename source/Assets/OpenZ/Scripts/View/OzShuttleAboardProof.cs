@@ -8,24 +8,24 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                        
-                                                                             
-                                                                                                                                        
-                                                                                                            
-                                                                                                                                          
-                                                                                                                                                   
-                                                                                                                                               
-                                                           
-                                                                                                                               
-                  
+    /// <summary>
+    /// 1.2 item 2 Play proof: who sits in a shuttle and how many, on its card and on its name chip over it (UI/OzShuttleHud.cs,
+    /// UI/OpenZHud.ShuttleAboard.cs, UI/OpenZUnitOverlay.ShuttleAboard.cs), on level 16 in Play (menu OpenZ/V1.2/Shuttle: Who Is Aboard
+    /// Proof, Editor/OzShuttleAboardMenu.cs). Counted PASS / FAIL lines and full-screen pictures from the normal RTS camera (70 m; also the
+    /// closest 25 m and the widest 175 m); each picture's card and unit rects (px, top-left origin) go to shots.tsv for the crops.
+    /// Set-up: the CPU teams removed, morning (day clock 0.10, held). The game's pointer is moved by queued input events inside the game
+    /// only: no desktop input. Round 3: who is aboard
+    /// shows once on the card (its type chip; no strip on the portrait, no faces in the stat slot, which reads PILOT), and over the ship on
+    /// its own name chip above the health bar (nothing under the bar); the chip's gap to the bar is the one a grunt squad's and a light
+    /// tank's name chip have (measured, within 1 px); its words fit. Stages:
+    ///  S the siblings: a grunt squad and a light tank, each selected with the pointer on it (day; night in C): their bar-to-chip gaps;
+    ///  A an empty neutral ship: no chip with the pointer away, the plain name chip with the pointer on it;
+    ///  D ALAN &amp; BRAD ordered into it: selected with the pointer on it, selected only (the chip stays: someone aboard), not selected;
+    ///  B an own ship with its pilot only: selected with the pointer on it (the plain chip; the card's chip EMPTY, PILOT STAYS IN), selected only;
+    ///  C a grunt squad of 3 ordered into it: selected with the pointer on it at 70, 25 and 175 m, two ships selected, not selected, at night,
+    ///    flying at 70, 25 and 175 m, flying not selected.
+    /// <see cref="Folder"/>
+    /// </summary>
     public sealed class OzShuttleAboardProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -181,7 +181,7 @@ namespace OpenZ
 
         OzText Field(string name) { var f = typeof(OpenZHud).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance); return f != null ? f.GetValue(hud) as OzText : null; }
 
-                                                                                                                              
+        /// <summary>The unit panel's sub line as drawn (its font size after the fit, and whether it ends in "...").</summary>
         bool subCut;
         string SubAsDrawn()
         {
@@ -192,8 +192,8 @@ namespace OpenZ
         }
         static string Plain(string s) => s == null ? "" : s.Replace("<mspace=0.62em>", "").Replace("</mspace>", "");
 
-                                                                                                                                         
-                                                                                              
+        /// <summary>The picture, and its card and unit rects for the crops (top-left origin), and what each place says; with a name chip
+        /// shown, its checks (above the bar with the siblings' gap, its words fit).</summary>
         IEnumerator Shot(string name, ZObject s, bool chipWanted = false, string sibling = null)
         {
             yield return null;

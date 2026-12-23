@@ -4,24 +4,24 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                     
-                            
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                       
-                                                                                                                                      
-                                             
-                                                                                                                     
-                                         
-               
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                     
-                                                                                                                  
-                  
+    /// <summary>
+    /// The ground dust of a fort's blast as soft low fog. It replaces the look (never the timing or the reach) of three dust sources of
+    /// the fort's death, which drew as plain round balls that popped on and off and cut the ground with a hard edge:
+    /// <list type="bullet">
+    /// <item><b>the dust wall</b> (OpenZFortShockwave.DustWall): every 0.12 s puffs on the shock front, out to 115 m, thrown outward
+    /// with the front: here each one is a wider, lower fog puff that fades in over a quarter of its life, drifts outward, slows,
+    /// grows and thins away over the rest (life 2.6-3.6 s instead of 1.4-2.0; every second puff, 1.35 x wider);</item>
+    /// <item><b>the base skirt</b> (NukeFx.Skirt): ten rings, one every 0.3 s, out to 51 m: here a ring of overlapping fog puffs that
+    /// roll outward and linger 4-6 s;</item>
+    /// <item><b>the mushroom's base surge</b> (OpenZNukeMushroom, its 64 ground puffs): drawn by the same fog shader
+    /// (OpenZNukeMushroom.Kd.cs).</item>
+    /// </list>
+    /// The shader OpenZ/BlastFog (Shaders/OzBlastFog.shader, kept in builds by Resources/OpenZ/FX/M_OzBlastFog) takes the game's own
+    /// smoke flipbook and billow detail, a wide soft radial falloff and a volume soft particle (the share of each fog ball that lies in
+    /// front of the ground is the share drawn), so where fog meets the terrain it thins out smoothly. Fades over life come from the
+    /// particle colour curve (<see cref="AlphaKeys"/>). One particle system for the whole level, built on first use.
+    /// Switch: <see cref="Enabled"/> (on). Off, or the shader missing = the old m12_dust puffs exactly as before.
+    /// </summary>
     public sealed class OzBlastFog : MonoBehaviour
     {
         public static bool Enabled = true;
@@ -34,20 +34,20 @@ namespace OpenZ
         public static float SkirtSizeMin = 11f, SkirtSizeMax = 17f, SkirtLifeMin = 4f, SkirtLifeMax = 6f, SkirtAlpha = 0.42f;
         /// <summary>Opacity over life (time share, alpha): in over the first quarter, held, then a long thin-out to nothing.</summary>
         public static readonly Vector2[] AlphaKeys = { new Vector2(0f, 0f), new Vector2(0.22f, 1f), new Vector2(0.45f, 0.9f), new Vector2(0.75f, 0.42f), new Vector2(1f, 0f) };
-                                                                                                                        
+        /// <summary>Size over life: x1 at birth, x <see cref="GrowTo"/> at the end (fog spreads as it thins).</summary>
         public static float GrowTo = 1.6f;
         /// <summary>Linear drag (1/s): the puffs slow down as they spread.</summary>
         public static float Drag = 0.9f;
-                                                                                                                                       
-                                                                                                                                             
-                                                                                                         
+        /// <summary>The pool: the dust wall at the widest zoom keeps up to ~775 puffs alive (about 250 a second x 3.1 s) and the skirt
+        /// up to ~110; the wall stops adding puffs while fewer than <see cref="SkirtReserve"/> places are free, so the skirt always has room
+        /// (a full pool would drop new puffs silently: gaps in the wall, missing skirt rings).</summary>
         public const int Capacity = 900, SkirtReserve = 130;
         /// <summary>Every Nth dust-wall puff is drawn (the fog puffs are bigger and live longer: the same fog with fewer of them).</summary>
         public static int WallEvery = 2;
         static int wallSeq;
 
         public static OzBlastFog I { get; private set; }
-                                                                                                                               
+        /// <summary>Proof: fog puffs emitted (wall, skirt), the most alive at once, and the old puffs they replaced.</summary>
         public static int WallPuffs, SkirtPuffs, PeakAlive, WallHeld;
         public static string LastShader = "-";
 
@@ -63,7 +63,7 @@ namespace OpenZ
             ParticleSystemVertexStream.InvStartLifetime,
         };
 
-                                                                                                                                              
+        /// <summary>The fog material (a copy per user), or null when the shader is not there (then the callers keep the old puffs).</summary>
         public static Material NewMaterial(string name)
         {
             if (!tried)
@@ -166,7 +166,7 @@ namespace OpenZ
         {
             var f = Get(); if (!f) return false;
             var g = ZGame.I;
-            bool ue = OzUnitEditor.I;                                                                                                                            
+            bool ue = OzUnitEditor.I;
             if (f.mat)
             {
                 f.mat.SetFloat("_NoiseBoost", ue ? UeNoiseBoost : 0f);
@@ -186,14 +186,14 @@ namespace OpenZ
                 var pos = new Vector3(x, gy + Random.Range(0.6f, 1.6f), z);
                 var vel = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * Random.Range(1.2f, 2.4f) + Vector3.up * Random.Range(0.05f, 0.25f);
                 float size = Random.Range(SkirtSizeMin, SkirtSizeMax) * (0.8f + 0.04f * ring);
-                if (ue) size *= Random.Range(0.45f, 1.6f);                                                                  
+                if (ue) size *= Random.Range(0.45f, 1.6f);
                 f.EmitOne(pos, vel, Random.Range(SkirtLifeMin, SkirtLifeMax), size, c, SkirtAlpha * Random.Range(0.8f, 1.1f) * (ue ? UeAlphaK : 1f));
                 SkirtPuffs++;
             }
             return true;
         }
 
-                                                                                                  
+        /// <summary>Proof: puffs alive now and the biggest on screen (px) for camera c.</summary>
         public static string Status(Camera c)
         {
             var f = I; if (!f || !f.ps) return "blast fog: not built (" + LastShader + ")";

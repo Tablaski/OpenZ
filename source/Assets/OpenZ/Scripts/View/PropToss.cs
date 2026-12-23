@@ -3,14 +3,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                                 
-                                                                                                       
-                  
+
+
+
+    /// <summary>
+    /// Zod throws every destroyed map object as EMapObjectTurrent to its debris point (omapobject.cpp:107-131: +-300 px,
+    /// 3-4 s, 2083 HP r 40, NULL team), and the sim already fires that debris missile (ZWorld.DeathDebris). The view now shows it for
+    /// the barrels (L17 map_object 11 = Z_barrel): the barrel itself is blown up, spins (Zod dangle +-240 deg/s) along an arc to
+    /// </summary>
     public class PropToss : MonoBehaviour
     {
         Vector3 from, to, axis; float dur, t, apex, spin; int id;

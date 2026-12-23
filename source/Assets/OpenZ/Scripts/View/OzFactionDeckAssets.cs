@@ -45,7 +45,7 @@ namespace OpenZ
         public bool Ready { get; private set; }
         public bool Loading { get; private set; }
         public float LoadSeconds { get; private set; } = -1f;
-                                                                                                                     
+        /// <summary>The names of what it loads (the Play proof counts what is left of them after a close).</summary>
         public static readonly List<string> Names = new List<string>();
 
         readonly List<Object> loaded = new List<Object>();

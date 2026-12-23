@@ -3,22 +3,22 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                              
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                            
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                        
-                                                                        
-                                                                                                                                    
-                                                                                                                
-                                                                                                                                   
+    // ============================================================================================================================
+    // 1.2 item 60: the UNIT STATS selector of the battlefield screen (its state, words and rules: View/OzLevelStats.cs; the level start:
+    // View/OzLevelStatsPlan.cs; the rule DV142: Sim/ZWorld.CustomStats.cs). Shown ONLY while a Custom profile with at least one change
+    // exists (the Unit editor's Custom stats on this computer) and outside 'Zod exact'; else the screen is exactly as before.
+    //   [ UNIT STATS      [OPENZ][CUSTOM] ]      a small plate standing on the deploy bar right over DEPLOY, exactly DEPLOY's width,
+    //   [            DEPLOY · JUNGLE      ]      8 u over the bar (the tooltips' line): the numbers the DEPLOY below it plays with
+    //  * The bar's row has no room for a fourth block on 16:10 (2560 x 1600) and narrower canvases, and the OBJECTIVE card's lines are
+    //    taken; over DEPLOY the screen is free at every size (the commander's strip is at the left, the level cards end 128 u higher).
+    //  * Two small buttons in DIFFICULTY's style (the chosen one lit); a click on a button, on the label or the key N picks
+    //    (ui_toggle_on / ui_toggle_off; the chosen one again: ui_click). Saved at once (oz_unit_stats), remembered between starts;
+    //    back to OPENZ when the profile is gone. Its tooltip (the bar's tooltip plate) opens left of the plate, on the tooltips' line.
+    //  * While it shows, the HEAD START / SHUTTLE tooltips stop 10 u left of it and the editor's "not in the build settings" line moves
+    //    over it, so nothing ever lies on it. The key hint row names N.
+    // Hooks: DeployBar.cs (BuildDeployConsole builds it, RefreshDeployConsole refreshes it, PlaceDeployTips keeps the tips off it),
+    // OpenZMainMenu.cs (the key, the key hint row, DEPLOY arms the choice, Awake ends a Custom level's values).
+    // ============================================================================================================================
     public partial class OpenZMainMenu
     {
         /// <summary>The UNIT STATS selector's key on the battlefield screen (S is the menu's down key).</summary>
@@ -56,10 +56,10 @@ namespace OpenZ
             }
         }
 
-                                                                                                                       
+        /// <summary>BuildSelect's key hint row: "N  UNIT STATS     " while the selector shows, else nothing.</summary>
         string UnitStatsKeyHint() => UnitStatsShown ? OzKeyNames.Name(UnitStatsKey) + "  UNIT STATS     " : "";
 
-                                                                                                                                                   
+        /// <summary>BuildDeployConsole, after DEPLOY and the error line: the plate over DEPLOY and its tooltip (nothing when not shown).</summary>
         void BuildUnitStats(RectTransform p, OzDeployBar.Layout L)
         {
             usRoot = usTip = null; usOpenZ = usCustom = null; usTipK = 0f; usTipPlate = usTipA = usTipB = usTipForce = false;
@@ -84,7 +84,7 @@ namespace OpenZ
             float bw = b1;
             AddHot(usOpenZ.Rt, View.Select, () => SetUnitStats(false, false), h => usTipA = h, usOpenZ, null);
             AddHot(usCustom.Rt, View.Select, () => SetUnitStats(true, false), h => usTipB = h, usCustom, null);
-                                                                                                                                 
+            // the editor's "not in the build settings" line: over the plate now (right-aligned at DEPLOY's right edge as before)
             if (errorLine != null) errorLine.At(L.deployX + L.deployW, top - 16f, OzH.R, false, Mathf.Max(200f, L.deployX + L.deployW - (stripRight + OzDeployBar.TipStripGap)));
             // the tooltip: the bar's tooltip plate, on the tooltips' line, its right edge 10 u left of the plate
             float tipX = Mathf.Max(Mathf.Max(L.m, stripRight + OzDeployBar.TipStripGap), L.deployX - OzDeployBar.TipStripGap - OzDeployBar.TipW);
@@ -143,7 +143,7 @@ namespace OpenZ
             Debug.Log($"[OpenZ Menu] UNIT STATS: {(custom ? "CUSTOM (the Unit editor's Custom stats, both teams)" : "OPENZ (the game's own numbers)")} ({OzLevelStats.Pref} {(custom ? 1 : 0)}, saved)");
         }
 
-                                                                                                                              
+        // ---------------------------------------------------------------- proof hooks (View/OzLevelStatsProof.cs, Play only)
         public RectTransform ProofUnitStatsRoot => usRoot;
         public RectTransform ProofUnitStatsTip => usTip;
         public RectTransform ProofUnitStatsOpenZ => usOpenZ != null ? usOpenZ.Rt : null;
@@ -153,7 +153,7 @@ namespace OpenZ
         public string ProofUnitStatsTipText => usTipBody != null ? usTipBody.text : "";
         public void ProofUnitStatsTipHover(bool on) => usTipForce = on;
         public void ProofSetUnitStats(bool custom, bool byKey) => SetUnitStats(custom, byKey);
-                                                                                                                                            
+        /// <summary>The profile is read again and the screen built again (the proof changes the saved profile between its steps).</summary>
         public void ProofUnitStatsRebuild() { usChecked = false; Build(); }
     }
 }

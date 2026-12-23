@@ -1,38 +1,38 @@
-                                                                                                                                         
-                                                                                                                                    
-                                                                   
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                              
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                        
-                                              
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                           
-                                                                          
-                                                                                                                                         
-                                                                                       
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                       
-                                                                
-                                                                                                                               
-                                                                                                                                        
-                                                                                                           
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                  
+
+// OpenZ (GPL-3.0)
+// EVERY ROBOT PLAYS AN ANTIC UNDER A LEVEL-START FLYOVER.
+// Why they read frozen: under the flyover the simulation is held (ZGame disabled), so nothing walks, turns or jostles, and the robots
+// stand in the calm idle loop. That loop animates (the Animator runs on real time, its state time advances: the item 97 proof counted
+// it), but it is a slow head turn and breathing: measured on the clip (idle_calm_humanoid, the idle state's motion), the head turn swings
+// 0.62 of its muscle range (about 25 deg), every other muscle under 0.14 (the chest about 2 deg); from the flyover's distances (74-104 m at
+// a 28 deg field of view: 21-29 px a metre) that is 1-2 px of visor in 3.7 s and under half a pixel of body. The item 97 rule
+// (AnticDirector.Flyover.cs) started the normal antics under the hold with the director's own scan: one start a scan at most, 4 a team,
+// 4 on screen, 1.5-4 s of idling first, an 18 % chance a scan, the player's team preferred: 0-2 starts a flight, blue robots first.
+// Now, while a level-start flyover owns the camera and the game object is off (FlyoverHold: a blue start, and a red start too), the
+// director DRIVES the antics instead of scanning: every standing humanoid robot of both teams (not in a vehicle or a building, not the
+// fort defender in his hatch, not a hero squad's held lie, not one the player holds selected or one with an enemy near) plays the phone
+// or the rocket-fuel drink, and nothing else:
+//  * the first antic of every robot begins at once, a budget of robots a frame (everyone within FlyoverFirstWindow), PRE-ROLLED: a random
+//    way into a random segment of the clip (AnticRun.FlyoverPreroll), the weapon simply away and the prop simply in the hand, no pop and
+//    no sound (nothing happens: the camera finds a robot already at it), so no two neighbours are in step and no burst of pops opens the
+//    flight; the events from there on (the beeps, the glugs, the crush, the throw, the put-away pops) play as always, on screen (the sound
+//    director drops off-screen sounds), quiet at the flyover's distances;
+//  * the kinds alternate between neighbouring robots (consecutive ids: a squad is made in one go) and along each robot's chain, so every
+//    group shows both; a hero squad's member drinks only (its own rule, OzHeroAntics);
+//  * when an antic ends, its robot gets the next one on the following frame (the weapon stays stowed between two hand antics: no rifle
+//    popping in and out for a tenth of a second), so no robot stands without an antic for more than a frame (FlyoverLongestGap measures
+//    it against FlyoverRestartGap); a robot that cannot start (selected, a threat near, busy) is asked again every FlyoverRetry s;
+//  * FlyoverEndLead s before the hand-back (ZodFlyover.SecondsToHome) every antic ends through the antic's own cancel: the props pop
+//    away, the weapons pop back, the idle fades in, so the player gets control with no prop in a hand and no robot in a pose; a flight
+//    that ends without the signal ends them on the frame after;
+//  * the thrown cans' live cap is FlyoverCanCap for the hold (8 in play), so a can is not popped away a second after it lands;
+//  * the props are pooled (AnticProps); the log is one line a second and a summary at the end, not a line a start (150 log lines in one
+//    frame would be a hitch); the cost is measured (FlyoverDriveMsMax / FlyoverLateMsMax, FlyoverStatus2).
+// The busy rules of the held sim that are no motion the player sees (an order, a squad order, a sim velocity) stand down while the drive
+// runs (UnitView.Antics.cs AnticBusyReason: SimHeldForFlyover); the drawn body's own walking, a hit, a selection, a threat, a stance, a grab
+// and the fort defender still count. After the hand-back the normal rules count again (the antic that ended at the hand-back leaves the
+// usual cooldown). The red start's hold, lines and shots are untouched. View only: UnityEngine.Random, no sim write, the sim hash and
+// replays untouched. Play check: AnticDirector.FlyoverStatus2(); the blue flyover proof's part 3 (OzBlueFlyoverProof.Checks3.cs).
 using System.Collections.Generic;
 using System.Diagnostics;
 using OpenZ.Sim;
@@ -49,11 +49,11 @@ namespace OpenZ
         public static int FlyoverStartsPerFrame = 24;
         /// <summary>A robot's first antic under the hold begins up to this far into a clip segment (0..1 of the segment's length).</summary>
         public static float FlyoverPrerollMax = 0.85f;
-                                                                                                                                                                                           
+        /// <summary>The bound on a robot's wait between two antics under the hold (s): the next one starts on the following frame; the proof reads FlyoverLongestGap against it.</summary>
         public static float FlyoverRestartGap = 0.3f;
         /// <summary>The antics end this long (s) before the hand-back: the props are away as the player gets control.</summary>
         public static float FlyoverEndLead = 0.45f;
-                                                                                                                               
+        /// <summary>A robot that could not start (busy, a threat near, selected) is asked again after this long (s).</summary>
         public static float FlyoverRetry = 0.25f;
         /// <summary>AnticCan.MaxLive while the drive runs (8 in play): many robots drink at once under the hold.</summary>
         public static int FlyoverCanCap = 40;
@@ -66,7 +66,7 @@ namespace OpenZ
         public static readonly Dictionary<string, int> FlyoverRefusedBy = new Dictionary<string, int>();
         public static float FlyoverLatestFirstStart; public static int FlyoverLateStarts;
 
-                                                  
+        // counts (the Play proof, FlyoverStatus2)
         public static int FlyoverRobots, FlyoverPrerolled, FlyoverChained, FlyoverRefused, FlyoverEnded, FlyoverPhone, FlyoverDrink, FlyoverHeroDrinks, FlyoverRedRobots, FlyoverBlueRobots;
         public static float FlyoverLongestGap, FlyoverFirstCoveredAt = -1f, FlyoverDriveMsMax, FlyoverDriveMsSum, FlyoverLateMsMax; public static int FlyoverDriveFrames;
         /// <summary>The robots this hold (the last one that began) gave a first antic: all, red, blue (reset when a hold begins).</summary>
@@ -140,7 +140,7 @@ namespace OpenZ
                     if (pre)
                     {
                         FlyoverPrerolled++; FlyoverRobots++; FlyoverHoldRobots++;
-                        FirstStarted(id, now - driveSince, v);                                                                                                                                  
+                        FirstStarted(id, now - driveSince, v);                                              // when this robot's first antic came (the proof reads the latest and the late ones)
                         if (v.Obj.Owner == Team.Red) { FlyoverRedRobots++; FlyoverHoldRed++; } else if (v.Obj.Owner == Team.Blue) { FlyoverBlueRobots++; FlyoverHoldBlue++; }
                     }
                     else FlyoverChained++;
@@ -198,8 +198,8 @@ namespace OpenZ
             UnityEngine.Debug.Log("[OpenZ Antics] flyover drive: " + FlyoverLastEnd);
         }
 
-                                                                                                                                                  
-                                                                                                                                                    
+        /// <summary>The drive was left on by a director that is gone (its level was left or restarted under the hold): its flags, the can cap and
+        /// the held-sim rule must not carry into this level (a left-over "ending" would keep every robot of the next hold from starting).</summary>
         void DropStaleDrive()
         {
             if (canCapWas >= 0) AnticCan.MaxLive = canCapWas;
@@ -231,7 +231,7 @@ namespace OpenZ
         public static float FlyoverFirstStartOf(int id) { if (!I) return -1f; return I.flyFirstStart.TryGetValue(id, out float t) ? t : -1f; }
         public static int FlyoverRefusalsOf(int id, out string lastWhy) { lastWhy = null; if (!I) return 0; I.flyLastRefusal.TryGetValue(id, out lastWhy); return I.flyRefusals.TryGetValue(id, out int n) ? n : 0; }
         public static string FlyoverRefusedByText() { var sb = new System.Text.StringBuilder(); foreach (var kv in FlyoverRefusedBy) sb.Append($" {kv.Key} {kv.Value};"); return sb.Length > 0 ? sb.ToString() : " none"; }
-                                                                                                                                                 
+        /// <summary>The drive is in its ending: the antics end for the hand-back (the alive layer eases out, the proof's watch stops).</summary>
         public static bool FlyoverEnding => driveOn && ending;
 
         /// <summary>Started: a flyover antic under the drive is noted in the drive's own log (true = no director log line).</summary>

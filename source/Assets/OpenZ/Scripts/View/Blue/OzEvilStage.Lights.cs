@@ -1,11 +1,11 @@
-                                                                                                       
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                             
-                                                                                            
+
+// OpenZ (GPL-3.0) - version 1.2, the blue side's cutscenes: the light on the two robots (OzEvilStage).
+// 400 x 300 comms window EvilZod (dark blue metal) read as a dark shape and the window's 5 % static showed on the black. Now each robot
+// has its own film lighting that goes where he stands (every scene puts them on other marks): a key from the front left and above (soft
+// shadows), a warm red rim and a cool blue rim from behind on the two sides (his outline off the dark walls), and for EvilZod a small
+// cold light from below the lens that reaches under the hat brim (his face and red eyes, the villain's light); BS-01 a key and a rim of
+// his own at his height. The room's fill, the banner uplights, the console glow, the alcove spots and the alarm beacon stay.
+// Looked at in the engine on the raw feed and in the window (proof/redo/grabs/l2_lights_*).
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -15,8 +15,8 @@ namespace OpenZ
     {
         Light rimB, ezUp, skKey, skRim;
         readonly List<Transform> beaconHeads = new List<Transform>(); readonly List<Light> beaconLights = new List<Light>(); Material beaconDomeMat;
-                                                                                                                                             
-                                         
+        /// <summary>
+        /// turn speed (deg/s).</summary>
         public static float WallBeaconI = 70f, WallBeaconSpin = 250f;
         Light alarmWash, ezHatRim;
         /// <summary>The robots' lights (intensity): EvilZod's key, warm rim, cool rim, face light; BS-01's key and rim.</summary>
@@ -34,7 +34,7 @@ namespace OpenZ
             skRim = AddLight("SkRim", LightType.Spot, new Vector3(1.5f, 2.4f, -1.5f), new Vector3(0.9f, 0.9f, 0.3f), new Color(0.5f, 0.65f, 1f), SkRimI, 6f, 55f);
             fill = AddLight("Fill", LightType.Point, new Vector3(-2.6f, 1.6f, 2.8f), new Vector3(-2.6f, 1.6f, 2.8f), new Color(0.55f, 0.68f, 1f), FillI, 8f);
             BuildWallBeacons();
-                                                                                                                                                        
+            // the back wall's wash at both sides (the banners and the steel read in the 400 x 300 window instead of black: proof/redo/grabs/l3_cmp.png)
             foreach (float x in new[] { 2.6f, -2.6f })
                 AddLight("WallWash" + x, LightType.Point, new Vector3(x, 3.2f, -1.9f), new Vector3(x, 3.2f, -1.9f), new Color(0.55f, 0.6f, 1f), WashI, 5.5f);
         }
@@ -45,7 +45,7 @@ namespace OpenZ
         {
             var dark = Lit(new Color32(22, 24, 28, 255), 0.4f, 0.5f);
             beaconDomeMat = Glow(new Color32(120, 6, 4, 255), new Color(1f, 0.03f, 0.01f), 0.15f);
-                                                                                                                                                
+            // three on the back wall (EvilZod's shots) and two on the console (BS-01's shots look past him at it: proof/redo/f2_lose_feeds.jpg)
             foreach (var at in new[] { new Vector3(-3.25f, 3.55f, -3.17f), new Vector3(0f, 3.30f, -3.17f), new Vector3(3.25f, 3.55f, -3.17f), new Vector3(1.62f, 1.13f, -2.75f), new Vector3(3.08f, 1.13f, -2.75f) })
             {
                 var root = new GameObject("WallBeacon") { layer = Layer }.transform; root.SetParent(transform, false); root.localPosition = at;
@@ -62,7 +62,7 @@ namespace OpenZ
             SetWallBeacons(false);
         }
         readonly List<Transform> beaconRoots = new List<Transform>();
-                                                                                                                                                
+        /// <summary>The wall beacons are part of the LOSE scene only (the approved briefing / nuke / WIN pictures stay as they were).</summary>
         void SetWallBeacons(bool shown) { foreach (var r in beaconRoots) if (r && r.gameObject.activeSelf != shown) r.gameObject.SetActive(shown); }
 
         void TickWallBeacons()
@@ -77,7 +77,7 @@ namespace OpenZ
             if (beaconDomeMat) beaconDomeMat.SetVector("_EmissionColor", (Vector4)(new Color(1f, 0.03f, 0.01f) * (alarmOn ? 0.4f + 3.0f * flash : 0.1f)));   // deep red, flashing
             float pulse = alarmOn ? 0.5f + 0.5f * Mathf.Sin(clock * 5.2f) : 0f;
             if (alarmWash) alarmWash.intensity = alarmOn ? 2.5f + 4f * pulse : 0f;
-                                                                                                     
+            // the robots' rims pulse red (review)
             if (rimB) rimB.color = alarmOn ? Color.Lerp(new Color(0.45f, 0.6f, 1f), new Color(1f, 0.12f, 0.08f), pulse) : new Color(0.45f, 0.6f, 1f);
             if (skRim) skRim.color = alarmOn ? Color.Lerp(new Color(0.5f, 0.65f, 1f), new Color(1f, 0.12f, 0.08f), pulse) : new Color(0.5f, 0.65f, 1f);
         }

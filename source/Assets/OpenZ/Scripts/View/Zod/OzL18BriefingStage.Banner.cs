@@ -1,5 +1,5 @@
 // OpenZ (GPL-3.0) - version 1.5, level 18 briefing stage: the middle parade's BANNER (PLAY AS BLUE only).
-                                                                                                                                                                        
+// OpenZ (GPL-3.0) - version 1.5, level 18 briefing stage: the middle parade's BANNER (PLAY AS BLUE only).
 // with a cross bar, the cloth hanging from it face forward (the picture is the game's own EvilZod portrait art on team blue:
 // Resources/OpenZ/L18Cut/L18_ParadeBanner). He holds the pole upright in both hands in front of his chest (his arms are bent to it
 // after his walking clip has posed him: two-bone, elbows down and out, inside a person's reach); the pole leans a little into the
@@ -25,7 +25,7 @@ namespace OpenZ
         public static float ClothOffPole = 0.085f;
         /// <summary>The cloth's own lift on the material (the dawn turns team blue dusty): 1 = the picture as painted.</summary>
         public static float BannerBright = 1.25f;
-                                                                                                                   
+        /// <summary>Play check: the banner's state ("none", "carried", "in the air", "on the red bank").</summary>
         public static string BannerState = "none";
 
         sealed class BannerRig

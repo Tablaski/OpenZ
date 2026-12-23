@@ -1,39 +1,39 @@
-                                                                                                                                              
-                                                                                                                                      
-                                                                                                                 
+
+// OpenZ (GPL-3.0)
+// View only: nothing under Scripts/Sim is read for writing, no rule, timing or random draw of the rules changes.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                                  
-                                                                                                                
-                                                                                                                                                   
-                                                                                                                                             
-                                                                                                                                                     
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                                  
-                                 
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                                       
-                                                                                                                                                
-                  
+    /// <summary>
+    /// A dead gun's thrown head (UnitView.TossTurret: gatling, howitzer, missile cannon, gun) as a SOLID piece that comes to rest LYING on the
+    /// ground. What it was: the head is the gun's own upper meshes cut loose from the base (OpenZTurretSplit / OzGatlingTiltSetup cut by
+    /// triangle centre, OzGunBreakup's core): open rings where it was cut, single sheets, the gun v2's core drawn twice with no thickness; the
+    /// game shader culls back faces, so every open edge was a see-through hole. Its landing pose was a random draw "on its side" with only its
+    /// single lowest vertex put on the ground, so it stood balanced on a barrel tip or the drum rim (half in the air); its meshes carry the whole
+    /// gun's bounds (base included, 0.5 m lower than the head), which every box measure of a landed piece read.
+    /// <para><b>Solid</b> (<see cref="SolidMesh"/>): each mesh drawn on the thrown head is replaced, once per source mesh (cached, shared by every
+    /// death of that model), by a closed copy: reversed duplicate triangles (zero-thickness back faces) are dropped, every open part gets an
+    /// inner skin offset along its inward normal by its thickness (<see cref="ThickK"/> of its size, <see cref="ThickMin"/>..<see cref="ThickMax"/>,
+    /// at most <see cref="RoomK"/> of the room behind each vertex so it never comes out through the other side) and a rim joining every open
+    /// edge to that skin: no open edge is left, every part has a wall with real thickness and the inside of a torn-off housing reads as its dark
+    /// inside, not as the sky. The outer surface, its UVs, normals and material are untouched (the burnt look stays as it was); the copy's bounds
+    /// are its real ones.</para>
+    /// <para><b>Rest</b> (<see cref="StablePose"/>): at the throw, the pose it will lie in is taken from its own shape: the convex hull of its
+    /// solid meshes, its flat faces, the ones the centre of mass stands over (stable); of those the ones with the lowest centre, one picked at
+    /// random (variety), any turn about the vertical (the trees it fells pick it, as before), tilted onto the ground's own slope; its lowest
+    /// points are put <see cref="Sink"/> into the ground at that spot (ZGame.GroundY; on level 10 ice that holds: the ice top), and on uneven ground
+    /// it tips over its contact edge, <see cref="TipStepDeg"/> at a time, until its centre is over what it touches. The arc ends exactly there and
+    /// the existing spin eases into that pose (UnitView.TossWhole). On landing: a short bounce and a damped rock over its contact edge
+    /// (<see cref="SettleSeconds"/>), never into the ground, then it lies still; the landing clang and dust as before (UnitView.TossLanded). It
+    /// is then watched every 0.3 s: ice that breaks under it hands it to the water rule; ground that drops under it lets it fall onto it.
+    /// Open water at the landing spot: the water rule as before (splash, the game's ripple, it rests partly under), with the solid meshes.</para>
+    /// <para>Log at rest (<see cref="LogRest"/>): "[OpenZ N93] head rest ..." with the type, the spot, the ground height there, the lowest point
+    /// of all its drawn vertices and the ground under that point, the gap, contacts, how far the centre is inside them, the tilt and the slope.</para>
+    /// Switch <see cref="On"/> (false = the code path before this kit, exactly). The tank turrets are not in <see cref="Types"/> and unchanged.
+    /// </summary>
     public static partial class OzGunHeadSolid
     {
         public static bool On = true;
@@ -486,7 +486,7 @@ namespace OpenZ
             float lowHull = float.MaxValue; foreach (var p in hp) lowHull = Mathf.Min(lowHull, (q * p).y);
             var band = new List<Vector3>();
             foreach (var (s, M) in parts) if (RestVerts(s, useBody) != null) foreach (var v in RestVerts(s, useBody)) { var p = inv * (M.MultiplyPoint3x4(v) - pp); if ((q * p).y < lowHull + BandM) band.Add(p); }
-            int bandAll = band.Count;                                                                                                                                                               
+            int bandAll = band.Count;                                                                                // 1.6 kit fx16_gun_head_solid_fix1 (N93 round 2): one point set (review 7 Dec)
             // the settle and the watch fit by the hull and the lowest BandKeep of the band (a few hundred ground probes a frame at most)
             if (band.Count > BandKeep) { var qq = q; band.Sort((a, b) => (qq * a).y.CompareTo((qq * b).y)); band.RemoveRange(BandKeep, band.Count - BandKeep); }
             var keepPts = new List<Vector3>(hp); keepPts.AddRange(band); plan.pts = keepPts.ToArray(); plan.bandPts = bandAll;

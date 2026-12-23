@@ -5,9 +5,9 @@ namespace OpenZ
 {
     public partial class AmbientLife
     {
-                                                                                                                                                          
-                                                                                                                                                      
-                                                              
+        /// <summary>1.4 ptero_scream: the attack scream of a dragon, at its pass's start (DragonAsk, right after the rules said yes) and every frame of a
+        /// dragon (DragonStep) while its scream is still due. Plays one of the owner's three screams at the dragon, once per pass, when the dragon is
+        /// inside the camera view (OzDragonScream).</summary>
         void DragonScream(Bird b)
         {
             if (!OzDragonScream.Due(b.id)) return;
@@ -16,14 +16,14 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                                                              
-                                                                                                                                                          
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                       
-                  
+
+    /// <summary>
+    /// The level 7 dragon's attack scream. Each attack (a pass of the rules, DV163) plays ONE of the owner's three screams
+    /// (sound events amb_l07_dragon_attack_1 / _2 / _3, clips Resources/OpenZ/Audio/Ambience/sd_lava_dragon_attack_a / _b / _c), at the dragon:
+    /// at the pass's start (the lunge) when the dragon is inside the camera view then, else on the first frame of the pass it is inside the view.
+    /// A pass that never shows the dragon inside the view plays nothing. The pick is random on this class's own generator (view side, never the
+    /// sim's), never the same scream twice in a row. View only: no rule, no sim number, nothing saved.
+    /// </summary>
     public static class OzDragonScream
     {
         public static readonly string[] Ids = { "amb_l07_dragon_attack_1", "amb_l07_dragon_attack_2", "amb_l07_dragon_attack_3" };

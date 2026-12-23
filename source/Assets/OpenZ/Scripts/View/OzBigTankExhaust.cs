@@ -3,15 +3,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                              
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                                   
-                                                                                                                                               
-                  
+
+    /// <summary>
+    /// while it drives, more when it sets off or speeds up. The wisps are the shuttle's exhaust (View/OzShuttleExhaust.cs on the same object, its
+    /// two mouths = the model's MK_Exhaust_L / MK_Exhaust_R; the game's soft smoke channel leg_smoke, the level's wind, nothing off screen or
+    /// paused); this component sets how strong and how dark they are from the drive (VehicleMotion: speed, acceleration, setting off):
+    /// standing with a crew a thin pale wisp, driving more and greyer with the speed, setting off or a hard speed-up a short dark burst
+    /// (<see cref="burstSeconds"/>) with a diesel chuff (sound event <see cref="ChuffEvent"/>: every visible action has its sound). Empty, neutral
+    /// or destroyed: none (the wreck has its own smoke). The menu OpenZ/1.5/Big Tanks/1 puts both components on the Bizon's prefab. View only.
+    /// </summary>
     [RequireComponent(typeof(OzShuttleExhaust))]
     public sealed class OzBigTankExhaust : MonoBehaviour
     {
@@ -22,7 +22,7 @@ namespace OpenZ
         [Tooltip("how long a burst fades (s)")] public float burstSeconds = 1.1f;
         public Color idleColour = new Color(0.80f, 0.81f, 0.82f, 1f), driveColour = new Color(0.62f, 0.62f, 0.62f, 1f), burstColour = new Color(0.27f, 0.26f, 0.25f, 1f);
 
-                                                                                         
+        /// <summary>Proof: bursts (setting off / speed-ups) and chuffs played.</summary>
         public static int Bursts, Chuffs;
         public float Burst { get; private set; }
 
@@ -50,7 +50,7 @@ namespace OpenZ
             ex.colour = Color.Lerp(moving ? Color.Lerp(idleColour, driveColour, k) : idleColour, burstColour, Burst);
         }
 
-        void Puff(float power)                                                                                
+        void Puff(float power)   // not "Start": Unity calls a Start() message and refuses one with parameters
         {
             Burst = Mathf.Max(Burst, power); Bursts++;
             if (Time.time < nextChuff) return;

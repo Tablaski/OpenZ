@@ -1,15 +1,15 @@
-                                                                                                                            
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ
 {
     public partial class OpenZFxPlayer
     {
-                     
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                                           
-                      
+        /// <summary>
+        /// <see cref="WreckFire"/> standing on a given foot (View/OzFireSource.cs): the same light, heat-ramp core, 9 rising glow flames and 12
+        /// dark smoke puffs, but measured up from `foot` (WreckFire: from the ground under the point) and with its heights and its smoke's
+        /// spread x heightK (WreckFire: a vehicle's 0.85 m core height whatever the scale). heightK 1 on a foot on the ground = WreckFire.
+        /// </summary>
         public void WreckFireAt(Vector3 foot, float scale, float heightK)
         {
             float px = OpenZFxCatalog.LegPxToM;

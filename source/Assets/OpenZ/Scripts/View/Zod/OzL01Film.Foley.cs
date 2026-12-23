@@ -59,8 +59,8 @@ namespace OpenZ
             (41.79f-Prologue-ReplyDelay, Sfx + "Foley/sd_can_clink_a", .078f, 1.12f),
             (42.00f-Prologue-ReplyDelay, Sfx + "Foley/sd_can_clink_b", .071f, .97f)
         };
-                                                                            
-                                                                              
+
+
         static float FlightScoreGain
         {
             get

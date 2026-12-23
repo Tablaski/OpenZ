@@ -6,37 +6,37 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                      
-                                                                                     
-                            
-                                                                                                                                          
-                                                                                                                                         
-                     
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                
-                                                         
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                      
-                                                                                                                                      
-               
-                                                                                                                                              
-                                                                                                                                                 
-                                             
-                  
+
+
+    /// <summary>
+    /// Version 1.1, item 375 (cost): the fracture look's cuts take 10-20 ms each in the editor, too long for one frame of the cannon's
+    /// <see cref="PrepareSteps"/>
+    /// flies, and the main thread only does what must be done there, in small steps:
+    /// <list type="bullet">
+    /// <item>first frame: the numbers the cuts need from the gun's transforms (axes, the bore, the side that lands facing up, the scales,
+    /// frame;</item>
+    /// <item><see cref="PrepareSteps"/>
+    /// numbers in the same order (its own copy of the steps below, <see cref="CutMath"/>), so every piece is the same to the last bit
+    /// (the Play check OzK331eCheck compares both ways piece by piece); also each piece's points for its landing (the same list
+    /// <see cref="Points"/> makes from its mesh);</item>
+    /// <item>then each piece's mesh built on the main thread, as many light steps a frame as fit in <see cref="CutFrameMs"/> (a further
+    /// step of the same kind only while the heaviest of its kind so far would still fit); the convex colliders are then cooked on the
+    /// <see cref="BakeOnWorker"/></item>
+    /// <item>the fracture textures start loading in the background on the first frame, so the landing frame finds them loaded.</item>
+    /// </list>
+    /// <see cref="CutOnWorker"/>
+    /// on the main thread exactly as before.
+    /// </summary>
     public partial class OzFortGunBreakup
     {
         public static bool CutOnWorker = true;
-                                                                                                                                                     
+        /// <summary>The main thread's share of the cutting in one frame (ms): a further step is started only while the last one would fit.</summary>
         public static float CutFrameMs = 4f;
-                                                                                                                     
+        /// <summary>The Play check's limit for the heaviest frame of cutting work on the main thread (ms).</summary>
         public static float CutFrameLimitMs = 6f;
         /// <summary>The fracture textures are loaded in the background while the cannon flies.</summary>
         public static bool WarmTextures = true;
-                                                                                                                                         
+        /// <summary></summary>
         public static bool BakeOnWorker = true;
 
         // ------------------------------------------------------------------ statistics of the latest break (Play check)
@@ -47,7 +47,7 @@ namespace OpenZ
 
         enum Phase { Read, Wait, Mesh, Bake }
 
-                                                                                                                                              
+        /// <summary></summary>
         sealed class Cutter
         {
             public Plan plan; public int seed; public CultureInfo culture;
@@ -60,7 +60,7 @@ namespace OpenZ
             public readonly List<(Transform t, Vector3 lp)> rams = new List<(Transform, Vector3)>();
             public readonly List<string> ramOn = new List<string>();
             public NeckRead neck; public OzMeshSlice.Part neckPart;                                     // the hydraulic neck (OzFortGunBreakup.Neck.cs)
-            public float lidSplitY = float.NaN;                                                                                                                                         
+            public float lidSplitY = float.NaN;                                                         // the lid plate on the ring mesh (FortGunView.RingLid), read on the main thread
             public readonly List<(Def d, OzMeshSlice.Part p, string mesh, Vector3[] pts)> cuts = new List<(Def, OzMeshSlice.Part, string, Vector3[])>();
             public readonly List<Def> wholes = new List<Def>();
             public readonly ManualResetEventSlim done = new ManualResetEventSlim(false), baked = new ManualResetEventSlim(false);
@@ -75,13 +75,13 @@ namespace OpenZ
         static readonly Dictionary<Plan, Cutter> cutOf = new Dictionary<Plan, Cutter>();
         static readonly object CutLock = new object();
         static readonly List<ResourceRequest> warmLoads = new List<ResourceRequest>();
-                                                                                                                                                           
+        /// <summary><see cref="Ready"/></summary>
         static bool Landing;
 
         static float TickMs(long from, long to) => (float)((to - from) * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
 
-                                                                                                                                 
-                                                 
+        /// <summary>
+        /// <see cref="PrepareSteps"/>.</summary>
         static IEnumerator<bool> PrepareOnWorker(Transform yaw, int seed, Quaternion landRot, Job job)
         {
             var plan = job.plan;
@@ -97,7 +97,7 @@ namespace OpenZ
             if (c.hasBarrel && c.fracture && c.splitBarrel) { c.next = Phase.Read; yield return true; c.cur = Phase.Read; c.barrelPart = OzMeshSlice.FromMesh(c.barrelMesh); }
             if (c.hasRing) { c.next = Phase.Read; yield return true; c.cur = Phase.Read; c.ringPart = OzMeshSlice.FromMesh(c.ringMesh); }
             if (c.neck != null) { c.next = Phase.Read; yield return true; c.cur = Phase.Read; c.neckPart = OzMeshSlice.FromMesh(c.neck.baseMesh); }
-                                            
+
             c.next = Phase.Wait; yield return true;
             c.cur = Phase.Wait;
             ThreadPool.QueueUserWorkItem(_ => Work(c));
@@ -107,8 +107,8 @@ namespace OpenZ
                 c.polls++;
                 c.next = Phase.Wait; yield return true;
             }
-            if (c.error != null) throw c.error;                                                                                                                     
-                                                    
+            if (c.error != null) throw c.error;
+            // the pieces' meshes on the main thread
             for (int i = 0; i < c.cuts.Count; i++)
             {
                 c.next = Phase.Mesh; yield return true;
@@ -124,9 +124,9 @@ namespace OpenZ
             }
             for (int i = 0; i < c.rams.Count && i < c.ramOn.Count; i++) plan.extras[c.rams[i].t] = c.ramOn[i];
             if (c.neck != null && c.neck.collarT) plan.extras[c.neck.collarT] = "head";
-            c.headPart = c.pitchPart = c.barrelPart = c.ringPart = c.neckPart = null; c.cuts.Clear();                                           
-                                                                                                                                     
-                                                                                                                                     
+            c.headPart = c.pitchPart = c.barrelPart = c.ringPart = c.neckPart = null; c.cuts.Clear();   // the cut parts are not needed any more
+
+            // (Physics.BakeMesh may run on any thread; nothing changes these meshes meanwhile), else one per step on the main thread
             if (BakeOnWorker)
             {
                 var ids = new List<EntityId>();
@@ -155,7 +155,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                 
+        /// <summary></summary>
         static void BakeWork(Cutter c, List<EntityId> ids)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -174,7 +174,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                      
+        /// <summary>The numbers of PrepareSteps' first lines and of its later transform reads, read on the main thread now.</summary>
         static void Gather(Cutter c, Transform yaw, Quaternion landRot)
         {
             c.yaw = yaw;
@@ -222,7 +222,7 @@ namespace OpenZ
             var th = Thread.CurrentThread; var was = th.CurrentCulture;
             try
             {
-                th.CurrentCulture = c.culture;                                                                                                               
+                th.CurrentCulture = c.culture;                                                           // the plan's text as the main thread writes numbers
                 lock (CutLock) { CutMath(c); WorkerCuts++; }
             }
             catch (System.Exception e) { c.error = e; }
@@ -235,7 +235,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                         
+        /// <summary></summary>
         static void CutW(Cutter c, string name, string kind, Transform src, string srcName, OzMeshSlice.Part part, Vector3 outward, bool shard = false)
         {
             if (part == null || part.Tris == 0) return;
@@ -244,14 +244,14 @@ namespace OpenZ
             c.cuts.Add((d, part, srcName + "_" + name, PointsOf(part)));
         }
 
-                                                                                                                 
+        /// <summary>A part kept whole (its source mesh); its triangles are counted on the main thread.</summary>
         static void WholeW(Cutter c, string name, string kind, Transform src, Mesh mesh, Vector3 outward)
         {
             var d = new Def { name = name, kind = kind, src = src, mesh = mesh, capped = false, outward = outward, tris = 0, fracture = FractureLook };
             c.plan.defs.Add(d); c.wholes.Add(d);
         }
 
-                                                                                                                                                       
+        /// <summary>The list <see cref="Points"/> makes from the piece's mesh (OzMeshSlice.ToMesh keeps every vertex and index as they are).</summary>
         static Vector3[] PointsOf(OzMeshSlice.Part p)
         {
             int subs = p.CapTris > 0 ? p.sub.Length : p.sub.Length - 1, nv = p.v.Count;
@@ -260,7 +260,7 @@ namespace OpenZ
             return list.ToArray();
         }
 
-                                                                                                                           
+        /// <summary>The barrel in two sections, as BarrelHalves (the transform numbers read on the main thread).</summary>
         static bool BarrelHalvesW(Cutter c, System.Random fr)
         {
             var plan = c.plan;
@@ -281,7 +281,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                 
+        /// <summary></summary>
         static void CutMath(Cutter c)
         {
             var plan = c.plan; int seed = c.seed;
@@ -439,9 +439,9 @@ namespace OpenZ
             plan.text = sb.ToString() + (rnd3 != null ? "fracture look: " + OzFractureCut.State + "; " : "");
         }
 
-                                                                                                                              
-                                                                                                                                           
-                                                                                        
+        // ------------------------------------------------------------------ the frame's share (OzFortGunBreakup.WatchUpdate)
+        /// <summary>
+        /// <see cref="CutFrameMs"/></summary>
         static void StepFrame(Transform y, Job job)
         {
             if (!cutters.TryGetValue(job, out var c)) { Step(y, job); return; }
@@ -458,7 +458,7 @@ namespace OpenZ
                     case Phase.Bake: if (ms > c.bakeMax) c.bakeMax = ms; break;
                 }
                 if (done) { cutters.Remove(job); break; }
-                if (c.cur == Phase.Wait || c.next != c.cur) break;                                                                                                                     
+                if (c.cur == Phase.Wait || c.next != c.cur) break;
                 float est = Mathf.Max(ms, c.next == Phase.Read ? c.readMax : c.next == Phase.Mesh ? c.meshMax : c.bakeMax);   // the heaviest of its kind so far
                 if (sw.Elapsed.TotalMilliseconds + est > CutFrameMs) break;
             }
@@ -520,10 +520,10 @@ namespace OpenZ
         // ------------------------------------------------------------------ Play check: both ways give the same pieces
         static readonly System.Text.RegularExpressions.Regex slowest = new System.Text.RegularExpressions.Regex(@", slowest cut [^;]*? ms");
 
-                                                                                                                                         
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                        
+        /// <summary>Play check (menu OpenZ/V1.1/K331e ...): cuts the cannon under `yaw` both ways, one step per frame on the main thread
+        /// <see cref="PrepareSteps"/>
+        /// every piece: name, kind, outward, mass scale, bore, triangles and its mesh (every vertex, normal, uv, colour, tangent and index,
+        /// hashed). Nothing stays: the meshes made are destroyed, the counters put back. True = all the same.</summary>
         public static bool SamePieces(Transform yaw, int[] seeds, Quaternion[] lands, List<string> lines, out int compared, out int pieces)
         {
             compared = 0; pieces = 0;

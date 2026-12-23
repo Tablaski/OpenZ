@@ -1,19 +1,19 @@
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                   
-                                                                                                             
-                                                                                  
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                           
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                     
-                                               
-                  
+
+    /// <summary>
+    /// engages from the carry (it had no target for ZWorld.ToughCarrySeconds) fires its first bazooka rocket
+    /// ZWorld.ToughPrepareSeconds after the engage instead of on the engage tick.
+    /// <para>Zod numbers it is built from: the robot's attack sprite starts 0.1 s after SetAttackObject (zrobot.cpp:350-361) and Zod's
+    /// client holds the Tough's aim frame 0.7-1.0 s before every later rocket (rtough.cpp:195-220, `0.7 + rand % 100 * 0.3 * 0.01`);
+    /// 0.1 + 0.7 = 0.8 s. The Zod server itself fires the first rocket on the engage tick (zobject.cpp:2102-2213 has no delay), so this
+    /// is a deliberate change, listed in the parity report's Deviations block (DV11) with a toggle.</para>
+    /// <para>Everything else stays Zod's: damage, splash, missile speed, lead (EstimateMissileTarget), scatter, the target's dodge, the
+    /// 1.442 s cycle (a re-engage within the carry window fires on the cycle exactly as Zod), grenade throws (no prepare: no bazooka),
+    /// the passive engage rule, the disengage rule (CanAttackObject is checked every tick of the prepare). No random draw (Zod's rand()
+    /// stream is untouched), sim time only: deterministic. OFF = Zod exact (the parity report rows, 'Zod exact' mode oz_zod_exact 1,
+    /// PlayerPrefs oz_tough_prepare 0).</para>
+    /// </summary>
     public partial class ZObject
     {
         double tpLastEngaged = double.NegativeInfinity, tpReadyAt = -1;

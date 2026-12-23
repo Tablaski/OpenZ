@@ -3,23 +3,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                              
-                                                                                                                                
-                                                                                                                          
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                             
-                                                                                                 
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                          
-                                                                                                      
-                                                                                                                                    
-                                                                                                                                        
-                  
+
+    /// <summary>
+    /// VX64 / VX96 sandbag emplacements under Environment/Sandbags, one DEC_Sandbag_* object per wall segment. Decor only, never
+    /// on a walkable Zod tile, so the sim does not know them.
+    /// (inactive), each a LODGroup of the imported SB2_Seg_* meshes. The v1 generator (Intact + Rubble only) still works.
+    ///   * blast (FxManager.Exploded, PropBreakables' reach 1.2 + 2.4 x strength): within the reach the wall breaks (Intact or
+    ///     Damaged -> Rubble: slumped bags + spilled sand stay), between the reach and partialReach x the reach the top bags are
+    ///     knocked off (Intact -> Damaged); a Damaged wall caught again by a partial blast breaks. The imported bags SB2_Bag_A/B/C
+    ///     fly as physics chunks, sand puffs and grit burst out along the wall. Sounds on the break frame: dst_sandbag_burst
+    ///     (once per blast) + dst_sandbag_pour (the sand trickle, once per blast; sfx_batch_v1).
+    ///   * shots (OpenZFxPlayer.ShotTraced: rifle / MG / sniper / bolt rounds as drawn): a round whose path enters a standing
+    ///     wall thuds into it when the drawn round gets there: imp_bullet_sandbag (sfx_batch_v1; until it is applied, the table's
+    ///     imp_bullet_sand) + a small sand puff at the entry point. Shots never break a wall (Zod: sandbags are scenery).
+    ///   * thrown bags thud when they land (AudioImpactRelay, the same burlap thud; a plop in water);
+    ///     thrown bags that come to rest on a non-walkable tile stay (the "loose bags" next to the broken wall); bags on a walkable
+    ///     tile, on something that is not the ground, or past the cap pop out like the other debris, so robots never wade through them.
+    /// </summary>
     public class SandbagBreakables : MonoBehaviour
     {
         [Tooltip("v1 generator only: its one generated bag (v2 uses bagMeshes)")] public Mesh bagMesh;
@@ -31,7 +31,7 @@ namespace OpenZ
         [Tooltip("Seconds until a thrown bag settles for good (stays or pops)")] public Vector2 chunkLife = new Vector2(4.5f, 7f);
         [Tooltip("A blast between the break reach and this many times the reach knocks the top bags off (Intact -> Damaged)")] public float partialReach = 1.6f;
 
-                                                                                           
+        // GateBattery (proof) reads `segs`, `broken` and `b` by reflection: keep the names
         class Seg { public GameObject go, intact, damaged, rubble; public Bounds b, bDamaged; public int bags; public bool broken, dmg; public float nextThud; }
         class Chunk { public Transform t; public Rigidbody rb; public float die, born; public bool rest; }
         struct Thud { public float at; public Vector3 pos; }
@@ -160,7 +160,7 @@ namespace OpenZ
             }
             // sound on the break frame: the burst (bags tearing) + the sand pour, each once per blast even when it hits several walls
             if (AudioDirector.Has("dst_sandbag_burst"))
-            {                                                                 
+            {
                 if (burstFrame != Time.frameCount) AudioDirector.Fire("dst_sandbag_burst", c, -1, full ? 1f : 0.8f);
                 burstFrame = Time.frameCount;
             }

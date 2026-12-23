@@ -1,13 +1,13 @@
-                                                                                                                                       
-                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                                                 
-                           
-                                                                                  
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                 
-                                                                                              
+// OpenZ (GPL-3.0)
+// The meshes and the material of the frozen robot's chunk of lake ice (View/OzColdSwimView.cs draws them). View only.
+//   - BlockVariations seeded chunks (7 to 9 corners round, bevelled top edge, a faceted top, one or two broken corners, a tapered bottom), pivot
+//     at the bottom middle, x / z -0.5..0.5 and y 0..1 (scaled to the robot by the matrix); uv0 = (way round the outline, height), uv1 = (bevel,
+//     top) for the shader;
+//   - slush chips: small flat floes in a loose ring round the block (three sets);
+//   - bubbles: ten small spheres the shader lifts from the depth to the surface (uv2 = centre x, z in m and phase; uv0 = size m, speed);
+//   - the material: OpenZ/ColdIceBlock (Resources/OpenZ/FX/Winter/Ice/OzColdIceBlock.shader) with the level 10 ice pictures that ship in the
+//     same Resources folder (T_Ice_EdgeFace, T_Ice_Clarity, T_IceCracks_Fine, T_Ice_FrostNoise).
+// Everything is made once on the first freeze and held in statics; nothing is made per frame.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;

@@ -1,37 +1,37 @@
-                                                                                                                                                       
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                  
-       
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                          
-       
-            
-                            
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                  
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                  
-                                                                                                                                                
-                                                                                                                                               
-                                                                            
-                                                                                                                                              
-                                                                                                                                          
-                                              
-               
-                                                                                                                       
-                  
+
+    /// <summary>
+    /// View only: no Sim file, no rule, nothing the rules read.
+    ///
+    /// Before: a fallen fort (destroyed in the sim, or dropped by the game-over rule, FortFallAtGameOver.Fallen) stands until the nuke lands
+    /// (OpenZEnding / OpenZNukeStrike: 8-16 s of talk on a won battle), but the frame it fell OzFortDamage cleared every mark, rim and rubble
+    /// chunk, so it stood clean; and the outro blast (FortGunView.Outro.cs) threw the cannon off without the
+    /// wrecked mount (FortGunMount is built only for a cannon shot off a STANDING fort), so its socket was the pedestal's tidy dark disc.
+    ///
+    /// Now:
+    /// <list type="bullet">
+    /// <item><b>A fallen fort keeps its look while its body stands</b>: the damage it showed when it fell is held (no clear, no new marks
+    /// from the sim's health), and it is cleared exactly as before (marks gone, edge pieces and rubble pop out) on the frame its body goes:
+    /// the collapse (BuildingBreaker.Collapsed, the body's renderers off), under the nuke.</item>
+    /// <item><b>The cannon blown off = heavy ruin</b>: when the ending's beat blows a fallen fort's cannon off (OutroBlastBeat -> StartToss),
+    /// FortGunView builds the modelled wrecked mount (FortGunMount: the broken pedestal ring, the pit with snapped rebar, the twisted slewing
+    /// ring, slab pieces and its soot-and-cracks mark on the roof plate, its fire and smoke) and calls <see cref="Ruin(int, Vector3, string)"/>:
+    /// the fort's damage goes to 1 (the heavy ruin stage, the existing stage art: breaches, broken parapets, black walls, fires, smoke
+    /// columns, sparks), eased in over about <see cref="RuinEaseSeconds"/> s under the blast's fireball. A fort whose cannon was shot off
+    /// before it fell (its wrecked mount already on the roof) turns to the heavy ruin the moment it falls.</item>
+    /// <item><b>The socket burns</b> for the rest of the ending: <see cref="SocketFires"/> small fires round the broken socket (FxManager.Burn,
+    /// the breach fires' look and light) and a dark column of the game's lit smoke flipbook (m12_smoke, as the breach columns) rising from it,
+    /// on top of the mount's own fire and smoke; until the collapse.</item>
+    /// <item><b>The sweep is not a wall of noise</b>: for <see cref="RuinHushSeconds"/> s after the blast the stage sweep's crack / crumble /
+    /// ignite sounds are left to the blast's boom, and no small chips are thrown (the blast throws its own debris); the falling parts are
+    /// held to the existing RubbleCap.</item>
+    /// </list>
+    /// Nothing changes for a fort that has not fallen. Switch <see cref="RuinOn"/> (off = exactly as before this kit).
+    /// </summary>
     public partial class OzFortDamage
     {
         /// <summary>Switch: a fallen fort keeps its look while it stands, a blown-off cannon turns it to the heavy ruin (on).</summary>
@@ -42,7 +42,7 @@ namespace OpenZ
         /// first puff after the blast (s), its start over the roof (m).</summary>
         public static int SocketFires = 3;
         public static float SocketFireR = 1.7f, SocketFireSize = 1.25f, SocketEvery = 0.3f, SocketColumnFrom = 0.8f, SocketColumnLift = 0.9f;
-                                                                                                                                                                
+        /// <summary>Proof counters: falls held, falls cleared at the collapse, ruins (by the outro blast / at the fall), socket puffs, socket flames.</summary>
         public static int FallHolds, FallClears, Ruins, RuinsAtFall, SocketPuffs, SocketFlames;
         public static float LastRuinAt = -100f;
 
@@ -84,8 +84,8 @@ namespace OpenZ
         /// <summary>The damage a fallen fort shows: 1 once ruined, else what it showed when it fell.</summary>
         static float FallTarget(Fort f) => f.ruin ? 1f : f.fallTarget;
 
-                                                                                                                                                            
-                                                                                                      
+        /// <summary>FortGunView (the ending's outro blast): the fallen fort's cannon is blown off at <paramref name="socket"/>: heavy ruin, burning socket.
+        /// False when the fort is not bound, not fallen, already gone or the switch is off.</summary>
         public static bool Ruin(int fortId, Vector3 socket, string why)
         {
             if (!RuinOn || !Enabled || !I || !I.forts.TryGetValue(fortId, out var f) || f.dead || !FortFallAtGameOver.Fallen(f.o)) return false;
@@ -134,7 +134,7 @@ namespace OpenZ
             }
         }
 
-                                                      
+        /// <summary>One line for the proof.</summary>
         public static string RuinReport() =>
             $"ending fort ruin: on {RuinOn}, falls held {FallHolds}, cleared at the collapse {FallClears}, ruins {Ruins} (at the fall {RuinsAtFall}), " +
             $"last at t {LastRuinAt:F2}, socket puffs {SocketPuffs}, socket flames {SocketFlames}";

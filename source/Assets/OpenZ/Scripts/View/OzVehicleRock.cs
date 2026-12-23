@@ -3,16 +3,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                    
-                                                                                                                                             
-                                                                                                                                                                      
-                                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                                                   
-                                                                                                                                                       
-                                                                                                                                                                      
-                  
+
+    /// <summary>
+    /// with easing so there is no conflict with other moves and recoils). View only: nothing of the rules is read or written, no sim random.
+    /// A ground vehicle (tanks, jeep, APC, MLRS; a gun on wheels; never a robot, a building or a fort's tower gun) that EvilZod's pellets land on rocks away from the
+    /// shot on its hull node: the suspension node that carries hull and turret (belts, road wheels and side plates sit beside it and stay planted); a gun on wheels
+    /// rocks its turning top, the carriage stays. A damped spring: about PeakDeg at the top, one or two small swings back, settled in about 0.7 s.
+    /// Its own small turn on top of what this frame's view already wrote on that node (motion squat / lean / bob, firing kick, aim): a frame where nobody re-posed
+    /// the node starts again from the pose this wrote over, so it never adds up. Several hits add, clamped to PeakDeg. Asleep (disabled) when settled.
+    /// Order 990: after every view script that poses a vehicle (UnitView 60, UnitAim 62, HeavyRecoil 64, BoardingView 70, FortShockwave 900, MissileCannonSalvo 950).
+    /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(990)]
     public sealed class OzVehicleRock : MonoBehaviour

@@ -3,26 +3,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                      
-                            
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                 
-                                                                                                                                   
-                                                                                    
-                                                                                                                            
-                                                     
-                                                                                                                                   
-                                                              
-               
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                
-                                                                                       
-                  
+    /// <summary>
+    /// K389 (view only): the shuttle's capture is shown with the game's own capture pieces instead of a snap to the team colour.
+    /// When the squad that took an EMPTY shuttle sits inside (OzShuttleEmptyLook: dark to lit, CaptureHold released):
+    /// <list type="bullet">
+    /// <item>the FLASH of a captured building (FlagView.BuildingCaptureFlash: the team's flash light, 9 power, 13 m, 0.9 s, white-hot
+    /// first 60 ms), over the ship's roof (outside the hull, so the hull and the ground round it catch it), and the bloom halo of a
+    /// placed gun (PlacementPop.Halo: the camera-facing glow, gain 1.8, fading k squared) in the team's flash colour, sized to the ship
+    /// as the gun's halo is to the gun (1.5 x its width; 0.24 s, twice the gun's 0.12 s for a ship about twice its size);</item>
+    /// <item>its lamps and neon start as every captured vehicle's lights start (VehicleLights.Step: the power rises over 0.2 s and
+    /// stutters for 0.8 s, Perlin noise at 24 Hz over 0.42 = on, else 12 %);</item>
+    /// <item>its team panels ease from the empty grey to the team colour over <see cref="EaseSeconds"/> (TeamPaint.SetEase,
+    /// smoothstep), starting under the flash;</item>
+    /// <item>its sound: the vehicles' capture cue CombatView.EnterSounds already plays for the shuttle at this moment ("capture" +
+    /// "engine_start" 0.15 s later); nothing is added.</item>
+    /// </list>
+    /// When the crew leaves (lit to dark: a hero pilot got out with everyone), the lights fade out over 0.4 s as every vehicle's do
+    /// when its crew is gone (VehicleLights.Step), then go dark (mode 2); the paint turns grey at once, as every vehicle's does.
+    /// The first look of a ship (a level start, a panel drop) is set at once, as VehicleLights lights a crewed vehicle at load.
+    /// A destroyed ship is left to its own death (its lights and paint are set there).
+    /// </summary>
     [DefaultExecutionOrder(-5)]   // before OzShuttleLights (0) reads Power in its Update
     public sealed class OzShuttleCaptureFx : MonoBehaviour
     {
@@ -36,11 +36,11 @@ namespace OpenZ
         public const float HaloPerWidth = 1.5f, HaloGain = 1.8f, HaloLife = 0.24f;
         /// <summary>The halo never wider than this (m): a ship with its legs spread still gets the ship-sized glow, never a screen-filling one.</summary>
         public const float HaloMax = 12f;
-                                                                                                                                 
+        /// <summary>The flash light this far over the roof (the building flash stands 3.5 m over a building's middle).</summary>
         public const float LightOverRoof = 1.0f;
 
-                                                                                                                                         
-                                   
+        /// <summary>Proof counters: capture flashes shown, fades to dark, eases started; the last flash (unscaled time, team, halo size,
+        /// light point).</summary>
         public static int Flashes, Fades, Eases;
         public static float LastFlashAt = -100f, LastHaloSize;
         public static Team LastTeam;

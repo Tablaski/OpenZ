@@ -4,26 +4,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                      
-                                                                           
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                           
-                                                                                              
-                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                  
-                  
+    /// <summary>
+    /// K431 (item 430): the selection rings, the frame and the health bar of a robot that is leaving a carrier follow its DRAWN figure.
+    /// While a robot gets out (the shuttle's and the APC's bench, aisle, doorway and ramp; a tank's hatch; a gun's seat; a cab door) the
+    /// rules already stand it on its spot beside the carrier, and its own model is spawned there but hidden (<see cref="HideLive"/>) while
+    /// an exit figure walks out to it. SelectionOverlay (the rings) and OpenZUnitOverlay (the frame, the health bars, the mouse-over) read
+    /// the place of that hidden model, so the rings and the frame stood on the empty spot before anyone had come out.
+    /// Now, for every overlay that marks a robot (<see cref="FigureAt"/>):
+    ///  * its figure is still inside the hull (waiting on a bench, standing up, in the aisle, in the doorway: up to the moment it steps
+    ///    onto the ramp's sill, the walk's own key; or not drawn yet, a hatch / seat figure waiting its turn): no ring, frame or bar;
+    ///  * from then on they stand at the figure and walk with it, down the ramp and on to the spot, where the robot's own model takes over
+    ///    when the walk ends (the same place: the figure's last key is the model's position);
+    ///  * a figure saved from a destroyed shuttle that walks on to its robot (<see cref="DoorWalk"/>): the same, at that figure.
+    /// Every other robot is marked where its model is drawn, as before. Boarding needs nothing: a robot that has gone in is marked by no
+    /// overlay (KillAt), its walk up the ramp is its own model until then. View only: nothing of the rules or the sounds changes.
+    /// </summary>
     public partial class BoardingView
     {
         /// <summary>On: the overlays of a robot that is getting out follow its figure (off: on its spot from the start, as before).</summary>
         public static bool ExitRingsFollowOn = true;
-                                                                                                                                              
+        /// <summary>Proof: overlay asks answered "none yet, still inside" / "at its figure" (the proof's own asks are not counted).</summary>
         public static int ExitRingsHeld, ExitRingsOnFigure;
 
         readonly Dictionary<int, Ghost> exitFigureOf = new Dictionary<int, Ghost>(); int exitFigureFrame = -1;
@@ -75,10 +75,10 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                  
+        /// <summary>Is the robot marked at all this frame (see <see cref="FigureAt"/>)?</summary>
         public static bool FigureShown(ZObject o) { var p = Vector3.zero; return FigureAt(o, ref p); }
 
-                                                                                                                                              
+        /// <summary>Proof (not counted): the state of that robot as <see cref="FigureAt"/> sees it, the figure's place for state 2.</summary>
         public static int ExitFigureState(ZObject o, out Vector3 figure)
         {
             figure = Vector3.zero; var bv = I;
@@ -86,7 +86,7 @@ namespace OpenZ
             return bv.FigureState(o, ref figure);
         }
 
-                                                                                  
+        /// <summary>Proof: the robots that have an exit walk drawn now.</summary>
         public void ExitFigureIds(List<int> into)
         {
             into.Clear();

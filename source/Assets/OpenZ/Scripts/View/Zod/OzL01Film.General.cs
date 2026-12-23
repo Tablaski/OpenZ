@@ -172,8 +172,8 @@ namespace OpenZ
 
         void BuildCampGag()
         {
-                                                                                     
-                                                                                    
+
+
             const string folder = "OpenZ/Blue/Characters/";
             var asset = Need<GameObject>(folder + "EvilZod");
             Transform original = null;
@@ -227,8 +227,8 @@ namespace OpenZ
             campKey.enabled = false;
         }
 
-                                                                                
-                                                                               
+
+
         void CampFlash(float beat)
         {
             bool strike = Crossed(Burst);
@@ -275,9 +275,7 @@ namespace OpenZ
             if (general.gameObject.activeSelf != show) general.gameObject.SetActive(show);
             if (!show) return;
 
-                                                                                  
-                                                                                    
-                                                                                    
+
             float beat = now + CampExtra - Burst;
             float accent = Ease(-.08f, .045f, beat) * (1f - Ease(.045f, .32f, beat));
             float recover = Ease(.03f, .65f, beat);

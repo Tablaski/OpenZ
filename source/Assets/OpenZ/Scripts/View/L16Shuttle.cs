@@ -5,40 +5,40 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                              
-                                                         
-                                                                                                                              
-                                                                                                      
-                                                                                                                             
-                                                                                                        
-                                                                                                                             
-                                                 
-                                                            
-                                                                                                                                 
-                                                                                             
-                            
-                                                                                                                                  
-                                                                                                                               
-                                                    
-                                                                                                                               
-                                                                                                                             
-                                                                                                     
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                     
-                                                                                                                                
-                                                 
-                                                                                                                              
-                                                                                                                           
-                                                                                                                               
-                                                                                                                                              
-               
-                                                                                                                      
-                                                                                                       
-                  
+
+    /// <summary>
+    /// Level 16: the two robots' landing shuttle beside the red fort (rule: Sim/ZWorld.L16Shuttle.cs). It does nothing in the game;
+    /// this component is the DECORATION's own part: it sits beside the DetailProp of the same object (the detail path binds it to
+    /// its map item by the object's name, knocks it on hits and calls the break on the death event) and owns the team colour,
+    /// the damaged stage, the destruction and the wreck.
+    /// What a ship that flies would keep is no longer in here. The ship is ONE prefab
+    /// (Assets/OpenZ/Models/L16/Shuttle/L16_Shuttle.prefab, its root on the ground under the ship's middle, the dome looking
+    /// along the root's forward, no place baked in), and on that root sit, each a component of its own:
+    ///   OzShuttleLights   the lamps, their ground glow, the window band, the engine mouths, the neon strips (emission only)
+    ///   OzShuttleExhaust  the thin exhaust wisp
+    ///   TeamPaint         the team colour (the game's own)
+    /// This component only tells them the stage (intact, damaged, dark) and the team. The army searchlight beside the ship is an
+    /// object of its own (OzFieldSearchlight); the ship takes it along when it is destroyed.
+    /// <list type="bullet">
+    /// <item>TEAM COLOUR: the panels his reference shows in red carry the team colour of the fort the ship stands beside, through
+    /// the game's own TeamPaint (so the player's "your team colour" option swaps the ship with its fort); the neon strips take
+    /// their two colours from the same team.</item>
+    /// <item>DAMAGED at half the hit points: dark smoke from the hull, the right side's lamp set (as it stands: the east side,
+    /// with its ground glow), the blinking neon and the right engine's exhaust dead, the window band dim and stuttering, the
+    /// running neon stuttering, the paint scorched, a groan, glass and a small fire catching.</item>
+    /// <item>DESTROYED (the rules' death): every light, both ground glows, the neon and the exhaust off, the game's explosion,
+    /// the searchlight beside it broken with it, the burnt wreck: both dome halves, both engines and the two front legs fly (the
+    /// model's own pieces), the rear body sinks onto the ground on its two rear legs and burns; a scorch mark; after
+    /// <see cref="wreckSeconds"/> the wreck goes as all debris of the game goes (its tiles are open again by the rules, nothing
+    /// tall may stay on them). The scorch stays.
+    /// The six flying pieces are moved here with the numbers of the game's own debris mover (DetailKit.Chunks: gravity, drag,
+    /// bounce, half the spin at a bounce, settle flat, the same landing sound), but held on the ground by its OUTLINE (its
+    /// outermost points against the ground under them): the pieces are large and their pivot is at their middle, so the game's
+    /// mover (which lands a piece when its pivot reaches the ground) would let a dome half sink 2 m into the ground before it settles.</item>
+    /// </list>
+    /// 'Zod exact' (the rule off): the hut of the map stands there again, the ship and its searchlight are not drawn.
+    /// View only. Play check: Stage, LastEvent, PiecesThrown, ShownTeam, lights, exhaust, searchlight.
+    /// </summary>
     [RequireComponent(typeof(DetailProp))]
     public sealed class L16Shuttle : MonoBehaviour
     {
@@ -105,8 +105,8 @@ namespace OpenZ
             if (!RuleOff) ApplyTeam(true);
         }
 
-                                                                                                                                    
-                                                                                                       
+        /// <summary>'Zod exact': the rule is off, the hut of the map is in the rules again: show it and do not draw the ship. Asked
+        /// once, as soon as the game has its rules (at the start, else in the first frames).</summary>
         void KnowRule()
         {
             var g = ZGame.I; if (ruleKnown || !g || g.World == null) return;
@@ -132,7 +132,7 @@ namespace OpenZ
             Debug.Log("[OpenZ] L16 shuttle: " + LastEvent);
         }
 
-                                                                                                                                              
+        /// <summary>The team of the fort nearest to the ship (the rules' owner; TeamPaint draws it in the colour the player chose).</summary>
         public Team FortTeam()
         {
             var g = ZGame.I; if (!g || g.World == null) return paint ? paint.Team : Team.Red;
@@ -302,7 +302,7 @@ namespace OpenZ
             return Quaternion.FromToRotation(best, Vector3.up) * r;
         }
 
-                                                                                                                                        
+        /// <summary>True when the point lies inside a standing building's rectangle of the rules, widened by `margin` metres.</summary>
         static bool InBuilding(Vector3 p, float margin)
         {
             var g = ZGame.I; if (!g || g.World == null) return false;
@@ -315,8 +315,8 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                                  
-                                                                                                                                      
+        /// <summary>A throw towards a building is shortened until the piece comes down in front of it (the fort's wall stands 4 m
+        /// from the ship's square): its flight is worked out (up, down from where it starts, a third more for the bounces).</summary>
         static Vector3 Shorten(Vector3 from, Vector3 v, float reach)
         {
             var g = ZGame.I; if (!g) return v;

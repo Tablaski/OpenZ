@@ -1,31 +1,31 @@
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                     
+// OpenZ (GPL-3.0)
+// the ice-cracking sound, stays in the game as a penguin call "when zooming or mouse over them but not repeattive, capped per minute").
+// View only: no rule reads this file, nothing here writes into the Sim, its random numbers come from its own source.
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                     
-                                            
-                                                                                                                                            
-                                                                                                                                                                 
-                                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                                 
-                                                                                                                                           
-                                                                   
-                                                                                                                                
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                         
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                      
-                  
+    /// <summary>
+    /// Level 10's penguins call "piu" (event <see cref="SndPiu"/>, five whistles: the two short falling ones a, b and three slower two-tone
+    /// ones c, d, e), 3D at the bird, quiet like its other calls, pitch: the bird's own +-4 % (<see cref="PiuBirdPitch"/>) times the
+    /// event's random +-4 % (its pitchVar):
+    ///   HOVER  the mouse pointer rests <see cref="PiuHoverDwell"/> s over a calm penguin (its screen box from the feet to the head bone, a
+    ///          small margin; not over a HUD panel, no menu, not in the first-person view, camera under 140 m): that penguin calls once and, if it stands, turns
+    ///          toward the camera with its own look-round take (the existing St.Look, no new animation). Once per hover: the pointer must leave it.
+    ///   ZOOM   the RTS camera at or under <see cref="PiuZoomHeight"/> m (the closest third of its 35..200 m range on the wheel's own log
+    ///          scale; off again over <see cref="PiuZoomOff"/> m) with a calm penguin in the middle of the view (25..75 % of the screen), or the
+    ///          first-person view within <see cref="PiuFpsReach"/> m of one: the first call 1-3 s after that starts, then one every 8-20 s
+    ///          while it holds, by a random one of those penguins.
+    ///   CAPS   over all penguins and both triggers: at most <see cref="PiuPerMinute"/> calls in any 60 s (real time), at least
+    ///          <see cref="PiuMinGap"/> s between two, one penguin not twice within <see cref="PiuSameBird"/> s, never one of the last three
+    ///          clips again (so never the same twice in a row); a fleeing, alerted, sliding, dizzy, dead or hidden penguin never calls.
+    /// Switch <see cref="PenguinPiu"/> (off = no call, nothing else changes). The existing penguin sounds are untouched.
+    /// Proof: <see cref="PiuCalls"/>, <see cref="PiuHoverCalls"/>, <see cref="PiuZoomCalls"/>, the refusals per cap, <see cref="PiuMaxInMinute"/>
+    /// (most calls inside any 60 s, from the last 16 call times); <see cref="PiuProofPin"/> (checks only) pins the game's mouse position on
+    /// a calm penguin near the middle of the view, so a scripted run can prove the hover without a hand on the mouse.
+    /// </summary>
     public sealed partial class L07HutAnimals
     {
         public static bool PenguinPiu = true;
@@ -39,23 +39,23 @@ namespace OpenZ
         public static float PiuBirdPitch = 0.04f;
         /// <summary>Check round: no hover call while the camera is so high that the class stops posing the birds (its own Visible rule, 140 m).</summary>
         public static float PiuHoverMaxHeight = 140f;
-                                                                                                                                            
-                                                                                                                                    
+        /// <summary>Proof (look hook `get`): calls made (all, by hover, by zoom); refused by the 60 s cap, by the 6 s gap, by the same-bird
+        /// 25 s rule, because the bird was not calm; dropped by the sound system (event or clips missing, no free voice).</summary>
         public static int PiuCalls, PiuHoverCalls, PiuZoomCalls, PiuRefusedMinute, PiuRefusedGap, PiuRefusedBird, PiuRefusedNotCalm, PiuDropped;
-                                                                                                                                                     
+        /// <summary>Proof: the most calls heard inside any 60 s so far; the last caller's index and clip letter (0 = a .. 4 = e, -1 none).</summary>
         public static int PiuMaxInMinute, PiuLastBird = -1, PiuLastClip = -1;
-                                                                                                                                               
+        /// <summary>Proof: the zoom condition holds now; the pinned bird's place in the window (0..1 from the bottom left, -1 none).</summary>
         public static bool PiuZoomActive;
         public static float PiuAimX = -1f, PiuAimY = -1f;
         /// <summary>Checks only (default off): pin the game's mouse position on a calm penguin near the middle of the view (one not heard
         /// for 25 s first), as the look hook's `pointer` does; turn the hook's own pin off first (`pointer off`).</summary>
         public static bool PiuProofPin;
-                                                                                                                                                  
-                                                                                                                                                        
+        /// <summary>Fix round after exe 17 (proof only): one `[OpenZ] L10 penguin piu call` line per call in the Player.log (trigger, bird, clip,
+        /// seconds since the last call, calls in the last 60 s). Off by default (the game itself logs only the first call); the look sets it.</summary>
         public static bool PiuTraceCalls;
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                                       
+        /// <summary>Fix round after exe 17 (proof): the same clip twice in a row (must stay 0); the shortest gap between two calls (s, 999 =
+        /// none yet); the last eight clips as digits 1 = a .. 5 = e, newest last; the last hover-called bird and how many hover calls turned
+        /// their bird toward the camera; the pin's bird, its hover attempts that landed on that bird / on another bird over it, resting now.</summary>
         public static int PiuSameClipRepeats, PiuClipSeq, PiuHoverBird = -1, PiuTurned, PiuPinBird = -1, PiuPinHits, PiuPinOther;
         public static float PiuMinGapSeen = 999f;
         public static bool PiuPinResting;
@@ -75,8 +75,8 @@ namespace OpenZ
         /// <summary>Check round: the bird's own pitch, 1 +- PiuBirdPitch in nine fixed steps by its index.</summary>
         static float PiuVoice(Animal a) => 1f + PiuBirdPitch * ((a.idx * 7 % 9) - 4) / 4f;
 
-                                                                                                                                            
-                                                                                                      
+        /// <summary>Check round: the proof counters are static, so a second match in the same run started from the last one's numbers; they
+        /// start at zero with each level 10 match now (first LateUpdate of this component).</summary>
         static void PiuResetCounters()
         {
             PiuCalls = PiuHoverCalls = PiuZoomCalls = PiuRefusedMinute = PiuRefusedGap = PiuRefusedBird = PiuRefusedNotCalm = PiuDropped = 0;
@@ -215,8 +215,8 @@ namespace OpenZ
             var ad = AudioDirector.I;
             if (!playSounds || !ad || !AudioDirector.Has(SndPiu)) { PiuDropped++; OzSoundLog.Add("L07", SndPiu, null, "DROP event or clips missing", 1f, a.pos); return false; }
             int clip = PiuPickClip();
-            if (!ad.Play(SndPiu, a.pos + Vector3.up * 0.5f * a.s.scale, -1, 1f, PiuVoice(a), PiuFilter[clip])) { PiuDropped++; return false; }                                                                                           
-            if (clip == piuRecent[0]) PiuSameClipRepeats++;                                                                              
+            if (!ad.Play(SndPiu, a.pos + Vector3.up * 0.5f * a.s.scale, -1, 1f, PiuVoice(a), PiuFilter[clip])) { PiuDropped++; return false; }   // check round: the bird's own +-4 % times the event's random +-4 % (not the spec's 1.3)
+            if (clip == piuRecent[0]) PiuSameClipRepeats++;                                               // fix round proof: must stay 0
             float sinceLast = piuTimesN > 0 ? now - piuLast : -1f;
             if (sinceLast >= 0f && sinceLast < PiuMinGapSeen) PiuMinGapSeen = sinceLast;
             PiuClipSeq = (PiuClipSeq % 10000000) * 10 + clip + 1;
@@ -253,10 +253,10 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ checks only
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                      
-                                                                                           
+        /// <summary>PiuProofPin: the game's mouse position on the middle of a calm bird's box: the pinned bird while it stays calm, on screen
+        /// and not yet called; else the calm bird nearest the view's middle that has not been heard for 25 s (any calm one if none). Once a
+        /// hover is over (called or refused by a cap) the pointer rests 1.5 s at the right edge (0.99, 0.5), then hovers again: a new
+        /// attempt about every 1.8 s, so the caps are what keeps the calls rare.</summary>
         void PiuPinPointer()
         {
             var m = Mouse.current; if (m == null || OzFpsView.On) { PiuAimX = PiuAimY = -1f; PiuPinResting = false; return; }

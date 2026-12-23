@@ -1,26 +1,26 @@
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                           
-                                                                                     
-                                                                                                                                          
-                                                                                                                               
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                          
-                                                                                          
-                                                                                                                                 
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", red side: the staging of the "DEATH CAM" briefing (kit l10_briefings, BRIEFING_L10.md 2).
+// The flight is the level's shot list (ZodFlyover.L10.cs, red list L10); this class reads the shot on screen and the seconds into it, turns
+// them into the voice clock (OzL10Briefing.RedClock) and puts the story there. VIEW ONLY: nothing here is a unit, a rule or a save.
+//  - THE WINDOW (top left): the DEATH CAM insert, a VideoPlayer into its own RenderTexture (Resources/OpenZ/L10Cut/Video/l10_deathcam, the
+//    intro's cabin rendered in Blender: REC, LIVE, DEATH CAM, the clock), held on the line's clock (a drift over 2 frames is corrected); its
+//    cabin rattle, the two jolts' clatter, the intercept's break-up (5.73 s) and the fold (6.10 s); the speaker on the plate per cue.
+//  - THE SHIP: the playable shuttle's own view prefab (Resources/OpenZ/Vehicles/L16_ShuttleUnit, red paint, lamps), no unit, no colliders,
+//    posed every frame by OzL10Briefing.ShuttlePose (the camera reads the same function: no drift); damage smoke from the right engine with
+//    its cough, the struts pushed into their pods on the crash landing, steam at the stop, the rear hatch's clang and steam on "ice!".
+//  - THE CANS: the game's rocket fuel can (red-painted aluminium, grey metal top; AnticKit.can): two fly past the lens on set lines in Brad's
+//    pause (whoosh + clink each), five spray out at the smash and seven at the touchdown (OzFuelCan.Throw: real physics, their own landing
+//    sounds), a lone one rolls off the hull and clinks into the snow after the stop.
+//  - THE BOULDER: a stage-only copy of the level's own boulder model (WIN_rock_boulders_a, found among the level's pieces, its real stone
+//    material), on the south strip; at 11.81 s it bursts into chunks of the same stone (real physics) with a snow powder ring.
+//  - THE PENGUINS: the stage's own penguins (the level's penguin model and take, Resources/OpenZ/Critters/Penguin) round the middle colony,
+//    heads up and following the ship, two scuttling off; the level's own penguins within ColonyHide m are hidden while the stage plays.
+//  - SNOW: white powder (DustTrails, the level's snow colour) off the wall crest, at the smash, the touchdown and along the skid.
+// EVERYTHING IS A PURE FUNCTION OF THE CLOCK but the one-shot effects, which fire when the clock passes their second going forward.
+// NOTHING SURVIVES THE HAND-BACK: at the hand-back, on a skip or when the scene goes, every object of the stage is destroyed, the level's
+// penguins are shown again and the line's plate goes back to the commander. Built hidden in the level's first frame (under the load tail).
+// SOUNDS: 2D on the stage's own sources: the window's at the voice's gain (sound log source "L10R"), the world's at the world bus, ducked
+// under every line (source "L10B"). Play check: return OpenZ.OzL10BriefingStage.Status();
+// WRITTEN BY READING ONLY: compiled off-line against the project's code, never run in the engine. Remove this line once it runs.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -63,9 +63,9 @@ namespace OpenZ
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
         readonly List<(Renderer r, bool was)> hiddenLevel = new List<(Renderer, bool)>();
         float nextPuff, duck = 1f;
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                           
+        // halos, fire, heat, the thruster lights), the engine glow's flight pulse (OzShuttleLights), the legs folded up under the pods in flight
+        // and dropped for the touchdown (each leg scaled about its pod's underside on its own pivot; the pads' lamps and neon cut onto it)
+
         OzShuttleJets jets; Light[] jetLights; OzShuttleLights shipLights; OzShuttleExhaust shipExhaust; float engPeriod0 = 3.2f; Vector2 engGain0 = new Vector2(1.2f, 2.6f); bool jetsDown;
         readonly List<Transform> legPivots = new List<Transform>(); readonly List<(Renderer src, Renderer dst)> footLamps = new List<(Renderer, Renderer)>();
         MaterialPropertyBlock lampMpb; bool legsWhined, legsLocked;
@@ -239,11 +239,11 @@ namespace OpenZ
             if (LineCrossed(OzL10Briefing.Intercept, forward)) ZodBriefing.L10Burst();
             if (LineCrossed(OzL10Briefing.WindowClose, forward)) ZodBriefing.L10CloseWindow();
             if (OzL10Briefing.Polish28)
-            {                                                                                                                                       
+            {
                 if (LineCrossed(6.12f, forward)) Win("l10_stall_alarm", CutSfx + "l10_stall_alarm", AlarmDb, 1f);
                 return;
             }
-                                                                                        
+            // the cockpit's warning chirp in the gaps of "Pull up" (never under a word)
             if (LineCrossed(6.20f, forward)) Win("l10_pullup_chirp_1", SF + "sd_alarm_klaxon", KlaxonDb, 1.1f, 0.45f);
             if (LineCrossed(7.35f, forward)) Win("l10_pullup_chirp_2", SF + "sd_alarm_klaxon", KlaxonDb, 1.1f, 0.45f);
         }
@@ -282,7 +282,7 @@ namespace OpenZ
             if (Crossed(OzL10Briefing.Touchdown, forward))
             {
                 if (OzL10Briefing.Polish28)
-                {                                                                                                                       
+                {
                     World("l10_crash_impact", CutSfx + "l10_crash_impact", GainCrash, 1f);
                     World("l10_crash_skid", CutSfx + "l10_crash_skid", GainSkid * 1.2f, 1f);
                     SnowBurst(p, Mathf.RoundToInt(16 * SnowK), 5f * 1.7f, 2.2f * 1.9f);
@@ -307,12 +307,12 @@ namespace OpenZ
             if (Crossed(OzL10Briefing.Stop, forward))
             {
                 StopLoop(ref skidLoop, "l10_skid", "the stop");
-                World("l10_stop_hiss", SF + "L16/sd_fire_dying_hiss", GainHiss * 0.45f, 1f);                                                             
+                World("l10_stop_hiss", SF + "L16/sd_fire_dying_hiss", GainHiss * 0.45f, 1f);   // round 3: -7 dB (it masked "Landing" for the recogniser)
                 Vector3 top = mkTop ? mkTop.position : p + Vector3.up * 2.5f;
                 for (int i = 0; i < 5; i++) Puff(top + UnityEngine.Random.insideUnitSphere * 0.8f, Vector3.up * 1.6f, 1.6f, 2.4f, 0.45f, new Color(0.92f, 0.93f, 0.95f));
             }
             if (Crossed(OzL10Briefing.RampOpen, forward))
-            {                                                          
+            {   // "ice!": the rear hatch bangs open in a puff of steam
                 World("l10_ramp_open", A + "Shuttle/shuttle_door_open", GainClank, 1f);
                 World("l10_ramp_clang", SF + "sd_door_heavy_close_a", GainClank, 0.95f, 0.6f);
                 Vector3 rear = p - fwd * OzL10Camera.ShipHalf + Vector3.up * 1.2f;
@@ -438,7 +438,7 @@ namespace OpenZ
             World("l10_smash_rain", SF + "sd_debris_rain_a", GainSmash * 0.7f, 1f);
             Vector3 c = boulder ? boulder.transform.position + Vector3.up * boulderTop * 0.6f : OzL10Briefing.BoulderAt;
             if (OzL10Briefing.Polish28)
-            {                                                                                              
+            {
                 World("l10_smash_metal", CutSfx + "l10_smash_metal", GainSmash, 1f);
                 SnowBurst(c, Mathf.RoundToInt(14 * SnowK), 5f * 1.6f, 2.4f * 1.8f);
                 Vector3 foot = c; foot.y = Ground(c) + 0.5f; SnowBurst(foot, 22, 4f, 3.4f);
@@ -616,8 +616,8 @@ namespace OpenZ
                 float want = p.yaw;
                 if (tw >= look0 - 0.3f) { Vector3 d = sp - pos; d.y = 0f; if (d.sqrMagnitude > 1f) want = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; }
                 if (!(p.scuttle && tw >= 9.75f))
-                {                                                                                                                                    
-                                                                                                                                              
+                {
+                    // penguins stay in profile / three-quarter front with their heads going up at it (the take's own look), never their backs
                     Vector3 tc = OzL10Briefing.PenguinCam - pos; tc.y = 0f;
                     if (tc.sqrMagnitude > 0.01f) { float camYaw = Mathf.Atan2(tc.x, tc.z) * Mathf.Rad2Deg; want = camYaw + Mathf.Clamp(Mathf.DeltaAngle(camYaw, want), -PenFaceMax, PenFaceMax); }
                 }
@@ -658,10 +658,10 @@ namespace OpenZ
             else { foreach (var h in hiddenLevel) if (h.r) h.r.enabled = h.was; hiddenLevel.Clear(); foreach (var w in wreckHid) if (w) w.forceRenderingOff = false; wreckHid.Clear(); levelScanned = false; }
         }
 
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                        
-                                                  
+        /// <summary>Round 4 (critic): the level's small things (units, props: anything under
+        /// 7 m) within OzL10Briefing.WreckClear m of the stop or the boulder are hidden while the stage plays and shown again at the release
+        /// (the hand-back crane has left that corner by then, it is outside the red start camera). The ground, the ice, the rim and the
+        /// buildings are never touched.</summary>
         readonly List<Renderer> wreckHid = new List<Renderer>();
         void HideWreckNeighbours()
         {

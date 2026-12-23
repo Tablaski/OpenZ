@@ -173,8 +173,8 @@ namespace OpenZ
             }
             else if (now >= CampReprimand && now < Order-.06f)
             {
-                                                                          
-                                                                               
+
+
                 float u = Ease(CampReprimand,Order-.06f,now);
                 var eye = GeneralPosition + Vector3.Lerp(new Vector3(.84f,1.86f,-2.04f),new Vector3(.58f,1.89f,-1.92f),u);
                 var at = GeneralPosition + Vector3.Lerp(new Vector3(-.06f,2.185f,-.16f),new Vector3(-.055f,2.228f,-.16f),u);

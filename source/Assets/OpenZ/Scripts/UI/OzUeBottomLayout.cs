@@ -13,15 +13,15 @@ namespace OpenZ
         public override string ToString() => $"{x:0.#},{y:0.#} {w:0.#}x{h:0.#}";
     }
 
-                 
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                         
-                  
-                                                                                           
-                                                                                                                                                         
-                                                                                                                                          
+    /// <summary>
+    /// 1.2 item 6 (UI/OzUeControlsRoot.cs; spec 2.2, 2.3, E021-E049): the bottom band's geometry as pure functions of the canvas size,
+    /// the other panels' insets, the dock's state and the text widths of the game's font (a measure function: text, size in u, tracking
+    /// in em -> width in u), so the counted check can lay it out at every size of spec 2.1 in edit mode (SelfCheck) and a headless test
+    /// can run it without the engine. Every number is prototype C round 2d's (DESIGN_SPEC section 4, measured in the running prototype).
+    /// </summary>
+    // 1.5 ue_bar_r2 (tracker A13): TileBeside, ZoomWidth and the first fit step in LayDock
+    // 1.5 kit ue_bottom_left_r10 (FAILS A36): the zoom control left the bottom band (the BACKGROUND popover's VIEW row: Zoom.inMenu), so LayDock's first
+    // fit step (room for it beside the dock) is gone; the team switch 36 u with 13.5 u labels over a 28 u count row (TeamSegH, CountSegH)
     public static class OzUeBottomLayout
     {
         // ---------------------------------------------------------------------------------------------- the prototype's numbers (u)
@@ -31,10 +31,10 @@ namespace OpenZ
         public const float CellPadCount = 5f;                       // 1.4: X1..X20 fit the team column (the dock keeps its size)
         public const float TabPad = 11f, TabText = 11f, TabTrack = 0.10f;
         public const float TeamText = 11f, TeamTrack = 0.08f;
-                                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                  
+        /// <summary>
+        /// RED / BLUE / NEUTRAL a 36 u well (34 u cells: the old 30 / 28 + 20 %), 13.5 u labels (11 + 23 %), 8 u padding; the count row
+        /// X1..X20 under it a 28 u well (its 11 u labels and its look kept), stretched to the same width; the column of the two centred on the
+        /// dock's plate (2 u free above and below at 72 u), the plate keeps its height.</summary>
         public const float TeamSegH = 36f, TeamBigText = 13.5f, CellPadTeamBig = 8f, CountSegH = 28f;
         public const float TileLabelText = 11f, TileLabelTrack = 0f, TileLabelH = 13f, TileLabelGap = 1f;   // the dock's labels: letter spacing 0 (proto_c .dock .tile .lbl)
         /// <summary>How far a tile's label may reach past its cell on each side (u, at most half the tile gap less 1 u, so two neighbour
@@ -52,7 +52,7 @@ namespace OpenZ
         public const float KeyText = 11f, KeyTrack = 0.1527f, KeyH = 18f, KeyPad = 5f;   // the play button's SPACE cap (letter spacing 1.68 px at 11 px)
         public const float BtnText = 12f, BtnTrack = 0.12f, BtnPad = 10f, SpeedText = 12f, SpeedTrack = 0.10f, SpeedPad = 10f;
         public const float ZoomW = 232f, ZoomH = 30f, ZoomPadL = 8f, ZoomPadR = 3f, ZoomGapIn = 4f, RulerW = 64f, ZoomBtn = 24f, ZoomPctMin = 31.9f;
-        public const float ZoomText = 11f, ZoomTrack = 0.142f;                                                                       
+        public const float ZoomText = 11f, ZoomTrack = 0.142f;     // the ruler's "5 M" and "100 %" (letter spacing 1.56 px at 11 px)
         public const float TileStd = 48f, TileShort = 46f, TileLarge = 56f, TileMin = 36f;
         /// <summary>1.5 ue_bar_r2: the smallest tile the dock takes to leave the zoom control its place beside it (E030). 1.5 has
         /// 10 tiles in VEHICLES (MAMMOTH, BIZON) and in SPECIAL (the seven explosions): at 1920 x 1080 the full 48 u tiles pushed the
@@ -60,15 +60,15 @@ namespace OpenZ
         public const float TileBeside = 40f;
 
         public static readonly string[] TabWords = { "ROBOTS", "VEHICLES", "GUNS", "SPECIAL" };
-        public static readonly string[] CountWords = { "X1", "X3", "X5", "X10", "X20" };                                                      
+        public static readonly string[] CountWords = { "X1", "X3", "X5", "X10", "X20" };
         public static readonly string[] SpeedWords = { "X1", "X2", "X4" };
         public const string PinWord = "PIN", RailWord = "UNITS", RailKey = "P", KeySpace = "SPACE";
         public const string ClearLong = "CLEAR FIELD", ClearShort = "CLEAR", SampleLong = "SAMPLE FIGHT", SampleShort = "SAMPLE", SoundOnWord = "SOUND ON", SoundOffWord = "SOUND OFF";
         public const string PauseWord = "PAUSE", PlayWord = "PLAY";
 
-                                                                             
+        /// <summary>LARGE (spec 2.3): CW >= 2200 and CH >= 1200 u.</summary>
         public static bool Large(float cw, float ch) => cw >= 2200f && ch >= 1200f;
-                                                                                
+        /// <summary>NARROW (spec 2.3): CW &lt; 1500 or CH &lt; 800 u.</summary>
         public static bool Narrow(float cw, float ch) => cw < 1500f || ch < 800f;
 
         /// <summary>What the layout needs to know.</summary>
@@ -210,7 +210,7 @@ namespace OpenZ
             d.platHighTile = new UeBox(d.platMidTile.Right + d.tileGap, palY, d.platHighTile.w, palH);
             x = d.platHighTile.Right + d.sectionGap;
             d.pin = new UeBox(x, top + (d.contentH - PinH) * 0.5f, d.pin.w, PinH);
-                                                                                                 
+            // the rail of the closed dock (E046): "UNITS" + the P key cap, centred at the bottom
             float lw = Wc(i, RailWord, RailText, RailTrack), kw = Math.Max(RailKeyH, W(i, RailKey, KeyText, 0f) + 2f * KeyPad + 2f * Border);
             float rw = 2f * Border + 2f * RailPad + lw + RailGap + kw;
             d.rail = new UeBox((i.cw - rw) * 0.5f, i.ch - Gap - RailH, rw, RailH);
@@ -285,9 +285,9 @@ namespace OpenZ
             float bx = Border + ZoomPadL + RulerW + ZoomGapIn + z.pctW + 2f + ZoomGapIn;
             for (int k = 0; k < 4; k++) z.buttonX[k] = bx + k * (ZoomBtn + ZoomGapIn);
             float w = z.buttonX[3] + ZoomBtn + ZoomPadR + Border;
-                                                                                                                                                         
-                                                                                                                                                 
-                                                                                                                                          
+            // The control is the BACKGROUND popover's VIEW row (UI/OzUeBackdropMenu.cs, UI/OzUeZoomBar.cs) and takes no room
+            // in the bottom band (an empty plate over nothing); the same buttons, the same keys (Home, the wheel, the middle-button turn)
+
             z.inMenu = true; z.low = false; z.stacked = false; z.rowW = w;
             z.plate = new UeBox(0f, 0f, 0f, 0f);
         }

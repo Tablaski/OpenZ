@@ -1,9 +1,9 @@
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                     
-                                                                         
+// 1.2 item 109 (the Unit editor's windows, as a game's menus): the pure plan of the editor's game-style windows (UI/OzUeWindow.cs builds
+// them; UI/OzUeLeave.cs and UI/OzUeDialogs.cs use them): the leave question, the reset confirm, LOAD and SHARE. The game's own confirm
+// look (UI/OzConfirm.cs): the "md" plate with its tab, a small stencil word, a big short title (26 u), at most one short line, one row of
+// big buttons (50 u) with one main button and the keys on their caps (ESC on the safe choice, ENTER on the main one). Nothing of the
+// engine is used here: the off-engine layout model compiles this file alone with UI/OzUePlan.cs and the game font's metrics, and the
+// editor runs the same code with TextMeshPro's widths (OzUeShell.TextW).
 using System;
 using System.Globalization;
 
@@ -119,7 +119,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                        
+        /// <summary>The window in words for the checks: "580 x 188 u: STAY | LEAVE, SAVE &amp; LEAVE (main)".</summary>
         public static string Describe(Win d)
         {
             var s = F(d.w) + " x " + F(d.h) + " u:";

@@ -2,34 +2,34 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                            
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                     
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                
-                                                                                                                                       
-                                                                                                 
-                                                                                                                                      
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                            
-                                                                                               
-               
-                                                                                                
-                  
+    /// <summary>
+    /// Hero legs, part 2 (DV108 hero squads; the heroes play the grunt's clips through the humanoid retarget, see RobotLegIK.Hero.cs).
+    /// <list type="bullet">
+    /// <item><b>Lying on the start-camp lounger</b> (item 196). The sun-lounger lie clip is the grunt's: its feet lie apart in a V at the
+    /// grunt's width, and the posed-legs pass (PosedLegs) bends each knee toward the boot's front captured from the standing boot. On the
+    /// heroes' own bodies (other hip widths, other leg lengths, the lie started at once at the level start) that gave twisted, crossed
+    /// lower legs. While a hero lies (the lounger antic's lying loop) his legs get a pose of their own instead of the clip's: each foot
+    /// straight ahead of its OWN hip joint along the lounger (the legs parallel, nothing crossed), reaching <see cref="HeroLieReach"/> of
+    /// the leg's length (straight, the knee a little up), the heels at the clip's own foot height (the lower legs reach out over the
+    /// lounger's foot end, as the clip's raised boots do: the lounger ends at about the knees), the toes pointing up
+    /// (tilted <see cref="HeroLieToeTilt"/> deg toward the foot end, no twist), each knee bending straight up. The lounger's direction is
+    /// the robot's own front (the antic lays the robot along its bed); the side is the one the clip's feet lie on. Eased in and out over
+    /// <see cref="HeroLieEase"/> s. Every other robot and every other antic: untouched. A/B in Play: <see cref="HeroLie"/>.</item>
+    /// <item><b>Standing antics</b> (item 197, Brad's drink). The drink clip's own legs stand still (both feet
+    /// 0.00 cm per key, the knees at most 0.3 cm, measured on the clip file), so nothing in the clip moves a leg. While a hero plays a
+    /// standing antic whose clip keeps the feet still (<see cref="HeroHoldsFeet"/>: the drink, the phone, the neck stretch, the
+    /// fishing; not the turn or the 360 scan, whose clips turn the hips and step the feet themselves, nor the lounger, which poses its
+    /// own legs), each foot goal is held where it stood when the antic began, position and turn,
+    /// in the robot's own frame (a shove of the whole robot carries both feet): at full weight from the antic's first frame (the held
+    /// goal IS that frame's goal, so nothing jumps), kept through the cross-fade back to the standing idle and <see cref="HeroHoldTail"/> s
+    /// after it, then handed back to the clip over <see cref="HeroHoldOut"/> s (the idle's own stance, where the feet already stand).
+    /// Found: the drink starts from and ends in the standing idle's rifle stance (left foot 0.33 m forward, right 0.21 m back), while the
+    /// drink's own stance is feet side by side; the two cross-fades glided each foot 0.2 to 0.3 m x his size (Brad x 1.46: up to 0.46 m)
+    /// in 0.12 / 0.2 s: the legs jerked twice a drink (measured off the engine: Brad's feet up to 6.4 cm a frame). With the feet held a leg
+    /// only moves as the body above it moves. A/B in Play: <see cref="HeroAnticFeet"/>.</item>
+    /// </list>
+    /// Counters for the Play checks: <see cref="HeroLieFrames"/>, <see cref="HeroHoldFrames"/>.
+    /// </summary>
     public partial class RobotLegIK
     {
         /// <summary>KH2: the hero's own lying legs on the lounger (false: the clip's goals and the boot-front knee plane, as before).</summary>
@@ -69,8 +69,8 @@ namespace OpenZ
             return a != null && !a.Finished && a.Kind == AnticKind.Sunbed && a.Step == "sunbed_lie";
         }
 
-                                                                                                                                              
-                                                                                                                     
+        /// <summary>PosedLegs hook, per foot, right after the clip goal is read: a lying hero's own leg pose replaces the clip goal (eased by
+        /// the lie weight). True while it acts (the knee plane then points up: <see cref="HeroLieKnee"/>).</summary>
         bool HeroLieGoal(int i, ref Vector3 p, ref Quaternion q, Vector3 bodyP, bool enter)
         {
             if (i == 0)

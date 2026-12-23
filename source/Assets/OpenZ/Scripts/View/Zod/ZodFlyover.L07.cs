@@ -1,13 +1,13 @@
 // OpenZ (GPL-3.0) - version 1.3, item 12 part B7: level 7's fly-over shot lists (the full-screen lava flight behind the corner window).
 // L07 = Zod's side, B07 = the blue side. Without them the level would fly the Desert's lists, whose blue shots are absolute Desert
-                                                                                                                                                                    
+// OpenZ (GPL-3.0) - version 1.3, item 12 part B7: level 7's fly-over shot lists (the full-screen lava flight behind the corner window).
 // the blue lists' rule asks, with one allowance: enemy_fort's corner goes up to 10.7 m and red_fort's up to 11.7 m past the map's edge, into the 24 m border band (the tool's limit is 12 m), and the sunrise shot looks at the sun on purpose.
-                                                                                                                                              
+// coordinates. Every shot below was tested off-line at every frame (l07_finish/cutscene/tools/shot_math.py). The corners of the picture land on the map at 16:9, as
 // its target, was 24-43 m; the enemy fort half the picture, was 82-88 %), shot 1 untouched; every frame of them stays within 9.6 m of the map
-                                                                                                                     
-                                                                                                                                           
+// its target, was 24-43 m; the enemy fort half the picture, was 82-88 %), shot 1 untouched; every frame of them stays within 9.6 m of the map
+// edge (open_fixes_2nov/l07_flyby_wide/tools/flyby_math.py: the same pose maths, checked against the recorded clip).
 // target, was 24-30 m; the red fort half the picture, was 82-88 %), the other three blue shots untouched; every frame of it stays within
-                                                                                                                                          
+// 9.6 m of the map edge (open_fixes_2nov/l07_blue_flyby_wide/tools/blue_math.py: the same pose maths, checked against the recorded clip).
 using UnityEngine;
 
 namespace OpenZ
@@ -65,8 +65,8 @@ namespace OpenZ
                 //    south edge stays off the picture) and aimed 2 m higher (aimUp 6: the fort sits under the corner window, not behind it)
                 new ZodCineShotDef { name = "red_fort", subject = ZodCineSubject.Point, seconds = 4.2f, point = new Vector2(84f, -197f), yawA = 288f, yawB = 276f,
                     pitchA = 41f, pitchB = 38f, distA = 114f, distB = 102.6f, fovA = 28f, fovB = 28f, frameYaw = -14f, aimUp = 6f, dip = 0.3f, whoosh = true, cutWord = "where", cutAt = 0, cutCue = 4 },
-                                                                                                                                                      
-                                                                                                                                                                 
+                // 4. our fort from behind, craning up into the start camera. The cut is on "Then" of the level's own scene ("Then walk faster."): its
+                //    "Now" stands right at the start of the cut before this one and would leave the red fort 0.8 s. The shared briefing has no "then": its cue 5
                 new ZodCineShotDef { name = "blue_home", subject = ZodCineSubject.OwnBaseHome, seconds = 2.0f, yawA = 0f, pitchA = 44f, distA = 72f, fovA = 30f, aimUp = 3f,
                     ease = ZodCineEase.InOut, cutWord = "then", cutAt = 0, cutCue = 5 },
             }

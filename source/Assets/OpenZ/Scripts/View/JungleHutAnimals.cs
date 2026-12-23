@@ -5,27 +5,27 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                
-                                                                                               
-                            
-                                                                                                                                
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                      
-                                                                                                                                      
-                   
-               
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                    
-                                                                                                                                       
-                                                                                                                                    
-                  
+    /// <summary>
+    /// Level 16: the animals of the small huts on stilts (16: the robots' shuttle stands in the place of one, the robots' start camp took another). The huts are Z's hut-animal houses (Zod ahutanimal.cpp: on the jungle
+    /// planet an ostrich, a rat or a turtle; 3 to 5 come out of a hut, walk and look round within 7 tiles and go home again). The game
+    /// has none of those models; the desert's hares do the same from their burrows (DesertCritters), so the jungle huts get the
+    /// game's own hare model in a darker jungle-brown coat and the hares' own ways and sounds:
+    /// <list type="bullet">
+    /// <item>Two hares per hut. Now and then one comes out from under the hut (sooner while the camera looks at the hut), sits,
+    /// nibbles, twitches its ears, looks round and hops about within 10 m, and after a while hops home and goes in under the hut.</item>
+    /// <item>A walking robot within 7 m or a moving vehicle within 12 m, a shot passing or a blast makes it sit up, thump and flee in
+    /// quick zigzag hops, home if home is not toward the threat, else away. It comes out only when it is calm round the hut.</item>
+    /// <item>A blast within reach, a shot through it or a moving vehicle running it over: a small puff with fur bits and a pop, gone;
+    /// a new one comes out of the same hut minutes later. A broken hut lets none out any more.</item>
+    /// <item>Sounds: the hares' thump and hop patter (the same events as the desert's). Like the desert's hares they are out by night
+    /// too.</item>
+    /// </list>
+    /// They hop on walkable ground only: map ground or road tiles the rules call free (not water, rock, ruins, trees, buildings),
+    /// never into a parked vehicle or a standing robot. View only: no sim object, no collider, never a target. Pooled and cheap: the
+    /// hidden ones are switched off; a hare off the screen is not posed. Each one has its own seeded random source.
+    /// The lounger set's rule holds for them too (JungleFauna.KeepOut): while the briefing or an ending plays, no hare is drawn at the
+    /// set or in the scene camera's picture; it goes on as before and is drawn again the moment it is outside or the scene is over.
+    /// </summary>
     [DefaultExecutionOrder(76)]
     public sealed class JungleHutAnimals : MonoBehaviour
     {
@@ -38,7 +38,7 @@ namespace OpenZ
         public float roam = 10f, fleeRobot = 7f, fleeVehicle = 12f;
         [Tooltip("seconds a hare stays in (random in range); x 1/3 while the camera looks at its hut")] public Vector2 inside = new Vector2(10f, 35f);
         public Vector2 respawn = new Vector2(100f, 200f);
-                                                                                       
+        /// <summary>Proof: hares out now, came out, went home, fled, killed.</summary>
         public static int Out, CameOut, WentHome, Fled, Killed, KeptOutNow, KeptOutTotal;
 
         ZGame game; Camera cam; RtsCamera rts; Transform root; Material fur; DetailKit.Bits bits; float clock, unitsT; bool subscribed;

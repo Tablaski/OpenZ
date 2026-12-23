@@ -10,26 +10,26 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                            
-                                                                                       
-                                                                                                                                         
-                                                                                           
-                                                     
-                                                                                                                           
-                                                                                                           
-                                                                             
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                    
-                                                                                                                  
-                                                                                
-                                                                                                                                             
-                                                
-                  
+    /// <summary>
+    /// 1.2 item 10 Play proof (UI/OpenZHud.RepairKey.cs: the wrench key over the command bar), menu OpenZ/V1.2/HUD: 10 Wrench Key Proof
+    /// (Editor/OzRepairKeyMenu.cs), on a level with a repair station (16 or 17) in Play. Set-up: the CPU teams removed, the clock held in
+    /// the morning, MINIMAL UI off, TOUCH · GAMEPAD on AUTO, a proof mouse in place of the real one, the normal RTS camera (70 m, no free
+    /// look) on the units. Near the station: a light tank at 40 % (A), a light tank at full health (B) and a grunt squad (G) of the player.
+    ///  N  no own repair station (its zone neutral): A selected, the key stays hidden;
+    ///  S  the station ours: the key pops in over the bar's R key (12 u above the bar, its middle over R's), on no other panel, with the
+    ///     wrench glyph and the touch REPAIR key's tooltip; pointed at, its tooltip shows;
+    ///  U  B alone, B + G: hidden; B + G + A: shown;
+    ///  L  the factory list open: the key beside the list or past its far edge, never on it; the list closed: back over R;
+    ///  M  MINIMAL UI on: gone with the bar; off: back.  H  the HUD hidden: gone; shown: it pops in again.
+    ///  P  the fort's build menu (the lower panels off): gone; closed: back.
+    ///  T  the touch layout (TOUCH ON): hidden while the touch keys (with their own REPAIR key) show; the mouse back on AUTO: back;
+    ///  C  a click on it through the HUD's own pointer path: A gets the R order (UNIT_REPAIR to the station), the key pops out, the repair
+    ///     order cue plays (no refusal blip, no attack cue); A drives onto the pad, is repaired, drives back; the key stays hidden;
+    ///  R  B damaged: the R key (a proof keyboard) gives B the same order to the same station, with the same cue;
+    ///  X  A damaged again (shown), then the station's zone lost: the key goes.
+    /// Counted PASS / FAIL lines and full-screen pictures in <see cref="Folder"/>; the zones and the settings it changed are put back at the
+    /// end (the units it made stay). Test only.
+    /// </summary>
     [DefaultExecutionOrder(1000)]
     public sealed class OzRepairKeyProof : MonoBehaviour
     {
@@ -38,8 +38,8 @@ namespace OpenZ
         /// <summary>The normal RTS camera height of a level start (RtsCamera.height).</summary>
         public const float NormalHeight = 70f;
 
-                                                                                                                                          
-                                           
+        /// <summary>
+        /// player's data folder.</summary>
         public static string Folder()
         {
             var d = new System.IO.DirectoryInfo(Application.dataPath);
@@ -69,7 +69,7 @@ namespace OpenZ
         ZObject st, stFlag, A, B, G, fort;
         RectTransform cmdBar, unitPanel, factoryPanel; HudButton keyR;
         readonly StringBuilder sb = new StringBuilder(); int passes, fails, shots; string dir;
-        readonly List<KeyValuePair<ZObject, Team>> zones = new List<KeyValuePair<ZObject, Team>>();                                                                     
+        readonly List<KeyValuePair<ZObject, Team>> zones = new List<KeyValuePair<ZObject, Team>>();   // the flags whose zone the proof gave away, with the owner before
         bool kept, minimal0; int touch0, help0;
         bool tripWatch; int tripWanted;
         static Mouse proofMouse, realMouse; static Keyboard proofKb, realKb;
@@ -117,7 +117,7 @@ namespace OpenZ
             return o;
         }
 
-                                                                                           
+        // ------------------------------------------------------------------ proof devices
         void MouseOn()
         {
             realMouse = Mouse.current;

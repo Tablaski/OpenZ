@@ -6,27 +6,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                    
-                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                                                                                      
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                       
-                                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                                  
-                                                                                                                                                  
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                               
-                                      
-                  
+    /// <summary>
+    /// Version 1.5 kit fps_shuttle_badges, part 2: nothing of the viewed unit floats round the eye.
+    /// <para>Why the badges floated: the view holds its unit's model off ONLY inside its camera's pictures (fps_view_fix (c): forceRenderingOff set
+    /// at RenderPipelineManager.beginCameraRendering, given back at endCameraRendering). That reaches the renderers the engine culls itself on the
+    /// CPU. Since version 1.3 (item 25 f) the GPU Resident Drawer is on (the URP assets' gpuResidentDrawerMode InstancedDrawing, BatchRendererGroup
+    /// variants kept, OpenZ/TeamLit with its DOTS instancing variant): it draws every mesh renderer that carries NO property block from its own
+    /// instance data, which takes a renderer's changes once a frame before the pictures, so a switch made and undone inside one picture never reaches
+    /// it (OzGrd's note: the drawer never takes a renderer with a property block; units keep their team paint block, so their bodies, weapons and
+    /// kit are held as meant). VeteranMarks' golden chevrons (OZ_VetChevron, two on the shoulder pads of every veteran robot, on its upper-arm
+    /// bones) are made after the team paint and get no block: the view's hold missed exactly them, and with the body held off they hung in the air
+    /// </para>
+    /// <para>The fix: while the view looks out of a robot or the shuttle, each frame before the pictures (OzFpsView.PlaceCamera, LateUpdate 31900,
+    /// after VeteranMarks attached any new chevron in its LateUpdate 40) every mesh renderer of that unit without a property block gets one small
+    /// block with a value no shader reads (<see cref="KeepProperty"/>, the same one OzGrd.KeepCpuCulling writes): the picture is the same, the
+    /// renderer is culled by the engine again, and the view's own per-picture hold takes it like the body. The same for the robots the view holds
+    /// off for being by the eye (a squad mate within 1.5 m). Nothing else changes: the chevrons stay where VeteranMarks put them, on their bones,
+    /// on, drawn in every other camera and between the pictures. Once the view is over (OzFpsView.On false: with kit fps_feel only after its glide
+    /// out) every block this made is taken off again (SetPropertyBlock(null)) if it still holds only this value: the renderer is exactly as it was.
+    /// A block another writer filled meanwhile (the team paint, the dead tint, a camera fade) is left as that writer left it (the unread value
+    /// in it changes nothing).</para>
+    /// </summary>
     public static class OzFpsBadgeHold
     {
         /// <summary>Off = the 1.4 behaviour (the root cause's before / after; the Play check's reproduction row).</summary>
@@ -54,7 +54,7 @@ namespace OpenZ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { On = true; Marks = Releases = KeptForOthers = 0; marked.Clear(); markedSet.Clear(); keep = null; read = null; }
 
-                                                                                                                                                          
+        /// <summary>The units this looks after: a robot (the owner's badges, every robot type) and the shuttle (kit fps_shuttle_badges part 1).</summary>
         public static bool Wants(ZObject u) => u != null && (u.Kind == ZKind.Robot || OzFpsShuttleView.Flies(u));
 
         /// <summary>OzFpsView.PlaceCamera, right after the view renewed its lists (every frame while it is on, and at its entry): the viewed unit's
@@ -89,7 +89,7 @@ namespace OpenZ
         {
             if (!(r is MeshRenderer) || !r || r.HasPropertyBlock()) return;                                        // a renderer with a block is never the drawer's: held as it was
             if (keep == null) { keep = new MaterialPropertyBlock(); keep.SetFloat(KeepId, 1f); }
-            r.SetPropertyBlock(keep);                                                                                                                                                                                                                  
+            r.SetPropertyBlock(keep);                                                                              // review: also again when another writer cleared its block during the view (SetPropertyBlock(null)): it would be the drawer's again
             if (markedSet.Add(r)) { marked.Add(r); Marks++; }
         }
 

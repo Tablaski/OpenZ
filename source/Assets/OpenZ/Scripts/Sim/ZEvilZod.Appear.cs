@@ -2,42 +2,42 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                           
-                                                                                                                                                           
-                            
-                                                                                                                                                                  
-                                                                                                                                                                
-                                                                                                                                                              
-                                                                                                                                                             
-                                                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                                            
-                                                                                                                                                                 
-                                                                                                                                                        
-                                                                                                                                                             
-                                                                                                                                                         
-                                                                                                                                                                              
-                                                                                                                                                                                              
-                                                                                                                                                                  
-                                                                                                                                                            
-                                                                             
-                                                                                                                                                
-                                                                                                                                                                      
-                                                                                                                                                                
-                                                                                                                                                              
-                                                                                                                                                                        
-               
-                                                                                                                                                               
-                                                                                                                                                                
-                                                                        
-                  
+
+    /// <summary>
+    /// and the testing panel; this file adds the two moments he enters a level of the campaign (L02, L07, L16, L17). His rules, row and look stay DV161's.
+    /// <list type="bullet">
+    /// <item><b>Row 58, the retry help.</b> A human playing BLUE who lost and pressed REPLAY or RETRY on the lose screen starts that run with EvilZod in front of
+    /// the blue fort, near its doors, on a free spot (<see cref="ZWorld.EvilGuardSpot"/>), as one of his own units: he takes the player's orders like any unit.
+    /// The flag is part of the match setup: View/ZGame.cs calls <see cref="ZWorld.AddEvilRetryHelp"/> right after the world is made (as the head start), from
+    /// the lose screen's one-shot flag (UI/OzUi.cs OzScenes). Not on a red player's retry, a normal start, after a win or a draw, in the Unit editor.</item>
+    /// <item><b></b><see cref="ZEvilAppear.LastDefenseTicks"/>
+    /// checked once a second, when blue owns no sector but its fort's own, the blue fort sends EvilZod out of its doors, once a game
+    /// (<see cref="ZWorld.EvilGuardUsed"/>): made at the fort's creation point, he walks the fort's normal exit (Zod's exit move, DV66's free cell when the
+    /// door is taken), then to his guard spot. The fort's door opens and closes and the roll-out sounds as for any unit it builds (UnitBuilt); the view says one
+    /// of his own lines (<see cref="ZEventType.EvilGuardOut"/>). A dead EvilZod is never replaced. No spot free in that second: the next second.</item>
+    /// <item><b>The guard.</b> <see cref="ZObject.EvilGuarding"/>: he holds his spot with DV68's HOLD POSITION (no chase, no auto-grab of flags, vehicles or
+    /// crates, no help call), fires at whatever comes into his range (the passive engage, his own DV161 shot), may step up to <see cref="ZEvilAppear.StepPx"/> px
+    /// from his spot toward an enemy just out of range when that step gives him a clear shot, and walks back to it (arriving from behind, so he faces out of the door again).
+    /// Walled in short of his spot by his own team's robots (they do not step aside for a robot), he takes the place he stands on when it is outside every exit lane. No command reaches him:
+    /// ZWorld.SendWaypoints refuses him (the computer's orders, a strike group's, a defend order's, the fort storm's), and the computer's planners leave him out.
+    /// He never captures (his spot is <see cref="ZEvilAppear.FlagPx"/> px from every flag, his steps shorter), never boards (no order, no auto-enter, DV161
+    /// lets him into nothing but his own crewed shuttle by an order).</item>
+    /// <item><b>The spot.</b> In front of the fort's exit point along its door axis (<see cref="ZEvilAppear.SpotOutPx"/>) and to the side of it
+    /// (<see cref="ZEvilAppear.SpotSidePx"/>, the side toward the enemy fort): the nearest free tile centre to that point. Free = robot-walkable dry tiles all round,
+    /// no lava, outside every building's exit lane (+ his body), in front of the gate and within <see cref="ZEvilAppear.NearDoorPx"/> px of the exit point, the
+    /// exit point's robot region, <see cref="ZEvilAppear.RoomPx"/> px clear of every object's box, 3 m from a standing shuttle and off its ramp lane, off the
+    /// drawn props the rules know (ParkingKeepOut). Computed when he is made, from the objects of that tick. Vehicles and robots still leave and enter the fort.</item>
+    /// </list>
+    /// Determinism: sim ticks only (TickIndex, the zones' owners of the rules), integer px, object order, no random draw; the retry flag comes in at the level
+    /// start. Off: <see cref="ZWorld.EvilLastDefenseTeam"/> stays Neutral and AddEvilRetryHelp is not called (every bot match, headless check, the Unit editor,
+    /// 'Zod exact'): no line of this file changes a world, bit for bit.
+    /// </summary>
     public static class ZEvilAppear
     {
-                                                                                                                                                
+        /// <summary><see cref="CheckTicks"/></summary>
         public const long LastDefenseTicks = 60000;
         public const int CheckTicks = 100;
-                                                                                                                                                                                                   
+        /// <summary>The ideal spot: out from the fort's exit point along the door axis, and to the side toward the enemy fort (px). The other side costs <see cref="OtherSidePx"/> more.</summary>
         public const int SpotOutPx = 32, SpotSidePx = 72, OtherSidePx = 48;
         /// <summary>Tiles searched round each ideal point.</summary>
         public const int SearchTiles = 7;
@@ -94,22 +94,24 @@ namespace OpenZ.Sim
         /// <summary>ZWorld.Tick hook, before the objects: row 59's once-a-game check, every second from 10:00. The first line returns in every world without a last-defense team.</summary>
         void EvilLastDefenseTick()
         {
-            if (EvilLastDefenseTeam == Team.Neutral || EvilGuardUsed || GameOver || !EvilZodDeviation) return;
+            if (EvilLastDefenseTeam == Team.Neutral || EvilGuardUsed || GameOver || !EvilFortDefenseEnabled) return;
             if (TickIndex < ZEvilAppear.LastDefenseTicks || TickIndex % ZEvilAppear.CheckTicks != 0) return;
             if (!EvilLastDefenseDue(EvilLastDefenseTeam, out var fort)) return;
             if (EvilGuardComesOut(fort) == null) EvilGuardSpotWaits++;
         }
 
-                                                                                                                                                                         
-                                                                                                                                                                                   
+        /// <summary>BuildingCreateUnit's robot branch for him (ZWorld.Rules.cs; ZWorld.L17Crews.cs CrewOut): out of the fort's door to its exit point, then to his spot;
+        /// Created + UnitBuilt as for any unit the fort sends out (the door, the roll-out), and EvilGuardOut (his line). No build list, no unit cap, no computer's note.</summary>
         ZObject EvilGuardComesOut(ZObject fort)
         {
+            if (OpenZFortDefense != true && !DuelAllowsUnit(ZEvilZod.Type)) return null;
             if (!fort.GetCreationPoint(out int cx, out int cy) || !fort.GetCreationMovePoint(out int ex, out int ey)) return null;
             if (!EvilGuardSpot(fort, null, out int gx, out int gy)) return null;
             EvilDoorAxis(fort, out double ux, out double uy, out _);
             var u = CreateRobotGroup(ZEvilZod.Type, cx, cy, fort.Owner, 1);
             u.SetCords(cx - (u.WidthPix >> 1), cy - (u.HeightPix >> 1));
             AddExitWaypoints(fort, u, cx, cy, ex, ey);                                               // Zod's exit move; DV66: a taken exit -> the nearest free exit cell (ZWorld.ExitLanes.cs)
+            u.IsEvilZod = true;
             u.EvilGuardBegin(gx, gy, (int)Math.Round(gx - ux * ZEvilAppear.ApproachPx), (int)Math.Round(gy - uy * ZEvilAppear.ApproachPx));
             EvilGuardUsed = true; EvilGuardOutTick = TickIndex; EvilGuardId = u.Id;
             Emit(ZEventType.Created, u, fort);
@@ -122,10 +124,12 @@ namespace OpenZ.Sim
         /// Null = DV161 off, no fort, no free spot.</summary>
         public ZObject AddEvilRetryHelp(Team team)
         {
-            if (!EvilZodDeviation || team == Team.Neutral || EvilRetryId >= 0) return null;
+            if (!EvilFortDefenseEnabled || team == Team.Neutral || EvilRetryId >= 0 ||
+                OpenZFortDefense != true && !DuelAllowsUnit(ZEvilZod.Type)) return null;
             var fort = EvilFort(team);
             if (fort == null || !EvilGuardSpot(fort, null, out int gx, out int gy)) return null;
             var u = CreateRobotGroup(ZEvilZod.Type, gx - 8, gy - 8, team, 1);
+            u.IsEvilZod = true;
             EvilRetryId = u.Id;
             return u;
         }
@@ -151,8 +155,8 @@ namespace OpenZ.Sim
             side = s < 0 ? -1 : 1;
         }
 
-                                                                                                                                                                
-                                                                                                                                                                        
+        /// <summary>DV165: the guard spot of a fort (centre px): the nearest free tile centre to the ideal point on the side toward the enemy, the other side's
+        /// ideal point at <see cref="ZEvilAppear.OtherSidePx"/> more. self = the robot that will stand there (left out of the room check). False = none free.</summary>
         public bool EvilGuardSpot(ZObject fort, ZObject self, out int sx, out int sy)
         {
             sx = sy = 0;
@@ -186,7 +190,7 @@ namespace OpenZ.Sim
             return c != ZClass.Water && c != ZClass.DeepWater;
         }
 
-                                                                                                                                   
+        /// <summary>One candidate spot (see <see cref="EvilGuardSpot"/>): the rules of the class summary, in that order.</summary>
         bool EvilSpotFree(ZObject self, int x, int y, int ex, int ey, double ux, double uy)
         {
             int tx = x >> 4, ty = y >> 4;
@@ -312,9 +316,9 @@ namespace OpenZ.Sim
             if (i == 0) { StopMove(); lastWp = ZWaypoint.Cleared; }
         }
 
-                                                                                                                                                                      
-                                                                                                                                                                        
-                                                                                                                            
+        /// <summary>Row 82 (3 Nov): a traffic helper's move (step aside, back off, regroup, bay) that would end farther from his spot than StepPx and farther than he
+        /// stands now: he does not take it, so the gate's traffic never pushes him off his ground while he fights in range (the guard's walk home waits for the fight).
+        /// Shorter steps aside, and any that bring him nearer his spot, stay. Not while he walks out of the fort.</summary>
         bool EvilGuardFar(ZWaypoint w) => !EvilGuardWalkingOut && ZPathing.BridgeHelperRef(w.refId)
             && Dist(w.x, w.y, EvilGuardX, EvilGuardY) > Math.Max(ZEvilAppear.StepPx, Dist(CenterX, CenterY, EvilGuardX, EvilGuardY));
 
@@ -387,11 +391,11 @@ namespace OpenZ.Sim
         /// <summary>Checks: walks out of the fort that an enemy in his range cut short (1.3 final).</summary>
         public int EvilGuardFights { get; private set; }
 
-                                                                                                                                                                    
-                                                                                                                                                                   
-                                                                                                                                                                 
-                                                                                                                                                               
-                                                                                                                                    
+        /// <summary>
+        /// On his walk out, once the door's exit move is
+        /// behind him (only his own guard walks left) and he stands outside every exit lane (the doors stay free): an enemy he may attack, inside his range from
+        /// where he stands, with no barrier and (line of sight on) a clear line, ends the walk out. The guard's own rule then stops him and the passive engage
+        /// fires; when nothing is left in range he walks to his spot as before. Integer px, object order, no random draw.</summary>
         bool EvilGuardFightOnTheWay()
         {
             foreach (var w in Waypoints) if (w.refId != ZEvilAppear.RefGuard) return false;       // still on Zod's exit move out of the door (or a traffic step aside)

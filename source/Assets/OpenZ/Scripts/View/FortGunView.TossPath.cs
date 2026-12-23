@@ -1,22 +1,22 @@
-                                                                                                                                                                 
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                                  
-                                                                                                    
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                        
-                  
+
+    /// <summary>
+    /// The thrown fort cannon (StartToss, UpdateToss) spun about its seeded axis and, from 60 % of its flight on, was turned toward its landing
+    /// pose by Slerp(spin, tossEndRot, w^2). The spin went on while that blend grew, so in almost every flight the spin passed the far side of
+    /// the landing pose and the shortest way flipped: the cannon jumped up to 176 degrees in one frame 0.1-1 s before it hit (the blurred ball on
+    /// <see cref="TossPathOn"/>: the same spin, carried by ONE fixed correction that grows smoothly over the whole flight: rotation =
+    /// Slerp(identity, fix, SmoothStep(k)) x spin, fix = the turn that takes the spin's own end onto tossEndRot. Both ends of the correction
+    /// are fixed, so it can never flip; it adds at most a few degrees a frame; on the landing frame the cannon is exactly in tossEndRot (the
+    /// pose the rules' heavy fall, the trees under it and the break-up's plates are worked out for) and it still turns at the spin's full rate
+    /// as it hits (item 172). Its arc ends where its real lowest vertex lies <see cref="LandClear"/> over the ground (OzHeavyLanding.AimGap):
+    /// the break-up's pieces start exactly where the cannon is drawn and none is lifted out of the ground on the landing frame (the whole
+    /// cannon was lifted up to 0.2 m in one frame there, more with its neck under it). The landing spot (x, z), the flight time, the apex and
+    /// tossEndRot are as before; over open water only the turn changes. View only. Off = the flight as before this kit.
+    /// </summary>
     public partial class FortGunView
     {
         public static bool TossPathOn = true;

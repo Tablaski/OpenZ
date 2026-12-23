@@ -21,7 +21,7 @@ namespace OpenZ
             catch (Exception) { return false; }
         }
 #endif
-                                                                       
+
         internal static string Videos(string home, string config)
         {
             if (string.IsNullOrEmpty(home) || !home.StartsWith("/",StringComparison.Ordinal)) return null;

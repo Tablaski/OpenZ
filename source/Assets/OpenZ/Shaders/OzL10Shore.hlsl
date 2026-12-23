@@ -1,16 +1,16 @@
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                          
-                                                                     
-  
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                   
-                                                                                                                              
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                         
-                                                                     
+// OpenZ (GPL-3.0)
+// Included by OpenZ/WaterV4 right
+// after OzL10Ice.hlsl; everything here is under the material keyword _WATER_L10_ICE (level 10's water only) and behind one global weight,
+// so every other level's water compiles and draws exactly as before.
+//
+// What was wrong (seen in the editor, layer by layer): level 10's open water took its colour and its opacity from the REAL depth of whatever
+// lay under it (the map ground's sunk part with its stepped hole border, the river bed's stepped top strip, level 2's bed map), so each of
+// those meshes drew its own cell outline in the water as a second, stepped line along every shore.
+// The cure: the open water of the map reads ONE smooth picture, the same one that cuts the snow ground (L10_shore_s16, global
+// _OzL10ShoreS16: R = 0.5 + d / 8 m, + land): it is opaque from the line outward (nothing under it can show), its colour runs from the
+// shallow stop at the line to the deep stop _OzL10ShoreWater.z metres out, with a narrow pale rim at the line. Under intact ford ice the
+// weight is 0: the ice reads the water under it exactly as before (kit l10_ford_fx's look is untouched); a broken hole is open water and
+// takes the deep colour (the ford lanes lie far out in the picture).
 #ifndef OZ_L10_SHORE_INCLUDED
 #define OZ_L10_SHORE_INCLUDED
 

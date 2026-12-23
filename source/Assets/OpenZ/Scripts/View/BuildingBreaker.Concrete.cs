@@ -4,14 +4,14 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                              
-                  
+
+    /// <summary>
+    /// The fort's big flying parts are no longer the cut-off shell of the model (thin double-sided
+    /// walls on a jagged cut = torn cardboard) but closed, thick, chunky concrete: each part becomes a block / slab of the part's size
+    /// (the thin axis raised to at least 0.8 m), with chipped bevelled edges, a craggy fracture face at one end and a rougher top,
+    /// flat-shaded low-poly facets in the fort's light concrete (a few tones, lightly scorched) and 2-4 bent rebar stubs sticking out of
+    /// the fracture face. Heavy physics and the concrete thud stay (BuildingBreaker.Ruin: mass x3, low bounce, quick settle).
+    /// </summary>
     public partial class BuildingBreaker
     {
         public static bool ConcreteParts = true, ConcreteAllBuildings = true;   // first Play check: the nuke also broke the factory / radar next to the fort into the old torn shells
@@ -27,7 +27,7 @@ namespace OpenZ
             float midD = sz.x + sz.y + sz.z - minD - maxD;
             float thick = Mathf.Max(minD, ConcreteMinThick, 0.35f * midD);
             for (int a = 0; a < 3; a++) if (Mathf.Approximately(sz[a], minD)) { sz[a] = thick; break; }
-                                                                                                                                          
+
             // library (task_fort_debris_v2) is in, no block is larger than ConcreteMaxSize (2.5 m) and every axis gets its own random
             // 0.55-1.0 size, so no two blocks match
             var szr = new System.Random(seed * 7919 + 13);

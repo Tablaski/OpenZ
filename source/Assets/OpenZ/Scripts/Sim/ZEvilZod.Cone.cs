@@ -3,26 +3,26 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                                   
-                                                                                                                                                                  
-                                                                                 
-                            
-                                                                                                                                                                     
-                                                                                                                                                                         
-                                                                                                                                                                             
-                                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                                                  
-                                                                                                            
-                                                                                                                                                                          
-                                                                                                                     
-                                                                                                                                                                 
-                                                                                                                                                   
-               
-                                                                                                                                                                   
-                                                                                
-                  
+
+    /// <summary>
+    /// DV161's shot hit its one target. Now the same shot also hits every other
+    /// enemy robot inside the cone its pellets fly in, each by its own distance:
+    /// <list type="bullet">
+    /// <item>The cone: from his centre along the line to the aimed target's centre, the half angle of the view's pellet cone (OzEvilZodFx.ConeDeg 9 deg, a dash shot
+    /// DashConeDeg 6 deg; as tan x 1000: <see cref="ZEvilCone.TanPermille"/>, <see cref="ZEvilCone.DashTanPermille"/>). A robot is in it when it stands ahead of him and
+    /// its body (the traffic rules' radius) reaches the cone: its distance from the aim line at most its distance along the line x tan + its radius. Whole px, longs.</item>
+    /// <item>The reach: his shot range and line rules, as for any target of his (WithinAttackRadius: range, Zod's barriers, DV23's line), and no farther than
+    /// <see cref="ZEvilCone.PastPx"/> behind the aimed target's distance: the view's pellets fly at most 8 m past their aim point.</item>
+    /// <item>The damage: the single-target rule at that robot's own distance (ZEvilZod.Hit, the range falloff: any robot within 64 px dies, 900 HP at his range).
+    /// A dash shot's full number stays on the target it dashed at; the cone takes its distance rule.</item>
+    /// <item>Who: enemy robots on the ground only (not the aimed target, not his team, not a neutral, not one still getting out of a shuttle or an APC: CanAttackObject).
+    /// Vehicles, guns and buildings take nothing more than today. A shot at a shuttle in the air has no cone.</item>
+    /// <item>Each hit: its HP, the hit time, an <see cref="ZEventType.EvilConeHit"/> for the view, then the death relay with him as the killer (the kill credit,
+    /// DV12) and the squad's help call (DV53), as the mech's hand gun does (ZObject.MechHandGun.cs). Object order; no random draw anywhere.</item>
+    /// </list>
+    /// Switch <see cref="ZWorld.EvilConeDeviation"/>: on by default (the game never sets it; it does something only where an EvilZod fires, and DV161 has him only
+    /// outside 'Zod exact'); off = his shot is DV161's single hit, bit for bit.
+    /// </summary>
     public static class ZEvilCone
     {
         /// <summary>The cone's half angle as tan x 1000: the view's pellet cone, OzEvilZodFx.ConeDeg 9 deg (tan 0.1584) and DashConeDeg 6 deg (tan 0.1051).</summary>
@@ -72,7 +72,7 @@ namespace OpenZ.Sim
             {
                 if (o.Destroyed) continue;
                 int od = (int)DistanceFrom(o), hp0 = o.Health;
-                o.DamageHealth(ZEvilZod.Hit(o, od, AttackRadius, false));
+                o.DamageHealth(ZEvilZod.Hit(o, od, AttackRadius, false), Id);
                 o.LastEnemyHit = time;
                 bool killed = o.Destroyed;
                 EvilConeHits++; World.EvilConeHits++;

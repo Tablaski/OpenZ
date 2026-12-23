@@ -3,16 +3,16 @@ using System.IO;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                             
-                                                                                                                                    
-                                                                                 
-                                                                                                                                 
-                                                                                                                        
-                                                                                                                    
-                                                                                                                               
-                  
+
+    /// <summary>
+    /// the scripting define OZ_RELEASE (BuildPlayerOptions.extraScriptingDefines: build only, never written into the project
+    /// settings), and every dev path is compiled out with it: the -ozdev take flags (-cap72, -ozend, -ozfast, -ozautopilot) and the
+    /// Ctrl+Alt+W / L ending keys (GameBoot.DevArg), the capture kit (-showcase,
+    /// -demo, -cinematic, -maptop, -level, Ctrl+Shift+F12 and its F7-F11 keys), the -take session (OzSettings, HeatGuardRuntime)
+    /// and the -audiometer / -audioprobe meters. The editor and the normal "OpenZ/Build Windows" exes keep all of them.
+    /// The testing overlay on P (OzCheatSpawner) is NOT compiled out: it stays in the release exe for every player.
+    /// DevRoot replaces the absolute job-root paths the proof scripts had hard-coded (they were compiled into the player dll).
+    /// </summary>
     public static class OzRelease
     {
 #if OZ_RELEASE
@@ -20,13 +20,13 @@ namespace OpenZ
 #else
         public const bool On = false;
 #endif
-                                                                                                                                      
+        /// <summary>On as a non-constant read: the dev gates use this, so no "unreachable code" warnings in either flavour.</summary>
         public static bool IsRelease => On;
         static string devRoot;
 
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                          
+        /// <summary>
+        /// in: editor = three levels above the project folder (the editor's working directory), a dev exe = two levels above the exe
+        /// folder (builds\&lt;name&gt;\OpenZ.exe), the release exe = a temp folder (its proof hooks never run).</summary>
         public static string DevRoot
         {
             get
@@ -52,7 +52,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                          
+        /// <summary></summary>
 #if OZ_RELEASE
         public static string Milestones(string sub) => DevRoot + "/checks/" + sub;
 #else
@@ -70,13 +70,13 @@ namespace OpenZ
         public const string Product = "OpenZ";
         public const string Number = "1.7";
 
-                                                                                               
+        /// <summary>"1.0_20261006": folder / file safe (release\OpenZ_1.0_20261006).</summary>
         public static string Tag(DateTime d) => Number + "_" + d.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
 
-                                                        
+        /// <summary>"OpenZ 1.0 (6 Oct 2026)".</summary>
         public static string Display(DateTime d) => Product + " " + Number + " (" + d.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) + ")";
 
-                                                                                                                                        
+        /// <summary>The running build's version text: "OpenZ 1.0 (6 Oct 2026)" in a release exe, "OpenZ 1.0 (dev)" elsewhere.</summary>
         public static string Current
         {
             get
@@ -90,11 +90,11 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                
-                                                                                                                                
-                                                                                                                               
-                                                                                                                                     
-                                                                                                     
+
+
+        // The menu label R<build>.<DDMM>. <build> = a 5-digit
+        // TextAsset Resources/OpenZ/Menu/build_info.json, stamped by OzBuildStampHook (Editor) before every player build. The editor
+        // shows the stored build number with today's DDMM. No plain date text anywhere in the label.
         [Serializable] sealed class BuildInfo { public int build = 61320; public string ddmm = ""; }
         static BuildInfo info;
         public const string BuildInfoResource = "OpenZ/Menu/build_info";
@@ -115,10 +115,10 @@ namespace OpenZ
             }
         }
 
-                                                                                            
+        /// <summary>The build number (5 digits) of the last stamped player build.</summary>
         public static int Build => Info.build;
 
-                                                                                                                      
+        /// <summary>"R61321.0610": the main menu's version label (editor: the stored build + today's DDMM).</summary>
         public static string Label
         {
             get
@@ -132,7 +132,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                      
+        /// <summary>Editor: forget the cached build info (after the stamp hook rewrote it).</summary>
         public static void ResetInfo() { info = null; }
     }
 }

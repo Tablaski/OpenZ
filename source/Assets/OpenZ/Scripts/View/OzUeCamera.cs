@@ -4,31 +4,31 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                             
-                                                       
-                                                                                                                                          
-                                                                                           
-                                                                                                                     
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                
-                                                                                                                
-                                                                                                                                 
-                                                                                                                                             
-                                                  
-                  
+    /// <summary>
+    /// 1.2 item 6 (View/OzUnitEditor.cs; owner 6k; spec 9.6, E030-E036, E214, E215): the Unit editor's camera on top of the game's RTS
+    /// camera. The RTS camera keeps its own controls (W A S D, arrows, the wheel's zoom, the middle button's free look, which the playground
+    /// switches on); this adds what the prototype had:
+    ///  - the view's centre is the middle of the FREE field (left of the stats box, above the bottom band), not the window's middle: when
+    ///    a panel opens or closes the floor point there glides (180 ms) to the new middle;
+    ///  - the middle button turns and tilts round that point (tilt held at 40 .. 66 degrees, the prototype's range);
+    ///  - the wheel zooms TO THE CURSOR (the floor point under it stays under it; the zoom buttons zoom about the free field's middle);
+    ///  - RIGHT-DRAG SCROLL follows Options > Game:
+    ///    a drag moves the view and its release gives no order. With the option off, the right button only orders. The
+    ///    view moves with W A S D, the arrows, the screen edge, the wheel, the middle button, the compass and the zoom buttons;
+    ///  - Fit (Home), CentreOn, the compass's glide home, a double-click on empty floor centres the view there.
+    /// Every move is the RTS camera's own focus shifted after its Update and placed again (RtsCamera.Place), so its limits stay.
+    /// Runs at -30: after the HUD (-45, PointerOverUi of this frame), before PlayerInput (0) and the RTS camera (0); the anchors are applied
+    /// in LateUpdate, after the RTS camera moved.
+    /// </summary>
     [DefaultExecutionOrder(-30)]
     public sealed class OzUeCamera : MonoBehaviour
     {
         public static OzUeCamera I { get; private set; }
-                                                                                                                                  
+        /// <summary>The tilt range of the free look in the playground (spec 9.6; the game's free look allows 25 .. 89).</summary>
         public const float TiltMin = 40f, TiltMax = 66f;
-                                                                                                                          
+        /// <summary>Right-button travel (canvas units) after which the press is a pan, not an order (spec 9.6).</summary>
         public const float DragUnits = 4f;
-                                                                                                  
+        /// <summary>The free field's middle glides this long to a new place (spec 9.6).</summary>
         public const float CentreGlide = 0.18f;
         /// <summary>Checks: right-drag pans, wheel zooms to the cursor, fits, centre glides, compass glides since the editor opened.</summary>
         public static int Pans, CursorZooms, Fits, Glides, Homes;
@@ -67,7 +67,7 @@ namespace OpenZ
 
         void OnDestroy() { if (I == this) I = null; }
 
-                                                                                                            
+        /// <summary>The camera's height at the start (the 100 % of the zoom read-out, spec E032).</summary>
         public float StartHeight => startHeight;
         /// <summary>The view is turned or tilted (the compass shows it, E036).</summary>
         public bool Turned => rts && rts.UeTurned;
@@ -89,11 +89,12 @@ namespace OpenZ
             targetBefore = rts.UeTargetHeight;
             zoomMine = false;
 
-                                                                                                                                      
+
             if (m != null)
             {
                 dragging = false;
-                if (OzUeHooks.RightDragged) OzUeHooks.RightDragged = false;
+                OzUeHooks.RightDragged = OzRightDrag.Scrolling(m);
+                if (OzUeHooks.RightDragged) { zoomOn = glideOn = moveOn = false; }
 
                 // the middle button turns round the free field's middle (the RTS camera turns, LateUpdate keeps that point there)
                 if (m.middleButton.wasPressedThisFrame) { turnOn = FreeCentreGround(out turnWorld); glideOn = false; }
@@ -147,7 +148,7 @@ namespace OpenZ
             }
             if (zoomOn && Mathf.Abs(rts.height - rts.UeTargetHeight) < 0.01f) zoomOn = false;
 
-                                                                                                                                          
+            // the start view (spec 9.6): once the panels have reported their insets, the floor's centre stands in the free field's middle
             if (!startPlaced && OzUnitEditor.UiBuilt)
             {
                 startPlaced = true; lastCentre = centre;

@@ -1,4 +1,4 @@
-                                                                                                                            
+
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,14 +11,14 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                                
-                                                                                                                          
-                                     
-                                                                                                                      
-                                                                                                                               
-                                                                                            
-                  
+
+
+    /// <summary>
+    /// a Check and a rollback to v3.
+    /// Only M_Water (L02 river + bridge spans) changes; M_Water_Harbour (L17, approved muddy olive) is never touched.
+    /// The choice is stored in the project (Materials/Env/WaterV4/water_v4_choice.txt) so OpenZSetup / the Water v3 menus keep
+    /// it (OpenZWaterV3.ApplyPreset asks <see cref="Installed"/> first, see related_fixes).
+    /// </summary>
     public static class OpenZWaterV4
     {
         const string MatEnv = "Assets/OpenZ/Materials/Env";
@@ -33,7 +33,7 @@ namespace OpenZ.EditorTools
         const string WetShaderName = "OpenZ/WaterV4Wet";
         const string WetMatPath = VarDir + "/M_Water_L02_v4_Wet.mat";
         const string WetMeshPath = "Assets/OpenZ/Models/Generated/L02_ShoreWetBand.asset";
-        const string WetObjName = "L02_ShoreWetBand";                                                                                                                                                    
+        const string WetObjName = "L02_ShoreWetBand";   // never "WAT_": ZoneMarkers, OpenZWading, FX, scorch decals and AmbientLife take the water level as the max bounds.min.y of every WAT_* renderer
         const string L02Scene = "L02_Desert";
         const float WetCell = 0.5f;          // proxy mesh cell (m)
         const float WetLift = 0.62f;         // proxy plane above the water (the bank top is +0.35): a coverage proxy only
@@ -94,10 +94,10 @@ namespace OpenZ.EditorTools
         /// <summary>True once v4 was applied and not rolled back (the choice file names a variant) and the shader exists.</summary>
         public static bool Installed => Shader.Find(ShaderName) != null && "AB".Contains(Choice()) && Choice().Length == 1;
 
-                                                                                                                                    
+        /// <summary>The chosen L02 variant ("A" default or "B" deeper), "v3" after a rollback, "" before the first Apply.</summary>
         public static string Choice() => File.Exists(ChoiceFile) ? File.ReadAllText(ChoiceFile).Trim() : "";
 
-                                                                                                                             
+        /// <summary>Writes the chosen v4 variant into an L02 water material (shader, textures, keywords, numbers).</summary>
         public static void ApplyL02(Material m)
         {
             ApplyVariant(m, Installed ? Choice() : "A");
@@ -468,10 +468,10 @@ namespace OpenZ.EditorTools
             V(m, "_BedEncode", 1.2f, -2f, 6f, -1.6f);
             V(m, "_BedEncodeY", 2.2f, 0f, 0f, 0f);
             V(m, "_BedRect", -24f, -204f, 192f, 228f);
-                                                                                                                               
+            // (this method): the numbers live here and in presets/water_v4_presets.json, never only on the material.
             // (x0.81) was softened by hand at 00:10 and silently put back at 00:29 by Water corners 1 Fix -> 3 Wet sand band
             // (this method): the numbers live here and in presets/water_v4_presets.json, never only on the material.
-            C(m, "_WetColor", 0.99f, 0.985f, 0.975f, 1f);                                                                                                
+            C(m, "_WetColor", 0.99f, 0.985f, 0.975f, 1f);
             F(m, "_WetLap", 0.35f);
             F(m, "_WetMaxHeight", 0.6f);
             F(m, "_WetWidth", 0.5f);
@@ -578,8 +578,8 @@ namespace OpenZ.EditorTools
             var h = AssetDatabase.LoadAssetAtPath<Material>($"{MatEnv}/M_Water_Harbour.mat");
             Line(h != null && h.shader != null && h.shader != sh, $"L17 M_Water_Harbour untouched (shader {(h && h.shader ? h.shader.name : "?")}, approved olive)");
 
-                                                                                                                                  
-                                                                                                                              
+            // bed map vs the open L02 scene: the map was baked from the carved TER meshes (make_bed_map.py); the rendered terrain
+            // heights under the water and the river meshes must line up with it, else re-run make_bed_map.py after a re-carve
             var ters = Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None).Where(f => (f.name == "TER_RiverBed" || f.name == "TER_Ground") && f.sharedMesh && f.sharedMesh.isReadable).ToArray();
             var wats = Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None).Where(f => f.name.StartsWith("WAT_") && f.sharedMesh && f.GetComponent<Renderer>() && f.GetComponent<Renderer>().sharedMaterial == m).ToArray();
             if (ters.Length > 0 && File.Exists(BedMapTex) && m != null)

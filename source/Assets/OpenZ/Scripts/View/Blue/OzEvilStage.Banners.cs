@@ -1,6 +1,6 @@
-                                                                                                                      
+
 // Like on his poster: tall red banners with a white star, blue banners with the poster's own winged eagle-and-star emblem (cropped
-                                                                                                                                      
+// Like on his poster: tall red banners with a white star, blue banners with the poster's own winged eagle-and-star emblem (cropped
 // the doors and in the alcove, hanging from rods on the walls behind the robots in every HQ framing. Each banner is a small cloth
 // mesh (3 x 13 vertices) whose rows below the rod sway and ripple on the scene clock, gently (ClothAmp at the hem; CALM SCREEN keeps
 // 30 %). The material is the stage's cutout, both faces drawn, so the cloth reads from any side.

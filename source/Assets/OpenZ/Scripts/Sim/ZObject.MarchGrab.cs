@@ -3,25 +3,25 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                                                  
-                                                                                                                                          
-                                                                                                                                         
-                               
-                                                                                                                                            
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                     
-                  
+    /// <summary>
+    /// OpenZ deviation DV203 "march grabs" (1.5, kit march_grab_r3; human teams, like DV84). While a robot squad walks the player's plain
+    /// move (the attack-move, not a retreat), its leader looks every half second (DV84's beat, ZObject.GrabCertain.cs GrabOnTheWay):
+    /// <para>(1) a flag that is not its team's within Zod's own auto_grab_flag_distance (220 px) of ANY member of the squad, or (2) an EMPTY gun
+    /// within <see cref="ZWorld.MarchGrabGunPx"/> px of any member. The ONE member nearest such a target (squared whole-pixel distance; ties:
+    /// the lower target id, then the lower robot id) that can go (moves, not stunned or holding, sees it, can reach it, nobody closer and idle
+    /// takes it, not on a bridge or its approach; a gun: not on a bridge approach, may auto-enter) leaves the squad with DV98's own split
+    /// (ZWorld.SquadSplit.cs: a minion simply leaves; a leader leaves the squad to the member on the road nearest the order's goal) and goes alone: a flag with a
+    /// MOVE onto it (DV54 runs it) followed by a copy of the squad's remaining player order (it arrives where the squad goes); a gun with
+    /// an ENTER (it mans the gun, as an idle robot takes one). The rest of the squad keeps walking its order. A lone robot does the same
+    /// without a split.</para>
+    /// <para>One robot per target and order: every member of the squad (and the one that left) notes the target for this order (the order's
+    /// last player-given leg is the key, like DV84's grabDone mark rides on the order); a target another unit is already heading for
+    /// (DV38 GrabClaimed) is left alone. DV84's own grabDone mark still limits empty VEHICLES to one robot per order, unchanged; vehicles
+    /// (no robot leader) keep DV84's 80 px for flags. DV130 still holds a flag while the squad is under fire; DV84's watch gives a stalled try
+    /// up (the order copy behind it then goes on). Retreats and direct orders never turn off (DV84's gates). The computer is not touched.</para>
+    /// Deterministic: sim time, object order, whole numbers, no random draw of its own. Switch: ZWorld.MarchGrabDeviation (the game turns it
+    /// on at every start, off in 'Zod exact'; headless default off; the parity report holds it off).
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV203 switch (see ZObject.MarchGrab.cs). The game turns it on at every start; headless default off.</summary>
@@ -69,6 +69,25 @@ namespace OpenZ.Sim
     public partial class ZObject
     {
         List<int> mgSent; ZWaypoint mgOrder = ZWaypoint.Cleared;
+        ZObject marchGrabBoostTarget;
+        bool marchGrabPaceApplied;
+
+        // WINZ.EXE 0x458988/0x4589d9 adds three movement steps per frame, capped at twelve (0x48b26f).
+        const double MarchGrabBoostPxPerSecond = 3 * 18, MarchGrabMaxPxPerSecond = 12 * 18;
+
+        bool MarchGrabBoostNow
+        {
+            get
+            {
+                var target = marchGrabBoostTarget;
+                if (!World.MoveSpeed1996 || target == null || target.Id != grabId || IsMinion ||
+                    target.Destroyed || target.KillAt >= 0 || Waypoints.Count == 0) return false;
+                var wp = Waypoints[0];
+                if (wp.playerGiven || wp.refId != target.Id) return false;
+                return target.Type == "flag" ? wp.mode == WpMode.Move && !World.AreAllied(Owner, target.Owner) :
+                    wp.mode == WpMode.Enter && target.CanBeEntered() && !target.AutoEnterLocked;
+            }
+        }
 
         /// <summary>DV203 applies to this unit's look (a robot, the switch on): DV84's own flag look is then left out (this one replaces it).</summary>
         bool MarchGrabOwnsFlags => ZWorld.MarchGrabDeviation && IsRobot;
@@ -104,7 +123,7 @@ namespace OpenZ.Sim
             bool? flagHeld = null;
             foreach (var f in World.Flags)
             {
-                if (f.Owner == Owner || f.Destroyed || MgSentFor(key, f.Id) || GrabClaimed(f)) continue;
+                if (World.AreAllied(Owner, f.Owner) || f.Destroyed || MgSentFor(key, f.Id) || GrabClaimed(f)) continue;
                 foreach (var m in team)
                 {
                     long d = Sq(m, f);
@@ -154,12 +173,18 @@ namespace OpenZ.Sim
                 foreach (var m in team)
                     if (m != this && m.Leader == null) { m.PathReissue(); m.UpdatedWaypoints = true; break; }   // the new leader plans its own path (as on a leader's death)
                 Waypoints.Insert(0, grab); GrabNote(bt); UpdatedWaypoints = true;
+                if (World.MoveSpeed1996)
+                {
+                    marchGrabBoostTarget = bt;
+                    StopMove();
+                }
                 return 2;
             }
             World.MarchSplit(this, br, wp.x, wp.y);                                                            // a member leaves; this leader walks on
             br.Waypoints.Clear(); br.Waypoints.Add(grab);
             if (!enter) br.Waypoints.AddRange(order);                                              // after the flag: the squad's order, to the same place
             br.StopMove(); br.PathReissue(); br.GrabNote(bt); br.UpdatedWaypoints = true;
+            if (World.MoveSpeed1996) br.marchGrabBoostTarget = bt;
             return 1;
         }
 

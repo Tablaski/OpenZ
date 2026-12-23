@@ -42,8 +42,8 @@ namespace OpenZ
         public static Dictionary<string, UeCell[]> OpenZTable(string settingsText, UeRules rules) => OzUeLiveStats.Table(ZSettings.Parse(settingsText ?? ""), rules);
 
         // ------------------------------------------------------------------ the profile
-                                                                                                                                            
-                                                                                                                     
+        /// <summary>Reads the Unit editor's saved Custom text ("grunt.build=72;grunt.squad=3;...", its saved profile) value by value. Never
+        /// throws: a text that cannot be read gives a profile with <see cref="OzStatsProfile.Error"/> set.</summary>
         public static OzStatsProfile Read(string text, string name, int baseIndex, Dictionary<string, UeCell[]> openz, UeRules rules)
         {
             var p = new OzStatsProfile { Name = string.IsNullOrEmpty(name) ? "" : name.Trim(), Text = text ?? "", Base = baseIndex >= 0 && baseIndex <= 2 ? baseIndex : 0 };
@@ -74,7 +74,7 @@ namespace OpenZ
                 foreach (var id in OzUeLiveStats.Units)
                 {
                     if (!p.Values.TryGetValue(id, out var a) || !openz.TryGetValue(id, out var oz)) continue;
-                    for (int i = 0; i < (int)UeStat.Dps; i++)
+                    for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                     {
                         if (double.IsNaN(a[i]) || !oz[i].HasNumber || OzUeLiveStats.Same(a[i], oz[i].value)) continue;
                         p.Changed++;
@@ -87,16 +87,16 @@ namespace OpenZ
             return p;
         }
 
-                                                                                                                                        
-                                                                                                                             
-                                                                                                                                                
+        /// <summary>The text the Unit editor keeps and saves for a Custom set (View/OzUeSets.cs CustomText, the saved profile's format:
+        /// "unit.value=number;..." of every value a Custom set can change, in the editor's order): OpenZ's own number unless
+        /// <paramref name="changes"/> ("jeep.hp" -> 2195) gives one. The checks and the Play proof write their test profiles with it.</summary>
         public static string TextOf(Dictionary<string, UeCell[]> openz, UeRules rules, Dictionary<string, double> changes)
         {
             var sb = new StringBuilder(4096);
             foreach (var id in OzUeLiveStats.Units)
             {
                 if (openz == null || !openz.TryGetValue(id, out var oz)) continue;
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     if (!OzUeLiveStats.Editable(OzUeLiveStats.Route(id, (UeStat)i, rules, out _)) || !oz[i].HasNumber) continue;
                     string key = id + "." + OzUeLiveStats.Defs[i].key;
@@ -145,7 +145,7 @@ namespace OpenZ
 
         // ------------------------------------------------------------------ the rule values (statics shared by every world)
         static bool held; static double heldHit, heldReload; static int heldCycle; static string heldPairs; static object heldBy;
-                                                                                                                              
+        /// <summary>A level start has set its Custom rule values (they are put back by <see cref="RestoreRules"/>).</summary>
         public static bool RulesHeld => held;
         /// <summary>Checks: rule sets set and put back since the game started.</summary>
         public static int RuleSets, RuleRestores;
@@ -164,7 +164,7 @@ namespace OpenZ
             RuleSets++;
         }
 
-                                                                                                                                                   
+        /// <summary></summary>
         public static bool RestoreRules(object owner)
         {
             if (!held || (owner != null && !ReferenceEquals(owner, heldBy))) return false;
@@ -187,12 +187,12 @@ namespace OpenZ
             public string line = "";
         }
 
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                     
+        /// <summary>A level start before the world is built (View/OzLevelStats.cs, the headless check), after the level's rule switches
+        /// are set. Every start first puts back what an earlier Custom start set (whatever the order the old level and the new one are torn
+        /// down and built in), then reads the game's rules (UeRules.FromGame, as the Unit editor does when it opens). Then: no profile, or
+        /// the switch off: the game's own numbers, nothing set. A profile: read and checked value by value; a profile with no usable change
+        /// falls back to the game's own numbers (the switch is turned off); else the rows go to the Sim (ZWorld.CustomStats) and the rule
+        /// values are set where they differ from the game's. <paramref name="owner"/> is the level that may put them back.</summary>
         public static Start Begin(string text, string name, int baseIndex, string settingsText, object owner)
         {
             var s = new Start();
@@ -224,8 +224,8 @@ namespace OpenZ
             return s;
         }
 
-                                                                                                                                           
-                                                                                                                         
+        /// <summary>A Custom level ends (its own teardown, the main menu, Play stopped; owner null = whichever): its rule values back, the
+        /// switch off, no rows. A level torn down after the next one began leaves the next one's values alone.</summary>
         public static void End(object owner)
         {
             RestoreRules(owner);

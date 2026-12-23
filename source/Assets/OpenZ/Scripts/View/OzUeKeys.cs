@@ -6,18 +6,18 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                         
-                                                                                        
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor, View/OzUnitEditor.cs): the editor's keys (DESIGN_SPEC 11.1, ARCHITECTURE D13). Space play / pause,
+    /// T table, B balance tab, I stats box, P dock, H hide all panels, Home fit, Delete remove the picked, 1 / 2 / 3 new units blue /
+    /// red / neutral (as the player SEES the colours: 1 = the side drawn blue), [ / ] the balance stat, Esc = the chain below. Letters
+    /// are read by the letter the keyboard layout prints on the key (OzKeyNames.LetterPressed, as the confirm dialog's Y / N), the
+    /// digits and the brackets by place. Ignored while a Custom number box has the keyboard (OzUeHooks.Typing: Esc and Enter are the
+    /// box's), with Ctrl / Alt / Cmd held, under the confirm dialog, and while an editor dialog is open (Esc closes it). A key that the
+    /// player gave to a game action the playground keeps (stop, patrol, exit crew, nearest only, the camera keys) stays that action.
+    /// Esc walks the closers the modules register, highest priority first, until one closes something; with nothing else to close it
+    /// asks GO TO THE MAIN MENU? (UI/OzUeLeave.cs: the field paused while it shows; Esc again = STAY). Every key action is answered by a
+    /// sound: the action's own, else the HUD click (AudioDirector keeps one per frame).
+    /// </summary>
     public static class OzUeKeys
     {
         public const int EscDialog = 120, EscPopover = 110, EscCard = 100, EscTable = 90, EscPlacing = 80, EscUnpick = 70,
@@ -30,10 +30,10 @@ namespace OpenZ
         static int registered;
         /// <summary>Checks: editor keys handled and Esc presses that closed something since the editor opened.</summary>
         public static int Handled, EscClosed;
-                                                                                                  
+        /// <summary>Checks: the last key the editor acted on ("SPACE", "T", "ESC" ...).</summary>
         public static string LastKey;
 
-                                                                                                                                    
+        /// <summary>Registers an Esc closer (once, when a module builds). tryClose returns true when it closed something.</summary>
         public static void OnEsc(int priority, Func<bool> tryClose)
         {
             if (tryClose == null) return;
@@ -54,10 +54,10 @@ namespace OpenZ
             return false;
         }
 
-                                                                                  
+        /// <summary>The closers registered now (the proof counts them).</summary>
         public static int CloserCount => closers.Count;
 
-                                                                                                          
+        /// <summary>The editor closed: no closer of this session may be called by the next one.</summary>
         internal static void Reset() { closers.Clear(); registered = 0; Handled = 0; EscClosed = 0; LastKey = null; }
 
         /// <summary>The side drawn blue / red (TeamColors.Shown: the YOUR TEAM COLOUR option can draw the red side blue).</summary>
@@ -133,8 +133,8 @@ namespace OpenZ
             int n = 0;
             try { n = OzUePlayground.RemovePicked(); }
             catch (Exception e) { Debug.LogException(e); }
-            if (n <= 0) OzSfx.Ui("ui_disabled");                                                                                                                 
-            else OzSfx.Ui("ui_cancel");                                                                                                                                                
+            if (n <= 0) OzSfx.Ui("ui_disabled");                                                         // nothing picked: the key answers that nothing happened
+            else OzSfx.Ui("ui_cancel");                                                                 // spec 11.4: remove = ui_cancel (a second call in the same frame is one sound)
         }
 
         /// <summary>The key that shows `letter` on this layout went down, and no kept game action is on that key.</summary>

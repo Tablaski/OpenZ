@@ -4,22 +4,22 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                        
-                            
-                                                                                                                               
-                                                                                                                                
-                                                                                                                               
-                                                                                                           
-                                                                                                                                
-                                                                            
-                                                                                                                                 
-                                                                                                                                 
-                                                                                       
-               
-                                                                                                                       
-                                                                                                             
-                  
+    /// <summary>
+    /// The inside of a ruin as a collapsed building (on top of BuildingBreaker.Shell.cs: same objects, same life time).
+    /// <list type="bullet">
+    /// <item><b>Surface</b>: two textures generated once (slab concrete: slabs with dark seams, hairline cracks, stains, dust;
+    /// broken concrete: aggregate stones and break lines). The floor and the inner wall faces take the slab texture, the broken
+    /// wall tops the aggregate; all keep the level's concrete tint. Vertex tones add the large shapes: soot along the standing
+    /// remains, the blast's scorch in the middle, dust drifts, soot at the foot of the inner walls.</item>
+    /// <item><b>Floor</b> (one mesh per building): the draped grid of the plain floor with low mounds near the remains (none at
+    /// the outline, low in the middle) and a few tilted slab pieces.</item>
+    /// <item><b>Rubble</b> (one mesh per building, three materials): chunk library pieces baked into it (heaps and leaning slabs
+    /// along the remains, mixed sizes, partly sunk; rough blocks when the library meshes are not readable) and reinforcing rods:
+    /// bent stubs out of the broken wall tops, loose bent rods, bent rod grids.</item>
+    /// </list>
+    /// Placement comes from a seed of the building: the same every time for one building, different between buildings.
+    /// Visual only: no colliders, nothing the rules read. Floor and rubble are drawn after the ground marks.
+    /// </summary>
     public partial class BuildingBreaker
     {
         public static bool RuinDetail = true;
@@ -32,7 +32,7 @@ namespace OpenZ
         public static float RuinSolidHeight = 0.5f, RuinMoundHeight = 0.42f, RuinCapRag = 0.4f, RuinWallFootTone = 0.5f;
         /// <summary>Rod radius (m): single rods (the chunk library's own rods are 0.04-0.05), grid rods; grid spacing (m).</summary>
         public static float RuinRodRadius = 0.045f, RuinGridRodRadius = 0.04f, RuinGridSpacing = 0.45f;
-                                                                                                   
+        /// <summary>Most triangles of one rubble mesh (rods included): buildings, forts.</summary>
         public static int RuinTriCap = 7000, RuinTriCapFort = 12000;
         public static Color RuinRebarTintL02 = new Color(0.55f, 0.5f, 0.46f), RuinRebarTintL17 = new Color(1f, 0.86f, 0.74f);
         public static Color RuinRebarFlatL02 = new Color(0.4f, 0.19f, 0.07f), RuinRebarFlatL17 = new Color(0.2f, 0.17f, 0.15f);
@@ -58,8 +58,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                     
-                                                                                                              
+        /// <summary>The hash of every point of an n x n lattice (texture building: read from the table instead of hashed per texel).
+        /// One table per seed (the texture layers use seeds below 256, each with one lattice size).</summary>
         static readonly float[][] ruinLattices = new float[256][];
         static float[] RuinLattice(int n, int seed)
         {
@@ -160,7 +160,7 @@ namespace OpenZ
             return val;
         }
 
-                                                                                                                                             
+        /// <summary>The generated texture (made once): slab concrete 512 px, or broken concrete 256 px. Grey: every user tints it.</summary>
         static Texture2D RuinTex(bool broken)
         {
             var have = broken ? ruinBrokenTex : ruinSlabTex;
@@ -194,8 +194,8 @@ namespace OpenZ
 
         // ------------------------------------------------------------------------------------------------ free floor, per building type
 
-                                                                                                                                 
-                                                                                                                                           
+        /// <summary>Per building type, at the end of BuildShell: the floor cells free of standing remains (in the floor mask, no
+        /// model part higher than RuinSolidHeight over them) and every cell's distance (m) to the nearest cell that is not free.</summary>
         static void RuinField(ShellSet s, List<int>[] cells, Vector3[] v, List<int> tl, float metres)
         {
             try
@@ -332,7 +332,7 @@ namespace OpenZ
 
         // ------------------------------------------------------------------------------------------------ one building
 
-                                                                                                                                                        
+        /// <summary>The layout of one building's floor: where the free floor is, the mounds, and the builders of the floor and rubble meshes.</summary>
         sealed partial class RuinSite
         {
             public readonly ShellSet s; public readonly Transform rt; public readonly int seed;
@@ -342,7 +342,7 @@ namespace OpenZ
             readonly List<Vector3> placed = new List<Vector3>(), plateSpots = new List<Vector3>();                 // x, z (world), radius
             int[] idx; float[] hW;
             int floorTris, plates, rubbleTris, rodTris, libPieces, blockPieces, leaning, stubs, loose, grids;
-                                                                                                        
+            /// <summary>Milliseconds spent building this floor and its rubble (the log line).</summary>
             public double ms;
             static readonly Color32 White = new Color32(255, 255, 255, 255);
 
@@ -781,8 +781,8 @@ namespace OpenZ
 
         // ------------------------------------------------------------------------------------------------ attach
 
-                                                                                                                                    
-                                                                                       
+        /// <summary>This building's floor: the detailed one, or the plain draped grid when the detail is off or could not be built.
+        /// `site` = the detailed floor's layout (null with the plain floor).</summary>
         Mesh RuinFloorFor(ShellSet s, out RuinSite site)
         {
             site = null; Mesh floor = null;

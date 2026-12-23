@@ -36,7 +36,7 @@ namespace OpenZ
 
         sealed class JungleTicker : MonoBehaviour { public ZodStage stage; void LateUpdate() { if (stage) stage.JungleTick(); } }
 
-                                                                           
+        /// <summary>Called whenever the stage is told its level.</summary>
         void JungleSetting(string level)
         {
             level = JungleLevelFor(level);                                                                // round 4: while level 16 is played, always the jungle (ZodStage.JungleHold.cs)

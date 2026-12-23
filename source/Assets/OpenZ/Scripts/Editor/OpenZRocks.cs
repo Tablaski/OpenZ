@@ -75,7 +75,7 @@ namespace OpenZ.EditorTools
             if (m.HasProperty("_AmbientBoost")) m.SetFloat("_AmbientBoost", 1.25f);
             if (m.HasProperty("_KeyWarm")) m.SetColor("_KeyWarm", new Color(1.06f, 1f, 0.92f));
             m.SetColor("_DarkColor", Color.black); m.SetFloat("_DarkThreshold", 0.12f);
-                                                                                                                                
+
             m.SetFloat("_SatScale", 1f); m.SetFloat("_ValScale", 1f); m.SetFloat("_HueShift", 0f);
             if (biome == "Volcanic")
             {   // BUDGETS.md section 5: smooth shading stays (no flat shade), the seams glow from the emission map, day and night

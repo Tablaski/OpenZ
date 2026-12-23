@@ -11,8 +11,8 @@ float4 _FlybySunGlow;        // rgb = glow colour (linear), a = strength of the 
 float4 _FlybySunShape;       // x = tight-glow exponent, y = wide-glow exponent, z = cos(disc radius), w = cos(disc radius + soft edge)
 float4 _FlybySunDisc;        // rgb = disc colour (linear, HDR so the bloom catches it)
 float _FlybySeaY;            // world height of the SKIRT / sea plane: sky pixels below the horizon get the haze at their distance to it
-float _FlybyHorizonBlend;                                                                                                            
-                                                                                                                                      
+float _FlybyHorizonBlend;    // sin(horizonBlendDeg): the painting blends from the haze colour at the horizon into the painting above
+
 float _FlybySkyClear;        // 0 = the sky is fully fogged as before .. 1 = the painting over the haze band
 float _FlybyHazeBandK;       // the haze band's height as a multiple of _FlybyHorizonBlend
 float _FlybySunThrough;      // share of the HDR disc that shows through the haze band

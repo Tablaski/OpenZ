@@ -4,25 +4,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                               
-                                                                                                                                                                 
-                                                                                                                                                     
-                            
-                                                                                                                                                                                          
-                                                                                                                                                                    
-                                                                                                                                                           
-                                                                                                                                                             
-                                                                                                                                                   
-                                                                                                                                                         
-                                                           
-                                                                                                                                                                                      
-                                                                                                                                                             
-                                                                                                                                                                  
-               
-                                                                                                                                                             
-                             
-                  
+
+    /// <summary>
+    /// View only. A robot EvilZod kills with a close shot is thrown back, away from him, the way the nuke's wave throws robots (OpenZEnding.Release:
+    /// UnitView.Die with the blast flag, thrown from a point on the blast's side), instead of the pop into parts Zod's rule gives every bullet kill.
+    /// <list type="bullet">
+    /// <item>Close: the shot was fired from inside <see cref="ThrowBandPx"/> = ZEvilZod.FullBandPx (64 px, 8 m centre to centre), the band where his shot is at its full number and kills
+    /// any robot in one; and the dash shot, which always takes the full number. Every farther kill of his, and every other killer: today's death, untouched.</item>
+    /// <item>The throw is the game's blast throw: a real ragdoll (RobotRagdoll.Launch: up and away with a tumble, RagdollFlail's limbs). It arcs, lands by
+    /// physics (no snap: the ragdoll settles, then stays as a corpse) and lies there as every blast-killed robot does, then pops away as they do. Its sounds
+    /// are theirs: the whoosh as it leaves and the metal thud as it lands (OzBodySounds), the blast death's dust and cry (LegacyMatch.RobotDeath).
+    /// The power is the ragdoll's blast proximity: <see cref="PowerNear"/> (the nuke's own 1) point blank, down to <see cref="PowerEdge"/> at the band's
+    /// edge; a dash shot x <see cref="DashPower"/>.</item>
+    /// <item>When: on the frame his first pellet reaches the body (OzEvilZodFx.Land through OzEvilZodHits.Land calls <see cref="PelletOnBody"/>); the body keeps its pose until then,
+    /// as it does for every bullet kill (UnitView.HoldForDeath). With no pellet drawn (no effects player), at the latest when one would have arrived.</item>
+    /// <item>No free ragdoll (RobotRagdoll.MaxActive at once), in lava, EvilZod himself: today's death. The scripted "airborne" flight is never used here.</item>
+    /// </list>
+    /// The rules are not touched: the death tick, the damage and the kill credit are the sim's; this only reads them. Switch <see cref="On"/>: off = today's
+    /// death for every kill.
+    /// </summary>
     [DefaultExecutionOrder(83)]   // after OzEvilZodFx (82): its pellets land in its LateUpdate and throw at once; this LateUpdate only throws the late ones
     public sealed class OzEvilZodThrow : MonoBehaviour
     {

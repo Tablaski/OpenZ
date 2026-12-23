@@ -6,10 +6,10 @@ using UnityEngine;
 namespace OpenZ
 {
     // ------------------------------------------------------------------------------------------------ data (JSON)
-                                                                                                                       
+    // ------------------------------------------------------------------------------------------------ data (JSON)
 
-                                                                                                                            
-                                                                                                                                  
+    /// <summary>One light of a building rig. p = fractions of the building model's local bounds (x min->max, y bottom->top,
+    /// z back->front, the FactoryView frame); yaw 0 = +z (door side), pitch = degrees below horizontal (negative = up).</summary>
     [Serializable]
     public class NightElementSpec
     {
@@ -44,8 +44,8 @@ namespace OpenZ
     // ------------------------------------------------------------------------------------------------ run-time objects
     public enum NightKind { Searchlight, Flood, Uplight, WorkBeacon, WorkLight, Weld, Lamp }
 
-                                                                                                                             
-                                                                                                                              
+    /// <summary>The lights of one building (fort, factory, radar, repair station): a rig root at the building's position and
+    /// yaw under the NightLights object (never inside the building, so TeamPaint / BuildingBreaker never touch it).</summary>
     public sealed class NightRig
     {
         public ZObject B; public string Key; public Transform Root; public Bounds MB;

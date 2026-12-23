@@ -1,26 +1,26 @@
-                                                                                                                                            
-                                                                                                                                         
+// OpenZ (GPL-3.0)
+// View only.
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                          
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                      
-                                                                                     
-                                                                                                                                          
-                                                                                                                                                
-                                                                                                   
-                                                                                                                                          
-                                                                             
-                  
+    /// <summary>
+    /// Level 10's penguins, eased (switch <see cref="PenguinEase"/>; off = kit l10_u7u8 round 3 exactly):
+    ///   turning    SmoothDampAngle (0.22-0.35 s, at most 240 deg/s) instead of a constant-rate snap; no new heading while within 0.35 m of a goal
+    ///              (the last centimetres swung the heading round); the dizzy spin is a gentle eased half turn (was 315 deg at up to 900 deg/s);
+    ///   height     the drawn height follows the ground (or the water surface, the higher) through a 0.15 s damp, so the shore relief's small
+    ///              steps never shake the body; the slope tilt reads 2.2 m of ground (was 1.6) and is damped (0.3 s, at most 12 deg);
+    ///   far copy   swapped with 3 m of hysteresis (it flickered at exactly LodFar);
+    ///   water      a shore place is kept only where the water is open AND seen as water: the shore picture the snow ground is drawn from
+    ///              (_ShoreNew of the map ground's material, read back once) says water 1.6 m and 3 m out and land at the stand point; the dive
+    ///              aims 3 m out. Without the picture the old rule (rules tile + ice mask) stands;
+    ///   slide      the belly slide only downhill (0.35 m drop to the goal) or on ice; on flat snow a fleeing penguin waddle-runs (to the
+    ///              shore place and dives there, or away as the normal run).
+    /// </summary>
     public sealed partial class L07HutAnimals
     {
         public static bool PenguinEase = true;
-                                                                                                                                                      
+        /// <summary>Proof: shore places dropped (not seen as water), height snaps (teleports), waddle-runs to the water instead of a slide.</summary>
         public static int PenShoreDropped, PenShoreKept, PenSnaps, PenRunToWater;
         float[] penYawV, penPitchV, penY, penYV;
         float[] shoreD; int shoreW, shoreH; Vector4 shoreRect, shoreEnc; bool shoreTried;
@@ -82,7 +82,7 @@ namespace OpenZ
         /// <summary>Reads the map ground's shore picture back once (the same texture and decode the snow shader draws the shore line from).</summary>
         bool PenShoreLoad()
         {
-            if (OzFrontier.Active && OzFrontier.Polar(game.level))return true;
+            if (game.ConvertedArcticIce != null) return false;
             if (shoreTried) return shoreD != null; shoreTried = true;
             Material m = null;
             foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))

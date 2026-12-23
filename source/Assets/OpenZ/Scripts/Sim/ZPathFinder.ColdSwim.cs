@@ -1,16 +1,16 @@
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                       
-                                                    
-                                                                                                                                            
-                                                 
-                  
+    /// <summary>
+    /// Kit l10_robot_freeze (N41, Sim/ZWorld.ColdSwim.cs): the robots' grids on a cold map with the rule on. An open-water tile weighs
+    /// x mul in the robot grid and the robot grid without rocks (whole numbers). A robot's straight line (DirectPathPossible, Zod's
+    /// shortcut past the A*) is refused when its centre line crosses <see cref="ColdLineTiles"/> or more open-water tiles, so the A* weighs
+    /// the swim (review fix 3 Dec: before, any open-water tile within the body's margin of the line refused it, which sent most shore
+    /// routes of level 10 to the A*: path searches 2-3 x and the path queue's longest wait 0.03 s -> 0.23 s in the headless matches).
+    /// Vehicle grids, the Bizon's and the heavy tanks' grids: untouched. No call (rule off, any other map): coldT stays null, the line
+    /// test returns at once, every weight is Zod's.
+    /// A tile whose weights are set again later (a wreck, a prop or a tree tile cleared) gets Zod's water weight back; its line mark stays.
+    /// Level 10 has none of those on open water.
+    /// </summary>
     public sealed partial class ZPathFinder
     {
         bool[,] coldT;

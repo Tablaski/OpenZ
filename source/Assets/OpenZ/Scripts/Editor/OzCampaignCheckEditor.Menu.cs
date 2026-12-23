@@ -9,8 +9,8 @@ using UnityEditor.Build.Reporting;
 using UnityEngine;
 namespace OpenZ
 {
-                                                                                    
-                                                                                          
+
+
     public sealed class OzGeneralFilmCheck : IPreprocessBuildWithReport
     {
         public int callbackOrder => -182;

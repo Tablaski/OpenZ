@@ -1,9 +1,9 @@
-                                                                                                                              
-                                                                                                                                
-                                                                                                                      
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                      
+// OpenZ (GPL-3.0)
+// One small rounded mound mesh, drawn many times in one instanced call by View/OzSnowCaps.cs (Graphics.RenderMeshInstanced; the
+// instance matrix carries the place, the size and the height of each puff). Lit exactly as the level's snow ground is
+// (Shaders/OzL10Snow.shader: UniversalFragmentPBR, SampleSH ambient, the main light's shadow, MixFog), with the ground's own snow
+// colour: so a cap is as bright as the snow next to the vehicle by day, at night and in the storm. NO emission, NO unlit term, NO
+// rim: it cannot glow at night. No ShadowCaster pass (the draw asks for none). No material property is read per puff.
 Shader "OpenZ/SnowPuff"
 {
     Properties

@@ -13,7 +13,7 @@ namespace OpenZ
         [DllImport("OpenZCapture",CallingConvention=CallingConvention.Cdecl)]
         static extern int OzVideo(IntPtr packet, int copies);
 #if UNITY_STANDALONE_WIN
-                                                                               
+
         // Begin, Finish or Dispose. After Begin it holds the persistent slot
         // until Finish reports its result, or until Dispose joins the worker.
         public sealed class CopyWorker : IDisposable

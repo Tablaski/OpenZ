@@ -2,22 +2,22 @@ using System.Collections.Generic;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                          
-                      
-                            
-                                                                                                                                          
-                                                            
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                                                      
-                                                                                                                                           
-                                                                                                                             
-               
-                  
+    /// <summary>
+    /// The shot-down shuttle's pieces never stay inside each other at rest (rule DV118, view only): the plain part, shared by the game
+    /// (View/OzShuttleBreakup.RestClear.cs) and the kit's twin. No engine type, no clock and no random draw of its own (the heap hands in
+    /// every number).
+    /// <list type="bullet">
+    /// <item>WHEN: once every piece of a wreck lies still (frozen, its own settle glide done), and again after any piece settles anew, at
+    /// most <see cref="MaxPasses"/> times per wreck.</item>
+    /// <item>WHAT: the pair of pieces deepest inside each other (more than <see cref="ClearDepth"/> m) first. The piece ON TOP (the higher
+    /// bottom) is moved out of the one under it together with whatever lies on it: along the way out when that way does not point into the
+    /// ground, else straight up off it, else sideways; the shortest of those moves that clears the pair (to <see cref="TargetDepth"/> m or
+    /// less), pushes none of the moved pieces deeper into another piece or into still scenery (a rock, a trunk) than before, takes none
+    /// deeper into the ground than <see cref="IntoGroundM"/> m, and leaves every piece near them that lay on something still lying on something (the ground, a piece,
+    /// a rock, a trunk). When the top piece cannot be moved, the one under it is tried the same way (without the top piece). A piece moves
+    /// at most <see cref="MoveCapM"/> m in all. The game glides every moved piece to its new place in a short settle.</item>
+    /// </list>
+    /// </summary>
     public static class OzRestClearPlan
     {
         /// <summary>Two resting pieces more than this inside each other (m) are cleared; a cleared pair ends at most TargetDepth (m) in.</summary>
@@ -80,8 +80,8 @@ namespace OpenZ
             return worst;
         }
 
-                                                                                                                                             
-                                                                                                                                   
+        /// <summary>One pass over a resting wreck in one go (the twin; the game spreads it over frames with <see cref="Step"/>). Returns the
+        /// moves kept; before / after = the deepest pair (m); left = pairs still more than ClearDepth inside each other.</summary>
         public static int Pass(IHeap h, out double before, out double after, out int left)
         {
             before = Worst(h, out _);

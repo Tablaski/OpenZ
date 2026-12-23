@@ -11,7 +11,7 @@ namespace OpenZ
         /// <summary>N15: the aim point lies this far (m) past the eye along the eye's look; the share of the way (0..1) over which the RTS
         /// camera's own rotation eases into the aim.</summary>
         public static float AimLeadM = 4f, AimEaseShare = 0.15f;
-
+        /// <summary>N15 proof: glides in whose first look was set along the way in; the last approach yaw (deg).</summary>
         Quaternion AimRot(Pose a, Pose e, Vector3 gp, float s)
         {
             var fwd = e.rotation * Vector3.forward;

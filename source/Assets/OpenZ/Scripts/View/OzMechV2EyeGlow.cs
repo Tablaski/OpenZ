@@ -6,23 +6,23 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                     
-                            
-                                                                                                                                              
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                           
-                                                                             
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                             
-               
-                                                                                                                                       
-                                                                                                                                 
-                  
+
+    /// <summary>
+    /// only; the Sim is never touched; the v1 mech is never touched.
+    /// <list type="bullet">
+    /// <item><b>Why</b>: the eye picture (OzMechV2Eyes, TeamLit's emission map) is a few centimetres wide; at the RTS camera it covers one or
+    /// two pixels and the texture's small mips mix it with the dark glass, so by day it never rose over the bloom threshold (linear 1.63).</item>
+    /// <item><b>What</b>: per eye a small white-blue hot core and a soft blue halo, the game's own lamp glow path (OpenZ/VehicleGlow through
+    /// VehicleLightMeshes: one additive draw per mech, billboards pulled a little towards the camera, soft depth fade, facing the eye's normal
+    /// so it shows from the front only). The core is bright enough to bloom by day; at night (where the night bloom and the eye lamps' own
+    /// glows already burn) it is much lower, so the eyes never blind.</item>
+    /// <item><b>When</b>: exactly with the eyes (OzMechV2Eyes.Probe: the eye lamps' power): a crew = lit, empty / sniped driver / wreck /
+    /// dying / the level 16 ending = dark, the engine-start flicker on boarding. A failing eye lamp (HeadlightFaults) turns that eye's glow
+    /// out together with its picture. Nothing is drawn for a mech whose body is hidden or off screen.</item>
+    /// </list>
+    /// The two eye sockets come from vehicle_lights.json ("medium@v2" eye_L / eye_R, the mount node MechWaistYaw), the same points the
+    /// eye lamps use. Auto-boots in level scenes (a ZGame is present). Status(): the counted state (editor menu "Mech v2 / 27").
+    /// </summary>
     [DefaultExecutionOrder(86)]   // after OzMechV2Eyes (85): this frame's eye tint is set
     public sealed class OzMechV2EyeGlow : MonoBehaviour
     {

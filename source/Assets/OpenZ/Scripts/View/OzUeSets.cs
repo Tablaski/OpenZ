@@ -1,7 +1,7 @@
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                              
+
+// OpenZ = read LIVE from the game when the editor
+// opens (OzUeLiveStats), ZodEngine + Z-Wiki = the shipped data (OzUeSetData), Custom = the player's own copy, autosaved (PlayerPrefs
+// oz_ue_custom*), saved to a file by the editor's SAVE (OzUeFiles). The set in use drives the fight at once (OzUeStatsApply).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -23,7 +23,7 @@ namespace OpenZ
         public static readonly UeSet[] All = { UeSet.OpenZ, UeSet.ZodEngine, UeSet.ZWiki, UeSet.Custom };
         public static readonly UeSet[] Sources = { UeSet.OpenZ, UeSet.ZodEngine, UeSet.ZWiki };
 
-                                                                                                         
+        // ------------------------------------------------------------------ state of one editor session
         internal sealed class Data
         {
             public string settingsText;
@@ -47,13 +47,13 @@ namespace OpenZ
         internal static bool Ready => data != null && data.openz != null;
         /// <summary>The set the playground uses now.</summary>
         public static UeSet InUse => inUse;
-                                                                                                                                       
+        /// <summary>The set in use or any Custom value changed (raised on the main thread from the editor's own calls only).</summary>
         public static event Action Changed;
-                                                                   
+        /// <summary>Counts for the checks and the proof.</summary>
         public static int Applies, UnitsRecopied, CustomEdits;
 
-                                                                                                                                            
-                                                                                                                                    
+        /// <summary>OzUeStatsRoot.Awake: a fresh session. The OpenZ set is computed NOW, before any set is applied (the rule functions read
+        /// the current statics, which a set changes later), then the remembered set is applied to the playground's world.</summary>
         internal static void Open(ZWorld w)
         {
             data = Load(true);
@@ -66,7 +66,7 @@ namespace OpenZ
                       (data.shipped.error == null ? data.shipped.values + " values" : "NOT LOADED: " + data.shipped.error) + ", set in use " + Name(inUse));
         }
 
-                                                                                                                              
+        /// <summary>OzUeStatsRoot.OnDestroy: the Custom values are saved; the session's data and every listener go.</summary>
         internal static void Close()
         {
             if (data != null) SaveCustomNow();
@@ -98,7 +98,7 @@ namespace OpenZ
         public static string LongName(UeSet set) =>
             set == UeSet.OpenZ ? "OpenZ (this game, as played)" : set == UeSet.ZodEngine ? "ZodEngine (open-source Z remake)"
             : set == UeSet.ZWiki ? "Z-Wiki (the fan wiki of the original 1996 Z)" : "Custom (your own values)";
-                                                                          
+        /// <summary>The set's key in a saved file ("based_on").</summary>
         public static string FileKey(UeSet set) => set == UeSet.OpenZ ? "openz" : set == UeSet.ZodEngine ? "zod" : set == UeSet.ZWiki ? "wiki" : "custom";
         static readonly Color ColOpenZ = new Color32(0xF2, 0xB8, 0x4B, 255), ColZod = new Color32(0x8F, 0xC7, 0xA0, 255), ColWiki = new Color32(0xD6, 0xCF, 0xAE, 255),
                               ColCustom = new Color32(0x6F, 0xD3, 0xE8, 255);
@@ -114,14 +114,15 @@ namespace OpenZ
         public static string StatName(UeStat s) => OzUeLiveStats.Def(s).full;
         public static string StatShort(UeStat s) => OzUeLiveStats.Def(s).head;
         public static string StatUnit(UeStat s) => OzUeLiveStats.Def(s).unit;
-                                                                                                                              
+        /// <summary>"Base build time (...) (s)": the long name with its unit (tooltips, the saved file's "fields").</summary>
         public static string StatLong(UeStat s) { var d = OzUeLiveStats.Def(s); return d.longText + " (" + d.unitLong + ")"; }
-                                                                       
+        /// <summary>"GRUNT", "LIGHT TANK", "ALAN & BRAD" ...</summary>
         public static string UnitName(string id) => OzUePlayground.FullName(id);
 
         // ------------------------------------------------------------------ cells
         public static UeCell Cell(string id, UeStat stat, UeSet set)
         {
+            id = OzUePlayground.GameUnitType(id);
             var d = D;
             if (id == null || !OzUeLiveStats.Known(id)) return UeCell.Of(UeCellKind.NotInSet);
             int i = (int)stat;
@@ -131,7 +132,10 @@ namespace OpenZ
                 case UeSet.ZodEngine: return d.shipped.zod.TryGetValue(id, out var z) ? z[i] : UeCell.Of(UeCellKind.NotInSet);
                 case UeSet.ZWiki: return d.shipped.wiki.TryGetValue(id, out var w) ? w[i] : UeCell.Of(UeCellKind.NotInSet);
             }
-            if (stat == UeStat.Dps) return OzUeLiveStats.DpsCell(Cell(id, UeStat.Damage, set), Cell(id, UeStat.Reload, set), Cell(id, UeStat.Hit, set));
+            if (stat == UeStat.Dps)
+                return id == ZFlameTank.Type
+                    ? (d.customPlan?.table ?? d.openz)[id][i]
+                    : OzUeLiveStats.DpsCell(Cell(id, UeStat.Damage, set), Cell(id, UeStat.Reload, set), Cell(id, UeStat.Hit, set));
             var route = Route(id, stat, out _);
             if (OzUeLiveStats.Editable(route)) return UeCell.Num(CustomValue(id, stat));
             if (route == UeRoute.Fixed && d.customPlan != null) return d.customPlan.table[id][i];
@@ -141,6 +145,7 @@ namespace OpenZ
         /// <summary>The value the playground uses now (the set in use through the game's rules); NaN = no value.</summary>
         public static double InPlay(string id, UeStat stat)
         {
+            id = OzUePlayground.GameUnitType(id);
             var d = D;
             if (id == null || !OzUeLiveStats.Known(id)) return double.NaN;
             var t = d.inUsePlan != null ? d.inUsePlan.table : d.openz;
@@ -150,6 +155,7 @@ namespace OpenZ
 
         public static UeCell InPlayCell(string id, UeStat stat)
         {
+            id = OzUePlayground.GameUnitType(id);
             var d = D;
             if (id == null || !OzUeLiveStats.Known(id)) return UeCell.Of(UeCellKind.NotInSet);
             return (d.inUsePlan != null ? d.inUsePlan.table : d.openz)[id][(int)stat];
@@ -270,7 +276,7 @@ namespace OpenZ
             foreach (var u in OzUeLiveStats.Units)
             {
                 if (id != null && u != id) continue;
-                for (int i = 0; i < (int)UeStat.Dps; i++) if (IsChanged(u, (UeStat)i)) n++;
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++) if (IsChanged(u, (UeStat)i)) n++;
             }
             return n;
         }
@@ -292,11 +298,11 @@ namespace OpenZ
             CustomChanged(false);                                                                            // a value put back never switches the field's set (View/OzUeSets.Reset.cs)
         }
 
-                                                                                                                           
+        /// <summary>"Custom from <set>": the Custom values of one unit = that set's (OpenZ's where it has none).</summary>
         internal static void CopyToCustom(string id, UeSet from)
         {
             var a = Slot(id);
-            for (int i = 0; i < (int)UeStat.Dps; i++)
+            for (int i = 0; i < OzUeLiveStats.StatCount; i++)
             {
                 var st = (UeStat)i;
                 if (!Editable(id, st)) continue;
@@ -318,8 +324,8 @@ namespace OpenZ
 
         static double[] NewSlot() { var a = new double[StatCount]; for (int i = 0; i < a.Length; i++) a[i] = double.NaN; return a; }
 
-                                                                                                                                         
-                                                                                                                                                 
+        /// <summary>A Custom value changed. edit = a new value (typed, stepped, copied from another set): the field takes the Custom set
+        /// at once when another set was in use (its toast says so); a value put back to the base set (edit = false) never switches it.</summary>
         static void CustomChanged(bool edit = true)
         {
             var d = D;
@@ -331,7 +337,7 @@ namespace OpenZ
             RaiseChanged();
         }
 
-                                                                                                  
+        // ---- autosave (PlayerPrefs): "grunt.build=72;grunt.squad=3;..." of every editable value
         static void LoadCustom(Data d)
         {
             d.customName = PlayerPrefs.GetString(KeyName, DefaultName);
@@ -342,7 +348,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 var a = NewSlot();
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                     if (OzUeLiveStats.Editable(OzUeLiveStats.Route(id, (UeStat)i, d.rules, out _)) && d.openz[id][i].HasNumber) a[i] = d.openz[id][i].value;
                 d.custom[id] = a;
             }
@@ -366,7 +372,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 if (!d.custom.TryGetValue(id, out var a)) continue;
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     if (double.IsNaN(a[i]) || !OzUeLiveStats.Editable(OzUeLiveStats.Route(id, (UeStat)i, d.rules, out _))) continue;
                     if (sb.Length > 0) sb.Append(';');
@@ -396,9 +402,9 @@ namespace OpenZ
             saveDirty = false;
         }
 
-                                                                                       
-                                                                                                        
-                                                                                                       
+        // ---- the saved file (DESIGN_SPEC 10): name, based_on, changed, fields, units
+        /// <summary>The spec-10 keys of a saved file (name, based_on, changed, fields, units) as a tree
+        /// (Dictionary&lt;string, object&gt; / List&lt;object&gt; / double / string / bool).</summary>
         public static object CustomToTree()
         {
             var d = D;
@@ -407,7 +413,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 var vals = new Dictionary<string, object>();
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var st = (UeStat)i;
                     if (!Editable(id, st)) continue;
@@ -419,16 +425,17 @@ namespace OpenZ
                 if (vals.Count > 0) units[id] = vals;
             }
             var fields = new Dictionary<string, object>();
-            for (int i = 0; i < (int)UeStat.Dps; i++) fields[OzUeLiveStats.Defs[i].key] = StatLong((UeStat)i);
+            foreach (var def in OzUeLiveStats.Defs)
+                if (def.stat != UeStat.Dps) fields[def.key] = StatLong(def.stat);
             return new Dictionary<string, object>
             {
                 ["name"] = d.customName ?? DefaultName, ["based_on"] = FileKey(d.customBase), ["changed"] = changed, ["fields"] = fields, ["units"] = units,
             };
         }
 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                      
+        /// <summary>Loads Custom from such a tree (only known units / keys, finite numbers, clamped); sets the Custom name and base and
+        /// switches the playground to Custom. message = the toast text. The tree is CustomToTree's own (no "format" key) or a whole saved
+        /// file (OzUeFiles checks its format first); a "format" that names another kind of file is refused.</summary>
         public static bool CustomFromTree(object tree, out string message)
         {
             message = null;
@@ -479,13 +486,24 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ texts
+        static string StatDescription(string id, UeStat stat)
+        {
+            if (id == ZFlameTank.Type)
+            {
+                if (stat == UeStat.Dps) return "Direct damage per second against one target over a full firing and cooldown cycle";
+                if (stat == UeStat.Reload) return "Time between flame pulses during a burst";
+                if (stat == UeStat.Damage) return "Direct damage per flame pulse";
+            }
+            return OzUeLiveStats.Def(stat).longText;
+        }
+
         /// <summary>The tooltip of one value (DESIGN_SPEC 6.4): what it is, the set's value, the source's own words, the difference.</summary>
         internal static string ValueTip(string id, UeStat st, UeSet set)
         {
             var def = OzUeLiveStats.Def(st);
             var c = Cell(id, st, set);
             var sb = new StringBuilder(256);
-            sb.Append(UnitName(id)).Append(" - ").Append(def.longText).Append(" (").Append(def.unitLong).Append(')');
+            sb.Append(UnitName(id)).Append(" - ").Append(StatDescription(id, st)).Append(" (").Append(def.unitLong).Append(')');
             if (st == UeStat.Dps)
             {
                 sb.Append('|').Append(Name(set)).Append(": ").Append(Text(st, c)).Append(c.HasNumber ? " HP/s" : "");
@@ -496,7 +514,9 @@ namespace OpenZ
                 case UeCellKind.NotInSet: sb.Append('|').Append(Name(set)).Append(": this unit is not in this set (OpenZ value is used in the playground)"); break;
                 case UeCellKind.NotListed: sb.Append('|').Append(Name(set)).Append(": not listed in this source (OpenZ value is used in the playground)"); break;
                 case UeCellKind.NotApplicable: sb.Append("|Does not apply to this unit"); break;
-                case UeCellKind.NoRoll: sb.Append("|Shells and rockets have no hit roll: they fly to the aimed spot +-2 m"); break;
+                case UeCellKind.NoRoll:
+                    sb.Append(id == ZFlameTank.Type ? "|Flame pulses have no hit roll" : "|Shells and rockets have no hit roll: they fly to the aimed spot +-2 m");
+                    break;
                 default: sb.Append('|').Append(Name(set)).Append(": ").Append(Text(st, c)).Append(def.unit.Length > 0 ? " " + def.unit : ""); break;
             }
             if (set == UeSet.Custom && Route(id, st, out string rule) == UeRoute.Fixed) sb.Append("|Fixed by the game's rule: ").Append(rule);
@@ -524,10 +544,10 @@ namespace OpenZ
             string who = st == UeStat.Squad ? "|For " + UnitName(id) + " squads placed from now on, both teams (squads on the field keep their size)"
                        : st == UeStat.Build ? "|Counts in the levels when you pick Custom on the level screen (nothing is built here)"
                        : "|Every " + UnitName(id) + " here takes it at once, both teams";                    // whom a Custom change reaches (View/OzUeSets.Reset.cs)
-            return UnitName(id) + " - " + def.longText + " (" + def.unitLong + ")|Type a value: Enter applies, Esc goes back|Mouse wheel or arrow keys: 1 % steps, with Shift 10 %|Right-click: back to " + Name(D.customBase) + who;
+            return UnitName(id) + " - " + StatDescription(id, st) + " (" + def.unitLong + ")|Type a value: Enter applies, Esc goes back|Mouse wheel or arrow keys: 1 % steps, with Shift 10 %|Right-click: back to " + Name(D.customBase) + who;
         }
 
-                                                                                                             
+        /// <summary>The checks (OzUeStatsRoot.SelfCheck, the proof): the session's tables as text.</summary>
         internal static string DumpOpenZ() => OzUeLiveStats.Dump(D.openz);
         internal static OzUeSetData.Sets Shipped => D.shipped;
         internal static UeRules Rules => D.rules;

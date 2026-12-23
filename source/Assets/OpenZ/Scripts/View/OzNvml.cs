@@ -1,9 +1,9 @@
-                                                                                                 
-                                                                                                                          
-                                                                                                                               
-                                                                                                                             
-                                                                                                                           
-                                                                                                                   
+// OpenZ (GPL-3.0) - version 1.3, item 25 (g): the heat guard's temperature read inside the game.
+// The graphics driver ships its own management library (nvml.dll, in the Windows system folder with every current driver;
+// nvidia-smi is a small front end of the same library). Reading it takes microseconds and starts no program, where the old way
+// started nvidia-smi.exe every 2 s for the whole session. Same reading: GPU 0 (nvidia-smi without -i lists GPU 0 first), the
+// core sensor (temperature.gpu = NVML_TEMPERATURE_GPU), whole degrees C. Any failure (no such library, an older driver, an
+// error code) returns false, and HeatGuardRuntime goes on with nvidia-smi exactly as before. Windows players only.
 using System;
 using System.Runtime.InteropServices;
 
@@ -21,7 +21,7 @@ namespace OpenZ
         static IntPtr device = IntPtr.Zero;
         static bool open;
 
-                                                                                                                       
+        /// <summary>Opens the library and finds GPU 0 (the heat guard's thread). False = not available here.</summary>
         public static bool Open()
         {
             try

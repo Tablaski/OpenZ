@@ -2,25 +2,25 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                      
-                                                                                           
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                      
-                        
-                  
+
+    /// <summary>
+    /// The unit panel's second line for the playable shuttle (DV118, Sim/ZWorld.Shuttle.cs), called by OpenZHud where the driver /
+    /// passengers line of a vehicle is made: the pilot (he never gets out), who is aboard (type, or the heroes' names, and how many),
+    /// and what it is doing (on the ground, up, hovering because it cannot land, and why).
+    /// ABOARD is the ones who get out on EXIT (<see cref="Who"/>):
+    /// the passengers, and a hero pilot (he gets out on EXIT, View/OzShuttleHeroesView.cs); any other pilot is never counted, the line
+    /// says "PILOT STAYS IN". The same count and faces show once on the card, in its type chip (UI/OpenZHud.ShuttleAboard.cs, round 3)
+    /// and on the name chip over the ship (UI/OpenZUnitOverlay.ShuttleAboard.cs). The card's line comes in four lengths (<see cref="Lines"/>:
+    /// the panel shows the longest that fits, the old one ended in "..."), kept until something in it changes (no new string while it
+    /// stays the same).
+    /// </summary>
     public static class OzShuttleHud
     {
         /// <summary>1.2 item 2: the neutral ship's line (no pilot, nobody aboard), the words for no passengers, and the strip's / pill's EMPTY.</summary>
         public const string EmptyLine = "EMPTY · NO PILOT · ORDER A SQUAD IN", RoomWord = "ROOM FOR ONE SQUAD", EmptyWord = "EMPTY";
 
-                                                                                                                                  
-                                                                                                                              
+        /// <summary>1.2 item 2: who is aboard and gets out on EXIT, counted without allocating: the plain robots (the passengers'
+        /// type) and the hero members (one bit per member of <see cref="Hero"/>: hero passengers and a hero pilot).</summary>
         public struct Aboard
         {
             public int Plain, Heroes, HeroMask; public string PlainType; public ZHeroKind Hero; public Team Team;
@@ -54,7 +54,7 @@ namespace OpenZ
             return a;
         }
 
-                                                                                                                          
+        /// <summary>The names of who is aboard: "2 GRUNTS", "ALAN &amp; BRAD", "BRAD + 2 GRUNTS" ("" = nobody).</summary>
         public static string Names(Aboard a)
         {
             string heroes = HeroNames(a.Hero, a.HeroMask);
@@ -63,8 +63,8 @@ namespace OpenZ
             return plain == null ? heroes : heroes + " + " + plain;
         }
 
-                                                                                                                                        
-                                            
+        /// <summary>The hero members in the mask: the kind's name when all of them ("ALAN &amp; BRAD"), else theirs in the kind's order
+        /// ("BRAD"); null = none.</summary>
         public static string HeroNames(ZHeroKind k, int mask)
         {
             if (k == null || mask == 0 || k.Members == null) return null;
@@ -79,15 +79,15 @@ namespace OpenZ
         static int lineId = -1, lineKey; static Aboard lineWho; static string lineNoLand, lineFull = "";
         static readonly string[] lines = { "", "", "", "" };
 
-                                                                                                                                           
-                                                                                                                                                      
+        /// <summary>The whole line, the pilot first: "PILOT STAYS IN · 3 GRUNTS ABOARD · LANDED · EXIT READY", "PILOT BRAD CAN EXIT · ALAN
+        /// ABOARD · LANDED" (the checks and logs read it; the card shows the pilot in its own slot and <see cref="Lines"/> under the name).</summary>
         public static string Line(ZObject u) { if (u == null) return ""; Lines(u); return lineFull; }
 
-                                                                                                                                            
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                           
-                                                                                         
+        /// <summary>1.2 item 2: the card's line in four lengths, longest first, for the panel to show the first that fits its width without
+        /// shrinking out of reach (UI/OpenZHud.ShuttleAboard.cs): who is aboard · what the ship does; the same with the short state
+        /// ("LANDED", "CANNOT LAND (WATER)"); what it does; the short state. Round 3: the pilot is the card's PILOT slot, so the line does
+        /// not say him again; who is aboard counts a hero pilot (he gets out too: "ALAN &amp; BRAD ABOARD"), as the type chip does. Shared
+        /// and rebuilt only on a change: read, never keep or change the array.</summary>
         public static string[] Lines(ZObject u)
         {
             if (u == null) { lines[0] = lines[1] = lines[2] = lines[3] = lineFull = ""; lineId = -1; return lines; }
@@ -109,8 +109,8 @@ namespace OpenZ
             return lines;
         }
 
-                                                                                                                                   
-                                            
+        /// <summary>1.2 item 2: the state in fewer words for a long line: "LANDED" (EXIT READY shows as the EXIT CREW button too),
+        /// "CANNOT LAND (WATER)".</summary>
         public static string StateShort(ZObject u)
         {
             if (u.ShuttleState == ZShuttleState.Landed && !u.ShuttleOnRepairPad && !u.ShuttleExitPending && u.ShuttleRampPhase == ZShuttleRamp.Shut) return "LANDED";
@@ -131,7 +131,7 @@ namespace OpenZ
             return "";
         }
 
-                                                                                                                   
+        /// <summary>The count aboard (who gets out on EXIT, <see cref="Who"/>) as text ("" when nobody).</summary>
         public static string Badge(ZObject u) { int n = u == null ? 0 : Who(u).Count; return n == 0 ? "" : Count(n); }
 
         static readonly string[] counts = new string[16];

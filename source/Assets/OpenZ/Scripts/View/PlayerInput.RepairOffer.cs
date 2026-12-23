@@ -2,16 +2,16 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-                 
-                                                                                                                             
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                        
-                          
-                  
+    /// <summary>
+    /// 1.2 item 10: what the wrench key over the command bar (UI/OpenZHud.RepairKey.cs) asks before it shows, and its click.
+    /// RepairCandidate is the filter of the first lines of SendToRepair (the R order): an own vehicle of the selection, alive, not a
+    /// minion, damaged, not already on its way to a repair station or on the pad, and a shuttle not on its repair trip. One step
+    /// stricter about "on its way": the repair order anywhere in the vehicle's list counts (SendToRepair looks at the first only), because
+    /// the sim puts short orders in front of it during the trip (an attack on whoever shoots at it, a dodge, a step aside, a bridge bay)
+    /// and the key must not pop up for a vehicle that is still on its trip. So whenever the key shows, SendToRepair has a vehicle to send.
+    /// OwnsRepairStation is SendToRepair's station list (a building that can repair the player's units). Read only: no order, no sound,
+    /// nothing allocated.
+    /// </summary>
     public partial class PlayerInput
     {
         /// <summary>One unit the R order would send now and that is not on its repair trip.</summary>

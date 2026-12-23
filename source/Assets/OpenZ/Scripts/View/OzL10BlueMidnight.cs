@@ -1,21 +1,21 @@
-                                                                                                                                          
-                                                                                                                                          
-                                                                             
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                            
-                                                           
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                             
-                                      
-                                                                                                                                               
-                                                                                            
-                                                                                                                       
-                                                                                                                                 
+
+
+// OpenZ (GPL-3.0)
+//  - LEVEL 10 ONLY, and ONLY when the player commands BLUE (PLAY AS BLUE: OzPlayBlue.Active, the human = Team.Blue): the day clock starts at
+//    StartTod (0.62, the middle of the moonlit night: DayNight's night keys 0.56 .. 0.80 are one flat darkest plateau with the moon 44-48 deg
+//    up; 0.62 is NightLights' own "night" preset) instead of the sunrise every level starts at (DayNight.SunriseStart, 0.935). The clock holds
+//    there while the start film flies (DayNight.HoldWhileBriefing, as for every briefing) and then runs on as always: full night until 0.84
+//    (about 2 min 38 s of play), pre-dawn, dawn 0.90, day.
+//  - The sky opens CLEAR: level 10's weather (OzL10Weather) is held at calm, no snowfall (OzL10Weather.Force) from the first frame through the
+//    start film and ClearAfter seconds of play, so the northern lights show at full strength (OzL10Weather: aurora = night x (1 - wind) x
+//    (1 - 0.7 x snowfall) = 1); then the level's own schedule goes on where it stands (its first storm is never before 140 s anyway).
+//  - Red on level 10 and every other level: nothing runs (the level starts at the sunrise exactly as before). NIGHT & RAIN off: nothing runs
+//    either (the player asked for no night: the sunrise start as on every level; the day-only clock would otherwise carry a night start back
+//    to day in 4 s at the hand-back).
+//  - View only: the rules (Scripts/Sim) never read the day clock or the weather. Hooked by SceneManager.sceneLoaded (after ZGame.Awake set the
+//    sunrise and the sides, before any Start / Update): no line of another file is changed.
+// Switch: OzL10BlueMidnight.On (default true; false = the sunrise start as before the kit). One log line at the start.
+// WRITTEN BY READING ONLY: compiled off-line against the project's code, never run in the engine. Remove this line once it runs.
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -57,7 +57,7 @@ namespace OpenZ
         static void Loaded(Scene scene, LoadSceneMode mode)
         {
             var g = ZGame.I;
-            if (!g || g.gameObject.scene != scene) return;                                 // a scene without a level (the menu, an additive part)
+            if (!g || g.gameObject.scene != scene || g.World == null || g.Replay != null) return;
             AppliedTod = -1f; SunriseTodBefore = -1f; HoldState = 0; ReleasedAt = -1f;
             if (!OzWinter.Is(g.level) || !OzPlayBlue.Active || g.player != Team.Blue) return;   // red on level 10, every other level: as before, no line
             var dn = Object.FindFirstObjectByType<DayNight>();

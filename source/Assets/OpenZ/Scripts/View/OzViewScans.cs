@@ -1,13 +1,13 @@
-                                                                                                                                   
-                                                                                              
-                                                                                                                           
-                                                                                                                        
-                                                                                                         
-                                                                                                            
-                                                                                      
-                                                                                                                                       
-                                                                                                                                  
-                                                                                          
+// OpenZ (GPL-3.0) - version 1.4, speed-up 4 (view side): whole-scene searches that ran every frame or every few seconds read small
+// registries instead (View/OzLiveSet.cs), each giving exactly the answer the old search gave:
+//  * the ZodObjects root, kept once found: GameObject.Find walked every active object for it (each level scene holds one);
+//  * DayNight: AudioDirector's ambience asked the whole scene for it every frame where there is none (the Unit editor);
+//  * the RockPillar count (RockSeeThru, every 3 s) and the VehicleMotion set (OzTreadSteady, every 1 s);
+//  * the walk decks (OzBridgeWobble walked the whole ZodObjects tree, every unit's bones too, every 1.5 s);
+//  * BridgeMarkings searches for nothing once every deck has its plate (every 0.5 s).
+// Nothing is spread over frames: what each site gets, and when, is what it got before. View only: no rule of the game reads any of it.
+// On (default true): the registries. Off: every site searches exactly as in 1.3 (the A-B check). Shadow (the counted check only):
+// every site runs both ways, counts any difference, times both, and keeps the old answer.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -56,8 +56,8 @@ namespace OpenZ
         // ------------------------------------------------------------------ the ZodObjects root
         static GameObject zodRoot;
 
-                                                                                                                                  
-                                                                                                             
+        /// <summary>= GameObject.Find("ZodObjects"): the kept root while it is alive, shown and still so named, else a new search
+        /// (one level scene is loaded at a time and holds one; no code makes another at run time).</summary>
         public static GameObject ZodRoot()
         {
             RootSite.Calls++;

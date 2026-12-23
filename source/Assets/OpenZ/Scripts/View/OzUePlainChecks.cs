@@ -7,15 +7,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                    
-                                                                         
-                                                                                                                                         
-                                                                                                                                            
-                                                                                          
-                  
+    /// <summary>
+    /// 1.2 item 6 (View/OzUnitEditor.cs SelfCheck, menu OpenZ/V1.2/Unit Editor/2 Counted Check and the Play proof): the counted lines of the
+    /// test round's changes, on paper: the unit cap and its words, the top bar with RESET STATS, the editor's windows (1.2 item 109: the
+    /// leave question in its two forms, the reset confirm, LOAD and SHARE) at every design size x UI SCALE step (with TextMeshPro's
+    /// widths), the two-line words over the obstacle, the flag and empty
+    /// hardware, the stats box's line on which stats are used, the inspector's line by the Custom column, the toasts of a Custom change,
+    /// the saved Custom profile's format (the one the levels read), the loading picture, SAMPLE FIGHT's spots, and the words that say which
+    /// stats the levels use. Twelve lines. Nothing here writes the game's settings store.
+    /// </summary>
     internal static class OzUePlainChecks
     {
         internal static int SelfCheck(StringBuilder log)
@@ -191,7 +191,7 @@ namespace OpenZ
             bool sw = OzUeSets.EditSwitched;
             try
             {
-                OzUeSets.EditSwitched = true;                                                                                                                  
+                OzUeSets.EditSwitched = true;                                                                     // the longest: with " · FIELD NOW ON CUSTOM"
                 foreach (var id in OzUeLiveStats.Units)
                     for (int i = 0; i < (int)UeStat.Dps; i++)
                     {

@@ -3,37 +3,37 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                         
-                                                                                                                                      
-                                            
-                                                                                                                                  
-                                             
-                                                                                                                                         
-                                                                                                                                         
-                                                                                        
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                         
-                                                            
-                                                                                                                                        
-                                                                                                                                          
-                                                                        
-                                                                                           
-                  
+    /// <summary>
+    /// 1.2 item 6 (the Unit editor's playground, View/OzUnitEditor.cs): the switches and helpers of the sandbox world. Every switch is a
+    /// field of ONE world and defaults off, so every match, the headless bot matches and the parity suite are unchanged (no rule of a
+    /// match changes, no deviation number):
+    ///  * <see cref="NoGameEnd"/>: CheckEndGame never ends the game, so a one-sided or an empty field keeps running (hook line in
+    ///    Sim/ZWorld.Rules.cs CheckEndGame);
+    ///  * <see cref="FlagHoldSec"/>: a flag that changed its owner cannot change again for that many seconds; 0 = the game's rule (taken
+    ///    back at once). The capture itself stays the game's (CheckFlagCaptures every 0.2 s, the first robot or vehicle of another team,
+    ///    never the shuttle, a gun or a fort defender): hook line in CheckFlagCaptures;
+    ///  * <see cref="PlaceObstacle"/>: the holographic obstacle on the harbour-wreck rule (DV39, Sim/ZWorld.Wrecks.cs): a neutral map item
+    ///    of <see cref="WreckType"/> with a square footprint, every footprint tile a destroyable impassable (robots and vehicles path round
+    ///    it, EngageBarrierBetween stops every shot across it, arcing too; only explosives attack it, any splash hurts it; its tiles get
+    ///    their map class back when it dies or is removed);
+    ///  * <see cref="RemoveNow"/>: an object (a squad with every member) taken out of the world at once, with no death (no Death event,
+    ///    no debris), also while the sim is paused: the game's own DeleteObject (group hand-over, barriers released, every object forgets
+    ///    it), the flag list and the playable-shuttle slot cleared too.
+    /// Pure C# like the rest of the Sim folder (headless checks: k6 tools/p1_headless.py).
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>1.2 item 6: this world never ends its game (the playground). Default off.</summary>
         public bool NoGameEnd;
-                                                                                                                                            
+        /// <summary>1.2 item 6: seconds a flag holds after it changed its owner (the playground: 1). Default 0 = the game's rule.</summary>
         public double FlagHoldSec;
         /// <summary>The obstacle's default hit points (the playground's holo obstacle).</summary>
         public const int PlaygroundObstacleHp = 10000;
 
         Dictionary<int, double> flagChangedAt;
 
-                                                                                                                                           
-                                                                                                                                             
+        /// <summary>CheckFlagCaptures hook: may flag f change its owner now? True at once while <see cref="FlagHoldSec"/> is 0 (nothing is
+        /// recorded). Else false inside the hold; true after it, and the time is recorded, because an award always follows a true.</summary>
         bool FlagCaptureAllowed(ZObject f)
         {
             if (FlagHoldSec <= 0 || f == null) return true;
@@ -43,12 +43,12 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                                      
+        /// <summary>Sim time of the flag's last change of owner under the hold rule (-1 = never, or no hold in this world).</summary>
         public double FlagChangedAt(ZObject f) => f != null && flagChangedAt != null && flagChangedAt.TryGetValue(f.Id, out double at) ? at : -1;
 
-                                                                                                                                             
-                                                                                                                                        
-                                                                                              
+        /// <summary>Can a square obstacle of tiles x tiles stand with its top-left tile at (tx, ty)? why (when not): "edge" (outside the map
+        /// or on its border tile), "ground" (not a ground or road tile), "obstacle" (another obstacle or a barrier), "flag", "empty" (a
+        /// vehicle or gun nobody crews), "unit" (a robot, vehicle, gun or shuttle).</summary>
         public bool ObstacleSpotFree(int tx, int ty, int tiles, out string why)
         {
             why = null;
@@ -74,10 +74,10 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                                           
-                                                                                                                                    
-                                                                                                                                        
-                                                 
+        /// <summary>The playground's holo obstacle: a neutral map item of <see cref="WreckType"/>, tiles x tiles with its top-left tile at
+        /// (tx, ty), hp hit points, made exactly as AddHarbourWrecks makes a wreck (Sim/ZWorld.Wrecks.cs): created, sized, marked a
+        /// destroyable impassable, its whole footprint set impassable (destroyable). Null (why = <see cref="ObstacleSpotFree"/>'s word)
+        /// when it cannot stand there.</summary>
         public ZObject PlaceObstacle(int tx, int ty, int tiles, int hp, out string why)
         {
             if (!ObstacleSpotFree(tx, ty, tiles, out why)) return null;
@@ -107,30 +107,30 @@ namespace OpenZ.Sim
         /// <summary>1.3 item 2: the Unit editor's NUKE blasts queued so far in this world (checks).</summary>
         public int PlaygroundNukes;
 
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                    
-                                
-                                                                                                                                            
-                                                                                                                                        
-                                                                                
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                            
-                                                                                                                                             
-                                                                                                                                    
-                                                                                   
-                                                                                                                                  
-                                                                                                                            
-                   
-                                                                                                                                            
-                                                                                  
-                                                                                                                                                        
-                                                                                                                                                           
-                                                                                                                                                       
-                                                                                                                                                         
+        /// <summary>
+        /// A wave from (x, y) px that takes ALL the HP of every object whose centre is under
+        /// radiusPx from it (robots, vehicles, guns, the shuttle on the ground, obstacles, crates; both teams and neutral; flags are immune
+        /// as to every blast), each one at the moment the levels' shockwave ring reaches it, not all at the impact:
+        /// <list type="bullet">
+        /// <item>The front runs on the ring's own curve (<see cref="NukeWaveRadiusM"/> = View/FxV3/OpenZFortShockwave.RadiusAt). pace = the
+        /// rule seconds per second of the ring's clock = the field's game speed at the impact (x4: 4), so the deaths keep pace with the
+        /// ring the player sees at every speed; pause stops both clocks.</item>
+        /// <item>The wave is one missile of the world's own list per rule tick (step k bursts in the k-th tick after the call), each with
+        /// the front's radius one tick earlier (k - 1 ticks of the ring), rounded up to a whole px and capped at radiusPx; the last step
+        /// is the full ring. So a death comes at most 2 ticks after the front passed its centre (0.7 to 2 at x1 .. x4), never before it,
+        /// nearest first; the tick held back covers the part of a tick the field's clock may run ahead of the frame.</item>
+        /// <item>An object is decided once, by its distance at the tick the front passes it (<see cref="PlaygroundNukeReach"/>): a unit that
+        /// walks into the ring ahead of the front dies when the front catches it; one that walks out past radiusPx first lives (the
+        /// rules' wave ends at radiusPx; the picture's wave only rocks it).</item>
+        /// <item>The steps go through ProcessMissileDamage, so the deaths, the debris and the crews go the game's own way, marked
+        /// <see cref="ZMissile.nuke"/>: no MissileExploded event (the bomber's strike draws the blast), no fall-off.</item>
+        /// </list>
+        /// No random draw; the steps are fixed at the call (deterministic: rule ticks only). Never called in a level. CLEAR FIELD drops the
+        /// rest of a running wave (<see cref="PlaygroundNukeCancel"/>).</summary>
+        /// <remarks>
+        /// killPx = the inner ring that takes ALL the HP (both teams, whoever called it: the wave is Team.Neutral); from killPx
+        /// to radiusPx the outer band takes <see cref="NukeBandMaxPct"/> % of the full HP at killPx down to <see cref="NukeBandMinPct"/> % at radiusPx
+        /// (<see cref="PlaygroundNukeDamage"/>). killPx under 0 or over radiusPx = radiusPx (all the HP everywhere in the ring, the old wave).</remarks>
         public void PlaygroundNuke(int x, int y, int radiusPx, double pace = 1.0, int killPx = -1)
         {
             if (radiusPx <= 0) return;
@@ -163,8 +163,8 @@ namespace OpenZ.Sim
             return NukeWaveStartM + NukeWaveGrowM + (t - NukeWaveEaseSec) * NukeWaveOuterMps;
         }
 
-                                                                                                                                           
-                                                                   
+        /// <summary>1.3 item 2: seconds of the ring's clock until the front reaches distM (the inverse of <see cref="NukeWaveRadiusM"/>; 0
+        /// inside the first 4 m, where the ring starts).</summary>
         public static double NukeWaveTimeAt(double distM)
         {
             if (distM <= NukeWaveStartM) return 0.0;

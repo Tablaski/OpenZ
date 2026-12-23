@@ -4,14 +4,14 @@ using UnityEngine;
 namespace OpenZ
 {
     /// <summary>
-    /// Every outside address the game shows or opens, in ONE file: Resources/OpenZ/Text/openz_links.json (a list of key + url).
-    /// The menus hold keys only and ask here for the address, so a changed line in that file changes it in every place.
+    /// External links are resolved here by key. Resources/OpenZ/Text/openz_links.json can override the fork's defaults.
     /// Open hands the address to the system (the default browser or the app that owns the address), never an in-game view.
     /// </summary>
     public static class OzLinks
     {
         public const string File = "OpenZ/Text/openz_links";
         public const string Discord = "discord", FeedbackForm = "feedback_form";
+        internal const string DebugDiscordInvite = "openz_vk_debug_discord_invite";
         public const string DiscordButton = "OPENZ DISCORD";
         public const string DiscordLine = "Talk to other players, report bugs, share ideas.";
 
@@ -19,7 +19,7 @@ namespace OpenZ
         [System.Serializable] sealed class Rows { public Row[] links = null; }
         static Dictionary<string, string> map;
 
-                                                                                                                      
+        /// <summary>Proof switch (session only): log the exact address instead of handing it to the system.</summary>
         public static bool ProofNoOpen;
         public static string LastOpened, LastKey, LastFrom;
         public static int Opened;
@@ -28,7 +28,10 @@ namespace OpenZ
         static void Load()
         {
             if (map != null) return;
-            map = new Dictionary<string, string>();
+            map = new Dictionary<string, string>
+            {
+                [DebugDiscordInvite] = "https://discord.gg/WjFqg35PsE"
+            };
             var t = Resources.Load<TextAsset>(File);
             if (!t) { Debug.LogWarning("[OpenZ Links] the links file is missing: Resources/" + File); return; }
             Rows rows = null;
@@ -50,7 +53,7 @@ namespace OpenZ
             return "";
         }
 
-                                                                                            
+        /// <summary>The site of an address as a link row shows it ("discord.gg").</summary>
         public static string Site(string key)
         {
             string u = Get(key); int a = u.IndexOf("://"); if (a >= 0) u = u.Substring(a + 3);

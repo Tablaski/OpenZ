@@ -4,14 +4,11 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                                 
-                                                                                                        
-                                                                                                                                                  
-                                                                                                                                                        
-                                                                                                     
-                  
+
+
+    /// <summary>
+    /// Per vehicle at most once every Gap seconds. Pure view (reads the order the player just gave).
+    /// </summary>
     public class EngineRev : MonoBehaviour
     {
         public const float Gap = 2.5f, Length = 1.8f, Gain = 0.9f;

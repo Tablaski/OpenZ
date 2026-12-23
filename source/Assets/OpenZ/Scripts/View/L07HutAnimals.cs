@@ -9,28 +9,28 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                         
-                                                                              
-                            
-                                                                                                                                               
-                                                                                                                                            
-                                                                             
-                                                                                                                                            
-                                                                                                             
-                                                                                                                                              
-                                                                                                      
-                                                                                                                                             
-                                                                                                                                         
-                                                        
-               
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                     
-                  
+    /// <summary>
+    /// Level 7: the animals of the stone huts (Zod ahutanimal.cpp: on the volcanic planet a raptor, a mini raptor, a pig dino or a yellow
+    /// worm; they come out of a hut, walk and look round near it and go home again). The ways are the jungle's hares (JungleHutAnimals),
+    /// the models are posed by time as level 16's animals (L16AnimalKit.Rig):
+    /// <list type="bullet">
+    /// <item>Two animals per hut, by turns raptor + mini raptor and pig dino + worm: 6 of each on the 12 huts. The mini raptor is the raptor's
+    /// model at 0.55 in its green coat (BUDGETS.md section 9). Now and then one comes out of the door (sooner while the camera looks at the
+    /// hut), walks, looks round, stands, and after a while goes home.</item>
+    /// <item>A walking robot within 7 m or a moving vehicle within 12 m, a shot passing or a blast: it looks up, then runs, home if home is
+    /// not toward the threat, else away. The worm has no run take: it crawls at three times its pace.</item>
+    /// <item>A blast within reach, a shot through it or a moving vehicle over it: the die take, a puff and bits, it lies there 5 s and sinks;
+    /// a new one comes out of the same hut minutes later. A broken hut lets none out any more.</item>
+    /// <item>Sounds through the event table, so every request is a line of the sound log: critter_l07_walk, _run, _worm_crawl, _raptor_look,
+    /// _pig_look, _worm_look, _raptor_die, _pig_die, _worm_die. AudioDirector's level 7 branch calls amb_l07_hut_critters at the nearest
+    /// standing hut (<see cref="LiveHutNear"/>).</item>
+    /// </list>
+    /// They walk on map ground and road the rules call free (lava is an impassable tile), never into a parked vehicle or a standing robot.
+    /// View only: no sim object, no collider, never a target. The hidden ones have their renderers off and cost a few float sums; one off the
+    /// screen is not posed. Own seeded random source for each. A model or picture that is not in the game is one clear warning, its animals
+    /// stay out and the list is in <see cref="Missing"/> (the check menu fails on it); the level plays on. The two briefing sets stand in lava
+    /// field 5, 60 m from the nearest hut, so no scene rule like the jungle's lounger set is needed.
+    /// </summary>
     [DefaultExecutionOrder(76)]
     public sealed partial class L07HutAnimals : MonoBehaviour   // 1.6 kit l10_u7u8: + L07HutAnimals.Penguin.cs
     {
@@ -44,7 +44,7 @@ namespace OpenZ
         public float fleeRobot = 7f, fleeVehicle = 12f;
         [Tooltip("seconds an animal stays in (random in range); x 1/3 while the camera looks at its hut")] public Vector2 inside = new Vector2(10f, 35f);
         public Vector2 respawn = new Vector2(100f, 200f);
-                                                                                                      
+        /// <summary>Proof: animals out now, came out, went home, ran, looked round, killed.</summary>
         public static int Out, CameOut, WentHome, Ran, Looked, Killed;
         /// <summary>What this run could not load: one line each, empty when all is in.</summary>
         public static readonly List<string> Missing = new List<string>();
@@ -52,17 +52,17 @@ namespace OpenZ
         public enum Kind { Raptor, MiniRaptor, PigDino, YellowWorm, Penguin }
         const float Fps = 24f, LieFor = 5f, SinkFor = 1f;
 
-                                                                                                                                             
-                                                                        
+        /// <summary>One kind of animal. Speeds in m/s at scale 1 and rate 1 are the takes' own (foot stride / stance time, clips.py), so the
+        /// feet stay planted; frames as BUDGETS.md section 9.</summary>
         sealed class Spec
         {
             public string name, model, tex, head, tail, sndWalk, sndRun, sndLook, sndDie;
             public float scale, walk, run, walkRate = 1f, runRate = 1f, roam, pitch = 1f, smooth;
-                                                                                                                                                         
-                                                                                                                                                              
+            /// <summary>Where in the walk and run loops a foot lands, as shares of the loop (rigkit.foot_track: a foot lands at the start of its stance;
+            /// the leg offsets are in clips.py). The run clip is a patter of claws longer than a stride, so it goes once a loop, on the first foot.</summary>
             public float[] walkFeet, runFeet;
             public int wa, wb, ra, rb, la, lb, ia, ib, da, db;
-                                                                                                                           
+            /// <summary>Fixer 29 Nov: the clip's own last frame when it runs past db (the penguin: 340); 0 = db.</summary>
             public int last;
         }
         static Spec Biped(string name, string tex, float scale, float rate, float pitch) => new Spec
@@ -91,7 +91,7 @@ namespace OpenZ
             {
                 name = "penguin", model = "Penguin", tex = "penguin_tex", head = "head", tail = "tail_1", scale = OzL10LifeR3.PenguinScale /* kit l10_u7u8 round 3: 1.45, readable at 35-70 m */, walk = 0.267f, run = 1.067f, roam = 7f, pitch = 1.3f,
                 walkFeet = new[] { 0f, 0.5f }, runFeet = new[] { 0f, 0.5f }, smooth = 0.2f, sndWalk = "critter_l10_penguin_step", sndRun = "critter_l10_penguin_step", sndLook = "critter_l10_penguin_look", sndDie = "critter_l10_penguin_die",   /* 1.6 kit l10_u7u8: its own sounds (snow steps, calls) */
-                wa = 1, wb = 25, ra = 31, rb = 43, la = 51, lb = 110, ia = 111, ib = 170, da = 181, db = 200, last = 340                                                                         
+                wa = 1, wb = 25, ra = 31, rb = 43, la = 51, lb = 110, ia = 111, ib = 170, da = 181, db = 200, last = 340
             },
         };
 
@@ -103,6 +103,18 @@ namespace OpenZ
         sealed class Hut { public int id, tx, ty; public Vector3 pos, door; public bool broken, colony, outside; }   // 1.6 kit l10_u3: colony = a penguin colony's place (no hut)
         readonly List<Hut> huts = new List<Hut>();
 
+        public bool DoorOfHut(int simId, out Vector3 door)
+        {
+            foreach (var hut in huts)
+            {
+                if (hut.id != simId) continue;
+                door = hut.door;
+                return true;
+            }
+            door = Vector3.zero;
+            return false;
+        }
+
         static bool hooked;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -113,7 +125,7 @@ namespace OpenZ
 
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || !(OzVolcanic.Is(ZGame.I.level) || Penguins && (OzWinter.Is(ZGame.I.level) || OzFrontier.Polar(ZGame.I.level))) || FindFirstObjectByType<L07HutAnimals>()) return;   // 1.6 kit l10_u3
+            if (!AutoBoot || !ZGame.I || !(OzVolcanic.Is(ZGame.I.level) || Penguins && OzWinter.View(ZGame.I)) || FindFirstObjectByType<L07HutAnimals>()) return;
             new GameObject("L07HutAnimals").AddComponent<L07HutAnimals>();
         }
 
@@ -122,8 +134,8 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || !(OzVolcanic.Is(game.level) || Penguins && (OzWinter.Is(game.level) || OzFrontier.Polar(game.level)))) { enabled = false; return; }   // 1.6 kit l10_u3
-            bool winter = OzWinter.Is(game.level) || OzFrontier.Polar(game.level);
+            if (!game || game.World == null || !(OzVolcanic.Is(game.level) || Penguins && OzWinter.View(game))) { enabled = false; return; }
+            bool winter = OzWinter.View(game);
             cam = Camera.main; rts = cam ? cam.GetComponent<RtsCamera>() : FindFirstObjectByType<RtsCamera>();
             root = new GameObject("L07HutAnimals_Root").transform; root.SetParent(transform, false);
             Out = CameOut = WentHome = Ran = Looked = Killed = 0; Missing.Clear();
@@ -184,10 +196,10 @@ namespace OpenZ
 
         static float Rf(System.Random g, float a, float b) => a + (float)g.NextDouble() * (b - a);
 
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                        
-                                                                            
+        /// <summary>1.6 kit l10_u3: up to six penguin colonies on the shore (FLORA_FAUNA.md
+        /// a free ground tile with at least 7 water tiles in its 5 x 5 tiles, at least 30 m from another colony and 14 m from a
+        /// hut; the first one is the shore place nearest the north lake (the U3 slice, x 90 z -50), the others nearest the map's middle
+        /// line in turn. Same on every machine (tile order only).</summary>
         void AddColonies()
         {
             var map = game.World.Map; var cand = new List<Vector2Int>();
@@ -196,20 +208,21 @@ namespace OpenZ
                 {
                     if (map.ClassAt(tx, ty) != ZClass.Ground || !game.World.Path.TilePassable(tx, ty, true)) continue;
                     int w = 0;
-                    for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) if (map.ClassAt(tx + dx, ty + dy) == ZClass.Water) w++;
-                    if (w >= 7 && w <= 16 && (!OzFrontier.Polar(game.level) ||
-                    (!ZIceRun.Near(tx*2+1,-ty*2-1,4.5f) || game.level!="L09") &&
-                    OzFrontier.Active && OzFrontier.Active.Peninsula(tx*2+1,-ty*2-1))) cand.Add(new Vector2Int(tx, ty));
+                    for (int dy = -2; dy <= 2; dy++)
+                    for (int dx = -2; dx <= 2; dx++)
+                    {
+                        bool wet = game.ConvertedArcticIce != null
+                            ? OzL10Life.OpenWater(game, (tx + dx) * 2 + 1, -((ty + dy) * 2 + 1))
+                            : map.ClassAt(tx + dx, ty + dy) == ZClass.Water;
+                        if (wet) w++;
+                    }
+                    if (w >= 7 && w <= 16) cand.Add(new Vector2Int(tx, ty));
                 }
             var picked = new List<Vector3>();
             var aims = new[] { new Vector3(90f, 0f, -50f), new Vector3(150f, 0f, -60f), new Vector3(30f, 0f, -70f), new Vector3(90f, 0f, -165f), new Vector3(150f, 0f, -160f), new Vector3(30f, 0f, -150f) };
-            if(OzFrontier.Polar(game.level))
-            {
-                // Three widely separated families, in addition to the animals in each hut.
-                aims=new[]{new Vector3(map.width*.43f,0,-map.height*.54f),
-                           new Vector3(map.width*1.52f,0,-map.height*.99f),
-                           new Vector3(map.width*.72f,0,-map.height*1.54f)};
-            }
+            if (game.ConvertedArcticIce != null)
+                for (int i = 0; i < aims.Length; i++)
+                    aims[i] = Vector3.Scale(aims[i], new Vector3(map.width / 90f, 1, map.height / 110f));
             foreach (var aim in aims)
             {
                 Vector3 best = Vector3.zero; float bd = float.MaxValue; int bt = -1;
@@ -320,7 +333,7 @@ namespace OpenZ
                     float turn = Mathf.Round(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg / 90f) * 90f;
                     r.orient.localRotation = Quaternion.Euler(0f, -turn, 0f);
                 }
-                int lastF = PenguinCalm && s.last > 0 ? s.last : s.db;                                                                                                                                                         
+                int lastF = PenguinCalm && s.last > 0 ? s.last : s.db;                                        // fixer 29 Nov: the penguin clip ends at 340, not 200 (shift was 141 frames: idle played the dive / dizzy takes)
                 r.shift = Mathf.Max(0f, Mathf.Round((clip.length - (lastF - 1) / Fps) * Fps));                 // the take starts a frame early on some imports (AmbientLife.MakeRig)
                 var an = go.GetComponent<Animator>(); if (!an) an = go.AddComponent<Animator>();
                 an.applyRootMotion = false; an.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -392,7 +405,7 @@ namespace OpenZ
         bool Walk(Animal a, Hut h, float x, float z)
         {
             if (!WalkTile(h, x, z)) return false;
-            if (PenCalmHere(a) && !PenCalmDry(x, z)) return false;                                                                       
+            if (PenCalmHere(a) && !PenCalmDry(x, z)) return false;   // fixer 29 Nov: a calm penguin keeps 0.5 m off the DRAWN water line
             float reach = a.s.roam + 6f;
             if (Flat(new Vector3(x, 0f, z), h.pos) > reach * reach) return false;
             if (PenFlee2Here(a)) return PenFlee2Keep(a, x, z);   // kit l10_penguin_flee2 (N34): a calm penguin may step away from a standing unit, never deeper into its flee circle
@@ -443,7 +456,7 @@ namespace OpenZ
 
         void Wander(Animal a, Hut h)
         {
-            if (PenCalmHere(a)) { PenCalmWander(a, h); return; }                                                                             
+            if (PenCalmHere(a)) { PenCalmWander(a, h); return; }   // fixer 29 Nov: a short waddle from where it stands, at most every 6-10 s
             a.leg = 0;
             for (int k = 0; k < 12; k++)
             {
@@ -458,7 +471,7 @@ namespace OpenZ
 
         void Next(Animal a, Hut h)
         {
-            if (PenCalmHere(a)) { PenCalmNext(a, h); return; }                                
+            if (PenCalmHere(a)) { PenCalmNext(a, h); return; }   // fixer 29 Nov: mostly still
             double r = a.rng.NextDouble();
             if (r < 0.2 && !h.colony && !h.outside && !HutGone(h)) GoHome(a, St.Walk);   // 1.6 kit l10_u3: a colony's penguins stay out
             else if (r < 0.55) StartLook(a);
@@ -494,10 +507,10 @@ namespace OpenZ
             var to = a.goal - a.pos; to.y = 0f; float d = to.magnitude;
             if (d < 0.12f) return true;
             var dir = to / d;
-            if (PenCalmHere(a) && d > 0.35f) speed *= PenFaceK(a, dir);                                                                                                                                                                                                                          
+            if (PenCalmHere(a) && d > 0.35f) speed *= PenFaceK(a, dir);   // 1.6 kit l10_polish_life: turn first, then walk (no sideways skating); skeptic 28 Nov: not in the last 0.35 m, where the heading is frozen (line 453) - a goal that close and behind would stall the penguin for ever
             var p = a.pos + dir * Mathf.Min(speed * dt, d);
             if (a.leg == 0 && !Walk(a, h, p.x, p.z)) return true;
-            if (a.leg == 0 && PenCalmHere(a) && PenSepBlocked(a, p)) { PenSepStops++; return true; }                                                                          
+            if (a.leg == 0 && PenCalmHere(a) && PenSepBlocked(a, p)) { PenSepStops++; return true; }   // fixer 29 Nov evening: about to touch another penguin: stop and stand
             p.y = Ground(p.x, p.z); a.pos = p; if (a.kind != Kind.Penguin || !PenguinEase || d > 0.35f) a.yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;   // 1.6 kit l10_owner28: no new heading in the last 0.35 m
             return false;
         }
@@ -510,7 +523,7 @@ namespace OpenZ
                 case 2: if (HutGone(h)) { a.leg = 0; Next(a, h); } else { a.leg = 3; a.goal = h.pos; } return;
                 case 3: Hide(a); WentHome++; return;
             }
-            if (a.st == St.Run) { if (PenCalmHere(a)) PenCalmIdle(a, false); else Set(a, St.Idle, Rf(a.rng, 2f, 6f)); } else Next(a, h);                                                           
+            if (a.st == St.Run) { if (PenCalmHere(a)) PenCalmIdle(a, false); else Set(a, St.Idle, Rf(a.rng, 2f, 6f)); } else Next(a, h);   // fixer 29 Nov: calm = 6-10 s still after stepping away
         }
 
         void Step(Animal a, float dt)
@@ -540,7 +553,7 @@ namespace OpenZ
                 if (byUnit || (clock - lastBlastT < 0.3f && Flat(lastBlast, a.pos) < 16f * 16f) || (clock - shotT < 0.3f && DetailKit.DistPointSegment(a.pos + Vector3.up * 0.3f, shotA, shotB) < 3.5f))
                 {
                     if (!byUnit) th = clock - lastBlastT < 0.3f ? lastBlast : shotA;
-                    a.threat = th; a.leg = 0; Set(a, St.Alert, PenCalmHere(a) ? Rf(a.rng, 0.8f, 1.4f) : Rf(a.rng, 0.25f, 0.6f)); Looked++;                                                                  
+                    a.threat = th; a.leg = 0; Set(a, St.Alert, PenCalmHere(a) ? Rf(a.rng, 0.8f, 1.4f) : Rf(a.rng, 0.25f, 0.6f)); Looked++;   // fixer 29 Nov: a calm penguin looks a moment, then steps away
                     if (Visible(a.pos)) Snd(a, s.sndLook, 1f);
                 }
             }
@@ -548,7 +561,7 @@ namespace OpenZ
             {
                 case St.Look:
                 case St.Idle:
-                    if (PenCalmHere(a) && PenSepPushApart(a, h)) break;                                                                                          
+                    if (PenCalmHere(a) && PenSepPushApart(a, h)) break;   // FIX3 30 Nov: two standing inside each other: the later one waddles a body width away
                     a.t += dt; if (a.t >= a.dur) Next(a, h);
                     break;
                 case St.Alert:
@@ -568,7 +581,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                                           
+        /// <summary>A foot lands between two moments of a loop of this length: the same clock as <see cref="Pose"/>, so the sound stays on the foot at any rate.</summary>
         static bool FootDown(float[] feet, float t0, float t1, float loop)
         {
             for (int i = 0; i < feet.Length; i++) if (Mathf.Floor(t1 / loop - feet[i]) > Mathf.Floor(t0 / loop - feet[i])) return true;

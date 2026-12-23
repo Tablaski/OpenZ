@@ -5,10 +5,10 @@ using UnityEngine.UI;
 namespace OpenZ
 {
     // ============================================================================================================================
-                                                                                                                                          
+    // k75a3 (1.2 owner items 101 / 102): the faction screen's VS sign, its live poster prints and the DOSSIER cards (UI/OzFactionDeck.cs:
     // the words, layout and motion rules; View/OzFactionDeckAssets.cs: the pictures and fonts, loaded only while the screen shows).
     //   [card ZOD] [poster GENERAL ZOD]      VS      [poster GENERAL EVILZOD] [card EVILZOD]      (one card at a time, on hover / focus)
-                                                                                                                                            
+    //  * The group (the posters, their tip slots, the VS sign and the cards) stands as the owner's pictures show; on a canvas narrower than
     //    it the whole group scales down together about the middle of the posters' top edge.
     //  * The VS sign pulses slowly (scale and glow) and a soft light passes through its letters (OzPosterFigure in its VS mode).
     //  * While a poster is pointed at (or has the keys' / pad's focus) its print comes alive (the print layers' own motion, eased in and out).
@@ -38,7 +38,7 @@ namespace OpenZ
         OzFactionDeckAssets fcDeck;
         readonly Material[] fcLive = new Material[4];                                                          // [side * 2 + layer]: the live back plate / mid layer
         readonly float[] fcLiveK = new float[2], fcLiveVel = new float[2], fcLiveSet = new float[2];
-        float? fcProofCardT;                                                                                                                                   
+        float? fcProofCardT;                                                                                   // the proof: the card's clock held at this time
         static Texture2D fcDotsTex;
 
         /// <summary>Checks: the paper sounds (out / back), frames with both cards out (must stay 0), cards built.</summary>
@@ -74,7 +74,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                              
+        /// <summary>BuildFaction, after the posters: the VS sign between them (its halo behind it).</summary>
         void BuildFactionVs()
         {
             var r = fcLayout.vs; int v = OzFactionDeck.VsSign == OzFactionDeck.VsGlow ? 1 : 0;
@@ -157,7 +157,7 @@ namespace OpenZ
             float now = OzMotion.Now; bool calm = OzMotion.Reduced;
             bool ready = fcDeck && fcDeck.Ready && view == View.Faction;
             TickFactionVs(now, dt, calm, ready);
-                                                                                                            
+            // the live prints: the poster in focus (or picked) comes alive, eased; the others are as before
             for (int i = 0; i < 2; i++)
             {
                 fcLiveK[i] = OzFaction.Damp(fcLiveK[i], active == i ? 1f : 0f, ref fcLiveVel[i], OzFactionDeck.LiveTime, dt);
@@ -297,7 +297,7 @@ namespace OpenZ
             int s = d.side; float W = d.rest.width, H = d.rest.height;
             Color ink = OzFactionDeck.Ink(s);
             d.contentRt = Hud.Node("Words", d.root).Place(new OzRect(0f, 0f, W, H));
-                                                                                    
+            // the heading: "DOSSIER //" and the general's name, the rule under them
             var head = Hud.Node("Heading", d.contentRt).Place(new OzRect(0f, 0f, W, H));
             d.headCg = head.gameObject.AddComponent<CanvasGroup>();
             FcLabel(head, "Dossier", OzFactionDeck.DossierWord, tmp ? (fcDeck.BoldTmp ? fcDeck.BoldTmp : fcDeck.BodyTmp) : null, fcDeck.Bold ? fcDeck.Bold : fcDeck.Body, OzFactionDeck.DossierSize, OzFactionDeck.DossierInk,
@@ -398,7 +398,7 @@ namespace OpenZ
             return t;
         }
 
-                                                                                                                               
+        // ---------------------------------------------------------------- proof hooks (View/OzFactionDeckProof.cs, Play only)
         public OzFactionDeckAssets ProofDeck => fcDeck;
         public bool ProofDeckReady => fcDeck && fcDeck.Ready && fcVsMat;
         public RectTransform ProofDossier(int i) => fcDos[i] != null ? fcDos[i].root : null;

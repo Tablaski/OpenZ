@@ -1,5 +1,5 @@
-                                                                                                                                                    
-                                      
+// OpenZ (GPL-3.0)
+// View only.
 using System.Collections.Generic;
 using UnityEngine;
 

@@ -2,7 +2,7 @@
 // One clean single file per long bridge, smallest first, every unit centred on its lane, a clear gap to the next (half the smaller
 // hull, never under MinGap):
 //   west bridge:   a jeep, 4 robots in two files, a light tank, a medium tank, an MLRS, a heavy tank
-                                                                                                                                                                                         
+//   west bridge:   a jeep, 4 robots in two files, a light tank, a medium tank, an MLRS, a heavy tank
 //   east bridge:   a light tank, an APC, a medium tank, an MLRS, the Bizon last
 // ONE PARADE PACE for all three (ConvoySpeed, a march: robots walk in step, the vehicles hold it). The pace is what the map gives: a
 // deck is 24 m and a parade longer than that, so at any faster pace no unit could be both ON its deck in the first picture and still on
@@ -35,7 +35,7 @@ namespace OpenZ
             new[] { "banner", "jeep", "grunt6", "medium", "heavy", "mammoth" },
             new[] { "light", "apc", "medium", "mlrs", "bizon" },
         };
-                                                                                                                                                                  
+        /// <summary>The model's nose: every unit model of the game faces -Z (UnitView.modelYaw). 180 turns the stage's units if a model says otherwise.</summary>
         public static float ModelYaw = 180f;
         /// <summary>Where a parade's road begins north of its deck (m, west and east: straight north). The middle parade: the east-west road's
         /// middle line this far north of the deck's north end, the parade comes along it from the east (false: from the west), the corner's
@@ -86,7 +86,7 @@ namespace OpenZ
         {
             switch (k)
             {
-                case Kind.Banner: { var p = game.Prefab("Z_bs01_psycho"); if (!p) p = game.Prefab("Z_bs01_grunt"); return p ? p : OldRobot("banner carrier"); }                                                         
+                case Kind.Banner: { var p = game.Prefab("Z_bs01_psycho"); if (!p) p = game.Prefab("Z_bs01_grunt"); return p ? p : OldRobot("banner carrier"); }   // owner addition 10: a blue Psycho carries the banner
                 case Kind.Grunt: { var p = game.Prefab("Z_bs01_grunt"); return p ? p : OldRobot("squad robot"); }
                 case Kind.Jeep: return game.Prefab("Z_jeep");
                 case Kind.Light: return game.Prefab("Z_light");

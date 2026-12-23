@@ -1,29 +1,29 @@
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                               
-  
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                       
-                                                                              
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                            
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                     
+// OpenZ (GPL-3.0)
+// "in game ... very slow responding", the player lowered RESOLUTION to get it playable). GRAPHICS QUALITY LOW already turns MSAA off,
+// cuts the shadows to 1024 px / 1 cascade / 120 m, turns SSAO off, runs the fog ray-march at 9 steps and dims the lamps (View/OzQuality.cs,
+// OzLitePresets.cs), but it drew the 3D picture at every pixel of the screen (render scale 1.0 on every preset), so on a 1920x1080 or
+// larger screen LOW still paid the full price of every full-screen pass (fog, SMAA, water copies, post stack).
+//
+// THE CHANGE (LOW only; HIGH and MEDIUM are never touched): while LOW is in force the 3D picture is drawn at most at about 1440x810
+// worth of pixels through the URP render scale of the LOW preset asset (OZ_URP_Low). The interface (screen-space overlay canvases:
+// menus, HUD, text) is still drawn at the screen's own size, so it stays sharp. A screen up to 1.25 x that (1366x768, 1600x900) keeps
+// the full picture; 1920x1080: scale 0.75 (1440x810); 2560x1440: 0.5625; 3840x2160: 0.375 (1440x810). A lower RESOLUTION step or a
+// smaller window is measured as it is. The preset's own scale is never raised (a -ozrenderscale dev run stays lower); never under 0.3.
+// Upscaling: the asset's own filter (Auto, bilinear); FSR is not switched on.
+// 1.5 kit issue8_slow_chip_picture: the 3D PICTURE row (View/OzLowPicture.cs) picks LOW's budget: SHARP = the one above, exactly as
+// before (the preset's own filter, scale at least 0.3); SOFT 1024x576 and SOFTEST 800x450 (scale at least 0.2, bilinear upscale). HIGH and
+// MEDIUM: still never touched. Live and Player.log as above (the line names the step when it is not SHARP).
+// Mac: the Mac player has its own pixel budget per preset (View/OzMacPerf.cs, kit mac_perf_1_5, LOW 1920x1080): when that file is in
+// the Mac player this one does nothing there (no double scaling). Editor: nothing (a URP asset changed in Play would be the project's).
+// Looked at again only after a GRAPHICS QUALITY step, a RESOLUTION / FULLSCREEN change or a window resize; one Player.log line each.
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                                                                                                                                            
-                                                                                                          
+    /// <summary>1.5 kit issue8_resolution_low: GRAPHICS QUALITY LOW draws the 3D picture within a pixel budget (see the head of this file).
+    /// One object for the session; "[OpenZ Quality] LOW: ..." in Player.log names every change.</summary>
     public sealed class OzLowScale : MonoBehaviour
     {
         /// <summary>The most pixels of LOW's drawn 3D picture (BudgetW x BudgetH), the slack a screen may be over it and still keep the

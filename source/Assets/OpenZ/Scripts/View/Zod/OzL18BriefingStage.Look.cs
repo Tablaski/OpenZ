@@ -118,17 +118,17 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ smoke against the far land
-                                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                              
+        /// <summary>Owner addition 10 point 3: see-through smoke writes no depth, so the fog pass hazed it by what stood BEHIND it: in front of a far
+        /// tower the tower's heavy haze, in front of the open sky beside it the sky's: the tower cut its shape out of the smoke. While one of
+        /// FarShots flies, the far land (from FarFrom to FarTo metres outside the map) takes the sky's own haze treatment at its height (the fog
+        /// pass's own rule, made for the level 16 ending: _AtmoFarRect / _AtmoFarSky): the same behind the smoke on both sides of a tower's edge.
+        /// The kept wide view and the flights without smoke keep the pass exactly as it is. FarAsSky false = never.</summary>
         public static bool FarAsSky = true; public static float FarFrom = 120f, FarTo = 280f;
         public static string[] FarShots = { "aftermath_run", "the_gap" };
         static readonly int IdFarRect = Shader.PropertyToID("_AtmoFarRect"), IdFarSky = Shader.PropertyToID("_AtmoFarSky");
-                                                                                                                                              
-                                                                                                                                              
-                                                                               
+        /// <summary>The gap flight's own smoke column (the middle bridge's south stump): inside its outline the haze runs only to the smoke's
+        /// front (the fog pass's column rule), so a near block behind it cannot cut its shape out of the smoke either. Radius and height (m),
+        /// the outline's shift down wind (m). ColumnShot "" = never.</summary>
         public static string ColumnShot = "the_gap"; public static float ColumnFogRadius = 3.0f, ColumnFogTop = 19f, ColumnFogLean = 0.8f;
         /// <summary>The outline ends where the smoke does: the highest living puff over that stump, read each frame (ColumnFogTop is the most;
         /// taller than the smoke the outline showed as a pale streak over it, lower it let a block cut the smoke's head: takes 11 to 13).</summary>
@@ -142,7 +142,7 @@ namespace OpenZ
 
         void FarTick()
         {
-            bool want = FarAsSky && shotNow != null && (blue ? System.Array.IndexOf(FarShots, shotNow) >= 0 : FarRedAll);                                                           
+            bool want = FarAsSky && shotNow != null && (blue ? System.Array.IndexOf(FarShots, shotNow) >= 0 : FarRedAll);
             if (want) FarFrames++;
             if (want == farOn) return;
             farOn = want;

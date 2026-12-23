@@ -4,13 +4,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                         
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                            
-                                                                                                                                                                                                
-                  
+
+
+
+    /// <summary>
+    /// Shore A/B: A = the live L02_ground_paint.png; B = the same paint with light golden beach sand along about half the shoreline
+    /// (irregular stretches 1-3 m wide, widest on inner bends and gentle banks, a slightly damp edge at the water, no dark band).
+    /// </summary>
     public static class ShoreBeach
     {
         static readonly int IdBase = Shader.PropertyToID("_BaseMap"), IdMain = Shader.PropertyToID("_MainTex");
@@ -48,8 +48,8 @@ namespace OpenZ
     }
 
 #if !OZ_RELEASE
-                                                                                                                                 
-                                                                                    
+    /// <summary>A/B capture: the four shore spots of ShoreCapture x day / dusk at 70 m, A then B, same frame each;
+    /// </summary>
     public class ShoreBeachCapture : MonoBehaviour
     {
         public static string Status = "idle";

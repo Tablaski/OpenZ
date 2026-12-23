@@ -3,19 +3,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                            
-                                                                                                                           
-                                                                                                                          
-                                                                                                                       
-                                                         
-                            
-                                                                                                                            
-                                                                                                   
-                                                                                                   
-                                                                                                                              
-               
-                  
+
+    /// <summary>
+    /// every burning fixture (priority x brightness, in or near the view, falling off with distance from the camera focus)
+    /// and grants a real URP Light to the best N; the rest keep their emissive heads, beams and a projected pool impostor
+    /// (NightPool), so far lights still read. Real lights cross-fade in / out (no pops). Shadows only for the best few
+    /// shadow candidates (searchlights). N shrinks when:
+    /// <list type="bullet">
+    /// <item>
+    /// N 8, no shadows; back to full below 70 C (GpuGuard itself pauses play mode at 78 C);</item>
+    /// <item>frames run long (smoothed frame time over 19 ms: -25 %, recovers under 15 ms);</item>
+    /// <item>the combat FX light pools are busy (half of the burning OpenZFxPlayer + FxManager lights is taken off N).</item>
+    /// </list>
+    /// </summary>
     public sealed class NightLightBudget
     {
         public int MaxLights = 24, MaxShadowed = 3;
@@ -54,12 +54,12 @@ namespace OpenZ
             nextTick = now + 0.2f;
 
             // heat and frame-time scaling
-                                                                                                                                       
+            // quality cuts. The GPU temperature is still read for the status line only; HeatLevel stays 0 and perfScale 1.
             // quality cuts. The GPU temperature is still read for the status line only; HeatLevel stays 0 and perfScale 1.
             Temperature = GpuTemperature != null ? GpuTemperature() : -1;
             HeatLevel = 0; perfScale = 1f;
             FxLights = (OpenZFxPlayer.I ? OpenZFxPlayer.I.ActiveLights : 0) + FxManagerLights();
-                                                                                                                                   
+
             // so heat level 1-2 (cap 14 / 8) x perfScale 0.4 minus half the explosion lights left 4-6 real lights, all taken by
             // the searchlights: headlights, lamps and factory lights never reached the ground. Unshadowed Forward+ lights are cheap
             // (one cluster lookup per pixel in their range), so heat and frame time now trim the count only mildly and take the

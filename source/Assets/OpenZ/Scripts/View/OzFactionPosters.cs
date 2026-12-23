@@ -6,33 +6,33 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                           
-                                                                                                                                            
-                                                             
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                       
-                                                                                           
-                                                                                                                                     
-                                                                                                                                           
-                                                                                                                       
-                                                                                                                                       
-                                                                                                                                                  
-                                                                                                                                          
-                                                                                                                                              
-                                                                          
-                  
+    /// <summary>
+    /// k75a (1.2 owner items 88 / 89, option A): the faction screen's two posters as REAL 3D. Made by the main menu when the faction screen
+    /// opens (UI/OpenZMainMenu.Faction.cs) and closed when it is left: nothing of it exists in a level and nothing of it stays loaded.
+    ///  * Loads (asynchronously, so the menu never stalls) from Resources/OpenZ/Faction: per poster the light model (zod_poster_light /
+    ///    evil_poster_light: 85 000 triangles, one URP Lit material with its 4 maps) and the 2D layers of its print (Layers/: back plate,
+    ///    mid layer, frame border, frame band; the paper grain tile is shared), and the UI material of the renders (OzPosterFigure).
+    ///  * Builds each poster far from everything (<see cref="Origin"/>, 40 m apart) on its own layer (<see cref="Layer"/>, an unnamed one,
+    ///    27 when free) and its own rendering layer (bit 3, "Light Layer 3": defined, otherwise unused): only the posters' three suns light
+    ///    the models and only the posters' cameras see them.
+    ///  * Light, as the light models' own comparison renders (key from the characters' left above the camera, a soft fill from the other
+    ///    side, a rim from behind and above, a grey world): three directional lights (key with soft shadows; the key is the scene's sun
+    ///    while the screen shows), the grey world as each model's own ambient (its light probe data, so nothing global changes) and as
+    ///    the reflections of the metal (a small custom reflection probe of the same grey).
+    ///  * One camera per poster, the measured poster camera (OzFaction.Cams: position, rotation and lens local to the model's root),
+    ///    rendering into a RenderTexture the size the poster shows on screen (k75a4: Supersample times it, its mipmaps the downsample; was
+    ///    4x MSAA, which the graphics preset's own MSAA count gates; cleared to transparent black; the atmosphere pass
+    ///    keeps its alpha while the screen shows: _AtmoKeepAlpha 1, the intro's cut-out path), no post effects. The menu turns it each
+    ///    frame (<see cref="Pose"/>) and draws the render between the print's layers with OzPosterFigure (premultiplied edges, a thin paper rim).
+    ///  * <see cref="Close"/>: the cameras stop, the scene's sun and the alpha global are put back, the render textures are released, the
+    ///    instances destroyed, then every texture, mesh and material it loaded is unloaded (Resources.UnloadAsset; back on the main menu also
+    ///    one Resources.UnloadUnusedAssets for the models' empty shells).
+    /// </summary>
     public sealed class OzFactionPosters : MonoBehaviour
     {
         public const string Folder = "OpenZ/Faction/", LayerFolder = "OpenZ/Faction/Layers/";
-                                                                                                                                     
-                                                                                                                                      
+        /// <summary>The print's layers, back to front around the render: back plate, mid layer, frame border (behind the render: the
+        /// pointing fist may break out of the frame, as in the owner's pictures), frame band (in front: it hides the legs).</summary>
         public static readonly string[] LayerParts = { "background", "mid", "frame_border", "frame_band" };
         public const string GrainTile = "paper_grain_tile", FigureMaterial = "OzPosterFigure";
         public static readonly Vector3 Origin = new Vector3(6400f, -2400f, 6400f);
@@ -47,10 +47,10 @@ namespace OpenZ
         public static readonly Color World = new Color(0.224f, 0.224f, 0.238f, 1f);
         public const float Near = 0.3f, Far = 7f;
         public const int Msaa = 4;
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                    
+        /// <summary>
+        /// the poster's size on screen (each side, at most MaxRt px) with mipmaps, so the screen samples a 2 x 2 average of the render: smooth
+        /// edges on the hats, fists and robots, no shimmer in their textures, on every graphics preset (the pipeline's MSAA count gates the
+        /// render texture's own 4x: none on LOW). Msaa is used only when there is no room to supersample.</summary>
         public const float Supersample = 2f;
         public const int MaxRt = 2560;
         /// <summary>The render texture's size for a poster w x h px on screen.</summary>
@@ -61,7 +61,7 @@ namespace OpenZ
         }
 
         public static OzFactionPosters I { get; private set; }
-                                                                                                                                         
+        /// <summary>Checks: rigs opened / closed / unloaded since the game started; render texture builds; the last load time.</summary>
         public static int Opened { get; private set; }
         public static int Closed { get; private set; }
         public static int Unloaded { get; private set; }

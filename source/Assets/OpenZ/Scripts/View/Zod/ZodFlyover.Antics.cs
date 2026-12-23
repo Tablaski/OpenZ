@@ -1,8 +1,8 @@
-                                                                                                                                            
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                                      
-                                            
+// OpenZ (GPL-3.0)
+// under the hold end in time (AnticDirector.FlyoverAll.cs: FlyoverEndLead s before it, the props away as the player gets control).
+// The driver of a flight may say it exactly (SecondsToHandBack: the blue runner's clock to its plan's end); without that the plan itself
+// answers (the rest of its last shot, which the drivers hand back at), and once the hand-back has begun, the rest of its ease or dip.
+// Read only: nothing of the flight changes.
 using System;
 using UnityEngine;
 

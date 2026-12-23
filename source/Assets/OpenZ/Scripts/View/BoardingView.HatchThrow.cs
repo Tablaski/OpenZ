@@ -4,29 +4,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                           
-                                                                                                                                          
-                                                                                                                                            
-                                                  
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                       
-                  
+    /// <summary>
+    /// 1.5 kit exit_leap_death, the look of rule DV179 (Sim/ZObject.DriverThrown.cs): a tank or the mech destroyed while its driver is still
+    /// getting out (the lid opening, his crouch on the rim; the rules decide: the hull's death before his take-off) THROWS him: no calm leap
+    /// with a somersault any more (1.4's "the same jump at once", HatchBailJump), but one fast, uncontrolled flight away from the blast, his
+    /// own blast clip (blast_airborne, as a knockdown of UnitView.React), the fall onto his back (death_back), a moment on the ground, the
+    /// scramble up (death_back backwards, as React) timed so that he stands when the rules let him go (his thrown hold's end, DriverThrownAt),
+    /// then his gun back in his hand and the walk on to his robot's spot (the 1.4 walk on, HatchWalkKeys). View only: nothing here touches the
+    /// rules. The view matches the rules both ways: a driver the rules threw is thrown (from wherever his figure is: in the hatch, on the rim,
+    /// in the air or already on the ground when the drawn explosion comes late, VehicleDeathSync); a driver the rules did not throw (DV179 off,
+    /// the hull destroyed after his take-off) keeps 1.4's look exactly; a driver the rules kill (the round's splash, a shot while he lies)
+    /// dies on his thrown figure (HatchExitDeath / HatchBodyTakesOver, the flight's velocity carried on: HatchThrowCarry).
+    /// Sounds (the game's own): the whoosh of the throw (dst_ragdoll_whoosh), the body hitting the ground (rob_knockdown_land), the servo
+    /// scramble up (rob_getup), the gun back in his hand (HatchGunUp: the same gun-ready sound as after his leap). The hull's own explosion
+    /// and its sound are the wreck's (unchanged).
+    /// The landing: the plan's own landing point (free ground on his side of the hull, clear of the hull and its open lid, HatchPlanJump)
+    /// pushed <see cref="HatchThrowExtraM"/> farther from the blast when that ground is free too (HatchFootFree); on the ground already: a
+    /// push away from the hull, shortened in 0.25 m steps to free ground. The flight goes up first (<see cref="HatchThrowUpMps"/>) from the
+    /// rim, over the side the leap was planned for (the same side the leap's own clearance test cleared), so he never cuts through the hull.
+    /// Off (<see cref="HatchThrowOn"/> false: the proof's control only) = 1.4's look; the rules are not changed by it.
+    /// </summary>
     public partial class BoardingView
     {
-                                                                                                               
+        /// <summary>The look's switch (the proof's control; the rules' DV179 decides who is thrown).</summary>
         public static bool HatchThrowOn = true;
         /// <summary>The throw (m/s up from the hull; extra m/s up when the blast catches him in the air; m/s up from the ground), the push past
         /// the plan's landing (m), the push of a man already on the ground (m), the fall onto his back (s), the least time on the ground and
@@ -35,7 +35,7 @@ namespace OpenZ
                             HatchThrowFallSec = 0.45f, HatchThrowLieMinSec = 0.35f, HatchThrowUpMinSec = 0.55f, HatchThrowUpMaxSec = 0.8f, HatchThrowWhooshGain = 0.9f,
                             HatchThrowPendingMaxSec = 0.1f;
 
-                                                                                                                           
+        /// <summary>Proof: one record per thrown driver (the Play check reads it, View/OzExitLeapDeathCheck.cs).</summary>
         public sealed class HatchThrowRec
         {
             public int robotId, vehicleId; public string from = "";
@@ -43,9 +43,9 @@ namespace OpenZ
             public bool whoosh, thud, getup, landed, stood, dead; public int startFrame = -1, landFrame = -1, standFrame = -1;
             public Vector3 start, land;
         }
-                                                                                      
+        /// <summary>Proof: the throw records by robot id (cleared past 64).</summary>
         public static readonly Dictionary<int, HatchThrowRec> HatchThrows = new Dictionary<int, HatchThrowRec>();
-                                                                                                                                                         
+        /// <summary>Proof counters: throws started, landed, stood up; deaths drawn on a thrown figure; frames waited for the rules' next tick.</summary>
         public static int HatchThrowsStarted, HatchThrowsLanded, HatchThrowsStood, HatchThrowDeaths, HatchThrowPendingFrames;
 
         sealed class ThrowState { public Vector3 p0, v0, land; public Quaternion face; public float t0, T, lieEnd, upEnd; public bool landed, getup; public HatchThrowRec rec; }
@@ -54,8 +54,8 @@ namespace OpenZ
         readonly HashSet<Ghost> throwDone = new HashSet<Ghost>();                                   // thrown once: never again for the same figure
         readonly List<Ghost> throwPrune = new List<Ghost>();
 
-                                                                                                                                                   
-                                                                                                                                    
+        /// <summary>Review fix: the throw entries of figures that ended (done) are dropped (StepGhost's EndGhost when his model dies or the hull's
+        /// rig goes does not pass through HatchThrowFrame). Only finished figures; a figure still drawn is never touched.</summary>
         void HatchThrowPrune()
         {
             throwPrune.Clear();
@@ -65,11 +65,11 @@ namespace OpenZ
             throwPrune.Clear();
         }
 
-                                                                                                                                                 
-                                                                                                                               
+        /// <summary>HatchExitStep (one line, before 1.4's jump at once is asked): true = this frame of the exit figure is the throw's (StepGhost
+        /// stops here). False: no throw (the rules did not throw him, or DV179 is off): 1.4's steps go on unchanged.</summary>
         bool HatchThrowStep(Ghost g, Rig r, HatchExit st, float step)
         {
-            if (blastThrows.Count + throwPending.Count > 16) HatchThrowPrune();                                                                                                                   
+            if (blastThrows.Count + throwPending.Count > 16) HatchThrowPrune();                       // review: a figure ended elsewhere (StepGhost ends it when his model dies) leaves its entry
             if (blastThrows.Count > 0 && blastThrows.TryGetValue(g, out var th)) return HatchThrowFrame(g, r, st, th, step);
             if (!HatchThrowOn || !ZWorld.DriverThrownDeviation || st.dead || (throwDone.Count > 0 && throwDone.Contains(g))) return false;
             var o = g.live ? g.live.Obj : null;
@@ -138,7 +138,7 @@ namespace OpenZ
             float left = (float)(o.DriverThrownAt - w.Time), rest = left - T - HatchThrowFallSec;
             float up = Mathf.Clamp(rest * 0.45f, HatchThrowUpMinSec, HatchThrowUpMaxSec), lie = Mathf.Max(HatchThrowLieMinSec, rest - up);
             th.lieEnd = T + HatchThrowFallSec + lie; th.upEnd = th.lieEnd + up;
-            st.bailed = true; st.due = -1; st.phase = JumpPhase.Land; st.touchAt = st.tau;                                                                                                                
+            st.bailed = true; st.due = -1; st.phase = JumpPhase.Land; st.touchAt = st.tau;                       // no 1.4 jump at once; "land": the figure is the throw's (HatchExitOnHull: off the hull)
             if (r != null && !st.lidShut) HatchLidShut(r, st);                                                  // the wreck keeps no open lid
             if (g.go && !g.go.activeSelf) { g.go.SetActive(true); g.clipNow = null; }
             if (g.anim) { g.anim.applyRootMotion = false; g.anim.cullingMode = AnimatorCullingMode.AlwaysAnimate; }
@@ -231,7 +231,7 @@ namespace OpenZ
             StartCoroutine(HatchCarryBody(g.live, carry));
         }
 
-                                                                                                                                      
+        /// <summary>Proof: the throw of this robot now (true while his figure is in the throw: flying, down or getting up).</summary>
         public static bool HatchThrownNow(int robotId)
         {
             var bv = I; if (!bv || bv.blastThrows.Count == 0) return false;
@@ -239,7 +239,7 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                    
+        /// <summary>Proof: the throw counters back to 0 (with HatchExitStatsReset's own).</summary>
         public static void HatchThrowStatsReset()
         {
             HatchThrowsStarted = HatchThrowsLanded = HatchThrowsStood = HatchThrowDeaths = HatchThrowPendingFrames = 0;

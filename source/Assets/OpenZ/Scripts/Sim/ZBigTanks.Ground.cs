@@ -3,36 +3,36 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                
-                                                             
-                                                                                                                                                   
-                                                                                                                             
-                                                                                                                                                  
-                                                                                       
-                                                                                                                                                
-                                                                                                                                                     
-                                                                                                                                                      
-                                                                                                                                                   
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                                    
-                                                                                                                                               
-                                                                  
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                                
-                                                                                        
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                              
-                  
+
+    /// <summary>
+    /// 11 Nov 2026). Z has neither; every number is OpenZ's.
+    /// <para>DV192 (N12): the BIZON is the only tank that drives through WATER (the L02 river, the L16 swamp, the L17 harbour: every tile of class
+    /// Water) and LAVA (the L07 lava tiles, class Impassable with lava data) as passable ground. On such a tile it drives at
+    /// <see cref="ZWorld.BizonWadePace"/> of its pace (Zod's robots wade at 0.7); it keeps firing as on land; it never starts a ram / crush while
+    /// it or its target stands in water or lava (ZObject.RamTargetOk + RamWet).</para>
+    /// <para>
+    /// LAVA BURNS THE BIZON SLOWLY. Each tick its centre is on a lava tile it loses heat damage, its own kind (o.DamageHealth only:
+    /// no attacker, no fire hit, no event, no help call, no kill credit): MaxHealth / <see cref="ZWorld.BizonLavaDieTicks"/> a tick, whole HP through
+    /// a fixed-point remainder, so a full-health Bizon held in lava is gone after exactly BizonLavaDieTicks ticks (27.00 s). Off the lava the burn
+    /// stops at once (the remainder cleared). A death in it is the usual vehicle death (the Death event, no killer). Water and land: never.
+    /// The path finder weighs a lava tile <see cref="ZPathFinder.AmphibLavaSide"/> in the Bizon's grid (x 8 a dry tile, x 4.8 a water tile), so a
+    /// path crosses lava only where the way round is long; an order into the lava (or a stop in it) is the player's: it burns there.</para>
+    /// <para>Its own passability: two more grids on the path finder (<see cref="ZPathFinder.GridAmphib"/>, with and without destroyable rocks, and
+    /// their own 4-connected regions) where water and lava tiles are open unless an object blocks them. Every vehicle-grid read of the path finder
+    /// (TilePassable, the A* and the straight-line test, WithinImpassable, the regions, ZReach's components) goes to them only while the rules work
+    /// for a Bizon (<see cref="ZPathFinder.Kind"/>: its own ProcessServer, its queued path search, the pathing layer's box tests of it). The caches
+    /// the pathing layer shares between units (lanes, zones, bridges) are always built on Zod's grids, ZReach keeps one component set per grid
+    /// kind: no other unit's path, step or result changes.</para>
+    /// <para>DV193 (N22): the HEAVY TANK (v1 and v2: one rules type), the BIZON and the MAMMOTH no longer stop at or path round a VEHICLE WRECK
+    /// (DV39's harbour car wrecks, the checks' test wreck; never the Unit editor's holo obstacle, a rock, a hut or a prop): for them its tiles are
+    /// open ground (<see cref="ZPathFinder.GridHeavy"/>; a wreck in water only for the amphibious Bizon), and the tick their box touches it the
+    /// wreck is crushed flat: destroyed at once by the game's own death path (the Death event with the tank as the attacker: the view breaks it
+    /// with sparks and the crash; no kill credit, no debris shell, no random draw), so its tiles open as for any destroyed barrier. Every other
+    /// unit treats wrecks as before (round them, or blast them with explosives).</para>
+    /// <para>Switches <see cref="ZWorld.BizonAmphibDeviation"/>, <see cref="ZWorld.BigTankWreckDeviation"/>: View/ZGame.cs on at every start (off in
+    /// 'Zod exact'); headless default off; the parity report and the counted checks hold them off. Off: the grids are kept but never read, not one
+    /// field of any unit changes. Deterministic: whole numbers and bools only, object order, no random draw, no clock.</para>
+    /// </summary>
     public sealed partial class ZPathFinder
     {
         /// <summary>The grid kinds: Zod's vehicle grid, the heavy tanks' (wrecks open), the Bizon's (water, lava and wrecks open).</summary>
@@ -58,7 +58,7 @@ namespace OpenZ.Sim
         Info[,] VGN => gridKind == GridHover ? hoverG : gridKind >= GridZodOrder ? IceObeyGrid(true) : gridKind == GridAmphib ? amphNR : gridKind == GridHeavy ? heavyNR : gridKind == GridHeavyIce && hiceNR != null ? hiceNR : gridKind == GridZodIce && ziceNR != null ? ziceNR : vehicleNoRocks;
         int[,] VR => gridKind == GridHover ? hoverRegion : gridKind >= GridZodOrder ? IceObeyRegion() : gridKind == GridAmphib ? amphRegion : gridKind == GridHeavy ? heavyRegion : gridKind == GridHeavyIce && hiceRegion != null ? hiceRegion : gridKind == GridZodIce && ziceRegion != null ? ziceRegion : vehicleRegion;
 
-                                                                                                                                         
+        /// <summary>The vehicle reads go to grid <paramref name="kind"/> until Dispose (scopes nest; the old kind comes back).</summary>
         public KindScope Kind(int kind)
         {
             var s = new KindScope(this, gridKind);
@@ -74,8 +74,8 @@ namespace OpenZ.Sim
         }
 
         bool AmphT(int x, int y) => waterT[x, y] || lavaT[x, y];
-                                                                                                                                                       
-                                                                                                                         
+        /// <summary>DirectPathPossible hook (N12b): in the Bizon's grid a lava tile near the line makes it no straight line, so the A* weighs the lava
+        /// (a lava tile is <see cref="AmphibLavaSide"/>); every other grid kind: false (Zod's test as it was).</summary>
         bool LavaLine(int tx, int ty) => gridKind == GridAmphib && lavaT != null && lavaT[tx, ty];
 
         /// <summary>A* hook (N12b): in the Bizon's grid on a map with lava, a start / end tile whose 2 x 2 footprint is not open moves to the nearest
@@ -159,6 +159,7 @@ namespace OpenZ.Sim
         {
             if (heavyG == null || !TileOnMap(x, y)) return;
             lavaT[x, y] = true; anyLava = true;
+            edgeVersion = -1;
             amphG[x, y].side = amphNR[x, y].side = AmphibLavaSide; amphG[x, y].diag = amphNR[x, y].diag = AmphibLavaDiag;
             KindPass(x, y);
         }
@@ -193,11 +194,12 @@ namespace OpenZ.Sim
         {
             if (heavyG == null || !TileOnMap(x, y) || wreckOpen[x, y]) return;
             wreckOpen[x, y] = true;
+            edgeVersion = -1;
             if (!AmphT(x, y)) landWreckTiles++;
             KindPass(x, y);
         }
 
-                                                                                                  
+        /// <summary>RebuildRegions hook (map load): the kinds' own 4-connected regions.</summary>
         void KindRegions()
         {
             if (heavyG == null) return;
@@ -222,10 +224,10 @@ namespace OpenZ.Sim
         public static bool BigTankWreckDeviation = false;
         /// <summary>DV192: the Bizon's pace on a water or lava tile (x its move speed; Zod's robots wade at 0.7).</summary>
         public const double BizonWadePace = 0.6;
-                                                                                                                                                        
-                                                                                                                                                        
-                                                                                                                                                     
-                                                                                                                          
+        /// <summary>DV192 amended (N12b): ticks in lava that burn a full-health Bizon to nothing: 2700 = 27.00 s at Zod's 100 Hz (MaxHealth / 2700 HP a
+        /// tick, a fixed-point remainder). Chosen from L07 (README, the kit's measure of all 119 straight L07 lava runs): at its lava pace a tile takes
+        /// its centre ~3.8 s; with lava weighing x 8 on its path the widest crossing it still takes is a 2 tile neck crossed on a slant (9.2 s: 34 %
+        /// of its health), a straight 2 tile one 7.6 s (28 %), one tile 3.8 s (14 %); held in it: dead in 27 s.</summary>
         public const int BizonLavaDieTicks = 2700;
         /// <summary>Statistics (the counted check): HP lava took from Bizons, Bizons lava destroyed.</summary>
         public static int BizonLavaDealt, BizonLavaBurns;
@@ -253,10 +255,10 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                                        
-                                                                                                                                                       
-                                                                                                                                                
-                                                                                           
+        /// <summary>ZReach.Nearest hook (N12b): in the Bizon's grid on a lava map, when the point asked for is not itself in the lava, a skip that also
+        /// leaves out every footprint touching a lava tile, so an unreachable goal's nearest reachable point (and a settle point) is on dry ground: it
+        /// never parks in the lava unless the player's point is in it. ZReach falls back to its own answer when no dry point is found. null: no
+        /// change (every other unit, grid kind and map, or a point in the lava).</summary>
         internal Func<int, int, bool> BizonDrySkip(int x, int y, Func<int, int, bool> skip)
         {
             if (Path.GridKind != ZPathFinder.GridAmphib || !Map.HasLava || x < 0 || y < 0 || Map.LavaAt(x >> 4, y >> 4)) return null;

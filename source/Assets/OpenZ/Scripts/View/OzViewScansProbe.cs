@@ -1,7 +1,7 @@
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                 
-                                                           
+// OpenZ 1.4 speed-up 4: the frame sampler of the counted check (Editor/OzV14ViewScansCheck.cs), added only while that check runs.
+// Per window (the old searches or the registries): frames, the engine's Update and LateUpdate script time, the main thread, the rules'
+// own time (ZGame.RuleMsLastFrame), the managed memory allocated, and every line of the game's sound log (OzSoundLog) by its key
+// and outcome. Reads only: it changes nothing in the game.
 using System.Collections.Generic;
 using Unity.Profiling;
 using UnityEngine;
@@ -56,7 +56,7 @@ namespace OpenZ
             return w;
         }
 
-                                                                                                                                                    
+        /// <summary>The cap bench's army (View/OzUePlayground.Cap.cs BenchArmy, internal to the game's code) for the check in the editor.</summary>
         public static int Army(Team team, int units, Vector3 centre, float sign, int fromCol, out int nextCol)
             => OzUePlayground.BenchArmy(team, units, centre, Vector3.right, Vector3.forward, sign, fromCol, out nextCol);
 

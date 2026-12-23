@@ -1,24 +1,24 @@
-                                                                                    
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                         
-                                               
-                                              
-                                                                                                                                  
-                                                                                                                                       
-                                                                     
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                       
-                                        
-                                                                                                                                        
-                                                                          
-                                                                                                                       
-                                                                                                                               
-                                                                                                                                       
-                                                                                                    
-                                                      
+// OpenZ (GPL-3.0) - version 1.4: a level's first start as smooth as its second one.
+// What made the first start of a level stutter while its briefing played (and never the second start): the game warms its shader list
+// (View/OzShaderWarm.cs) a few variants at a time behind the main menu; on a graphics driver that has not seen this build's shaders yet
+// one variant costs 50 to 500 ms, the menu holds the list back so the menu stays smooth, and the rest of the list then went on inside
+// the level at one variant per frame or more: every frame of the briefing paid one cold compile. The second start found every variant in
+// the driver's own cache, so nothing was slow.
+// Now, three parts, the same for every level:
+//  1. Every level has its own warm list, Resources/OpenZ/Shaders/Levels/<id>_warm (a ShaderVariantCollection), made by the editor
+//     from the shared list and what the level's scene uses (Editor/OzLevelWarmLists.cs: menu OpenZ/Shaders, and by itself before every
+//     player build, so a new level gets its list with no hand work).
+//  2. The menu's loading screen warms that list before the level is let in (OpenZMainMenu.TickLoading calls Step every loading frame;
+//     the bar waits for it): about LoadingBudgetMs of each loading frame, at most MaxSeconds. A driver that knows the shaders takes a
+//     fraction of a second, inside the loading screen's own minimum time: nothing changes there. A cold driver pays its compiles here,
+//     once, instead of in the briefing.
+//  3. Inside a level whose list was warmed on its loading screen, the shared list waits (OzShaderWarm.Update asks HoldsGlobal): what it
+//     still holds is not used by this level; it goes on in the next menu.
+// Also: levels added from 1.4 on (not the three 1.2 levels) do their start work before the first picture on both sides
+// (View/OzStartAhead.cs asks StartAheadBothSides): the lava's prewarm and the nuke's prewarm no longer run under the briefing.
+// The log: "[OpenZ LevelWarm]" for the loading screen's warm-up and, at the end of each briefing, its frames (worst frame, frames over
+// 50 ms) with the first start's numbers beside it, for the check of the first and the second start.
+// Off: OzLevelWarm.On = false (every part as before).
 using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
@@ -91,10 +91,10 @@ namespace OpenZ
         /// <summary>Longest wait for the list asset itself (s); after it the level loads as before (the loading screen never hangs).</summary>
         public static float ListLoadMaxSeconds = 5f;
 
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                        
-                                                                                        
+        /// <summary>6 Nov hang fix: the menu calls this on DEPLOY, BEFORE its SceneManager.LoadSceneAsync (allowSceneActivation = false).
+        /// A Resources.LoadAsync started after that scene load queues behind it and never finishes while the scene waits to be let in,
+        /// and the scene waited for this list: the exe's loading screen stood at 0 % for ever (the editor skips this part). The list is
+        /// small, so it is read here at once, while no scene load is pending.</summary>
         public static void Prepare(string id)
         {
             if (!On || string.IsNullOrEmpty(id)) return;

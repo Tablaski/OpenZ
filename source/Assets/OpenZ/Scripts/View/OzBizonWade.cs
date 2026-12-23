@@ -1,39 +1,39 @@
-                                                                                                                                                    
-                                                                                                                                                    
-                                                                                                                                                       
-                                                                                                                                                     
-                                                                     
+
+
+// OpenZ (GPL-3.0)
+// The rule is DV192 (Sim/ZBigTanks.Ground.cs); this is its picture. View only: reads
+// the rules and the drawn water / lava, writes nothing to the rules.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                       
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                                      
-                                                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                                     
-                                                                                                                                                         
-                                                                  
-                                                                                                                                                         
-                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                          
-                                                                                                                                                 
-                                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                                            
-                                                                                                                              
-                  
+    /// <summary>
+    /// The Bizon in water and lava (DV192), view only.
+    /// <para>HEIGHT and TILT: UnitView sits a vehicle on five ground samples (the middle, 1.5 m ahead / behind, 1.1 m either side) and its planted
+    /// tracks (UnitView.GroundGear) on the ground under each belt. For a Bizon over open water (OzWaterLanding.OpenWaterAt: under a drawn water
+    /// surface, the bed at least 8 cm down) every such sample is the WADE surface: the bed, but never higher than <see cref="SinkM"/> under the
+    /// water line (so it drives down the bank on the bed and, where the river is deeper, rides with the water at about half its hull height; the
+    /// two meet without a step: no pop). Over lava (OzLava.SurfaceAt) the same with <see cref="LavaSinkM"/>, eased in and out over
+    /// <see cref="LavaEaseS"/> s as its middle enters / leaves the lava. The samples stay within <see cref="StepM"/> of the middle one, so UnitView's
+    /// bank-step rule keeps them and the hull pitches with the bank under its front and rear (UnitView's own eased tilt, 8 / s), its tracks with it.</para>
+    /// <para>WATER: entering, a big splash with its rings and sound (OzWaterLanding.Splash, Large); moving, a bow splash every 0.35-0.6 s, round
+    /// ripple rings round the hull (OpenZFxPlayer.Ripple: a flat round ring, never a box) and a heavy slosh sound every 1.1-1.7 s (varied pitch);
+    /// standing, a slow ring; moving, a soft track churn under it all (veh_wheels_water, a loop). LAVA: entering, a glowing splash, a spray, embers,
+    /// the steam hiss and the sizzle; moving, bow sprays, embers, steam, rings and the crust opening round the hull (OzLavaWade's wake); standing, steam
+    /// and a slow ring. Effects and sounds only on screen.</para>
+    /// <para>LAVA BURN (N12b; the rule burns its HP, ZObject.BizonLavaTicks / BizonLavaTaken): the robots' lava look on the hull. The lower hull and the
+    /// tracks glow from the lava line up (TeamLit's legs-in-lava ramp: _OZLegHeat / _OZLegLine / _OZLegTop, as OzLavaWade and OzFireHeat write it),
+    /// up over <see cref="GlowUpS"/> s, its band climbing as it stays; the paint chars with the HP lava has taken in all (TeamPaint.Charred, up to
+    /// <see cref="CharMax"/>: it stays after it leaves; OpenZDamageStates keeps it as the floor of its own battered paint); smoke columns
+    /// (LavaLegSmoke) and embers off the hull, small flames at the track guards once the burn is high (a third of its life in this dip, or under
+    /// half its health); a burn crackle loop (dst_fire_loop, low, under the engine) with sizzle ticks (lava_burn_tick, varied) and lava_critical once a
+    /// dip. Out of it: lava_steam_out, the glow fades over <see cref="GlowDownS"/> s on the same part of the hull, smoke trails for
+    /// <see cref="TrailS"/> s, the char stays. Its heat damage never flashes it as a hit (HeatOnly). A death in it is the usual vehicle death; its
+    /// wreck goes under in the lava by the existing melt (OzWaterLanding -> OzLavaMelt, kit LV5). Death: the glow off before any copy of its blocks.</para>
+    /// Switch <see cref="On"/> (off = drawn as before: on the bed). Every other unit: untouched (the first test is the type).
+    /// </summary>
     public static class OzBizonWade
     {
         public static bool On = true;
@@ -48,8 +48,8 @@ namespace OpenZ
         /// <summary>The burn is high (flames at the track guards, lava_critical) from this share of its life in one dip, or under this health.</summary>
         public static float HighDipK = 0.33f, HighHealthK = 0.5f;
 
-                                                                                                                                                         
-                                                                                                                             
+        /// <summary>Counted proof: frames a Bizon waded, entries (water / lava), splashes, rings, sounds; the burn: frames it glowed, smoke puffs, ember
+        /// bursts, flames, burn sounds, crackle loops started, hit flashes held back, char steps, renderers bound.</summary>
         public static int WadeFrames, WaterEntries, LavaEntries, Splashes, Rings, Sounds, ChurnLoops;
         public static int BurnFrames, BurnSmokes, BurnEmbers, BurnFlames, BurnSounds, BurnLoops, FlashesHeld, CharSteps, BurnBound;
         public static float MaxGlow, MaxChar;
@@ -100,11 +100,11 @@ namespace OpenZ
             return 0;
         }
 
-                                                                                                                                           
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                                              
+        /// <summary>
+        /// surface read under the lake (ZGame.GroundY) stands at about the water line, so the bed rule (bed at least 8 cm under the surface) said
+        /// "dry" and the Bizon rode on top. Here a point over a water tile of the MAP (ZClass Water / DeepWater) that is not ice that holds
+        /// (OzL10IceWalk.Solid: on the ford ice it drives on the ice as before) is open water with the drawn surface (or the level's water line),
+        /// and its bed counts no higher than SinkM under it: the same draught as every other level. Switch <see cref="L10Draught"/>; level 10 only.</summary>
         public static bool L10Draught = true;
         public static int L10Samples; public static string L10Last = "-";
         static bool L10Water(Vector3 at, out float s)

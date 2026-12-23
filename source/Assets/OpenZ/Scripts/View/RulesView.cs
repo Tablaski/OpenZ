@@ -1,27 +1,29 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                         
-                                                                                                                   
-                                                                                                                         
-                                                 
-                  
+    /// <summary>
+    /// View side of the rules: flag + zone recolour with a capture pulse, building owner colours, factory output sounds,
+    /// repair-station and crane sparks, bridges swapping to their destroyed model and back, building deaths (Zod's
+    /// explosion counts), the fort nuke, and a simple win / elimination banner (the real end screen comes with the HUD).
+    /// Called by CombatView for every sim event.
+    /// </summary>
     public class RulesView : MonoBehaviour
     {
         ZGame game;
         readonly Dictionary<int, float> craneWork = new Dictionary<int, float>();              // building id -> sparks until
         string banner; float bannerTime = -100; Color bannerColor = Color.white;
         float nextSpark;
+        readonly HashSet<Team> skirmishNukes = new HashSet<Team>();
         float lastNukeFx = -100f;                                                                   // fx_v2: one mushroom for both fort halves
 
         void Awake() { game = GetComponent<ZGame>(); if (!game) game = FindFirstObjectByType<ZGame>(); }
 
-                                                                                                                                      
+        /// <summary>The sim sets building and flag owners from the zones at map init (no events): paint the scene to match.</summary>
         void Start()
         {
             if (!GetComponent<RobotGestureDirector>()) gameObject.AddComponent<RobotGestureDirector>();   // bundle_exe2_gameplay (18): salute on select
@@ -48,7 +50,7 @@ namespace OpenZ
                     var team = (Team)(int)e.value; var old = (Team)e.radius;
                     var g = Static(e.objId); if (g) { var tp = g.GetComponent<TeamPaint>(); if (tp) tp.Team = team; }
                     var p = Ground(e.x, e.y);
-                    if (!FlagView.Active)
+                    if (!FlagView.Active && a != null && OzRadarLoss.Presented(a) == a)
                     {   // FlagView (flags package) owns the capture ring and sounds when present
                         StartCoroutine(Pulse(p, TeamColors.Paint(team)));
                         au?.Play("flag", p, 0.9f, 0.2f, e.objId, "flag-capture-1", "v3-capture-raise");
@@ -91,12 +93,12 @@ namespace OpenZ
                     {
                         if (e.flag)
                         {
-                            craneWork[b.Id] = Time.time + 30f; if (!OzCraneLandEnd.OwnsWorkSound) au?.Play("crane", game.CenterWorld(b), 0.9f, 0, b.Id, OzSoundV3.BankWrench);   /* sound_v3 */                                                                                                    
+                            craneWork[b.Id] = Time.time + 30f; if (!OzCraneLandEnd.OwnsWorkSound) au?.Play("crane", game.CenterWorld(b), 0.9f, 0, b.Id, OzSoundV3.BankWrench);   /* sound_v3 */
                             if (a != null) craneOf[b.Id] = a.Id;
                             CraneJobs++;
                             OzRuinFires.End(b.Id);                                                     // a crane starts on it: the ruin's fire is out
                             CraneArm.Job(game, a, b, true);                                                // leftovers_batchc ZF18: the modelled arm swings, lowers the hook, welds at its tip
-                            OzCraneLandEnd.Job(game, a, b, true);                                                                                                                                                                              
+                            OzCraneLandEnd.Job(game, a, b, true);                                          // 1.5 kit crane_deck_sound_r3: the owner's construction track (fade in) + on a bridge the orange stream from the hook into the span
                             // bundle_exe2_fx (15): a destroyed bridge visibly rebuilds while the crane works on it (plates rise into place
                             // and are welded; held until the sim repairs it, then they merge into the intact deck)
                             if (b.IsBridge && b.Destroyed && !rebuilding.Contains(b.Id) && !OzBridgeRestore.Active) StartCoroutine(Rebuild(b, 3.4f, true));   // 1.5 kit bridge_restore_r3: the restore plays when the crane's repair ends
@@ -113,11 +115,12 @@ namespace OpenZ
                         {
                             var g = Static(a.Id); var br = g ? g.GetComponent<BuildingBreaker>() : null; bool was = br && br.Collapsed;
                             if (br) br.Restore();
-                            if (g && was && OzBuildingRestore.Begin(game, a, g)) { }                                                                                                    
-                            else if (g && was && RiseOnRestore) StartCoroutine(RiseUp(a, g.transform));          // bundle_exe2_fx (15): the building rises back into place
+                            if (g && was && !OzFogOfWar.Covers(a) && !OzBuildingRestore.Begin(game, a, g) && RiseOnRestore)
+                                StartCoroutine(RiseUp(a, g.transform));
                         }
+                        if (OzFogOfWar.Covers(a)) break;
                         var p = game.CenterWorld(a); if (!(a.IsBridge && OzBridgeRestore.Active) && !OzBuildingRestore.Running(a.Id)) fx?.Pop(p + Vector3.up * 2, 1.2f);   // 1.5 kit bridge_restore_r3: no round puff over the bridge
-                        if (!AudioDirector.Has("bld_building_revived")) au?.Play("revived", p, 0.8f, 0, a.Id, "v3-capture-raise");                                            
+                        if (!AudioDirector.Has("bld_building_revived")) au?.Play("revived", p, 0.8f, 0, a.Id, "v3-capture-raise");
                     }
                     break;
                 case ZEventType.FortEntered:
@@ -126,7 +129,18 @@ namespace OpenZ
                 case ZEventType.TeamEliminated:
                 {
                     var team = (Team)(int)e.value;
-                    if (!FindFirstObjectByType<OpenZEndScreen>()) Show($"{TeamColors.Name(team)} TEAM ELIMINATED", TeamColors.Of(team));   // fx_v2: no IMGUI text over the nuke
+                    if (W.HasIndividualDefeatSequence && !e.flag && team != game.player)
+                    {
+                        var runtime = Multiplayer.DuelRuntime.I;
+                        int seat = (int)team - 1;
+                        var name = runtime?.JoinedRoom?.Humans.FirstOrDefault(member => member.Position == seat)?.Name
+                            ?? runtime?.HostedRoom?.Members.FirstOrDefault(member => member.Seat.Position == seat).Name
+                            ?? TeamColors.Name(team);
+                        var message = $"{name} was eliminated";
+                        if (runtime && runtime.Playing) runtime.Menus?.NotifyMatch(message);
+                        else OpenZHud.I?.Toast(message, "alert", false, null);
+                    }
+                    else if (!FindFirstObjectByType<OpenZEndScreen>()) Show($"{TeamColors.Name(team)} TEAM ELIMINATED", TeamColors.Of(team));   // fx_v2: no IMGUI text over the nuke
                     break;
                 }
                 case ZEventType.GameOver:
@@ -140,24 +154,53 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                
-                                                                                                                    
-        public void BuildingDeath(ZObject o, Vector3 p)
+        /// <summary>Building death (called from CombatView): fort = nuke; bridge = destroyed model + explosions along the deck;
+        /// others = rubble with Zod's 8-10 (factory) / 6-8 (repair) / 4-6 (radar) explosions over ~2-3 s.</summary>
+        public void BuildingDeath(ZObject o, Vector3 p, bool surrendered)
         {
+            if (OzFogOfWar.Covers(o) && (!o.IsFort || !game.World.GameOver && game.World.HasIndividualDefeatSequence))
+            {
+                if (o.IsBridge) SetBridge(o, 2, false);
+                else
+                {
+                    OzBuildingRestore.Died(game, o, Static(o.Id));
+                    game.RuinStatic(o.Id);
+                }
+                return;
+            }
             var fx = FxManager.I; var au = CombatAudio.I;
             if (o.IsFort)
             {
+                bool individualDefeat = game.World.HasIndividualDefeatSequence;
+                var leader = game.World.LinkedDefeatLeader(o.Owner);
+                var focusTeam = leader == Team.Neutral ? o.Owner : leader;
+                bool ours = focusTeam == game.player ||
+                    game.World.SkirmishAllForOne && game.World.AreAllied(focusTeam, game.player);
+                bool inBackground = individualDefeat && (game.World.GameOver
+                    ? !game.World.IsFinalSkirmishFort(focusTeam) : !ours);
                 var c = game.CenterWorld(o);
                 var fg = Static(o.Id);
                 System.Action boom = () =>
                 {
                     if (!(fg && BuildingBreaker.For(fg, o).Collapse(c, 1.7f))) game.RuinStatic(o.Id);    // cells fly out under the mushroom
-                    if (Time.time - lastNukeFx > 5f) { lastNukeFx = Time.time; OpenZCinderHook.Trigger(c); }
+                    if (individualDefeat ? skirmishNukes.Add(o.Owner) : Time.time - lastNukeFx > 5f)
+                    {
+                        lastNukeFx = Time.time;
+                        NukeFx.Trigger(c, inBackground || leader != Team.Neutral);
+                    }
                 };
+                if (leader != Team.Neutral)
+                {
+                    if (!OpenZNukeStrike.JoinImpact(inBackground ? leader : Team.Neutral, boom)) boom();
+                    return;
+                }
                 // fx_v2: the nuke is delivered (bomber fly-by, the bomb falls, slow-motion impact); the fort stands until it hits
-                if (!OpenZNukeStrike.Begin(c, o.Owner == game.player, boom)) boom();
-                var cam = FindFirstObjectByType<RtsCamera>();
-                if (cam) { cam.FlyTo(c + new Vector3(0, 0, 9f)); cam.ZoomTo(78f); }   // frame the whole column at game height (55 deg pitch)
+                if (!OpenZNukeStrike.Begin(c, ours, boom, inBackground ? o.Owner : Team.Neutral, surrendered ? o.Owner : Team.Neutral)) boom();
+                if (!inBackground)
+                {
+                    var cam = FindFirstObjectByType<RtsCamera>();
+                    if (cam) { cam.FlyTo(c + new Vector3(0, 0, 9f)); cam.ZoomTo(78f); }
+                }
                 return;
             }
             OpenZFxShake.I?.Kick(game.CenterWorld(o), o.IsBridge ? OpenZFxCatalog.ShakeBridgePx : OpenZFxCatalog.ShakeBuildingPx, o.IsBridge ? "bridge" : "building", true);   // a building or a bridge blowing up in view always kicks the camera
@@ -191,6 +234,26 @@ namespace OpenZ
         readonly Dictionary<int, GameObject[]> bridgeVariants = new Dictionary<int, GameObject[]>();
         readonly Dictionary<int, int> bridgeState = new Dictionary<int, int>();
         static readonly string[] BridgeStates = { "intact", "damaged", "destroyed" };
+        GameObject BridgePrefab(ZObject bridge, string stage)
+        {
+            if (!game.World.Map.aiMap && game.ConvertedV7Biome == null)
+                return OzBridgeKit.Prefab(game, bridge, stage);
+            var longKit = game.LongCityBridge(bridge, stage);
+            if (longKit) return longKit;
+            var placed = Static(bridge.Id);
+            string kit = game.World.Map.planet switch
+            {
+                "city" => "city",
+                "jungle" => "jungle",
+                // Older Arctic scenes use the stone-ramp bridge. The newer kit has
+                // named ramp pieces at its root, including on its destroyed model.
+                "arctic" when placed && placed.transform.Find("Approach ramp") => "arctic",
+                _ => "desert"
+            };
+            string name = $"Z_bridge_{kit}_{stage}";
+            var prefab = game.Prefab(name);
+            return prefab ? prefab : Experimental.OzAiBridgeKit.Find(name);
+        }
 
         GameObject[] Variants(ZObject o)
         {
@@ -201,7 +264,7 @@ namespace OpenZ
             for (int st = 0; st < 3; st++)
             {
                 if (v[st]) continue;
-                var pf = OzBridgeKit.Prefab(game, o, BridgeStates[st]); if (!pf) continue;
+                var pf = BridgePrefab(o, BridgeStates[st]); if (!pf) continue;
                 var go = Instantiate(pf, cur.transform.parent); go.name = cur.name + "_" + BridgeStates[st];
                 go.transform.SetLocalPositionAndRotation(cur.transform.localPosition, cur.transform.localRotation); go.transform.localScale = cur.transform.localScale;
                 go.SetActive(false); v[st] = go;
@@ -221,6 +284,14 @@ namespace OpenZ
         }
 
         /// <summary>The bridge's models (intact, damaged, destroyed; made on first use).</summary>
+        internal GameObject ActiveBridgeModel(int id)
+        {
+            if (bridgeVariants.TryGetValue(id, out var models))
+                foreach (var model in models)
+                    if (model && model.activeSelf) return model;
+            return Static(id);
+        }
+
         public GameObject[] BridgeModels(ZObject o) => o != null && o.IsBridge ? Variants(o) : null;   // 1.5 kit factory_restore_crane_r3: OzCraneDeck (R3.6)
 
         void SetBridge(ZObject o, int st, bool effects)
@@ -234,7 +305,7 @@ namespace OpenZ
             var cur = Static(o.Id);
             var under = cur && cur.transform.parent ? cur.transform.parent.Find("underlay_" + cur.name) : null;
             if (under) under.gameObject.SetActive(st == 0);
-            if (!effects || st == was) return;
+            if (!effects || st == was || OzFogOfWar.Covers(o)) return;
             var p = game.CenterWorld(o);
             if (st == 1) { StartCoroutine(Booms(o, 3, 0.8f)); BridgeChunks(o, 3, true); CombatAudio.I?.Play("collapse", p, 0.7f, 0, -1, "v3-collapse-small-a", "v3-collapse-small-b"); }
             if (st == 2) { BridgeChunks(o, 14, false); OzRuinFires.Bridge(o); }                 // its broken ends and banks burn for a while
@@ -243,10 +314,10 @@ namespace OpenZ
         /// <summary>Kit chunks (8 per biome) thrown from the middle third of the deck: real physics, bounce, settle, sink.</summary>
         void BridgeChunks(ZObject o, int n, bool small)
         {
-            var set = OzBridgeKit.Prefab(game, o, "chunks"); if (!set) return;
+            var set = BridgePrefab(o, "chunks"); if (!set) return;
             var parts = new List<Transform>(); foreach (Transform t in set.transform) parts.Add(t);
             if (parts.Count == 0) return;
-            var c = game.CenterWorld(o); var deck = c.y + (OzDesert.Is(game.level) ? 1.2f : 0.3f);
+            var c = game.CenterWorld(o); var deck = c.y + (game.BridgeLevel == "L02" ? 1.2f : 0.3f);
             bool vert = o.Type == "bridge_vert";
             for (int i = 0; i < n; i++)
             {
@@ -263,7 +334,7 @@ namespace OpenZ
                 rb.linearVelocity = away * Random.Range(2f, 6.5f) * (small ? 0.5f : 1f) + Vector3.up * Random.Range(6f, 12.5f) * (small ? 0.6f : 1f);
                 rb.angularVelocity = Random.insideUnitSphere * Random.Range(2f, 7f);
                 if (OzCity.Is(game.level)) AudioDirector.AttachImpacts(go, "dst_debris_metal", "dst_debris_splash");   // sound_v3: the city bridge is steel
-                go.AddComponent<RockChunkLife>().floats = game.level == "L16";                          // the jungle bridge is planks: wood floats
+                go.AddComponent<RockChunkLife>().floats = game.BridgeLevel == "L16";                          // the jungle bridge is planks: wood floats
             }
             if (!small) FxManager.I?.DemolitionDust(c + Vector3.up * 0.5f, 5f, 5f, 0.6f);
         }
@@ -271,8 +342,8 @@ namespace OpenZ
         void SwapBridge(ZObject o, bool destroyed)
         {
             SetBridge(o, destroyed ? 2 : 0, destroyed);
-            if (OzBridgeRestore.Swapped(game, o, destroyed, Variants(o))) return;   // 1.5 kit bridge_restore_r3: its restore instead of the haze puffs
-            if (!destroyed && !rebuilding.Contains(o.Id)) { var p = game.CenterWorld(o); FxManager.I?.DemolitionDust(p, 4f, 4f, 0.35f, 0.28f, 2.2f);                                                 CombatAudio.I?.Play("repair", p, 0.8f, 0, -1, "atom-repair-wrench"); }
+            if (OzFogOfWar.Covers(o) || OzBridgeRestore.Swapped(game, o, destroyed, Variants(o))) return;   // 1.5 kit bridge_restore_r3: its restore instead of the haze puffs
+            if (!destroyed && !rebuilding.Contains(o.Id)) { var p = game.CenterWorld(o); FxManager.I?.DemolitionDust(p, 4f, 4f, 0.35f, 0.28f, 2.2f); /* critic: faint wide haze, not orange balls */ CombatAudio.I?.Play("repair", p, 0.8f, 0, -1, "atom-repair-wrench"); }
         }
 
         // ---- OpenZ bridge rule: countdown arc while down, chunks fly back and weld into place before the sim repair
@@ -284,20 +355,20 @@ namespace OpenZ
             var W = game.World;
             foreach (var o in W.Objects)
             {
-                if (!o.IsBridge) continue;
+                if (!o.IsBridge || OzFogOfWar.Covers(o)) continue;
                 bool down = o.Destroyed && o.DoAutoRepair;
                 if (!down) continue;
                 double left = o.NextAutoRepairTime - W.Time;
                 OzSoundV3.BridgeCountdown(o, left, game.CenterWorld(o));                                 // sound_v3                                   // the badge (BridgeRepairBadges) shows the countdown
-                if (OzBridgeRestore.PreRoll(game, o, Variants(o), left)) continue;                                                                                                                     
+                if (OzBridgeRestore.PreRoll(game, o, Variants(o), left)) continue;
                 if (left <= 3.5 && !rebuilding.Contains(o.Id)) StartCoroutine(Rebuild(o, (float)left));
             }
         }
 
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                      
-                                                                                                                                         
+
+        // The crane's work = weld bursts (sparks, a blue-white light, the weld
+        // crackle) at the spot it mends, every 0.35 s; a destroyed bridge under a crane rebuilds (Rebuild, crane = hold until the sim
+        // repair); a restored building rises 35 % of its height back out of its rubble in 1.6 s with dust, sparks and the rebuild sound.
         public static bool RiseOnRestore = true;
         public static int CraneJobs, CraneWelds, CraneRebuilds, BuildingRises;
         readonly Dictionary<int, int> craneOf = new Dictionary<int, int>();
@@ -331,15 +402,15 @@ namespace OpenZ
 
         IEnumerator Rebuild(ZObject o, float span) => Rebuild(o, span, false);
 
-                                                                                                                                   
+        /// <summary>The crane working on building `id` is still there (a crane shot dead never sends its CraneAnim off).</summary>
         bool CraneAlive(int id) { if (!craneOf.TryGetValue(id, out int cid)) return true; var c = game.World.GetAny(cid); return c != null && !c.Destroyed; }
 
         IEnumerator Rebuild(ZObject o, float span, bool crane)
         {
             rebuilding.Add(o.Id); if (crane) CraneRebuilds++;
             OzRuinFires.End(o.Id);                                                              // the deck comes back: no fire under it
-            var set = OzBridgeKit.Prefab(game, o, "chunks");
-            var c = game.CenterWorld(o); float deck = c.y + (OzDesert.Is(game.level) ? 1.2f : 0.3f); bool vert = o.Type == "bridge_vert";
+            var set = BridgePrefab(o, "chunks");
+            var c = game.CenterWorld(o); float deck = c.y + (game.BridgeLevel == "L02" ? 1.2f : 0.3f); bool vert = o.Type == "bridge_vert";
             var pieces = new List<(Transform t, Vector3 from, Vector3 to, Quaternion r0, Quaternion r1, float t0, float t1)>();
             if (set)
             {
@@ -398,7 +469,7 @@ namespace OpenZ
             // the sim repairs now (Revived -> intact deck, passable): dust and the pieces vanish into the rebuilt deck
             yield return new WaitForSeconds(0.1f);
             foreach (var pc in pieces) if (pc.t) Destroy(pc.t.gameObject);
-            fx?.DemolitionDust(c + Vector3.up * 0.4f, 5f, 5f, 0.4f, 0.28f, 2.2f);                              
+            fx?.DemolitionDust(c + Vector3.up * 0.4f, 5f, 5f, 0.4f, 0.28f, 2.2f);
             au?.Play("repair", c, 0.8f, 0, -1, OzSoundV3.BankWrench);   // sound_v3
             rebuilding.Remove(o.Id);
         }
@@ -437,7 +508,7 @@ namespace OpenZ
                 var p = bc + side * reach + Vector3.Cross(Vector3.up, side) * Random.Range(-1.6f, 1.6f) + Vector3.up * (b.IsBridge ? Random.Range(0.6f, 1.4f) : Random.Range(1f, 3f));
                 BuildingSurface.OnFacade(game, b, ref p, ref side);                                     // crane_front_reach: on the real face toward the crane (never inside the walls / in the air)
                 fx.WeldSparks(p, side, Random.Range(0.8f, 1.1f)); CraneWelds++;
-                if (!OzCraneLandEnd.QuietWeld()) AudioDirector.I?.Play("bld_repair_weld", p, b.Id);                                                                                             
+                if (!OzCraneLandEnd.QuietWeld()) AudioDirector.I?.Play("bld_repair_weld", p, b.Id);   // 1.5 kit crane_deck_sound_r3: no weld crackle while the owner's construction track plays
                 if (Random.value < 0.35f) fx.Pop(p, 0.25f);
             }
             if (done != null) foreach (var k in done) craneWork.Remove(k);

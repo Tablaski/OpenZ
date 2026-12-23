@@ -5,32 +5,32 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                      
-                            
-                                                                                                                                               
-                                                                                                                                      
-                                                                             
-                                                                                                                                           
-                                                                                                                      
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                    
-                                                                                                                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                
-                                                                                      
-                                                                                                                                              
-                                                                                                                            
-                                                                                                                                                                                                                      
-                                                                                                               
-               
-                                                
-                  
+    /// <summary>
+    /// 1.3 item 36: vehicles and their drivers drawn smaller than full size, view only, nothing of the rules changes:
+    /// <list type="bullet">
+    /// <item>Hidden keys: Ctrl+I = one step smaller, Ctrl+O = one step bigger, 100 to 60 % in fives (<see cref="Steps"/>). In the Unity editor
+    /// Ctrl+I is Unity's Edit/Invert Selection and Ctrl+O its File/Open Scene, so there the keys are Ctrl+Alt+I / Ctrl+Alt+O (a plain
+    /// Ctrl+I / O shows that hint instead). The exe takes both forms.</item>
+    /// <item>On screen: only at a key press, the size shows for 2 s with the menu's click sound, then nothing at any size. The Options row
+    /// changes the size silently. While nothing is shown the drawer component is off, so no OnGUI runs for it.</item>
+    /// <item>What is drawn smaller: every vehicle view of both teams (jeep, light, medium, mtank, heavy, MLRS, APC, crane; v1 and v2 models;
+    /// a wreck while it is still that view), about its root, which is the hull's ground point (UnitView puts the root on the ground), so it
+    /// stays on the ground. Everything under the hull follows by itself (turret, barrels, muzzles, wheels, belts, lights, hatches, doors,
+    /// ramps, seat / hatch anchors, the APC's benches; torn-off wreck pieces and the flying turret start from the drawn size). Drivers and
+    /// crews are posed by BoardingView in world space: they follow through BoardingView.HullGrow (the K386 path that already shrinks them
+    /// with a hull growing out of a factory). The shuttle (a ZKind.Vehicle in the rules) is NOT scaled: it is OpenZ's own carrier, not one
+    /// of Z's vehicles, and its bay, ramp, flight and crash are staged around its full size. Guns are not vehicles and stay.</item>
+    /// <item>What stays: the rules (the sim never reads this class; it is told one number, the size, for the heavy tank's rock rule, Sim/ZObject.HeavyRock.cs), the sim footprint, paths, speeds, hit chances, ranges, the view's unit
+    /// spacing radius (measured at the bind, full size), the 1.9 m selection ring (the same ring for every vehicle today) and the health
+    /// bar's length (from max health). The pick box, the selection brackets and the health bar's place come from the drawn mesh
+    /// (PlayerInput.MeshRect), so they follow the drawn vehicle by themselves.</item>
+    /// <item>Every game, the editor and every exe, on every level and in the Unit editor, with no start flag. The size comes from the Options
+    /// row VEHICLE SIZE (UI/OzVehicleSizeOption.cs, saved, default 90 %); the hidden keys step that same saved size.</item>
+    /// <item>At 100 % nothing is written but the jeep's share (<see cref="JeepShare"/>, 2 Nov): no other transform is touched and every reader of another vehicle gets exactly 1 (<see cref="Of(UnitView)"/>), so the
+    /// game draws byte for byte as before. Going back to 100 % writes back the exact size the view had.</item>
+    /// </list>
+    /// Check: Editor/OzV13VehicleScaleCheck.cs.
+    /// </summary>
     [DefaultExecutionOrder(65)]   // after UnitView (60: its exit grow writes the hull's scale in LateUpdate), before BoardingView and FactoryView (70: the crews are posed on the drawn hull)
     public class OzVehicleScaleTest : MonoBehaviour
     {
@@ -47,11 +47,11 @@ namespace OpenZ
         /// <summary>The step now (0 = 100 %).</summary>
         public static int Step { get; private set; }
         public static float Factor => Steps[Step];
-                                                                                                                                             
-                                                                                                                                                                                                         
-                                                                                                                                                     
+        /// <summary>
+        /// The jeep is drawn at this share of the vehicle size, on top of it (90 % x 0.92 at the default; the Options row and the hidden keys step it as before). View only: its rules,
+        /// footprint, paths and hit size stay; its driver follows the drawn hull (BoardingView.HullGrow reads <see cref="Of(UnitView)"/>).</summary>
         public const float JeepShare = 0.92f;
-                                                                                                                                                 
+        /// <summary>The share of the vehicle size a vehicle type is drawn at: the jeep <see cref="JeepShare"/>, every other vehicle 1.</summary>
         public static float Share(string type) => type == "jeep" ? JeepShare : 1f;
         static float Share(UnitView v) => v.Obj != null ? Share(v.Obj.Type) : 1f;
         public static int Percent => Mathf.RoundToInt(Factor * 100f);
@@ -173,7 +173,7 @@ namespace OpenZ
         static void Note(string s) { note = s; LastNote = s; noteUntil = Time.unscaledTime + NoteSeconds; }
 
         static bool NoteOn => note != null && Time.unscaledTime <= noteUntil;
-                                                                                                                                                
+        /// <summary>The check reads what is on screen now: the size (<see cref="LabelSize"/>), the text, and whether the drawer runs.</summary>
         public static int ShownSize => LabelSize(NoteOn);
         public static string ShownText => NoteOn ? note : "";
         public static bool DrawerOn => I && I.drawer && I.drawer.enabled;
@@ -184,7 +184,7 @@ namespace OpenZ
             bool show = ShownSize != 0; if (drawer && drawer.enabled != show) drawer.enabled = show;
             float k = Factor;
             var g = ZGame.I;
-            if (g) foreach (var kv in g.Views) { var v = kv.Value; if (Includes(v) && v.gameObject.activeInHierarchy && !states.ContainsKey(v) && (k != 1f || Share(v) != 1f)) states[v] = new St(); }                                                         
+            if (g) foreach (var kv in g.Views) { var v = kv.Value; if (Includes(v) && v.gameObject.activeInHierarchy && !states.ContainsKey(v) && (k != 1f || Share(v) != 1f)) states[v] = new St(); }   // 2 Nov: at 100 % only a jeep is taken in (its share)
             if (states.Count == 0) { AnyApplied = AnyStepApplied = false; return; }                // 100 % and no jeep: nothing is ever written
             bool any = false, step = false; gone.Clear();
             foreach (var kv in states)
@@ -194,7 +194,7 @@ namespace OpenZ
                 float sh = Share(v);
                 if (!v.gameObject.activeInHierarchy) { if (v.Dying) gone.Add(v); else { if (s.applied != 1f) any = true; if (s.applied != sh) step = true; } continue; }   // a wreck that has gone is forgotten; a view hidden for a moment keeps what it has
                 int w = Writes;
-                Apply(v.transform, s, sh != 1f ? k * sh : k, v.Dying);                                                                             
+                Apply(v.transform, s, sh != 1f ? k * sh : k, v.Dying);                                  // 2 Nov: the jeep at its share of the size
                 if (sh != 1f && Writes != w) ShareWrites++;
                 if (s.applied != 1f) any = true;
                 if (s.applied != sh) step = true;
@@ -233,8 +233,8 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ check helper (Play): a vehicle dropped as the testing panel drops one
-                                                                                                                                           
-                                                                                         
+        /// <summary>Check only: one vehicle of `tile` (a type, or "light@v2" / "heavy@v1" ...) for `team` near tile (cx, cy), drawn as the
+        /// tile says (OzCheatSpawner's drop path). Null when there is no room.</summary>
         public static ZObject CheckSpawn(ZGame g, string tile, Team team, int cx, int cy)
         {
             if (!g || g.World == null) return null;

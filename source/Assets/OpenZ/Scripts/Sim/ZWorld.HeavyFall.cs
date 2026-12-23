@@ -32,29 +32,29 @@ namespace OpenZ.Sim
         public int leftStanding;
     }
 
-                 
-                                                                                                                                       
-                                                                                                                                       
-                                                                                               
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                          
-                         
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                      
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                           
-                             
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                  
-                                                                                                      
-                  
+    /// <summary>
+    /// OpenZ deviation DV124 "a big faller fells the tree it comes down on" (version 1.1 item 360). Zod has no trees in its rules; the
+    /// trees of the rules are OpenZ's (DV88: level 16's tree tiles; DV67: level 2's palms and cacti; and Zod's own map-object cacti of
+    /// level 2). Three things come down big, and the rules know where and when each one lands:
+    ///  * a TURRET blown off a dead tank (light / medium / heavy) or gun (gun / howitzer / missile cannon / gatling): Zod's turret
+    ///    missile (DeathDebris, vlight.cpp:261-278) is where and when the view lands it. At its blast every standing tree whose drawn
+    ///    trunk lies within <see cref="TurretCoverM"/> of that point is destroyed (the turret lies on it). When the view moves turrets off
+    ///    the rocks (<see cref="HeavyTurretRockClearM"/> above 0), a turret coming down that near a rock fells nothing (the view may land
+    ///    it elsewhere);
+    ///  * the SHUTTLE shot down in the air (DV118): its fall time from its height (at most <see cref="ShuttleFallMaxSec"/>) and its
+    ///    velocity give where its hull comes down; the standing trees within <see cref="ShuttleCoverM"/> of that point are destroyed
+    ///    when it lands. Destroyed on the ground (or just over its pad) nothing falls (its pad keeps every tree off);
+    ///  * the FORT CANNON shot to pieces while its fort stands (DV25): the rules choose its toss (the heading of its aim, else the fort's
+    ///    front; the fort's own seeded offset, distance and landing turn, exactly as the view draws the toss; a landing near a rock moved
+    ///    to free ground the way the view's free landing searches, with the rocks' drawn reach), and the trees under the landed cannon's
+    ///    pieces are destroyed when it lands (<see cref="FortGunTossSec"/> later). With its fort (the game over) the rules decide nothing:
+    ///    the view draws it.
+    /// A tree is destroyed by the rules' own death path (health 0, UpdateObjectHealth: the Death event with the faller as the attacker,
+    /// KillAt, the tile opens as it does for any destroyed tree). The drawn trunks are known exactly (ZHeavyFallData, read from the
+    /// scenes and the placement). No random draw of Zod's stream is used; the fort's own toss numbers come from the same seeded
+    /// generator the view uses. Nothing changes in a match where no big faller comes down on a tree. Static switch like the other
+    /// deviations (ZGame: off in 'Zod exact'); off = no record, no tree destroyed, exactly as before.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV124 switch (off = the big fallers fell no tree: as before).</summary>
@@ -227,7 +227,7 @@ namespace OpenZ.Sim
                 if (!HeavyTreeStanding(o) || !HeavyCovers(f, heavyFeet[2 * i], heavyFeet[2 * i + 1])) continue;
                 heavyOfTree[o.Id] = f;
                 f.trees.Add(o.Id); HeavyFallTrees++;
-                o.SetHealth(0); UpdateObjectHealth(o, f.fallerId);
+                o.SetHealth(0, f.fallerId); UpdateObjectHealth(o, f.fallerId);
             }
             for (int i = 0; i < heavyTrees.Count; i++)
                 if (HeavyTreeStanding(heavyTrees[i]) && HeavyCovers(f, heavyFeet[2 * i], heavyFeet[2 * i + 1])) f.leftStanding++;
@@ -251,7 +251,7 @@ namespace OpenZ.Sim
             HeavyLand(f);
         }
 
-                                                                                                                                                                      
+        /// <summary>Does a turret coming down at (x, y) from (fromX, fromY) (px) fell nothing because a rock is near (<see cref="HeavyTurretRockClearM"/>)?</summary>
         public bool HeavyTurretByRock(double x, double y, double fromX, double fromY) => HeavyTurretRockClearM > 0 && HeavyRockNear(x, y, fromX, fromY, HeavyTurretRockClearM);
 
         /// <summary>A standing rock's tile within r (m) of the point (px), or within 0.75 r of the turret's flat path from `from` (its last 85 %).</summary>

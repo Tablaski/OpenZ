@@ -3,31 +3,31 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                       
-                                                                                                                  
-                            
-                                                                                                                                           
-                                                                     
-                                                                                                                                            
-                                                                                                                                        
-                                                                                            
-                                                                                                                                            
-                                                                                                                               
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                           
-                           
-                                                                                                                                     
-                                             
-               
-                                                                                                                                                                                 
-                                                                            
-                  
+    /// <summary>
+    /// The light of the shuttle's downwash (view only). The fog shader (OpenZ/BlastFog) lights a puff by the main light (the sun, the
+    /// moon at night) with a wide wrap x _SunK and by the sky x _AmbK, nothing else: no lamps, no thruster lights, not the jets' warm
+    /// ground pool. By day on bright sand that read darker than the lit ground under it, and at night over the jets' pool (which
+    /// multiplies the lit ground under a low ship many times over) the dust was black smoke balls on an orange ground.
+    /// This system's OWN copy of the material (the fort's is never touched) gets both factors raised every frame:
+    /// <list type="bullet">
+    /// <item>the shader's light is mirrored here from the same sources (the main light's linear colour x intensity, its direction with the
+    /// shader's wrap, the scene's ambient probe straight up);</item>
+    /// <item>the ENVIRONMENT raise Uenv lifts it to at least the light the ground under it takes (the main light x its elevation + the sky)
+    /// and to at least its own light + a floor of <see cref="FloorK"/> x NightGrade.NightK (the night floor: "at least 0.28 of the base
+    /// colour x NightK"); never below 1, so the day dust keeps all of its own light;</item>
+    /// <item>the material's light is that x a fixed HEADROOM (<see cref="HeadroomDay"/> by day, <see cref="HeadroomNight"/> at night, eased
+    /// with NightK, at most <see cref="UMax"/> in all), and every puff carries its own light in its colour relative to it: the
+    /// environment's share, the two thruster lights at its place (their colour, intensity x the throttle and range, the falloff of the
+    /// game's point lights) and the jets' ground pool (OzShuttleJets: the same strength, colour and 8 x 7 m footprint as the NightPool
+    /// picture), so a puff over the pool is lit like the pool-lit ground under it and a puff at the ring's edge by the moon and the floor.
+    /// The headroom never follows the jets, so a puff once born never brightens or darkens with them; the colours stay under 1 even in the
+    /// pool's glow;</item>
+    /// <item>at night a part of the moon's blue cast is taken out of the dust's colour (<see cref="NightWarmK"/>), so it reads light
+    /// tan-grey, never blue or black.</item>
+    /// </list>
+    /// The numbers were set with an off-engine twin of this light against the game's day and night keys. The proof (OzShuttleDownwashProof) measures the dust against the ground
+    /// on screen: by day never darker, at night at least 10 of 255 lighter.
+    /// </summary>
     public sealed partial class OzShuttleDownwash
     {
         /// <summary>The night floor (x NightK), the share of the ground's light the dust takes at least, the headroom by day / at night,
@@ -39,8 +39,8 @@ namespace OpenZ
         public static float PoolDustK = 1f, PoolAcrossM = 8f, PoolAlongM = 7f, PoolSoft = 0.55f;
         /// <summary>The fog shader's own numbers (OpenZ/BlastFog: _SunK 0.75, _AmbK 0.85, _Wrap 0.6), read from the material when it has them.</summary>
         public static float SunK0 = 0.75f, AmbK0 = 0.85f, Wrap0 = 0.6f;
-                                                                                                                                             
-                                                             
+        /// <summary>Proof: the material's last raise, the environment's share of it, the shader's light before it (luminance), the ground's,
+        /// the floor, the night share; frames lit.</summary>
         public static float LastU = 1f, LastUEnv = 1f, LastFogLum, LastGroundLum, LastFloor, LastNight;
         public static int LightFrames;
 
@@ -172,8 +172,8 @@ namespace OpenZ
             return Lit(srgb, fogEnv, fogLit, extra, LastNight);
         }
 
-                                                                                                                                            
-                                                                                                                                  
+        /// <summary>Pure numbers (the proof and the off-engine twin): the colour for a dust colour, the environment's light, the material's
+        /// light (the environment's x the headroom), the extra light at the puff (thrusters, pool) and the night share.</summary>
         public static Color Lit(Color srgb, Color env, Color material, Color extra, float night)
         {
             var lin = srgb.linear; float el = Mathf.Max(1e-3f, Lum(env));

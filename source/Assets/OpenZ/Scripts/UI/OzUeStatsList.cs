@@ -1,8 +1,8 @@
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                       
-                                                                                            
+
+// A column head (Build first and amber, owner 6e), the group
+// captions ROBOTS / VEHICLES / GUNS / TRANSPORT, 20 rows (picture with its "i" corner, the build-menu short name, how many are on the
+// field, Build / HP / Damage / Range / DPS of the set in use, a value that differs from OpenZ in that set's colour) and the foot line.
+// A row click or right-click shows that unit's inspector; its picture drags onto the field.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -24,8 +24,8 @@ namespace OpenZ
         static readonly string[] ColHeads = { "Build", "HP", "Damage", "Range", "DPS" };
         static readonly string[][] Groups =
         {
-            new[] { "ROBOTS", "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", OzUeLiveStats.Heroes, ZGeneralBike.Type, ZEvilZod.Type },
-            new[] { "VEHICLES", "jeep", ZHovercraft.Type, "light", "medium", ZMTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc", "missile_launcher", "crane" },   // DV145 the medium tank (Sim/ZMTank.cs)
+            new[] { "ROBOTS", "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", OzUeLiveStats.Heroes, ZEvilZod.Type },
+            OzUeStats.VehicleGroup,
             new[] { "GUNS", "gatling", "gun", "howitzer", "missile_cannon" },
             new[] { "TRANSPORT", OzUeLiveStats.Shuttle },
         };
@@ -175,7 +175,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                      
+        /// <summary>E068: INK_2 (Build INK), n/a DIM, "--" MUTED, a value that differs from OpenZ in the set's DIFF colour.</summary>
         internal static Color ValueColour(string id, UeStat st, UeSet set, UeCell c, bool lead)
         {
             if (c.kind == UeCellKind.NotApplicable || c.kind == UeCellKind.NoRoll) return OzUi.Dim;
@@ -204,7 +204,7 @@ namespace OpenZ
         }
     }
 
-                                                                                        
+    /// <summary>The "i" corner of a unit picture (E065): opens the unit card.</summary>
     internal static class UeBadge
     {
         public static HudButton Make(Transform parent, float x, float y, int prio, float size = 15f)

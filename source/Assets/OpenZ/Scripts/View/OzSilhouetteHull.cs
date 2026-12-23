@@ -1,33 +1,33 @@
-                                                                                                                                    
-                                                                                                                               
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                 
-                                   
-  
-                                                                                                                                      
-                                                                                                                            
-                                                                                              
-                                                                                                                                      
-                                                                        
-                                               
-                                                                                                                                      
-                                                                                                                          
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                
-                                                                                                                             
-                                                                                                                     
-                                                                                                                             
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                           
-                                                                                                                                    
-                                                                  
-                                                                                                                                     
-                                                                                                                                     
-                                    
+
+// OpenZ (GPL-3.0) - 1.5 kit issue8_slow_chip_picture, part B (GitHub issue 8: "hover 5.4-8.4 ms a frame" in the Linux player's Perf
+// lines, an i7-8565U). The hover pick (View/PlayerInput.cs HoverAt) asks every building for its pick box on every frame, and a
+// the lowest point of every cell of a 24 x 24 grid over the model), each put through Camera.WorldToScreenPoint; the box = the smallest
+// and largest screen x and y of them. The 1.3 pre-cull (View/PlayerInput.HoverCull.cs) never skips a building, because the brackets,
+// the production window and the badges read the same per-frame box later in the frame (the 1.3 notes name the silhouettes as the
+// largest cost left in the hover).
+//
+// THE SAVING (the same box, fewer projections). Once per building (one building a frame, so no long frame) its points' convex hull is
+// worked out in its own model space. A point can never be the box's edge, and is left out of the per-frame projection, when
+//  (a) it lies deeper than KeepM (5 cm in the world) inside the hull from every hull face, or
+//  (b) it lies on a flat face of the hull (a floor, a flat roof, a straight wall: within a fraction of a millimetre of its plane) and
+//      at least PlaneM (25 cm in the world) inside that face's outline.
+// Why the box stays the same, to the last bit:
+//  * a perspective projection of points that all lie in front of the camera has its smallest and largest screen x and y at corners of
+//    their convex hull (a ratio of two linear functions has no inner extreme on a convex set); every hull corner is kept;
+//  * for (a): a 5 cm ball round the point lies in the hull, so some kept point projects at least r f / Zmax further out in every screen
+//    direction (r the ball in the world, f the focal length in pixels, Zmax the deepest kept point; the exact ratio, no linearising);
+//  * for (b): a 25 cm disc round the point lies in that face, so some kept corner of the face projects at least
+//    r f h / (sqrt2 Zhi rho) further out (h the camera's distance from the face's plane, Zhi / rho the face corners' deepest
+//    depth and farthest distance); that bound goes to 0 when the camera comes near the face's plane, so it is worked
+//    out every frame for every face, and a face whose margin is too small simply has its points projected on that frame too;
+//  * every margin must be over MarginPx (0.1 px, hundreds of times the float rounding of WorldToScreenPoint) plus the face points'
+//    own distance from their plane, else the points it would leave out are projected on that frame too; the nearest kept point must
+//    be NearM in front of the camera (then every point is), else the whole building takes today's full pass on that frame;
+//  * the kept points go through the same call on the same numbers as before (l2w.MultiplyPoint3x4, then Camera.WorldToScreenPoint),
+//    so the smallest and largest values are the very same floats.
+// A hull that cannot be proven (fewer than 24 points, flat, not closed round its inner point) keeps every point: that building takes
+// today's full pass. Off switch for the checks: On = false (the full pass for every building). View only: nothing is drawn, no rule,
+// picture, cursor or click changes.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -47,7 +47,7 @@ namespace OpenZ
         /// <summary>Checks: boxes by the short pass / by the full pass, hulls built, hulls refused, points projected by each.</summary>
         public static int ShortPasses, FullPasses, Built, Refused; public static long Projected, ProjectedFull;
 
-                                                                                 
+        /// <summary>One building's points as the short pass uses them.</summary>
         public sealed class Pack
         {
             public Vector3[] src, keep;                                                                      // all points; the ones always projected
@@ -73,11 +73,11 @@ namespace OpenZ
         /// <summary>A level's views are gone (PlayerInput.OnDestroy): drop the hulls with them.</summary>
         public static void Clear() { cache.Clear(); }
 
-                                                                               
+        /// <summary>Checks: the pack of a building (null: none yet).</summary>
         public static Pack Of(int id) => cache.TryGetValue(id, out var p) ? p : null;
 
-                                                                                                                                                
-                                                                                                                          
+        /// <summary>PlayerInput.MeshRect, a building's (or the shuttle's) silhouette this frame: true = smn / smx / ok set from the kept points
+        /// (the very values the full pass gives); false = nothing set, the caller runs its full pass as before.</summary>
         public static bool Rect(int id, Vector3[] sil, Camera cm, Matrix4x4 l2w, ref Vector2 smn, ref Vector2 smx, ref bool ok)
         {
             if (!On || sil == null || !cm || cm.orthographic) { FullPasses++; ProjectedFull += sil != null ? sil.Length : 0; return false; }
@@ -161,8 +161,8 @@ namespace OpenZ
         // ------------------------------------------------------------------ the hull (double precision, once per building)
         struct Face { public int a, b, c; public double nx, ny, nz, d, area; public bool alive; }
 
-                                                                                                                                         
-                                                                                      
+        /// <summary>The short pass's pack of a point set. worldPerLocal: the world size of one model unit (at least) when it is built; a
+        /// pack with keep == null keeps every point (why says what failed).</summary>
         public static Pack Reduce(Vector3[] p, float worldPerLocal)
         {
             var pk = new Pack { src = p };
@@ -238,7 +238,7 @@ namespace OpenZ
             }
             faces.RemoveAll(fc => !fc.alive);
             if (faces.Count < 4) { pk.why = "too few faces"; return pk; }
-                                                                                                                                    
+            // the proof the hull is a closed surface round the inner point: every edge once each way, every face facing out from it
             var count = new Dictionary<long, int>();
             foreach (var fc in faces)
             {

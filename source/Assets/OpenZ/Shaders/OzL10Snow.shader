@@ -1,10 +1,10 @@
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                 
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit l10_u2 (Unity step U2): the snow ground of level 10, in the map AND
+// on the land round it, so the map edge has no line: both sides read the same ground paint by world position, the same 4 m snow detail
+// tile (same phase) and the same light as the map ground had (URP Lit values: smoothness 0.12, no specular highlight, no environment
+// reflection). Outside the map the outer world kit's coarse paint (UV1 "UVOuter") takes over along the kit's organic hand-over line
+// (L10_edge_blend_ground.png, 2-8 m out). Role (_Role): 0 = map ground (environment paint only), 1 = outer ground (paint hand-over +
+// the luminance rule that keeps the paint's lake-bed colours off the outer banks), 2 = outer bed under the ice (hand-over only).
+// The snow ground shader of step U3 (deep / packed snow, trails) takes this file's place; until then this is the level's ground.
 Shader "OpenZ/L10Snow"
 {
     Properties
@@ -42,12 +42,12 @@ Shader "OpenZ/L10Snow"
         CBUFFER_START(UnityPerMaterial)
             float4 _EnvRect; float _DetailTile; float _DetailStrength; half4 _BaseColor; half _Smoothness; float _Role; float4 _LumRule; float4 _UnderIce; half4 _BedColor; half4 _SnowColor; float _ShoreOn; float4 _ShoreEnc; float _WarpOn; float _EdgeOn;
         CBUFFER_END
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                 
-                                                                                                                                       
-                                                                                                                                              
-                                                                                    
+        // outside the map the kit's ground runs a few cm under the outer ice (made for an opaque ice); the level's water / ice material
+        // reads depth from the depth picture, so the ground under the ice is laid deeper (depth x gain, at most max, never raised) to the
+        // map's own bed depth: the outer ice then reads as the map's water does. Every pass, so depth, shadows and colour agree.
+        // 1.6 kit l10_u3 (Unity step U3): the trail picture (View/OzL10Trails.cs), map ground only. _OzL10TrailTx xy = one texel (uv),
+        // z = 1 while the picture is live (unset = 0: the ground exactly as in step U2). Height (m) = (R - 0.5) x 0.8 + B x 0.8 in deep snow,
+        // x 0.15 on packed snow and roads (L10_snow_depth, effects spec section 8).
         TEXTURE2D(_OzL10Trail); SAMPLER(sampler_OzL10Trail);
         TEXTURE2D(_SnowDepth); SAMPLER(sampler_SnowDepth);
         float4 _OzL10TrailRect; float4 _OzL10TrailTx;
@@ -69,8 +69,8 @@ Shader "OpenZ/L10Snow"
             p.y += h * OZL10Deep(p.xz);
             return p;
         }
-                                                                                                                                            
-                                                                                                                                    
+        // the ice crossings (fords A to E): the environment kit lays the map ground at the ice top there (the rules drive on it), which hid
+        // the ice; where the mask says ice (G crack density over 0.03; land is 0) the map ground goes under the water sheet (-0.32)
         TEXTURE2D(_IceMask); SAMPLER(sampler_IceMask);
         TEXTURE2D(_OzL10Fords); SAMPLER(sampler_OzL10Fords); float _OzL10FordOn;   // the crossings' water tiles (View/OzL10Trails.cs, one texel a tile)
         // kit l10_u2 round 3: the sunk ground of the ice and the crossings (their outlines follow the 2 m tile steps) shrinks inward by a
@@ -107,13 +107,13 @@ Shader "OpenZ/L10Snow"
             if (k > 0 && p.y > -0.32) p.y = lerp(p.y, -0.32, k);
             return p;
         }
-                                                                                                                                                
+
         float OZL10IceK(float2 xz) { float k = saturate((OZL10IceGW(xz) - 0.03) * 12.0); if (_OzL10FordOn > 0.5) k = max(k, OZL10FordKW(xz)); return k; }
-                                                                                                                              
-                                                                                                                                           
-                                                                                                                        
-                                                                                                                                         
-                                                                                                                                      
+
+        //   _OzL10TrailIceOld       no trench / press / trench shade on ground sunk under the water sheet (y under -0.2 m), also where the
+        //                           crossings' soft outline (OZL10FordKW) or the thin ice mask leaves OZL10IceK under 1
+        //   _OzL10UnderIceShadowOld no unit / pole shadow on the ground sunk under a crossing's see-through ice (the shadow already lies
+        //                           on the ice top; the second copy 0.32 m lower showed through the ice as a dark plate under a tank)
         float _OzL10TrailIceOld, _OzL10UnderIceShadowOld;
         float OZL10SunkK(float y) { return _OzL10TrailIceOld > 0.5 ? 0.0 : saturate((-0.20 - y) / 0.08); }
         float3 OZL10PressIce(float3 p) { return lerp(OZL10Press(p), p, max(OZL10IceK(p.xz), OZL10SunkK(p.y))); }
@@ -129,29 +129,29 @@ Shader "OpenZ/L10Snow"
             return float2((SAMPLE_TEXTURE2D_LOD(_ShoreSdf, sampler_ShoreSdf, uv, 0).g - 0.5) * 4.0, SAMPLE_TEXTURE2D_LOD(_ShoreNew, sampler_ShoreNew, uv, 0).r * _ShoreEnc.x + _ShoreEnc.y);   // kit l10_u2 round 3: decode from the material
         }
         bool OZL10ShoreLive() { return _Role < 0.5 && _ShoreOn > 0.5 && _OzL10ShoreOff < 0.5; }
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                             
-                                                                     
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                           
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                             
-                                                                                                                                  
-                                                                                                                                    
-                                                                                     
+        // proof exe: every shore cut in 0.25-1 m STAIR STEPS). Cause, measured on L10_environment.fbx: TER_Ground's water holes are cut on its
+        // 0.25 / 0.5 / 1 m cells (15,138 open edges, all axis-aligned: 7,606 of 0.25 m, 7,156 of 0.5 m, 376 of 1 m) right at the kit's water
+        // line (kit sdf at the hole border: median -0.16 m) and 1 cm under the water (-0.21 m); the u2c line (_ShoreNew) moves the line up to
+        // 0.6 m OUT, and the rise cap below assumed the mesh ran 1.1 m out: 43 % of the shore hole border is raised ABOVE the water = white
+        // steps by day, dark stepped bands at night; under the open water (since 28 Nov no ice over it) the mesh stays 1-10 cm under the
+        // surface, so the water reads light over it and dark over its stepped holes. Cure (global _OzL10Shore16, set by View/OzL10Shores16.cs;
+        // unset 0 = the path above exactly): the drawn line is the baked _OzL10ShoreS16 (Resources/OpenZ/Maps/L10_shore_s16.png, kit tool
+        // bake_shore16.py: the u2c line kept 0.8 m inside the mesh and 0.5 m inside the water sheet, smoothed 0.4 m; R = 0.5 + d / 8, + land),
+        // no rise cap, and under OPEN water (not under ford ice) the map ground goes down to the bed (-1.55 m) from 0.1 to 1.0 m out, so its
+        // stepped hole border lies on the bed under 1.35 m of water.
+        // switch by switch: (1) the white stair blocks along every shore were NOT this mesh raised above the water: they were the water
+        // shader's "object foam" (white paint on everything shallower than 16 cm that level 2's bed map does not call the bed), drawn in the
+        // cells of the shallow stepped meshes; they went with _ObjectFoam 0 and stayed with every mesh change; (2) the second line was the
+        // sunk part of this mesh and the river bed seen through see-through water (light over them, dark beyond their stepped borders);
+        // sinking this mesh to -1.55 m only moved that band. A vertex sink can never draw a smooth line on 0.25-1 m cells.
+        // Now: ONE line, drawn PER PIXEL from the baked picture, in every pass: beyond the line the map ground is simply not drawn
+        // (OZL10ShoreCut) unless it lies under ford ice, and the level's water is opaque from the same picture (OzL10Shore.hlsl in
+        // OpenZ/WaterV4), so no mesh border, bed or bank can show through. The ground keeps its bank profile and gets a 7 cm lip at the line
+        // (the interpolated mesh then never dips under the water on the land side of the line). Globals by View/OzL10Shores16.cs:
+        // _OzL10Shore16 1 = the baked line, _OzL10ShoreCut 1 = the cut, _OzL10ShoreRim rgb = the wet rim's tint, w = its width (m).
+
+
+
         TEXTURE2D(_OzWallRoad); TEXTURE2D(_OzWallCliffs);
         TEXTURE2D(_OzWallStone); TEXTURE2D(_OzWallGrit); TEXTURE2D(_OzWallWeather);
         float _OzWallSurface;
@@ -201,11 +201,11 @@ Shader "OpenZ/L10Snow"
             float gx = (OZL10WarpS(xz + float2(0.35, 0)).z - OZL10WarpS(xz - float2(0.35, 0)).z) / 0.7, gz = (OZL10WarpS(xz + float2(0, 0.35)).z - OZL10WarpS(xz - float2(0, 0.35)).z) / 0.7;
             return normalize(n + float3(-gx, 0, -gz));
         }
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                          
+        // 1.6 kit l10_u2 round 4 (U2d, critic round 3: flat stepped terraces with ruler-straight ledges at the map edge): in a 10-20 m
+        // wandering band inside the map edge (L10_edge_u2d, never at buildings, built pads, shores or the seam) the map ground (role 0) is
+        // laid to its own height blurred over 3 m (+ a soft noise), and the outer ground meshes that run 12 m into the map (role 1, land)
+        // lie 4 cm under it: they poked through the map ground by up to 0.85 m, and where the map mesh has holes on land they now meet it
+        // at the same height. The paint there is blurred and the empty pads take the snow. Off: _EdgeOn 0, or the global _OzL10EdgeOff 1.
         TEXTURE2D(_EdgeTex); float _OzL10EdgeOff;
         TEXTURE2D(_OzL10RimBandTex); float _OzL10StairsFix;   // STAIRS lane 2 Dec (kit l10_polish_life): rim picture (G = band weight raise), 1 = the stairs cure
         float _OzL10Round4;                                     // STAIRS round 4: 1 = outer ground / floor patch raise (picture B), bank and shore clip
@@ -237,11 +237,11 @@ Shader "OpenZ/L10Snow"
             float gx = (OZL10EdgeS(w.xz + float2(0.5, 0)).g - OZL10EdgeS(w.xz - float2(0.5, 0)).g) * 2.0, gz = (OZL10EdgeS(w.xz + float2(0, 0.5)).g - OZL10EdgeS(w.xz - float2(0, 0.5)).g) * 2.0;
             return normalize(lerp(n, normalize(float3(-gx, 1.0, -gz)), b));
         }
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                     
+        // (under the rim's rock tiles) are cut along its 0.25-1 m cells and stand 2-6 cm (0.1-0.5 m in band-off pockets) over the outer
+        // ground beside them: a tile-stepped ledge. One baked picture (L10_landcut, R = 0.5 + d / 8 m, + drawn) gives a smooth line round
+        // every such hole: the map ground (role 0) dips towards it (so it passes under the outer ground) and is not drawn beyond it
+        // (OZL10ShoreCut, every pass). Globals by View/OzL10LandCut.cs; unset = 0 = exactly as before. Branch-free, no early return.
+
         TEXTURE2D(_OzL10LandCutTex); float4 _OzL10LandCut;   // x 1 = on, y the dip at the line (m), z its reach inside the line (m)
         float _OzL10SnowDayDim;                              // the share taken off the snow's albedo by day (0 = unchanged)
         float OZL10LandD(float2 xz) { return (SAMPLE_TEXTURE2D_LOD(_OzL10LandCutTex, sampler_LinearClamp, (xz - _EnvRect.xy) * _EnvRect.zw, 0).r - 0.5) * 8.0; }

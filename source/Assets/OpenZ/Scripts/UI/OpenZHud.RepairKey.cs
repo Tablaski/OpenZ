@@ -50,9 +50,9 @@ namespace OpenZ
         public RectTransform RepairKeyRect => repairPod;
         public HudButton RepairKeyButton => repairKey;
         public Image RepairKeyGlyph => repairGlyph;
-                                                                                                                
+        /// <summary>The rules of the class text want the key now (it may still be popping in or out).</summary>
         public bool RepairKeyWanted => repairWant;
-                                                                                                                                                          
+        /// <summary>The key is on screen now: wanted, fully in, and its bar is drawn (not hidden by MINIMAL UI, the build menu or the HUD key).</summary>
         public bool RepairKeyVisible => repairPod && repairWant && repairK >= 0.999f && hudVisible && Canvas && Canvas.enabled
                                         && repairPod.gameObject.activeInHierarchy && !LowerHides(repairPod);
         /// <summary>Where it stands: 0 over the R key, 1 beside the factory list, 2 past the list's far edge, 3 on the bar's other side.</summary>
@@ -70,7 +70,7 @@ namespace OpenZ
             repairPod.Place(new OzRect(OzLayout.KeyRX0 - RepairKeyX, -(RepairPodGap + RepairPodH), RepairPodW, RepairPodH));
             repairCg = repairPod.gameObject.AddComponent<CanvasGroup>(); repairCg.blocksRaycasts = false; repairCg.interactable = false; repairCg.alpha = 0f;
             AddBlocker(repairPod);
-            repairBody = Hud.Node("Body", repairPod); repairBody.Fill(); repairBody.pivot = new Vector2(0.5f, 0f);                                                                             
+            repairBody = Hud.Node("Body", repairPod); repairBody.Fill(); repairBody.pivot = new Vector2(0.5f, 0f);   // stretched with no offsets: the pivot only says where the pop grows from
             Hud.Plate(repairBody, "sm");
             Hud.Kit(repairBody, "Tray", "Panels/well_4", new OzRect(RepairTrayInset, RepairTrayInset, RepairPodW - 2f * RepairTrayInset, RepairPodH - 2f * RepairTrayInset));
             repairKey = HudButton.Make(repairBody, "KeyRepair", null, new Vector2(OzLayout.KeyRW, OzLayout.KeyH), HudButtonKind.Key, OzLayout.KeyLetterSize, 0f);

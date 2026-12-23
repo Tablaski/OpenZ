@@ -1,50 +1,47 @@
-                                                                                                                             
-                                                                                                                        
-                                                                                                             
-  
-                                                                              
-                                                                                                                           
-                                                                                                                                
-                                                                                                                        
-                                                       
-                                                                                                                             
-                                                                                                                             
-  
-                                                                                   
-                                                            
-                                                                                                                          
-                                                                                               
-                                                                                                  
-  
-                                                                                                    
-                                                                                                                   
-                                                                                                                           
-                                                                                                                 
-                                                                                                                       
-  
-                                                                                                                           
-                                                                                                                               
-                                                                                                                       
-                                                                                                                      
-                                                                                                                          
-  
-                                                                                                                               
-                                                                                                                              
-                                                                                                                            
-                                                                                                                              
-                                                                                                                         
-                                                                                                                            
-                                                                                                                              
-                                                                                                                             
-                                                                                                                            
-                                                                                                               
-                                                                                                                           
-                                                                                                                           
-                                                                                                                   
-                                                                                                                             
-                                                                                                                                                      
-                                                                                                                             
-                                                                                             
+
+
+
+// (every material property in UnityPerMaterial), no textures: every shape is procedural, so no authored sprite sheet is
+// needed and no shader_feature variant can be stripped from a build (shapes are a uniform branch on _Shape).
+//
+// Why a custom shader (checked against the URP source, see README_IMPORT.md):
+//  - URP Particles/Unlit takes its shape only from _BaseMap (ParticlesUnlitForwardPass.hlsl:57): without authored textures
+//    every particle is a hard square.
+//  - Soft particles in URP are a shader_feature (_SOFTPARTICLES_ON, ParticlesUnlit.shader:103): set from C# at run time
+//    only, the variant is stripped from player builds.
+//  - the ring is a 32-sided annulus painted on the terrain, its ground light a Gaussian, its scorch a multiplicative
+//    darkening: none exist in URP's particle shaders.
+//
+// One blend state for everything: premultiplied alpha, Blend One OneMinusSrcAlpha.
+//   rgb = colour * coverage, alpha = coverage * _Opaqueness
+//   _Opaqueness 1 -> normal "over" (smoke, dust, fireball bodies, the M12 ring, water ripples)
+//   rgb 0 + alpha a -> multiplicative darkening dst * (1 - a) (scorch: diffuse *= 1 - burn * .58)
+//
+// _Shape: 0 Glow (LEG point sprite core + halo)   1 Streak (M12 spark "squares", droplets, tracers)
+//         2 Puff (lit smoke / dust sphere impostor) 3 Fireball (M12 fireball / core sphere, hot heart, cooler rim)
+//         4 Band (ground-conforming shock ring, world-space centre)  5 BandUV (flat ring on a particle quad: water ripple)
+//         6 Gauss (M12 blast ground light)          7 Scorch (vertex-alpha darkening: scorch marks, tread marks)
+//         8 FlameMesh (rocket exhaust cone, N.V hot core)            9 Tracer (shell rear tracer along an object axis)
+//
+// streams UV, AgePercent, StableRandomX). Shape 2 with _NoiseAmt > 0: billowy noise-eroded silhouette, bumped impostor normal,
+// self-shadowed sun + sky + point lights, heat glow at birth, darkening over life. Shape 3 with _FireRamp 1: heat ramp
+// (soot < rim < body < hot < core, linear values tuned through URP ACES + .2 EV) so only the small hot centre blooms.
+// Shape 4 with _BandProfile 1: thin shock front, bright leading edge. Defaults keep the old look (NukeFx etc. unchanged).
+//
+// with _FireOpacity.x >= 0 makes the over / additive mix follow the heat: opacity = lerp(x, y, heat), so the cool sooty shell
+// occludes (saturated orange-red over the sand) while the incandescent heart is ADDITIVE (x .92 -> y .10 for the fireballs,
+// .35 -> 0 for the core flash). The ramp values (C#) sit 2-5x above URP's real linear bloom threshold. x < 0 = old behaviour.
+// _AtlasOn 1 draws every puff from a 4096 lit smoke flipbook (8 variants x 8 time steps of 512 px: normal xy, front height,
+// frame over life, eroded at the edges by a tileable 1024 billow detail texture (2 scales, about 4-5k detail texels across a
+// puff) so big puffs keep crisp, detailed edges; erosion rises at end of life (puffs thin into wisps, no pop); at night the
+// unlit share goes to zero (_OZNight) so smoke is lit by the moon / lamps / fires and never glows in the dark.
+// Spark streaks (MOTION BLUR option): a spark channel is drawn as a stretched billboard along the particle's velocity with
+// _StreakBlur > 0 (shapes 0 and 1): the front half of the sprite stays as it is (a round head), its rear half is drawn out
+// over the tail and fades to nothing at the tail end (FxStreakAlong). _StreakBlur 0 = the plain sprite, as before.
+// Puffs blurred along their path (MOTION BLUR option, shape 2 with _SmearPath > 0): the quad is widened along the particle's
+// velocity so it covers the way the puff travels during the exposure (at most 0.3 of its size), and the puff's coverage is the mean of 6 reads of the
+// puff along that way (FxPuffTap), so its leading and trailing edges go soft while nothing behind it is touched. A puff that
+// hardly moves is drawn exactly as without it. _SmearPath 0 = the stretched quad, as before.
 Shader "OpenZ/FxAdditive"
 {
     Properties
@@ -518,10 +515,10 @@ Shader "OpenZ/FxAdditive"
                     rgb = hot * _Intensity;
                 }
                 else if (shape == 1 && _StreakTaper > 0.0)
-                {                                                                                                                      
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                         
+                {
+                    // uv.x = 0 at the FRONT (the particle position, along the velocity) and 1 at the tail; the quad's aspect comes from the
+                    // screen derivatives, so the head is a true round disc one width wide whatever the streak length; the body tapers to
+                    // a point and dims toward the tail; the head is (1 + _StreakTaper) x brighter and white-hot (blooms)
                     float2 gu = float2(ddx(i.uv.x), ddy(i.uv.x));
                     float2 gv = float2(ddx(i.uv.y), ddy(i.uv.y));
                     float aspect = clamp(length(gv) / max(length(gu), 1e-6), 1.0, 64.0);
@@ -536,13 +533,13 @@ Shader "OpenZ/FxAdditive"
                     half fall = (half)lerp(1.0, 0.2, pow(tt, 0.7));
                     half gain = lerp(fall, (half)(1.0 + _StreakTaper), headDisc);
                     half3 hot = lerp(tint, _CoreColor.rgb, headCore * _CoreMix);
-                                                                                                                                   
+                    // the body cools along the tail: yellow-white head -> orange body -> red tail at every age (reference E2 / E3)
                     half3 bodyCol = tint * lerp(half3(1.0, 1.0, 1.0), half3(1.0, 0.3, 0.15), (half)smoothstep(0.0, 0.7, tt));
                     rgb = lerp(bodyCol, hot, headDisc) * _Intensity * gain;
                     cover = vc.a * max(headDisc, bodyC);
                 }
                 else if (shape == 1)
-                {                                                                                                        
+                {   // M12 spark / droplet / tracer streak: a rounded box ("square") with a white-hot core, axis-agnostic
                     float p = lerp(2.0, 8.0, _Squareness);
                     float2 qs = q;
                     half sfade = 1.0;
@@ -627,10 +624,10 @@ Shader "OpenZ/FxAdditive"
                         qn = float2(cs.x * nxy.x + cs.y * nxy.y, -cs.y * nxy.x + cs.x * nxy.y) * (1.0 + _Bump * 0.5) * lerp(0.35, 1.0, body);   // flat at thin edges: no dark rim rings
                         z = sqrt(saturate(1.0 - dot(qn, qn)));
                         hz = sm.b * body * (0.55 + 0.45 * det);         // birth heat glow follows the billows (no flat orange discs)
-                        detShade = 0.84 + 0.16 * det;                                                  
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                           
+                        detShade = 0.84 + 0.16 * det;                 // fine crevices inside big puffs
+                        // round normal and read as separate hard lit balls. Below ~260 px radius the puff fades out radially like a
+                        // soft blob, its normal flattens and the sun wraps further, so neighbouring puffs fuse into one translucent cloud.
+
                         float rpx = 1.0 / max(length(ddx(q)), 1e-5);                     // puff radius in screen px
                         half small = (half)(1.0 - smoothstep(60.0, 260.0, rpx)) * (half)_SmallFade;   // 1.5 big_tanks_dust_redo: _SmallFade 1 = as before
                         half soft = saturate(small + (half)0.2) * saturate((half)0.55 + _EdgeSoft);

@@ -6,15 +6,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                                   
-                                                                                                                             
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                         
-                                                                                                                        
-                  
+    /// <summary>
+    /// In Play, near the camera focus: a small red and blue cast is spawned, then each combat event goes through
+    /// the REAL path (sim events -> CombatView / LegacyMatch / AudioDirector -> CombatAudio): the attacker's shot event, the
+    /// missile that explodes in the sim, the unit / building death. For each event it measures the master's momentary loudness
+    /// (OzLoudnessMeter, after the mix = what the player hears) against the quiet floor measured just before, and lists the sound
+    /// log lines of that window (played / dropped and why). Pause-safe: time only counts while the editor is not paused.
+    /// </summary>
+
+
     public class OzCombatSoundCheck : MonoBehaviour
     {
         public static OzCombatSoundCheck Run() => ZGame.I ? ZGame.I.gameObject.AddComponent<OzCombatSoundCheck>() : null;
@@ -93,12 +93,12 @@ namespace OpenZ
             yield return Case("missile cannon rocket", () => Missile(mc, tLight, 40, false), 2.4f);
             yield return Case("grenade (throw whoosh + bounce + blast)", () => Missile(grunt, tGrunt, 24, true), 2.4f);
             if (tGrunt.Destroyed) { tGrunt = W.CreateRobotGroup("grunt", (fx + 4) * 16, (fy + 2) * 16, Team.Blue); g.SpawnUnitView(tGrunt); foreach (var m in tGrunt.Minions) g.SpawnUnitView(m); Passive(tGrunt); report.AppendLine("(blue grunt squad was already dead: respawned)"); yield return Wait(1.5f); }
-                                                                                                                                       
-                                                                                                             
+            // by the next step before CombatView read its Death event, so no death sound was ever requested)
+
             ZObject victim = null;
             yield return Case("robot death", () => { ZObject m = tGrunt; foreach (var x in tGrunt.Minions) if (!x.Destroyed) { m = x; break; } victim = m;
                 W.AddMissileForTest(new ZMissile { team = grunt.Owner, attackerId = -1, targetId = m.Id, damage = 9999, radius = 4, x = m.CenterX, y = m.CenterY, explodeTime = W.Time + 0.05 }); }, 2.0f);
-                                                                                                           
+
             bool deathHeard = false; foreach (var e in OzSoundLog.Since(Time.unscaledTime - 3.5f)) if ((e.key == "death" || (e.key != null && (e.key.StartsWith("death_robot") || e.key.StartsWith("death_cry_")))) && e.outcome.StartsWith("PLAY")) deathHeard = true;   // death_voices_v1
             report.AppendLine($"robot death verdict: target {(victim != null && victim.Destroyed ? "died" : "SURVIVED (case inconclusive)")}, death sound {(deathHeard ? "played" : "NOT played")}"); report.AppendLine();
             if (tGat.Destroyed) { tGat = Mk("cannon", "gatling", fx + 5, fy + 5, Team.Blue); report.AppendLine("(blue gatling was already dead: respawned)"); yield return Wait(1.5f); }
@@ -121,9 +121,9 @@ namespace OpenZ
             Destroy(this);
         }
 
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                            
+
+        /// <summary>placepop_v1: a stored gatling placed from the player's own building through the real path (ZWorld.PlaceCannon ->
+        /// player's zones nearest the camera focus; the camera looks at it first (world sounds off screen are dropped by design).</summary>
         IEnumerator PlacedCase()
         {
             var rts = FindFirstObjectByType<RtsCamera>(); var focus = rts ? rts.focus : Vector3.zero;

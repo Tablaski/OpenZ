@@ -4,19 +4,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                   
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                         
-                                                                                                                                           
-                                       
-                  
+    /// <summary>
+    /// 1.2 v2 units (lesson 6: "on every shot the turret / head kicks back as well as the barrel, and the hull rocks back with a short eased
+    /// wobble, v1 the same so the switch stays equal"): the heavy tank's eased head kick and body rock (View/HeavyRecoil.cs, the same springs,
+    /// the same code) for the light tank too, both models. Before, the light tank's head never moved on a shot (only its barrel slid), and
+    /// its hull jolted 14.9 cm and nodded 4.5 deg TOWARD the shot (its front down) on an envelope.
+    /// The light tank's sizes, smaller than the heavy's (a lighter gun: UnitAim's kick 5.2 against 7 deg), before RecoilFeel's light gains
+    /// (x1.65 / x1.6): the body slides back 0.080 m and rocks back 1.40 deg at the peak (the heavy: 0.12 m, 2.0 deg), then settles with the
+    /// same eased wobble (one smaller opposite rock, then a faint third). The head slides back 0.10 m (v1: its gun mantlet is in its barrel
+    /// mesh, which slides on its own) or 0.20 m (v2: the mantlet is its own part on the barrel's pitch joint, so the turret itself must
+    /// kick to read the same from the game camera) and rocks back 2.0 deg (front up) about a point behind its turn axis.
+    /// With the planted running gear (View/UnitView.GroundGear.cs) the body's rock and slide only move the hull and turret: the tracks and
+    /// road wheels stay on the ground.
+    /// </summary>
     public partial class HeavyRecoil
     {
         /// <summary>The vehicle types that kick and rock this way (both models of each).</summary>

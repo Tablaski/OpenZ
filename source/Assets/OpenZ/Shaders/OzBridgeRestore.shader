@@ -1,17 +1,17 @@
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                       
-                                                                                   
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                        
-                                                                                                     
-                                                                                                                                         
-                                                                                                                                               
-              
+// OpenZ/BridgeRestore: the restore of a destroyed bridge (View/OzBridgeRestore.cs, 1.5 kit bridge_restore_r3). One shader, two looks:
+//   _Mode 0 HOLO   the Unit editor's hologram look (Shaders/OzUeHolo.shader, its "seen" faces: a faint fill, a 1 m grid, neon edges with one
+//                  soft added glow, a slow scan line) on any mesh, tinted construction orange mixed toward a warm pale: the pieces flying in,
+//                  the faint outline of the whole bridge they fly into, the wreck turning into light. The neon edges are the piece's own cut
+//                  planes (_Cut: along min / max, across min / max in the piece's own coordinates, metres; far away = no edge), plus a
+//                  view rim so the silhouette reads like the hologram box's edges.
+//   _Mode 1 ENERGY the construction-orange energy fill over the solid deck (the flag capture's zone wash, Shaders/OpenZFlagCaptureFx.shader
+//                  mode 1, laid along the bridge): from BOTH ends toward the middle a front (_Front.x, 0 = the ends, 1 = the middle) with a
+//                  bright band, a glowing trail behind it and a light orange tint, energy streaks running along the deck, a white-hot
+//                  flash per piece as it locks (_Hit); _Gain fades it all as the bridge becomes normal.
+// Never a team colour. Premultiplied alpha (Blend One OneMinusSrcAlpha), no depth write, both sides.
+// Per renderer (MaterialPropertyBlock): _Alpha, _Hit, _Cut, _Axis (xyz the deck's long axis in world space, w half its length m), _AxisB
+// (xyz the across axis), _Centre (xyz the deck's middle), _Front (x the front 0..1, y the band width, z the tint, w the band strength), _Gain,
+// _Clock (s).
 Shader "OpenZ/BridgeRestore"
 {
     Properties

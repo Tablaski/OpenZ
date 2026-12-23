@@ -1,14 +1,14 @@
-                                                                                                        
-                                                                                                                      
-                                                                         
-                                                                                                                       
-                                                                                                                      
-                                                                                                                     
-                                                                                                       
-                                                                                                                       
-                                                                                                    
-                                                                                                                        
-                                                                                
+// OpenZ (GPL-3.0) - Commander Zod cameo: talking jaw, head bob and cigar ember for the Zod_Cameo model.
+// Put it on the root of the Zod_Cameo instance (the object with the Animator). Runs in LateUpdate after the Animator,
+// so it layers on top of any clip (idle, talk_*, point_map, salute ...).
+//  - Jaw: the model's "Jaw" bone slides down along the face like a ventriloquist dummy (the "JawOpen" socket marks the
+//    fully open position, 22 mm) and tilts a few degrees around the "JawHingeRight" axis. The cigar rides on the jaw.
+//  - Mouth signal: the precomputed curve of the playing AudioClip from zod_mouth_curves.json (one flap per syllable,
+//    matched by clip name = line id, e.g. "zod_brief_L02"); otherwise the live RMS of the AudioSource.
+//  - Head: a quick nod on every stressed word (curve "nods" or live onsets), the head lifts a little as the jaw opens,
+//    and a slow sway while talking. Procedural fallback: without a Jaw bone only the head bob runs.
+//  - Cigar: the ember (material with "Cigar" in its name, Zod_Cigar_Emission map) flickers; Puff() / the AnimationEvent
+//    "ZodPuff" makes it glow up (the cigar_puff clip draws at about 0.5-1.5 s).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -55,7 +55,7 @@ namespace OpenZ
 
         /// <summary>Current mouth opening 0..1 (before jawGain).</summary>
         public float Mouth01 { get; private set; }
-                                                                                                                                             
+        /// <summary>Extra mouth opening 0..1 set by a director (the laugh's "HAR HAR" when a Humanoid import drops the keyed jaw).</summary>
         [NonSerialized] public float extraMouth;
         /// <summary>Play check (task_zod_hq_face_fix mouth crops): >= 0 holds the mouth at this opening; -1 = off.</summary>
         public static float DebugMouth = -1f;
@@ -85,7 +85,7 @@ namespace OpenZ
         readonly Dictionary<string, CurveLine> curves = new Dictionary<string, CurveLine>();
         int curveFps = 60;
 
-                                                                                                                          
+        // "did the Animator write this bone this frame?" bookkeeping (keeps the rig additive with or without an Animator)
         Vector3 jawLastWrittenPos, jawLastBasePos; Quaternion jawLastWrittenRot, jawLastBaseRot; bool jawWritten;
         Quaternion headLastWrittenRot, headLastBaseRot; bool headWritten;
 
@@ -301,11 +301,11 @@ namespace OpenZ
         }
         public static float RollPeak { get; private set; }
         public static int RollClamps { get; private set; }
-                                                           
+        /// <summary>Play proof: reset the peaks.</summary>
         public static void ResetChinStats() { ChinDownPeak = ChinDownOutPeak = RollPeak = 0f; ChinClamps = RollClamps = 0; }
 
-                                                                                                                                       
-                                                                                                                                                 
+        /// <summary>QC (alarm_feed_2_9s.png: a blue patch inside his open mouth = the tactical board seen through the open back of the
+        /// mouth): a dark mouth interior on the head (not the jaw), filling the gap the sliding jaw opens. Tunable live, then Rebuild.</summary>
         public static float PlugDown = 1.15f, PlugBack = -2.3f, PlugW = 2.6f, PlugH = 2.3f, PlugD = 2.6f;   // tuned live in the Play checks (the jaw bone sits ~15 cm behind the lips: PlugBack < 0 = forward; lower + taller so the inner lower jaw reads dark too)
         public static Color PlugColor = new Color32(20, 8, 7, 255);
         Transform mouthPlug;
@@ -333,7 +333,7 @@ namespace OpenZ
             mouthPlug = holder.transform;
         }
 
-                                                                                                                                   
+        /// <summary>A copy of a stage template material from Resources (their shader variants ship in the player build).</summary>
         static Material StageMat(string template, string name)
         {
             var t = Resources.Load<Material>("OpenZ/Zod/Materials/" + template);
@@ -341,11 +341,11 @@ namespace OpenZ
             var sh = Shader.Find("Universal Render Pipeline/Lit"); return sh ? new Material(sh) { name = name } : null;
         }
 
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                        
+        // The cigar is in every shot or in none (no pop-in across the insert cut): the mesh cigar points straight down the lens in
+        // every square-on shot (only its ember showed, a glowing blob) and read as a cigar only in the three-quarter shots. The mesh
+        // cigar is hidden (its submesh gets a fully clipped cutout material) and a cigar of the same size sticks out of the mouth
+        // corner, angled out to his side and a little down, so it reads in profile from the front and the side. It rides the jaw;
+        // the CigarTip socket (smoke, ember light) moves to its tip; its ember disc takes over the flicker / puff glow.
         public static bool SideCigar = true;
         public static float CigarLen = 0.11f, CigarDia = 0.022f, CigarOut = 0.62f, CigarSide = 0.72f, CigarDown = 0.18f;
         public static Color CigarColor = new Color32(92, 52, 28, 255);

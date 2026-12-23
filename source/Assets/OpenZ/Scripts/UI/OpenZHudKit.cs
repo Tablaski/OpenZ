@@ -7,10 +7,10 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                          
-                                                                                            
-                  
+    /// <summary>
+    /// HUD colours, mapped onto the OpenZ UI kit tokens (UI_STYLE_GUIDE.md 2.1 / 12: "Z, modernised as a military command
+    /// console"). The member names stay as the staged HUD had them so nothing else changes.
+    /// </summary>
     public static class HudStyle
     {
         public static readonly Color Slate = OzUi.A(OzUi.GM800, 0.94f);
@@ -39,7 +39,7 @@ namespace OpenZ
         public static Font Body => Display;
     }
 
-                                                                            
+    /// <summary>Builders for code-made uGUI dressed with the kit.</summary>
     public static class Hud
     {
         public static RectTransform Node(string name, Transform parent)
@@ -136,8 +136,8 @@ namespace OpenZ
             return sh;
         }
 
-                                                                                                                                  
-                                                                                        
+        /// <summary>Kit plate on an existing, sized panel root (OzKit.Plate: shadow, sliced body, header band, tab, owner stripe,
+        /// rivets); flat fallback without the kit. size = "lg" / "md" / "sm".</summary>
         public static Image Plate(RectTransform panel, string size, float header = 0f, Color? tab = null, Color? owner = null, bool rivets = false, bool shadow = true)
         {
             if (OzKit.Available) return OzKit.Plate(panel, size, header, tab, owner, rivets, shadow);
@@ -147,8 +147,8 @@ namespace OpenZ
             return body;
         }
 
-                                                                                                                           
-                                                            
+        /// <summary>Compatibility builder of the staged HUD: a positioned panel with the kit plate (lg when either side is
+        /// >= 300 u, md from 50 u tall, else sm).</summary>
         public static RectTransform Panel(Transform parent, string name, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size, bool accent = true)
         {
             var root = Node(name, parent).Anchor(anchor, pivot, pos, size);
@@ -166,9 +166,9 @@ namespace OpenZ
 
         static readonly Dictionary<string, string> iconRel48 = new Dictionary<string, string>(), iconRel96 = new Dictionary<string, string>(),
                                                    iconRel192 = new Dictionary<string, string>();
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                
+        /// <summary>
+        /// The tier follows the ON-SCREEN size (size u x OzPx.K): 48 px up to 24 px on screen, 96 up to
+        /// 48, else 192 (Kit/Icons/ic_*_192, the kit's own glyphs drawn bigger; 96 when the 192 set is not imported).</summary>
         public static string IconRel(string glyph, float size)
         {
             float px = size * OzPx.K;
@@ -251,7 +251,7 @@ namespace OpenZ
             if (!OzKit.Available) Track.color = OzUi.A(OzUi.GM950, 0.92f);
             if (lost) Lost = MakeFill("Lost", "lost", OzUi.HpLost);
             Fill = MakeFill("Fill", fill, FallbackColor(fill));
-            if (OzKit.Available) Fill.color = fill == "health" ? HealthTint : Color.white;                                                        
+            if (OzKit.Available) Fill.color = fill == "health" ? HealthTint : Color.white;   // 1.2 item 8: a little darker green (a player asked)
             if (edge) { Edge = Hud.Kit(Root, "Edge", "Bars/bar_edge", new OzRect(0, 0, 6, 10), null, Image.Type.Simple); Edge.rectTransform.anchorMin = new Vector2(0, 0); Edge.rectTransform.anchorMax = new Vector2(0, 1); Edge.rectTransform.pivot = new Vector2(0.5f, 0.5f); Edge.rectTransform.offsetMin = new Vector2(-3, 1); Edge.rectTransform.offsetMax = new Vector2(3, -1); Edge.enabled = false; }
             if (ticks != null) { Ticks = Hud.Kit(Root, "Ticks", ticks, new OzRect(0, 0, 10, 10), null, Image.Type.Simple); Ticks.rectTransform.Fill(); }
         }
@@ -269,7 +269,7 @@ namespace OpenZ
             return img;
         }
 
-                                                                                                                                                             
+        /// <summary></summary>
         public static readonly Color HealthTint = new Color(0.92f, 0.92f, 0.92f, 1f);
         static Color FallbackColor(string k) => k == "health" ? OzUi.HpBar : k == "amber" ? OzUi.Amber : k == "red" ? OzUi.RedHi : k == "blue" ? OzUi.BlueHi : k == "health_low" ? OzUi.Alert
                                                : k == "signal" ? OzUi.Signal : k == "neutral" ? OzUi.Neutral : k == "lost" ? OzUi.HpLost : OzUi.Go;
@@ -299,18 +299,18 @@ namespace OpenZ
         }
     }
 
-    public struct HudClick { public bool shift, ctrl, alt, right; }
+    public struct HudClick { public bool shift, ctrl, alt, right, longPress; }
 
     public enum HudButtonKind { Small, Large, Key }
     public enum HudButtonStyle { Normal, Primary, Danger }
 
-                 
-                                                                                                                            
-                                                                                                                        
-                                                                                                                         
-                                                                                                                             
-                                                                     
-                  
+    /// <summary>
+    /// A HUD button polled by <see cref="OpenZHud"/> (no EventSystem needed: the project runs the new Input System only and
+    /// has no EventSystem in the level scenes). Left click on release over the same button like Zod (zhud.cpp:338-374);
+    /// right click is offered too (production window: right-click an icon = add to queue). Look: the kit's button states
+    /// (guide 6): Buttons/btn_s_* (chamfer 5), btn_l_* (chamfer 8) or the command bar's console keycaps key_*; content sinks
+    /// 1 u (3 u on keys) while pressed; disabled adds the 5 % hatch.
+    /// </summary>
     public sealed class HudButton
     {
         public RectTransform Rt; public Image Bg; public Image[] Edge = new Image[0]; public OzText Label; public UnitIcon Icon;
@@ -322,8 +322,9 @@ namespace OpenZ
         public bool Interactable = true, Selected, Hovered, Pressed, Dead, Alert, Empty;
         public HudButtonKind Kind; public HudButtonStyle Style;
         public Color LabelColor = OzUi.Ink;
+        public Color SelectedLabelColor = OzUi.AmberHi;
         public Color BgColor = HudStyle.SlateDeep, EdgeColor = HudStyle.Line, SelectedColor = HudStyle.Amber;   // flat fallback only
-        OzButtonState shownState = (OzButtonState)(-1); bool shownEmpty; float sink;
+        OzButtonState shownState = (OzButtonState)(-1); bool shownEmpty, flat; float sink;
 
         public bool Alive => !Dead && Rt && Rt.gameObject.activeInHierarchy;
 
@@ -332,13 +333,13 @@ namespace OpenZ
             => Make(parent, name, text, size, size.y >= 48 ? HudButtonKind.Large : HudButtonKind.Small, fontSize, 0.14f);
 
         public static HudButton Make(Transform parent, string name, string text, Vector2 size, HudButtonKind kind, float fontSize = 12, float tracking = 0.14f,
-                                     HudButtonStyle style = HudButtonStyle.Normal, bool shadow = false, OzH align = OzH.C)
+                                     HudButtonStyle style = HudButtonStyle.Normal, bool shadow = false, OzH align = OzH.C, bool flat = false)
         {
-            var b = new HudButton { Kind = kind, Style = style };
+            var b = new HudButton { Kind = kind, Style = style, flat = flat || !OzKit.Available };
             b.Rt = Hud.Node(name, parent); b.Rt.sizeDelta = size;
             if (shadow && OzKit.Available) Hud.Shadow(b.Rt, kind == HudButtonKind.Large ? "Buttons/btn_l_mask" : "Buttons/btn_s_mask", 3, 4, 0.22f);
             b.Bg = Hud.Img(b.Rt, "Bg", Color.white); b.Bg.rectTransform.Fill();
-            if (!OzKit.Available) { b.Bg.color = b.BgColor; b.Edge = Hud.Border(b.Rt, b.EdgeColor); }
+            if (b.flat) { b.Bg.color = b.BgColor; b.Edge = Hud.Border(b.Rt, b.EdgeColor); }
             var hatch = OzKit.GetTexture("Textures/tex_hatch");
             if (hatch != null)
             {
@@ -373,7 +374,7 @@ namespace OpenZ
         {
             if (!Rt) return;
             var st = State;
-            if (OzKit.Available)
+            if (!flat)
             {
                 if (st != shownState || Empty != shownEmpty)
                 {
@@ -400,7 +401,7 @@ namespace OpenZ
             {
                 var c = st == OzButtonState.Primary || st == OzButtonState.PrimaryHover ? (Color)OzUi.GM950
                       : st == OzButtonState.Disabled || Empty ? (Color)OzUi.Dim
-                      : Selected ? (Color)OzUi.AmberHi
+                      : Selected ? SelectedLabelColor
                       : st == OzButtonState.Danger || st == OzButtonState.DangerHover ? (Color)OzUi.AlertText
                       : LabelColor;
                 Label.color = c;
@@ -434,7 +435,7 @@ namespace OpenZ
             code = Hud.Label(Rt, "Code", "", Mathf.Max(9, size.y * 0.3f), OzUi.Ink2, 0.04f, OzStyle.Plain).FillParent(OzH.C);
         }
 
-                                                                                                                                 
+        /// <summary>type = unit type ("grunt", "light", ...); portrait = prefer the robot face (robots always use it).</summary>
         public void Set(string type, Team team, bool preferPortrait = false)
         {
             bool v3 = UnitArt.RevisedPortrait(type);
@@ -470,25 +471,25 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                         
-                                                                                                                                                    
-                                                                                                              
-                                                                                                                      
-                                                                                                         
-                  
+    /// <summary>
+    /// Portraits (robots) and production icons (vehicles + cannons) from Resources. Folders in priority order (the first
+    /// (Resources/OpenZ/UI/Portraits, Resources/OpenZ/UI/Icons). Names are matched loosely ("portrait_grunt_red.png",
+    /// "icon_light_tank_red.png", "gatling_gun.png" ...); a "_red" / "_blue" variant wins for that team.
+    /// </summary>
+
+
     public static class UnitArt
     {
         public static readonly string[] PortraitFolders = { "OpenZ/UI/PortraitsBS01", "OpenZ/UI/Portraits_BS01", "OpenZ/UI/portraits_bs01", "OpenZ/UI/Portraits", "OpenZ/UI/portraits", "UI/Portraits", "Portraits" };
         public static readonly string[] IconFolders = { "OpenZ/UI/Icons", "OpenZ/UI/icons", "UI/Icons", "Icons" };
         static Dictionary<string, Texture2D> portraits, icons;
-                                                                                                                                         
-                                                                                                                                        
-                                                                                         
+        /// <summary>
+        /// blue (Materials/ui/portraits_vehicles -> Resources/OpenZ/UI/PortraitsVehicles). A folder of their own, so a robot type never
+        /// picks up a vehicle picture and the production icons stay the icons.</summary>
         public static readonly string[] VehiclePortraitFolders = { "OpenZ/UI/PortraitsVehicles", "OpenZ/UI/portraits_vehicles" };
         static Dictionary<string, Texture2D> vehiclePortraits;
 
-        static readonly string[] Order = { ZHovercraft.Type, ZGeneralBike.Type, "missile_launcher", "missile_cannon", "gatling", "howitzer", "crane", "apc", "jeep", "heavy", "medium", ZMTank.Type, OzBigTanks.Mammoth, OzBigTanks.Bizon, "light", "gun",                                                                              
+        static readonly string[] Order = { ZHovercraft.Type, ZGeneralBike.Type, "missile_launcher", "missile_cannon", "gatling", "howitzer", "crane", "apc", "jeep", "heavy", "medium", ZMTank.Type, OzBigTanks.Mammoth, OzBigTanks.Bizon, "light", "gun",
                                            "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", "shuttle", ZEvilZod.Type };   // electrobot_v1: portrait_electrobot_* is its own token; DV118: portrait_shuttle_*
         static readonly (string alias, string type)[] Aliases =
         {
@@ -502,13 +503,13 @@ namespace OpenZ
             var tok = n.Split(new[] { '_', '.' }, StringSplitOptions.RemoveEmptyEntries);
             string team = Array.IndexOf(tok, "red") >= 0 ? "red" : Array.IndexOf(tok, "blue") >= 0 ? "blue" :
                           (Array.IndexOf(tok, "neutral") >= 0 || Array.IndexOf(tok, "grey") >= 0 || Array.IndexOf(tok, "gray") >= 0) ? "neutral" : null;
-            foreach (var t in Order)                                                                                                                            
+            foreach (var t in Order)                                                                       // an explicit type wins over an alias ("bs01_tough")
             {
                 if (t.Contains("_")) { if (n.Contains(t)) return (t, team); }
                 else if (Array.IndexOf(tok, t) >= 0) return (t, team);
             }
             foreach (var (a, t) in Aliases) if (n.Contains(a)) return (t, team);
-            foreach (var t in Order) if (t.Length >= 4 && !t.Contains("_") && n.Contains(t)) return (t, team);                           
+            foreach (var t in Order) if (t.Length >= 4 && !t.Contains("_") && n.Contains(t)) return (t, team);   // "grunt01", "iconJeep"
             return (null, team);
         }
 
@@ -542,8 +543,8 @@ namespace OpenZ
         /// gun's picture then takes its blue variant first, as it takes the red one while the human is drawn red.</summary>
         public static bool HumanDrawnBlue => OzPlayBlue.Active || TeamColors.Swap;
 
-                                                                                 
-                                                                             
+
+
         static readonly Dictionary<(string, Team), Texture2D> revisedFaces = new Dictionary<(string, Team), Texture2D>();
         internal static bool RevisedPortrait(string type) =>
             (type is "psycho" or "tough" or "pyro" or "laser") && OzRobotStyle.Active;
@@ -567,9 +568,30 @@ namespace OpenZ
             return Find(portraits, robotType, team) ?? Find(icons, robotType, team);
         }
 
-        public static Texture2D Icon(string type, Team team)
+        internal static bool Heavy1996(string type, bool useMatchVariant = true) =>
+            type == Multiplayer.DuelUnitRoster.Heavy1996 ||
+            useMatchVariant && type == Multiplayer.DuelUnitRoster.Heavy && ZGame.I && ZGame.I.World?.UseHeavy1996 == true;
+
+        internal static bool ClassicLauncher(string type, bool useMatchVariant = true)
         {
-            if (type == ZGeneralBike.Type) return Find(icons ??= Load(IconFolders), type, team) ?? OzGeneralBikeView.Portrait;
+            return type == Multiplayer.DuelUnitRoster.MissileLauncher1996 ||
+                useMatchVariant && type == OzMlrs.Type && ZGame.I && ZGame.I.World?.ClassicMissileLauncher == true;
+        }
+
+        public static Texture2D Icon(string type, Team team, bool useMatchVariant = true)
+        {
+            if (Heavy1996(type, useMatchVariant))
+            {
+                var picture = OzHeavy1996Model.Portrait(team);
+                if (picture) return picture;
+                type = Multiplayer.DuelUnitRoster.Heavy;
+            }
+            if (ClassicLauncher(type, useMatchVariant))
+            {
+                var picture = OzClassicMlrsModel.Portrait(team);
+                if (picture) return picture;
+                type = OzMlrs.Type;
+            }
             var hv = OzHeavyTank.Art("icon", type, team); if (!hv) hv = OzV2Units.Art("icon", type, team); if (hv) return hv;   // 1.2 item 117: the heavy tank v2's own production picture (View/OzHeavyTank.cs); 1.2 v2 units: the light tank v2's (View/OzV2Units.cs)
             portraits ??= Load(PortraitFolders); icons ??= Load(IconFolders);
             if (ZBuildLists.IsRobot(type)) return Portrait(type, team);
@@ -578,10 +600,21 @@ namespace OpenZ
 
         /// <summary>The crewed vehicle's / cannon's own portrait for this team, or null (robots, neutral = empty vehicles, missing art).
         /// Exact team only: a red picture never stands in for a blue crew.</summary>
-        public static Texture2D VehiclePortrait(string type, Team team)
+        public static Texture2D VehiclePortrait(string type, Team team, bool useMatchVariant = true)
         {
             if (string.IsNullOrEmpty(type) || ZBuildLists.IsRobot(type) || team == Team.Neutral) return null;
-            if (type == ZGeneralBike.Type) return OzGeneralBikeView.Portrait;
+            if (Heavy1996(type, useMatchVariant))
+            {
+                var picture = OzHeavy1996Model.Portrait(team);
+                if (picture) return picture;
+                type = Multiplayer.DuelUnitRoster.Heavy;
+            }
+            if (ClassicLauncher(type, useMatchVariant))
+            {
+                var picture = OzClassicMlrsModel.Portrait(team);
+                if (picture) return picture;
+                type = OzMlrs.Type;
+            }
             var hp = OzHeavyTank.Art("portrait", type, team); if (!hp) hp = OzV2Units.Art("portrait", type, team); if (hp) return hp;   // 1.2 item 117: the heavy tank v2's own unit card picture; 1.2 v2 units: the light tank v2's
             vehiclePortraits ??= Load(VehiclePortraitFolders);
             return vehiclePortraits.TryGetValue(type + "|" + TeamColors.Key(team), out var t) ? t : null;
@@ -595,20 +628,23 @@ namespace OpenZ
     {
         static readonly Dictionary<string, string> names = new Dictionary<string, string>();
 
-                                                                                                                                      
+        /// <summary>Display name of a unit / building type (cached: the overlay and the production window ask every frame).</summary>
         public static string Name(string t)
         {
             if (t == null) return "";
+            if (UnitArt.Heavy1996(t)) return "HEAVY 1996";
+            if (UnitArt.ClassicLauncher(t)) return "MSLR 1996";
             if (names.TryGetValue(t, out var n)) return n;
             switch (t)
             {
                 case ZGeneralBike.Type: n = "GENERAL ZOD"; break;
                 case "light": n = "LIGHT TANK"; break;
-                case "medium": n = "MECH"; break;                                                                                                                                   
+                case "medium": n = "MECH"; break;
+                case ZFlameTank.Type: n = "PYRO TANK"; break;
                 case ZMTank.Type: n = "MEDIUM TANK"; break;                           // DV145: the new tank (the mech keeps Zod's medium type)
                 case "heavy": n = "HEAVY TANK"; break;
                 case OzBigTanks.Mammoth: n = "MAMMOTH"; break; case OzBigTanks.Bizon: n = "BIZON"; break;   // 1.5 DV180 / DV181
-                case "missile_launcher": n = "MLRS"; break;                                                                                 
+                case "missile_launcher": n = "MLRS"; break;
                 case "missile_cannon": n = "MISSILE CANNON"; break;
                 case "fort_front": case "fort_back": n = "FORT"; break;
                 case "robot_factory": n = "ROBOT FACTORY"; break;
@@ -620,7 +656,7 @@ namespace OpenZ
             return n;
         }
 
-                                                                                                          
+        /// <summary></summary>
         public static string Short(string t)
         {
             switch (t)
@@ -632,8 +668,8 @@ namespace OpenZ
                 case ZMTank.Type: return "MEDIUM";                                   // DV145
                 case "heavy": return "HEAVY";
                 case OzBigTanks.Mammoth: return "MAMMOTH"; case OzBigTanks.Bizon: return "BIZON";   // 1.5 DV180 / DV181
-                case "missile_launcher": return "MLRS";
-                case "missile_cannon": return "MISSILE";                                                                  
+                case "missile_launcher": return Name(t);
+                case "missile_cannon": return "MISSILE";
                 case "howitzer": return "HOWITZ.";
                 case "electrobot": return "ELECTRO";                          // bundle_bugs_visual (7): ELECTROBOT does not fit the tile
             }
@@ -653,7 +689,7 @@ namespace OpenZ
             return t == null ? "" : t.Substring(0, Math.Min(3, t.Length)).ToUpperInvariant();
         }
 
-                                                                                
+        /// <summary>Kit glyph of a unit / building type (Icons/ic_*).</summary>
         public static string ClassGlyph(string t)
         {
             if (t == null) return "robot";
@@ -718,7 +754,7 @@ namespace OpenZ
             switch (o.Kind == ZKind.Vehicle && o.Type == "apc" && o.Drivers.Count > 0 ? o.CrewWeaponType : o.Type)   // apc_v1: the crew's weapon
             {
                 case "tough": return "bazooka";
-                case "pyro": return "flame";
+                case "pyro": case ZFlameTank.Type: return "flame";
                 case "laser": return "laser";
                 case ZGeneralBike.Type: case ZEvilZod.Type: return "shotgun";                                        // DV161: Kit/Icons/ic_shotgun_48 / 96 / 192
                 case "electrobot": return "tesla";                                          // electrobot_v1: Kit/Icons/ic_tesla_48 / 96 / 192
@@ -740,7 +776,7 @@ namespace OpenZ
             return $"{t / 60}:{t % 60:00}";
         }
 
-                                                                                                          
+        /// <summary>Zod's clock (zhud.cpp:1018-1131): h:mm:ss of game time, h &gt; 9 shows "!".</summary>
         public static string Clock(double s)
         {
             int t = (int)Math.Max(0, s); int h = t / 3600, m = t / 60 % 60, sec = t % 60;
@@ -755,12 +791,12 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                        
-                                                                                                                  
-                                                                                                                     
-                                                    
-                  
+    /// <summary>
+    /// Reaches PlayerInput's private order plumbing so the minimap and HUD buttons behave exactly like the map controls
+    /// (same pending lists, Shift chains, Z-nearest, order marker, control groups, R/V/G cycling) without editing
+    /// PlayerInput. Every member is looked up by name once; a missing member (drift) logs one warning and the caller
+    /// falls back to a local copy of the same rule.
+    /// </summary>
     public sealed class PlayerInputBridge
     {
         const BindingFlags F = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;

@@ -6,22 +6,22 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                      
-       
-                                                                                                                         
-                                                                                                                            
-                                                                                                                         
-                                                                                                                          
-                                                                                                               
-                                                                                            
-                  
+    /// <summary>
+    /// Scene flow glue for the front end (MainMenu = build index 0, then L02_Desert and L17_CarPark).
+    ///
+    /// Unity runs [RuntimeInitializeOnLoadMethod(AfterSceneLoad)] once, after the FIRST scene of the session. Most OpenZ
+    /// auto-installers also hook SceneManager.sceneLoaded, but a few boot only there. With the main menu as the first scene
+    /// they would never see a level (and back in the menu, the audio director would be gone with the level). This helper
+    /// re-runs exactly those boot methods one frame after every later scene load (the old scene is destroyed by then), by
+    /// name and only if they exist, so no other file needs an edit. Each target guards against doubles itself.
+    /// Levels started directly in the editor are the first scene: nothing changes for them.
+    /// </summary>
     public sealed class OzSceneFlow : MonoBehaviour
     {
-                                                                                                          
+        /// <summary>(type, static method) pairs that only run for the first scene of a session.</summary>
         static readonly (string type, string method, bool levelOnly)[] FirstSceneOnlyBoots =
         {
-            ("OpenZ.AudioDirector", "AutoBoot", false),                                                                                      
+            ("OpenZ.AudioDirector", "AutoBoot", false),
             ("OpenZ.GameBoot", "ApplyTestMode", true),      // test mode (oz_testmode = 1): atmosphere / SSAO / shadows off in the level
             ("OpenZ.LegacyMatchCheck", "Boot", true),        // The shooter project's sound-match checker
         };

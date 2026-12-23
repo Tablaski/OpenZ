@@ -6,20 +6,20 @@ using System.Text;
 
 namespace OpenZ
 {
-                 
-                                                                                                                           
-                                                                                                                                
-                                                                                                                                       
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                          
-                                                                                                                  
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor, View/OzUnitEditor.cs): a small strict JSON reader and writer for the setup file of the
+    /// SAVE / LOAD / SHARE buttons (DESIGN_SPEC section 10). JsonUtility cannot read objects keyed by unit id, so the file goes
+    /// through plain trees: Dictionary&lt;string, object&gt; (key order kept as written), List&lt;object&gt;, double, string, bool and
+    /// null. Pure C#, no engine types: the kit tool tools/p4_json_selftest.py compiles this very file and runs its round trip.
+    /// Rules: RFC 8259 JSON only (no comments, no trailing commas, no NaN), at most 64 levels deep, a repeated key keeps its last
+    /// value; the writer gives whole numbers without a fraction, other numbers in their shortest round-trip form, NaN and
+    /// infinities as null, text as UTF-16 with only the required escapes (quotes, backslash, control characters).
+    /// </summary>
     public static class OzUeJson
     {
         public const int MaxDepth = 64;
 
-                                                                                                                                         
+        /// <summary>The tree of a JSON text, or null when the text is not JSON (TryParse says why). A JSON "null" is null too.</summary>
         public static object Parse(string text) => TryParse(text, out var tree, out _) ? tree : null;
 
         /// <summary>Parses a JSON text; false with the reason (and the character position) when it is not valid JSON.</summary>
@@ -50,6 +50,16 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ reader
+        // Visit large arrays one element at a time without retaining the entire object tree.
+        internal static void VisitArray(string text, Action<object> visit)
+        {
+            var reader = new Reader(text);
+            reader.Ws();
+            reader.Visit(visit);
+            reader.Ws();
+            if (!reader.End) throw reader.Fail("unexpected text after array");
+        }
+
         sealed class Reader
         {
             readonly string s; int i;
@@ -107,7 +117,13 @@ namespace OpenZ
                 }
             }
 
-            List<object> Arr(int depth)
+            public void Visit(Action<object> visit)
+            {
+                if (End || s[i] != '[') throw Fail("expected an array");
+                Arr(0, visit);
+            }
+
+            List<object> Arr(int depth, Action<object> visit = null)
             {
                 var l = new List<object>();
                 i++; Ws();
@@ -115,7 +131,9 @@ namespace OpenZ
                 while (true)
                 {
                     Ws();
-                    l.Add(Value(depth + 1));
+                    var item = Value(depth + 1);
+                    if (visit == null) l.Add(item);
+                    else visit(item);
                     Ws();
                     if (End) throw Fail("the text ended inside a list");
                     if (s[i] == ',') { i++; continue; }
@@ -126,7 +144,7 @@ namespace OpenZ
 
             string Str()
             {
-                i++;                                                                                                            
+                i++;                                                                                        // the opening quote
                 StringBuilder b = null; int run = i;
                 while (true)
                 {

@@ -7,18 +7,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                      
-                                                                                          
-                                                                                                                                        
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                           
-                                                                                                                                           
-                                                                                                                               
-                                                                                                                                         
-                  
+    /// <summary>
+    /// K389 Play proof: the shuttle's capture effect (View/OzShuttleCaptureFx.cs) on level 16 in Play (menu OpenZ/V1.1/Shuttle: K389
+    /// Capture Flash Proof, Editor/OzShuttleCaptureFxMenu.cs). Counted PASS / FAIL lines and full-screen pictures from the normal RTS
+    /// camera (uncropped). Set-up: the CPU teams removed, morning (day clock 0.10, held).
+    ///  C1 (35 m) and C2 (70 m): the testing panel's drop of an empty ship beside the player's fort, a grunt squad of the player's team
+    ///     ordered in. The moment the ship turns lit: the capture flash shown once (the building flash's light over the roof, the halo), the
+    ///     lamps start low and stutter for 0.8 s then burn steady, the team panels ease from grey to the team colour (about 0.6 s, never
+    ///     back), the vehicles' capture cue in the sound log; a strip of 6 pictures over the first second.
+    ///  C3 (70 m, level 16's ALAN &amp; BRAD): the heroes into a third empty ship, EXIT on the ground: as they leave, no flash, the lights
+    ///     fade out over about 0.4 s (lit, falling) and then go dark (mode 2); the engine shut-down in the sound log (K256f2).
+    /// Output: <see cref="Folder"/> (the work tree's records, milestones/shuttle_capture_fx_proof, found upward at run time). Test only.
+    /// </summary>
     public sealed class OzShuttleCaptureFxProof : MonoBehaviour
     {
         public static string Report = "idle";

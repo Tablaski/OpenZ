@@ -1,36 +1,37 @@
 using System.Collections.Generic;
+using OpenZ.Sim;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                     
-      
-                                                                                                                              
-                                                                                                                              
-                                                                                                  
-      
-                                                                                                                                 
-                                                                                                                          
-                                                                                                                                              
-                                                                                                                               
-                                                                                                                                 
-                                                                                                           
-                                                                                                                              
-                                                                                                                             
-                                                                                            
-      
-                                                                                                                          
-                                                                                                                              
-                                                                                                                              
-                                                                                                                                 
-      
-                                                                                                               
-                                                                                                                       
-                                                                           
-                                                                                                                                   
+    // ============================================================================================================================
+    // Battlefield screen (level select): the small HIGH SCORES button and its popup.
+    //
+    // The button stands in the header, left of BACK (same row, 12 u between them), in the look of the screen's small buttons:
+    // a star, the words, the key cap. Mouse: a click. Keyboard: the key on its cap (HsKey, read by its place on the keyboard,
+    // named as the active layout prints it: OzKeyNames), also shown in the screen's key hint row.
+    //
+    // The popup is a centred plate over a dark scrim, drawn above everything of this screen (a canvas of its own sorting, so the
+    // commander's small transmission window never lies over it). One block per level in the menu's order (Desert, Jungle,
+    // Car Park), for one difficulty at a time: the tabs EASY / MEDIUM / HARD / MAYHEM (1.4), opening on the difficulty chosen on this screen.
+    // A tab only changes what the popup shows, never the chosen difficulty. A block lists up to 10 victories, best first, with
+    // exactly what a table entry stores (OzScoreEntry): place, the side it was won with (the FACTION tag: ZOD on red, EVILZOD on
+    // blue; UI/OpenZMainMenu.HighScoresSide.cs), rank (from the score), score, mission time, units killed,
+    // units lost, units built, zones held of the map's zones. The best entry of a level is marked (amber line, wash, stripe).
+    // A level without a victory on that difficulty says so in one line. When the blocks are taller than the view (three full
+    // tables) the view scrolls: wheel, up / down, page up / page down; a thumb shows where.
+    //
+    // Closing: ESC, the same key, the close button, or a click on the scrim (outside the plate), as on the OPTIONS modal.
+    // While it is open the popup owns the keyboard (ENTER does not deploy, the arrows do not move the cards) and every click:
+    // its pointer areas are added last, so they lie over the cards, BACK and the deploy bar; a click on the plate itself does
+    // nothing. Sounds, the screen's own cues: ui_panel_open, ui_panel_close, ui_tab_switch, ui_disabled at the first / last tab.
+    //
+    // The tables are read through OzHighScores (one local file, never sent anywhere); nothing is written here.
+    // Hooks in OpenZMainMenu.cs: BuildSelect -> BuildHighScores (after the deploy bar) and the key hint row, Update ->
+    // TickHighScores, Keys -> HighScoresKeys (asked first on this screen).
+    // ============================================================================================================================
     public partial class OpenZMainMenu
     {
         /// <summary>The key of the HIGH SCORES popup (by its place on the keyboard).</summary>
@@ -39,13 +40,12 @@ namespace OpenZ
         public const float HsBtnW = 168f, HsBtnH = 32f, HsBtnGap = 12f;
         // the plate (plate-local units, top-left origin); 1024 u wide since the FACTION tag (84 u more than before: the number
         // columns keep their room)
-        public const float HsW = 1024f, HsH = 780f, HsPad = 28f, HsHead = 44f, HsTabY = 56f, HsTabX = 132f, HsTabH = 26f, HsTabGap = 4f, HsViewY = 96f, HsFoot = 44f;
+        public const float HsW = 1024f, HsH = 780f, HsPad = 28f, HsHead = 44f, HsTabY = 56f, HsTabX = 132f, HsTabW = 120f, HsTabH = 26f, HsTabGap = 4f, HsViewY = 96f, HsFoot = 44f;
         // a level's block inside the view: title line, column titles, rows, room to the next block
         public const float HsBlockHead = 34f, HsColHead = 22f, HsRowH = 22f, HsBlockGap = 18f, HsEmptyH = 26f, HsContentPad = 6f;
         const float HsScrimAlpha = 0.62f;                                                                     // the OPTIONS modal's scrim
         const int HsSortAbove = 5;                                                                            // above the menu canvas and the commander's window (+1), under the confirm modal (+50)
-        public static readonly float HsTabW = OzAi2026.Offered ? 100f : 120f;   // 1.6 kit ai16_2026: five tabs of 100; 1.6 kit l10_owner28b 5c: hidden = the four tabs of 120 of 1.5
-        static readonly GameDifficulty[] HsTabs = OzAi2026.Offered ? new[] { GameDifficulty.Easy, GameDifficulty.Medium, GameDifficulty.Ai2026, GameDifficulty.Hard, GameDifficulty.Mayhem } : new[] { GameDifficulty.Easy, GameDifficulty.Medium, GameDifficulty.Hard, GameDifficulty.Mayhem };                                                                                                                                                                           
+        static readonly GameDifficulty[] HsTabs = { GameDifficulty.Easy, GameDifficulty.Medium, GameDifficulty.Hard, GameDifficulty.Mayhem };   // 1.4 MAYHEM: its own tables ("MAYHEM"); 4 tabs end at x 624, the note starts at x 712
         /// <summary>The table's columns: title, left edge and width in the view, right-aligned or not. Boxes never overlap.
         /// The place ends at x 26; the FACTION tag stands at x 42 in a 70 u chip (UI/OpenZMainMenu.HighScoresSide.cs; not a column of
         /// this list: the cells keep their numbers); the rank starts at x 128 in a 170 u box (the longest rank name is 139 u wide);
@@ -66,16 +66,17 @@ namespace OpenZ
 
         HudButton hsBtn; RectTransform hsRoot, hsPanel, hsView, hsContent, hsTrack, hsClose; Canvas hsCanvas; CanvasGroup hsCg; Image hsScrim, hsThumb;
         readonly List<HudButton> hsTabBtns = new List<HudButton>(); readonly List<OzText> hsTexts = new List<OzText>(); HsBlock[] hsBlocks;
+        bool hsModern; OzText hsTabNote;
         bool hsOpen; int hsTab = -1, hsShownVersion = -1; float hsAt = -10f, hsViewAt, hsScroll, hsTarget;
 
         // ---------------------------------------------------------------- build
-                                                                                                                                  
-                                                                                                  
+        /// <summary>BuildSelect, last: the button in the header and the popup's (still empty) root. The plate itself is built the
+        /// first time the popup opens, so the menu's own build stays as fast as before.</summary>
         void BuildHighScores(RectTransform p)
         {
             var br = OzMenuLayout.Back;
             hsBtn = HudButton.Make(p, "HighScores", "HIGH SCORES", new Vector2(HsBtnW, HsBtnH), HudButtonKind.Small, 11, 0.16f, HudButtonStyle.Normal, true, OzH.L);
-            hsBtn.Rt.Place(new OzRect(OzAnchor.TR, br.x - HsBtnGap - HsBtnW, br.y + (br.h - HsBtnH) * 0.5f, HsBtnW, HsBtnH));
+            hsBtn.Rt.Place(new OzRect(OzAnchor.TR, br.x - 2 * HsBtnGap - CatalogWidth - HsBtnW, br.y + (br.h - HsBtnH) * 0.5f, HsBtnW, HsBtnH));
             hsBtn.Label.FillParent(OzH.L, 32, 0, 0, 0);
             Hud.Icon(hsBtn.Content, "Glyph", "star", 10, (HsBtnH - 16f) * 0.5f, 16, OzUi.Amber);
             Hud.Keycap(hsBtn.Content, "Key", OzKeyNames.Name(HsKey), HsBtnW - 8, (HsBtnH - 14) * 0.5f);
@@ -101,7 +102,7 @@ namespace OpenZ
         void BuildHighScoresPanel()
         {
             hsScrim = Hud.Img(hsRoot, "Scrim", OzUi.A(OzUi.GM950, HsScrimAlpha)); hsScrim.rectTransform.Fill();
-            hots.Add(new Hot { rt = hsScrim.rectTransform, view = View.Select, click = () => CloseHighScores(), sfx = "" });                       
+            hots.Add(new Hot { rt = hsScrim.rectTransform, view = View.Select, click = () => CloseHighScores(), sfx = "" });   // "": no hover tick
             hsPanel = Hud.Node("Panel", hsRoot);
             hsPanel.anchorMin = hsPanel.anchorMax = hsPanel.pivot = new Vector2(0.5f, 0.5f); hsPanel.sizeDelta = new Vector2(HsW, HsH); hsPanel.anchoredPosition = Vector2.zero;
             var back = Hud.Img(hsPanel, "Back", OzUi.A(OzUi.GM900, 0.97f)); back.rectTransform.Fill(6, 6, 6, 6);   // a solid bed: the table stays readable over the dimmed cards
@@ -128,7 +129,7 @@ namespace OpenZ
                 AddHot(b.Rt, View.Select, () => ShowHighScoresTab(id), null, b, "ui_tab_switch");
                 hsTabBtns.Add(b);
             }
-            HsLabel(hsPanel, "TabNote", "THE " + OzHighScores.TableSize + " BEST VICTORIES OF EACH LEVEL", 9, OzUi.Muted, 0.2f).At(HsW - HsPad, HsTabY + HsTabH * 0.5f, OzH.R, true, 380);
+            hsTabNote = HsLabel(hsPanel, "TabNote", "", 9, OzUi.Muted, 0.2f).At(HsW - HsPad, HsTabY + HsTabH * 0.5f, OzH.R, true, 380);
             Hud.Img(hsPanel, "TabRule", OzUi.A(OzUi.Amber, 0.35f)).rectTransform.Place(new OzRect(HsPad, HsTabY + HsTabH + 5f, HsW - 2 * HsPad, 1f));
 
             // the view: one block per level, scrolling when the blocks are taller than it
@@ -197,7 +198,12 @@ namespace OpenZ
             hsRoot.gameObject.SetActive(true);
             hsCanvas.overrideSorting = true; hsCanvas.sortingOrder = canvas.sortingOrder + HsSortAbove;       // set on the shown popup: its own sorting, above this screen
             if (!hsPanel) BuildHighScoresPanel();
-            if (!instant || hsTab < 0) hsTab = System.Array.IndexOf(HsTabs, OpenZDifficulty.Choice);                                                            
+            if (!instant || hsTab < 0)
+            {
+                var ai = OzAiSoloChoice.Level;
+                hsModern = ZAiDifficulty.IsModern(ai);
+                hsTab = hsModern ? System.Array.IndexOf(ZAiDifficulty.Modern, ai) : System.Array.IndexOf(HsTabs, OpenZDifficulty.Choice);
+            }            // opens on the difficulty chosen on this screen
             if (hsTab < 0) hsTab = 1;
             if (!instant) hsScroll = hsTarget = 0f;
             FillHighScores();
@@ -240,15 +246,24 @@ namespace OpenZ
         {
             if (hsBlocks == null) return;
             hsShownVersion = OzHighScores.Version;
-            var d = HsTabs[Mathf.Clamp(hsTab, 0, HsTabs.Length - 1)]; string diff = OpenZDifficulty.Label(d);
-            for (int i = 0; i < hsTabBtns.Count; i++) SetSelected(hsTabBtns[i], i == hsTab);
+            var ai = hsModern ? ZAiDifficulty.Modern[hsTab] : ZBotDifficulty.Normal;
+            var d = hsModern ? OpenZDifficulty.SoloDifficulty(OpenZDifficulty.Choice, ai) : HsTabs[hsTab];
+            string diff = OzHighScores.DifficultyLabel(d, ai);
+            hsTabNote.Set(hsModern ? "2026 AI / " + OpenZDifficulty.Label(d) + " CAMPAIGN RULES"
+                : "THE " + OzHighScores.TableSize + " BEST VICTORIES OF EACH LEVEL");
+            for (int i = 0; i < hsTabBtns.Count; i++)
+            {
+                hsTabBtns[i].Label.Set(hsModern ? ZAiDifficulty.Modern[i].ToString().ToUpperInvariant() : OpenZDifficulty.Label(HsTabs[i]));
+                SetSelected(hsTabBtns[i], i == hsTab);
+            }
             float y = HsContentPad;
             for (int i = 0; i < hsBlocks.Length; i++)
             {
-                var b = hsBlocks[i]; var list = OzHighScores.Top(levels[i].Id, d);
+                var b = hsBlocks[i]; var list = OzHighScores.Top(levels[i].Id, d, ai);
+                var progress = OzHighScores.Progress(levels[i].Id, d, ai);
                 int n = Mathf.Min(list.Count, b.rows.Length);
                 b.shown = n;
-                b.count.Set(n > 0 ? OzText.Tab(n + " OF " + OzHighScores.TableSize) : "");
+                b.count.Set(progress != null ? progress.Results : n > 0 ? OzText.Tab(n + " OF " + OzHighScores.TableSize) : "");
                 b.cols.gameObject.SetActiveFast(n > 0);
                 b.empty.SetActive(n == 0);
                 if (n == 0) b.empty.Set("NO VICTORY ON THIS LEVEL ON " + diff + " YET");
@@ -306,7 +321,7 @@ namespace OpenZ
             hsTrack.gameObject.SetActiveFast(max > 0);
         }
 
-                                                                                                                      
+        /// <summary>Keys(), battlefield screen, asked first. True = the popup took the keyboard this frame.</summary>
         bool HighScoresKeys(Keyboard kb, bool left, bool right, bool up, bool down, bool esc)
         {
             bool key = kb[HsKey].wasPressedThisFrame && !kb.ctrlKey.isPressed && !kb.altKey.isPressed;
@@ -353,11 +368,11 @@ namespace OpenZ
         public int ProofHighScoresColumns => HsCols.Length;
         /// <summary>A cell as shown (with the digit tags), null when that row is not shown.</summary>
         public string ProofHighScoresCell(int level, int row, int col) => ProofHighScoresRows(level) > row && row >= 0 && col >= 0 && col < HsCols.Length ? hsBlocks[level].rows[row].cells[col].text : null;
-                                                                                                  
+        /// <summary>The "no victory yet" line of a level ("" while the level has rows).</summary>
         public string ProofHighScoresEmpty(int level) => ProofHighScoresRows(level) == 0 ? hsBlocks[level].empty.text : "";
         public void ProofHighScoresTexts(List<OzText> into) { foreach (var t in hsTexts) if (t != null && t.graphic && t.gameObject.activeInHierarchy) into.Add(t); }
-                                                                                                                                   
-                                                                                                                              
+        /// <summary>What a pointer at this screen point is on, by the menu's own walk: "scrim", "plate", "close", "tab0" .. "tab2"
+        /// (the popup's), "button" (HIGH SCORES), "card0" .., "other:name" (anything else of the screen) or "none".</summary>
         public string ProofHighScoresHot(Vector2 mp)
         {
             var h = HotAt(mp); if (h == null) return "none";

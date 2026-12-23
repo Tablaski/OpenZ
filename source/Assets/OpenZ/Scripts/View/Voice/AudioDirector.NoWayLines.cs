@@ -6,28 +6,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                      
-                                     
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                
-                                                                                                                        
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                       
-                                                         
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                     
-                                                                                                                                     
-                                                                                             
-                                                                                                                                   
-                                                                                                           
-                                                                                                                               
-                                               
-                  
+    /// <summary>
+    /// Version 1.2 item 62: "when in Z we ask a super weak unit to kill super strong they say like 'you joking' lines ... when you ask
+    /// grunt to kill heavy tank or heavy turret he goes for it but says lines like you must be joking ... check that they dont repeat
+    /// too often, and dont overlap".
+    /// Zod's rule, as the game had it (NoWayOrder in View/AudioDirector.cs = zplayer.cpp DevWayPointsNoWay + the UCR_WILL_DIE rows of
+    /// zunitrating.cpp): exactly one unit selected (a squad counts as one), its order an attack, the target a unit type it cannot beat
+    /// (a grunt at any tank, jeep, gun or stronger robot; a jeep at a tank or a heavy gun; ...) -> a no-way line instead of the
+    /// acknowledgement. The order itself goes out as always: the unit goes. A building or an even fight never gets one.
+    /// Why it was hardly ever heard: the line went through the ordinary order answer, which says nothing while a robot line has more
+    /// than unitOrderWaitMax s left and for AlanMainGap s after any robot line ends; the usual click (select the unit, then send it)
+    /// comes right after the selection line, so the no-way line was dropped. The four types of the second voice (psycho, laser, heavy,
+    /// missile launcher) had no no-way line at all. Now:
+    ///  - the no-way line (the vo_order_no_way pool: "No way!", "Forget it!", "Get outta here!", "You're joking!" and the rest) waits for
+    ///    the voices (both robot channels, the announcer, Commander Zod, the shuttle landing line) to be quiet for a breath, at most
+    ///    OzNoWayGate.Wait s after the order, and then plays; it never starts over another voice and never cuts one;
+    ///  - at most one no-way answer per OzNoWayGate.Gap s; an order inside that gap gets its normal answer; an order given while the
+    ///    line still waits gets no second answer on top; never the same line twice in a row;
+    ///  - the second voice has no such takes: those types use the takes of the shared robot voice (the voice of the robots' shared
+    ///    shouts); a hero answers as before (ALAN with this line, BRAD stays quiet: no take in his voice);
+    ///  - it is a unit's answer to an order, not a line about the state of a match: the Unit editor's playground plays it too.
+    /// View only: the simulation is untouched.
+    /// </summary>
     public partial class AudioDirector
     {
         public const string NoWayEvent = "vo_order_no_way";

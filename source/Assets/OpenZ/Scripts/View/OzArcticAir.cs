@@ -1,8 +1,8 @@
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                            
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", kit l10_u4 (Unity step U4): the arctic air (TECHNIQUES 2, option A), the fifth air
+// beside the desert's, the city's, the jungle's and level 7's: a cold white-blue height haze that hides the far land and thickens in the
+// storm, a thin snow mist on the ground (the existing low-fog pass, mode 0), warm light shafts at low sun, lit by the night lamps. Shader
+// globals only, on the existing pass (it follows MIST DETAIL); nothing of the rules. Atmosphere.Update calls it on level 10 in the place of
+// the city branch while the switch OzL10Weather.On is on (off: the city air as before, which the level used since step U1).
 using UnityEngine;
 
 namespace OpenZ
@@ -16,15 +16,15 @@ namespace OpenZ
         /// <summary>The snow mist on the ground: density by day / in the storm, its depth (m).</summary>
         public static float MistDay = 0.02f, MistStorm = 0.07f /* kit l10_u4 round 3: was 0.09 */, MistHeight = 1.8f;
         public static float LampShare = 0.6f;
-                                                                                                                                              
-                                                                                                              
+        /// <summary>
+        /// air's own speed was 2 m/s x 0.6 = 1.2; in the storm it went to 9 and jumped, see Apply).</summary>
         public static float FogDrift = 1.6f;
         /// <summary>In the storm the haze may hide up to 40 % of what is behind it (Atmosphere's readability cap, 22 % otherwise): a robot at
         /// the far side of the screen is still seen (TECHNIQUES 1).</summary>
         public static float MinTStorm = 0.74f;   // kit l10_u4 round 3: hides at most 26 % (was 0.6 = 40 %: the units vanished)
 
         /// <summary>Level 10 with the switch on: Atmosphere takes this air.</summary>
-        public static bool Live => OzL10Weather.On && OzWinter.Here;
+        public static bool Live => OzL10Weather.On && OzWinter.View(ZGame.I);
 
         static readonly int IdColor = Shader.PropertyToID("_FogColor"), IdDensity = Shader.PropertyToID("_FogDensity"),
             IdFalloff = Shader.PropertyToID("_FogHeightFalloff"), IdNoiseScale = Shader.PropertyToID("_FogNoiseScale"),
@@ -37,7 +37,7 @@ namespace OpenZ
         /// <summary>One frame of the air; returns how much the lamps tint the fog.</summary>
         public static float Apply(float t, float night, float golden, float blue)
         {
-                                                                                                                                               
+            // gust (OzL10Weather.W: 0.85 -> 1.00 for about 3 s at every gust), so the storm's haze and ground mist pulsed, a white veil that
             // gust (OzL10Weather.W: 0.85 -> 1.00 for about 3 s at every gust), so the storm's haze and ground mist pulsed, a white veil that
             // shows only over dark rock (measured on the east basalt: 77 -> 89 at a gust, the snow round it 1 %). WCalm = the storm
             // without the gust (OzL10Weather.CalmLight; off = W as before).

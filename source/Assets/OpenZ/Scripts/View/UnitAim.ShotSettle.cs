@@ -3,23 +3,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                     
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                
-                  
+    /// <summary>
+    /// 1.2 item 132 ("his turret jitters ... ease its rotation out so never jitter") for the light tank: its turret test (the menu "11"
+    /// ring of grunts) still counted one flutter while switching targets and two while taking a target again (v1: none). Read frame by frame,
+    /// every one of them follows a shot that WAITED for the gun: a tank shell lands on the sim's own scatter point, 2 to 10 deg off the live
+    /// target at 6 to 16 m, and the shot is held until the barrel points at that point (UnitAim.Hold). k81c's rule then sent the gun
+    /// straight back to its live target the frame the shell left (CombatSkipMark: a step under CombatJumpDeg, so no commit wait), while the
+    /// target itself moved (knocked back by that shell, or walking) the other way: the turret turned back and then again within a few
+    /// frames. One of the three was a shot held and released inside one frame (the gun's solve runs before the held shots are let go).
+    /// The light tank's muzzle reach (2.62 m, x OzLightTank.V2Size) times 1.25 stays inside UnitAim.Steady's 4 m minimum range: not a cause.
+    /// Now, after a shot that waited for the gun: the turn eases out (it brakes, never turning back and never past that shell's heading)
+    /// and the gun rests there while its live target is not ahead of the turn (behind it or level with it), for the shot's mark (0.35 s),
+    /// and on while that target is closing in (up to <see cref="ShotSettleMaxS"/>); the moment the live target is ahead of the turn, or it
+    /// stops closing after the mark, the gun takes its live target at once (no commit wait for that return): one eased move, never a
+    /// back-and-forth. Shots that left without waiting keep k81c's rule (the gun stays on its live target). View only: the sim's targets,
+    /// shots and their timing are untouched. For the types in <see cref="ShotSettleTypes"/> (the light tank, both models; a type with the
+    /// same gun can join with one entry). Switch: <see cref="ShotSettle"/> (off = k81c's rule).
+    /// </summary>
     public partial class UnitAim
     {
         /// <summary>The switch (off = after every shot the gun goes straight back to its live target, as in k81c).</summary>

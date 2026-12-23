@@ -1,14 +1,14 @@
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                             
+
+
+
+
+
+
+
+
+
+
+
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
@@ -94,8 +94,8 @@ namespace OpenZ
         internal static readonly int IdSteps = Shader.PropertyToID("_AtmoSteps");
     }
 
-                                                                                                                                     
-                                                                       
+
+
     public sealed class OzPerfOptionsHost : MonoBehaviour
     {
         // anti-aliasing: the camera it was put on and that camera's own values (given back exactly)

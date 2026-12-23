@@ -2,12 +2,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                               
-                  
+    /// <summary>
+    /// Level 16 "Jungle": where its parrots circle, where its parrot groups sit, where its monkeys sit and run to, where its snakes
+    /// live (world metres: x east, z negative to the south). Written by a tool from the level's own placement list, the plants the
+    /// game stands and the level data, and checked there (ground spots 8 m clear, monkey runs on walkable ground only, snake places
+    /// off roads and away from buildings). If the level data or the plants change, run the tool again. Used by JungleFauna.cs.
+    /// </summary>
     public static class JungleFaunaData
     {
         /// <summary>Parrots in the air (they take the eagle's place: its count, its circles): per bird its circles (x, z, radius) and height (m).</summary>
@@ -19,7 +19,7 @@ namespace OpenZ
         };
         public static readonly float[] ParrotAlt = { 17.2f, 15.2f, 15.5f };
 
-                                                                                                                                                                  
+        /// <summary>Sitting spots on open ground (x, z): 8 m or more from roads, water, buildings and flags. The first five carry a group at the start.</summary>
         public static readonly Vector2[] GroundSpots = { new Vector2(118.98f, -203.17f), new Vector2(193.08f, -198.94f), new Vector2(153.00f, -160.75f), new Vector2(120.90f, -219.21f), new Vector2(90.89f, -53.16f), new Vector2(11.00f, -157.00f), new Vector2(191.00f, -75.00f), new Vector2(29.00f, -245.00f), new Vector2(13.00f, -17.00f), new Vector2(33.00f, -87.00f) };
 
         /// <summary>Sitting spots in trees: the trunk's foot (x, z), the tile the tree closes, and its seats (the highest points of the crown). The first five carry a group at the start.</summary>

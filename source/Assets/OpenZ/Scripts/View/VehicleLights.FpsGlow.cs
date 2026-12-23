@@ -1,20 +1,20 @@
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                    
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                     
-                                                                                                                           
-                                                                                                                                             
-                                                                                                                                             
-                                                                                           
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                            
-                                                                                                                       
-                                                                                                                                          
-                                   
+// OpenZ (GPL-3.0)
+// Unity chain v8 U1: at night OTHER vehicles' headlight halos beside the
+// viewed tank show as big white blobs in the hidden first-person view). VehicleLights' lamp glows and haze cones in that view only:
+//  - every glow mesh of another vehicle is sized for the view's camera before it is drawn: its biggest billboard's share of the screen (the
+//    shader's own sizing: corner x size x the mount's scale in view space, pulled _ZPull m toward the eye) at most FpsMaxShare (1.5 %); a mount
+//    whose halos are bigger is drawn with its cores and lens discs only (a cached copy of the mesh without the wide halo billboards), and one
+//    whose cores are still bigger (or within FpsMinDepth m of the eye) is not drawn in that picture;
+//  - a haze cone is not drawn while the eye stands in or by it (its mesh box + 0.5 m, or within FpsBeamNearM of the lamp);
+//  - nothing is written to a rig, a block or a light: the choice is made each frame inside Apply, so the RTS camera draws every glow exactly
+//    as before (OzFpsView.On false: the first line returns the mesh as it is); on the leave the real lights are picked again at once for the
+//    RTS focus (FpsLeaveNow, called by OzFpsGlow.Left) and every glow block is sent again;
+//  - order: VehicleLights' LateUpdate (80) runs before OzFpsView.PlaceCamera (31900), so the eye read here is the last frame's; every depth is
+//    taken that much nearer (FpsStep: the eye's move over the last frame, at most 2 m; 0.5 m on a first frame), so a lamp the eye moves toward
+//    is never drawn bigger than the limit in this frame's picture; the cones' "by the eye" distance grows by the same step;
+//  - OzFpsGlow.Fixes false (the Play check's owner repro pass only): the meshes as they are, nothing held, no re-pick.
+// Counters for the Play check (View/OzFpsViewPlayCheck.Glow.cs): FpsSeen / FpsFull / FpsCores / FpsHeld / FpsBeamsHeld this frame and the
+// biggest drawn share FpsMaxDrawn.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -144,8 +144,8 @@ namespace OpenZ
             return near;
         }
 
-                                                                                                                                               
-                                                                                                                                      
+        /// <summary>OzFpsGlow.Left (the view's leave, the RTS camera back on its focus): the real lights and the cones' share picked again now
+        /// for the RTS focus (PickRealLights runs every 0.2 s otherwise) and every glow block sent again in the next Apply.</summary>
         public void FpsLeaveNow()
         {
             PickRealLights();

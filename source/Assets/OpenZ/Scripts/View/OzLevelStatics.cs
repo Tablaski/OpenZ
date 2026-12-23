@@ -7,21 +7,21 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                   
-                                                                                            
-                                                                                                                                  
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                                 
-                                                                          
-                                                                                                                                  
-                                                                                                                    
-                  
+    /// <summary>
+    /// the next). View-only static collections that outlive a level are reset in one place:
+    ///  * NewWorld() (ZGame, right before a new ZWorld is built): the per-match ones keyed by sim id, and the debug / proof logs,
+    ///    are cleared, so match 2 behaves exactly like match 1 (e.g. RobotPopDeath.knocked no longer blocks part knock-offs);
+    ///  * on every scene load and in NewWorld: entries keyed by a destroyed Unity object (a UnitView, Transform, Light, Renderer,
+    ///    Mesh of the old level) are pruned. Those kept the dead C# wrappers and everything they reference (a UnitView holds its
+    ///    ZObject, which holds the whole old ZWorld) alive across levels.
+    /// Lossless: nothing live is dropped (sim ids of the new world do not exist yet when NewWorld runs; pruning only removes keys
+    /// whose Unity object is destroyed). The sim is never touched. Logged once per call: [OpenZ] level statics: ...
+    /// </summary>
+
+
     public static class OzLevelStatics
     {
-                                                                                                                        
+        /// <summary>Per-match state keyed by sim id, and debug / proof logs: cleared when a new world starts.</summary>
         static readonly string[] ClearOnNewWorld =
         {
             "MechFoley.lastServo", "MechRockets.shotIndex", "UnitAim.StatById", "RobotPopDeath.knocked",
@@ -39,9 +39,9 @@ namespace OpenZ
             "HitSurface.cache", "PlayerInput.meshRs",
         };
 
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                                  
+        /// <summary>
+        /// that only hold references. Cleared when the main menu loads, so the menu checkpoint's UnloadUnusedAssets can free the in-match
+        /// sprites; every lookup loads the same asset again on demand (Resources.Load returns the loaded object while it is in memory).</summary>
         static readonly string[] ClearOnMenu = { "OzKit.spriteCache" };
 
         public static string Last = "not run";
@@ -64,7 +64,7 @@ namespace OpenZ
             Debug.Log($"[OpenZ] level statics: menu: released {released} cached Resources references{(missing > 0 ? $", {missing} field(s) not found" : "")}");
         }
 
-                                                                                   
+        /// <summary>Called by ZGame right before it builds a new ZWorld.</summary>
         public static void NewWorld() { Run(true, "new world"); }
 
         static void Run(bool clear, string why)

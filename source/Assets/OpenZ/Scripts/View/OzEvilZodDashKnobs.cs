@@ -2,18 +2,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                      
-                                                                                                                                                                           
-                                                                                                                                                                               
-                                                                                                                                                                        
-                                                                                                                                                            
-                                                                                                                                                      
-                                                                                                                                                           
-                                                                                                                                                            
-                                                                                                                                                             
-                                                                                                                                                     
-                  
+
+
+    /// <summary>
+    /// OzEvilZodDashLook reads these every frame, so a value changed in Play shows at once.
+    /// The asset holds the same numbers as the defaults below (the kit's proof compares them); with no asset the defaults are used. View only: no rule reads any of it.
+    /// Colours marked HDR are linear values, used as they are (over 1 where they should bloom: the day bloom threshold is linear 1.63, the night one 0.60);
+    /// sparkColor and dustColor are particle colours (sRGB, as every particle colour). Polish round 1 (critic, 3 Nov): day occlusion, narrower helix,
+    /// overlapping afterimages, wider thin parts, a stronger break ripple, a zoom-aware smooth bend, a lower and less hood-like shell. Polish round 2 (the
+    /// critic on the first game frames): a thin hot ground line that cools fast (and covers the sand by day), a clear shield with a thin blue rim, its fill
+    /// and hex gathered at the rim, bright ends and visible bent flow streaks, afterimages that read as his outline, blue sparks that drift, a calmer break,
+    /// the occlusion fading slower than the glow and the colours deepening with age, the core the longest and brightest line, more and lighter dust.
+    /// </summary>
     public sealed class OzEvilZodDashKnobs : ScriptableObject
     {
         public const string ResPath = "OpenZ/FX/EvilZodDashKnobs";

@@ -5,44 +5,38 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                                        
-                                                                                                                                             
-                                                                                              
-       
-                                                                                                      
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                        
-       
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                 
-                                                                               
-       
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                                  
-                                                                                    
-                  
+    /// <summary>
+    ///
+    ///   applyPopEffect / updatePopEffects, POP_EFFECT_CONFIG { duration .4, peakScale 1.15, startScale 0 }:
+    ///     first half start -> peak, ease-out cubic 1 - (1 - t)^3; second half peak -> 1, ease-in quad t^2 (scale x the original).
+    ///   createRedTurret / createBoltTurret / createGatling run applyPopEffect(group) and, for a turret
+    ///     built from the GUI, playSound('turretbuilt', .6) (+ 50 % "turret ready" by the woman announcer 3 s later; OpenZ keeps
+    ///     Rachel's own "gun" lines). turretbuilt.mp3 = the mechanical clank-and-lock placement sound (1.0 s) -> atom-turret-placed.
+    ///   killJeepDriver: the jeep's driver is killed, the jeep goes neutral, playSound('popWebm', .4, jeep pos).
+    ///     The vehicle capture pop uses the same sound + applyPopEffect(mesh, 0, .25). pop.webm -> atom-pop.wav
+    ///     (Opus decoded to 48 kHz PCM, the 170 ms of leading silence cut so the pop lands on the snipe frame).
+    /// (OpenZFxPlayer.DrawHalo: the colour is linearised before the gain, like every OpenZ HDR effect).
+    ///
+    /// View only: it reacts to the sim's CannonPlaced / Sniped events (RulesView / CombatView) and never writes sim state, so the
+    /// sim stays deterministic. CannonPlaced is only emitted by ZWorld.PlaceCannon (a stored cannon placed from a building), so
+    /// map-load cannons and robots leaving a cannon never pop. Both teams get it (the event carries no team rule); note that the
+    /// Zod CPU (and OpenZ's ZBot, ported from it) never places stored cannons.
+    ///
+    /// The scale pop is applied only while the cameras render (beginCameraRendering -> endCameraRendering, like OpenZFxShake):
+    /// game logic always sees the model's real scale, so UnitView's tower sizing (localScale x .72 on a fort pad), BoardingView's
+    /// crew scale (lossyScale on the first frame) and picking are untouched. The scale is taken about the gun's base-plate centre
+    /// (TowerMounts.FootprintCentreLocal), so a gun grows out of its own footprint.
+    /// </summary>
+
+
     [DefaultExecutionOrder(97)]   // after UnitView (60), BoardingView (70), PopOut (95); before FxManager (100) / OpenZFxPlayer (110)
     public partial class PlacementPop : MonoBehaviour
     {
         // ------------------------------------------------------------------ the earlier project's numbers
         /// <summary>POP_EFFECT_CONFIG (main.js:13620): .4 s, 0 -> 1.15 -> 1.</summary>
         public const float Duration = 0.4f, PeakScale = 1.15f, StartScale = 0f;
-                                                                                                                                
-                                                                                                
+        /// <summary>The small bounce: after the peak the scale dips to .95 and settles on 1 (still .4 s in all). Atom
+        /// Assault's own second half (1.15 -> 1, ease-in quad) with AtomExact = true.</summary>
         public const float Undershoot = 0.95f;
         public static bool AtomExact = false;
         /// <summary>Snipe jolt of the emptied vehicle: the same .4 s curve from .92 up to 1.08, dip .98, settle (Atom's capture pop
@@ -254,7 +248,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                      
+        /// <summary>A ring of m12_dust puffs on the gun's footprint edge rolling outward over the ground (the gun "lands").</summary>
         void DustRing(OpenZFxPlayer z, ZGame game, Vector3 at, float s)
         {
             var col = game != null && OzCity.Is(game.level) ? DustCity : OzVolcanic.Dust(DustDesert);

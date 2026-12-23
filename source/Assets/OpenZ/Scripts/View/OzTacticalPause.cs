@@ -1,4 +1,4 @@
-                                                                                                                                     
+// OpenZ (GPL-3.0)
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -6,42 +6,40 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                              
-                            
-                                                                                                                                               
-                                                             
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                               
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                                 
-                                                                                                                 
-                                                                                                                                
-                                                                                                                                     
-                                                                                                                                                 
-                                                                                                                                        
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                            
-                                                                                  
-               
-                  
-    public sealed partial class OzTacticalPause : MonoBehaviour                                                                                 
+
+
+    /// <summary>
+    /// View / input side only: no Sim file, no rule, no ZGame edit.
+    /// <list type="bullet">
+    /// <item>OPTIONS row <see cref="Label"/> (GAME tab, last row), saved in <see cref="PrefKey"/>, default OFF, live. OFF = everything exactly
+    /// as before (Space = GO TO THE LAST 5 MESSAGES).</item>
+    /// <item>ON: the rebindable key <see cref="OzAction.TacticalPause"/> (default SPACE; no Ctrl / Alt) freezes and unfreezes time. While it
+    /// sits on the LAST MESSAGE key, that key freezes and the last-message jump stays on the clickable message toasts (their key cap is
+    /// hidden, their tooltip says "Click"). No conflict is shown for the pair, and none at all while the option is off.</item>
+    /// <item>Freeze: the time scale eases from where it is to 0 over <see cref="EaseSec"/> s (SmoothStep), so the battle, the effects and
+    /// the rule clock (ZGame feeds the scaled frame time into its whole 10 ms ticks, as always) slow down smoothly; at 0 the game's own pause
+    /// flag is set: from then on the rules stand exactly as in the pause menu's pause (no tick; every view that waits on the pause waits;
+    /// the world sounds hold, the music is muffled). The camera, scrolling, zoom, selection, orders, production, rally points and the
+    /// minimap keep working (they run on unscaled time, as in the Unit editor's PAUSE, which uses the same flag and time scale 0). Orders
+    /// and production changes go into the world at once and play out when time runs again, exactly as the Unit editor's pause takes them.</item>
+    /// <item>Unfreeze: the pause flag off, the time scale eases back to where it was over the same 0.3 s.</item>
+    /// <item>Sounds: <see cref="SndFreeze"/> / <see cref="SndUnfreeze"/> (4 takes each from the owner's own slow-mo sounds, the
+    /// sound table picks at random, never the same take twice in a row); no ui_pause / ui_resume and no announcer line for these two
+    /// flips (AudioDirector asks <see cref="QuietFlip"/>). Opening or closing the pause menu over frozen time plays ui_pause / ui_resume.</item>
+    /// <item>Look: a soft dark vignette with a little less colour (a URP post volume like the pause menu's, under it) eases in with the
+    /// freeze and out with the unfreeze; the HUD is not touched (it is drawn over the post effects); no text, no PAUSED word on the clock.</item>
+    /// <item>Esc opens the pause menu as always; closing it returns to the frozen time. The - / + game speed keys keep working while frozen
+    /// (the new speed applies when time runs again). Not in the Unit editor (it has its own PLAY / PAUSE), not before the HUD is up, not in
+    /// the ending, not while a menu, a question or the arrange mode is up.</item>
+    /// </list>
+    /// </summary>
+    public sealed partial class OzTacticalPause : MonoBehaviour   // 1.5 review R9 (kit review_r8_r12): partial (View/OzTacticalPause.Review.cs)
     {
         // ------------------------------------------------------------------ the option
-        public const string Label = "TACTICAL PAUSE", PrefKey = "oz_tactical_pause_on";                                                                                   
+        public const string Label = "TACTICAL PAUSE", PrefKey = "oz_tactical_pause_on";
         public const string Tip = "TACTICAL PAUSE|On (default): SPACE freezes time and SPACE again lets it run on. While time stands still you can still move and zoom the camera, select units, give orders and change production. Off: SPACE goes to the last message, as before. The key can be changed in CONTROLS.|";
         static int on = -1;
-                                                                                                                              
+        /// <summary>The OPTIONS switch (oz_tactical_pause_on, default ON since the owner's 10 Nov late note), live.</summary>
         public static bool On
         {
             get { if (on < 0) on = PlayerPrefs.GetInt(PrefKey, 1) == 1 ? 1 : 0; return on == 1; }
@@ -80,17 +78,18 @@ namespace OpenZ
         /// <summary>View/AudioDirector.cs: the pause flag flipped because of this switch (no ui_pause / ui_resume, no announcer line).</summary>
         public static bool QuietFlip => Time.frameCount <= quietUntil;
         /// <summary>UI/OpenZHud.cs: the switch is on and its key is the LAST MESSAGE key: that key freezes, the last message is a click.</summary>
-        public static bool TakesLastMessageKey => On && !OzUeHooks.Active && OzBindings.KeyOf(OzAction.TacticalPause) == OzBindings.KeyOf(OzAction.LastMessage);
+        public static bool TakesLastMessageKey => On && !OzUeHooks.Active && !Multiplayer.DuelRuntime.Active &&
+            OzBindings.KeyOf(OzAction.TacticalPause) == OzBindings.KeyOf(OzAction.LastMessage);
         /// <summary>View/OzBindings.cs SharedKey: never a conflict while the switch is off; with LAST MESSAGE it shares the key on purpose.</summary>
         public static bool NoClash(OzAction a, OzAction b)
         {
             bool ta = a == OzAction.TacticalPause, tb = b == OzAction.TacticalPause;
             if (!ta && !tb) return false;
-            if (!On) return true;
+            if (!On || Multiplayer.DuelRuntime.Active) return true;
             return (ta && b == OzAction.LastMessage) || (tb && a == OzAction.LastMessage);
         }
-                                                                                                                                            
-                                                    
+        /// <summary>UI/OpenZHud.cs: the toast tooltip's body and key ("|Click or press SPACE to go there.|SPACE", or "|Click to go there.|"
+        /// while the switch has the key).</summary>
         public static string PressTip(string what)
         {
             if (TakesLastMessageKey) return "|Click " + what + "|";
@@ -98,7 +97,17 @@ namespace OpenZ
             return "|Click or press " + cap + " " + what + "|" + cap;
         }
 
-        static bool Held(ZGame g, OpenZHud hud) => (hud && hud.Modal) || OzConfirm.Blocks;
+        static bool Held(ZGame g, OpenZHud hud) => (hud && hud.Modal) || OzConfirm.Blocks || Replay.DebugSession.ControlsInput(g);
+
+        internal static void YieldToDebugReport(ZGame game)
+        {
+            if (!I || I.phase == Phase.Running) return;
+            if (I.phase == Phase.Frozen && game.paused) SetPaused(game, false);
+            I.phase = Phase.Running;
+            I.k = 0f;
+            Time.timeScale = I.baseScale;
+            I.Look();
+        }
 
         // ------------------------------------------------------------------ install (every scene with a game; the Unit editor's too, idle there)
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -125,7 +134,7 @@ namespace OpenZ
         void Update()
         {
             var g = ZGame.I; var hud = OpenZHud.I;
-            if (!g || g.World == null) return;
+            if (!g || g.World == null || Multiplayer.DuelRuntime.Active) return;
             bool held = Held(g, hud), menu = hud && hud.Pause && hud.Pause.IsOpen;
             if (menu != menuBefore)
             {   // the pause menu over frozen time: the game's flag does not flip, so the menu's open / close sound is played here
@@ -226,7 +235,7 @@ namespace OpenZ
         static void SetPaused(ZGame g, bool p) { quietUntil = Time.frameCount + 2; g.paused = p; }
 
         static void Play(string id, string fallback)
-        {                                                                                                                                                                           
+        {   // 1.5 review R9 (kit review_r8_r12): the takes on the sound director's own source, the unfreeze a little louder (View/AudioDirector.TimeFreeze.cs: why it went unheard)
             if (OwnSource && AudioDirector.PlayOwnUi(id, id == SndUnfreeze ? UnfreezeLiftDb : 0f)) return;
             AudioDirector.UI(AudioDirector.Has(id) ? id : fallback);
         }
@@ -268,7 +277,7 @@ namespace OpenZ
             var p = label.rectTransform.parent; if (!p) return label;
             var cap = p.Find("Key_" + OzAction.TacticalPause) as RectTransform; if (!cap) return label;
             int i = cap.GetSiblingIndex();
-            var sep = i > 0 ? p.GetChild(i - 1) : null;                                                                                                                           
+            var sep = i > 0 ? p.GetChild(i - 1) : null;                                                   // OzControlsTable.Caps draws right to left: the "·" just before the key
             if (sep && !sep.name.StartsWith("Sep")) sep = null;
             var sw = label.rectTransform.gameObject.AddComponent<RowText>();
             sw.Init(label, text, cap.gameObject, sep ? sep.gameObject : null);

@@ -6,23 +6,23 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                             
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                             
-                                                                                                                                  
-                                                                                                    
-                                                                                                                                               
-                                            
-                  
+    /// <summary>
+    /// Level 16: the crocodiles on screen. The rule is the simulation's (Sim/ZWorld.Crocodiles.cs: where each animal is, what it does,
+    /// which robot it took); this draws it: the 3.3 m model with its takes (lurking with the eye hoods out, the slow pass, nose-only
+    /// travel with the V wake, the rise, the lunge, the roll, the drag under, the quiet dive), the signs on the water (the V wake as
+    /// the prepared picture cut to its length, slow rings round a lurking head and behind a swimmer, bubbles, splashes: on the water
+    /// only), the robot in the jaws (hung on the prey bone from the bite on, gone under with the animal), the helmet that bobs up
+    /// afterwards, and every sound. Away from an attack: critter_croc_pass_ripple (a quiet loop) while it swims its stretch,
+    /// critter_croc_lurk_lap (no file yet) with the slow rings of a lurking head, critter_croc_lurk_blup. In the order of the attack:
+    ///   critter_croc_warning (growl) + critter_croc_bubbles_rise, critter_croc_wake_loop while it stalks, critter_croc_surface at the
+    ///   rise, critter_croc_lunge_roar + critter_croc_lunge_splash, critter_croc_jaw_snap + critter_croc_bite_metal + robot_eaten_cry at
+    ///   the bite, critter_croc_thrash_loop + robot_legs_kick, critter_croc_tail_slap + critter_croc_drag_under, critter_croc_bubbles,
+    ///   critter_croc_part_float, critter_croc_burp; a miss: critter_croc_miss_snort, critter_croc_submerge.
+    /// The robots' side is heard too: robot_croc_alarm when a squad starts to hurry, and the three spoken moments (vo_croc_hurry,
+    /// vo_croc_flee, vo_croc_bank) as named events that stay silent until their lines are recorded.
+    /// Two hooks for the mission-start flyover (they change what is DRAWN, never the rule): <see cref="ShowSwim"/> and <see cref="ShowSnap"/>.
+    /// View only; boots itself on level 16.
+    /// </summary>
     [DefaultExecutionOrder(76)]   // after UnitView (60) and OpenZWading (70): the robot in the jaws is placed last
     public sealed partial class CrocodileView : MonoBehaviour                         // J15: CrocodileView.J15.cs
     {
@@ -40,19 +40,19 @@ namespace OpenZ
         public float helmetScale = 2.0f, helmetBob = 0.08f, helmetRing = 0.4f;
         [Tooltip("rings (the game's own ring effect), only where the camera looks: round a lurking head one every 1.3 s that lives 4 s and ends 1.5 m wide in radius (three alive); behind a slow swimmer one every 0.6 s that lives 2.4 s and ends 1.3 m")]
         public float lurkRingEvery = 1.3f, lurkRingLife = 4f, lurkRingM = 1.5f, swimRingEvery = 0.6f, swimRingLife = 2.4f, swimRingM = 1.3f;
-                                                                                                                                                                   
+        /// <summary>The wake's picture and its material under Resources/OpenZ/L16Animals (the material is made by the menu OpenZ/L16 Jungle/10 Animals).</summary>
         public const string WakePicture = "fx_wake_v_1024", WakeMaterial = "CrocFx_WakeCard";
         // the picture: 8 m long (its top is the point of the V), 6.4 m wide, the arms 19.5 degrees to each side; the game's ring ends 4.65 times its strength in radius (OpenZFxPlayer.Ripple)
         const float WakeLong = 8f, WakeWide = 6.4f, WakeArm = 0.354f, RingGrows = 4.65f; const int WakeRows = 16;
         public bool sounds = true;
-                                                                                                                                            
-                                                                                          
+        /// <summary>Which baked part of the robot bobs up afterwards (the end of its bone's name): "Head" = its helmet. "LeftForeArm" gives
+        /// an arm instead, should the helmet ever read as anything but a toy's.</summary>
         public static string FloatingPart = "Head";
 
-                                                                                                                          
+        // ------------------------------------------------------------------ proof counters (Editor/OzL16AnimalsCheck.cs)
         public static int Shown, BitesSeen, PartsFloated;
-                                                                                                                                        
-                                                                                                                                             
+        /// <summary>The least drawn free water (m) round any animal's outline since the level started (ZGame.GroundY against the pool's
+        /// water height, 8 outline points and a ring 0.6 m round them); 99 = not sampled yet. Filled by <see cref="SampleBanks"/>.</summary>
         public static float LeastDrawnBank = 99f; public static int BankSamples, BankNear;
 
         sealed partial class View
@@ -87,7 +87,7 @@ namespace OpenZ
 
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || (ZGame.I.level != "L16" && !OzFrontier.Grove(ZGame.I.level)) || FindFirstObjectByType<CrocodileView>()) return;
+            if (!AutoBoot || !ZGame.I || ZGame.I.World?.CrocMap != true || FindFirstObjectByType<CrocodileView>()) return;
             new GameObject("CrocodileView").AddComponent<CrocodileView>();
         }
 
@@ -96,10 +96,10 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || (game.level != "L16" && !OzFrontier.Grove(game.level))) { enabled = false; return; }
+            if (!game || game.World?.CrocMap != true) { enabled = false; return; }
             W = game.World; cam = Camera.main; mpb = new MaterialPropertyBlock();
             L16AnimalKit.NewLevel(); Shown = BitesSeen = PartsFloated = 0; LeastDrawnBank = 99f; BankSamples = BankNear = 0;
-            flatWater = DetailKit.WaterY(game.level);
+            flatWater = W.Map.aiMap ? -.33f : DetailKit.WaterY(game.level);
             seen = W.CrocNoteCount;
             if (W.Crocs.Count == 0) { Debug.Log($"[OpenZ] CrocodileView {game.level}: the rule has no crocodile (switch off): nothing to draw"); enabled = false; return; }
             bodyMat = L16AnimalKit.Mat("L16_Croc_Body", "croc_basecolor", 0.32f);
@@ -169,16 +169,16 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                 
-                     
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                      
-                                                                            
-                      
+        // ------------------------------------------------------------------ the flyover's hooks
+        /// <summary>
+        /// FLYOVER HOOK 1. The crocodile nearest to `borrowNear` (a world point; its pool's own animal) is DRAWN swimming the straight
+        /// line from `from` to `to` (world x, z; the height is the pool's water) for `seconds` in the take `take` ("swim_past": head
+        /// and back showing with a 2.9 m wake at 1.5 m/s; "nose_travel": nose and eyes only), then it dives where it is and comes up
+        /// again where the rule has it: back under its normal rule. The rule's own animal never moves for this: a match plays the
+        /// same with or without a flyover. The line is refused (false, nothing changes) when any point of it has less than 2.4 m of
+        /// the animal's own free water (it would come too near a bank), when no such animal exists or when it is hunting. If the rule
+        /// starts a hunt with this animal meanwhile, the show ends at once.
+        /// </summary>
         public static bool ShowSwim(Vector3 borrowNear, Vector3 from, Vector3 to, float seconds, string take = "swim_past")
         {
             if (!I) return false;
@@ -307,7 +307,7 @@ namespace OpenZ
             for (int i = floaters.Count - 1; i >= 0; i--) if (!StepFloater(floaters[i])) floaters.RemoveAt(i);
         }
 
-                                                                                                                  
+        /// <summary>Seconds in which one squad says no second crocodile line: the later one is dropped.</summary>
         public const double CrocLineGap = 2.0;
         /// <summary>Checks: spoken lines dropped because their squad had just spoken.</summary>
         public static int CrocLinesDropped;
@@ -338,8 +338,8 @@ namespace OpenZ
             {   // the robots' side
                 var at = World(n.x, n.y) + Vector3.up;
                 if (n.what == ZCrocNote.Hurry)
-                {                                                                                                                            
-                                                                                                    
+                {   // the alarm beeps for every squad; the spoken hurry line only from a squad on an order or on hold: one with neither sets
+                    // off for the bank at its next look (half a second) and says its flee line then
                     if (!OzCrocAlert.SirenOff) Snd("robot_croc_alarm", at, 0.55f, 8f, 70f, "sd_robot_croc_alarm_a"); else OzCrocAlert.NoSiren(at);   // 1.5 croc_alert: no siren at a crocodile attack (View/OzCrocAlert.cs)
                     var ro = W.Get(n.robot); var lead = ro != null && ro.Leader != null ? ro.Leader : ro;
                     if (lead == null || lead.Waypoints.Count > 0 || lead.HoldPosition) CrocLine(n, "vo_croc_hurry", at);
@@ -473,7 +473,7 @@ namespace OpenZ
                 case ZCrocState.Stalk:
                     take = Mathf.Abs(v.yawRate) > 30f && tNoseL >= 0 && tNoseR >= 0 ? (v.yawRate < 0f ? tNoseL : tNoseR) : tNose;
                     tt = Mathf.Repeat(Time.time, Mathf.Max(0.1f, v.rig.Length(take))); break;
-                case ZCrocState.Rise: take = tRise; tt = tState * Mathf.Max(1f, 0.6f / Mathf.Max(0.05f, (float)ZWorld.CrocRiseSeconds)); loop = false; break;                                                                                                
+                case ZCrocState.Rise: take = tRise; tt = tState * Mathf.Max(1f, 0.6f / Mathf.Max(0.05f, (float)ZWorld.CrocRiseSeconds)); loop = false; break;   // 1.5 review R12 (kit review_r8_r12): the rise take's first 0.6 s in the rule's shorter rise
                 case ZCrocState.Lunge: case ZCrocState.Snap: take = tLunge; tt = (float)(W.Time - (c.State == ZCrocState.Snap ? c.Until - ZWorld.CrocLungeSeconds : v.since)); loop = false; break;
                 case ZCrocState.Thrash: take = tThrash; tt = Mathf.Repeat(tState, Mathf.Max(0.1f, v.rig.Length(tThrash))); break;
                 case ZCrocState.Drag: take = tDrag; tt = tState; loop = false; break;
@@ -592,10 +592,10 @@ namespace OpenZ
             if (v.passLoop) { v.passLoop.transform.position = v.pos; L16AnimalKit.LoopVolume(v.passLoop, 0.22f + 0.25f * Mathf.Clamp01(speed / 4.5f), 0.85f + 0.3f * Mathf.Clamp01(speed / 4.5f)); }
         }
 
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                      
-                                                          
+        /// <summary>The water lapping at a lurking head while its slow rings show (the water design asks for one quiet loop near the
+        /// animal; it was never made: a named event that stays silent until sd_critter_croc_lurk_lap_a.wav exists, see the kit's
+        /// MISSING_SOUNDS.md). Asked for once each time a lurking animal comes into the camera's view; let go when it has been out of
+        /// view for 3 s or does something else.</summary>
         void LapLoop(View v, bool on, float dt)
         {
             if (on)
@@ -612,8 +612,8 @@ namespace OpenZ
 
         static readonly List<Vector3> wakeV = new List<Vector3>(); static readonly List<Vector2> wakeUv = new List<Vector2>(); static readonly List<Color32> wakeC = new List<Color32>();
 
-                                                                                                                                         
-                                                                              
+        /// <summary>One wake card per animal: a strip of WakeRows rows across the whole width of the picture; <see cref="CutWake"/> lays
+        /// its rows from the point back to the length it is cut to.</summary>
         static Mesh NewWakeMesh(int index)
         {
             var m = new Mesh { name = "CrocWake" + index }; m.MarkDynamic();
@@ -777,10 +777,10 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                         
+        // ------------------------------------------------------------------ proof (Editor/OzL16AnimalsCheck.cs samples this every 0.5 s)
+        /// <summary>One sample of every drawn animal against the DRAWN bank: 8 points of its outline and, round each, a ring of 0.6 m:
+        /// every one must lie over drawn water (the ground under it lower than the pool's surface). Counts samples and the ones that
+        /// do not; LeastDrawnBank = the smallest ring that was still all water, in steps of 0.1 m up to 1.5 m.</summary>
         public static void SampleBanks()
         {
             if (!I || I.W == null) return;

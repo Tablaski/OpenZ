@@ -16,7 +16,7 @@ namespace OpenZ
     [ExecuteAlways]
     public class Atmosphere : MonoBehaviour
     {
-        public enum Preset { Desert, City, Jungle, Volcanic }
+        public enum Preset { Desert, City, Jungle, Volcanic, Arctic }
         public Preset preset = Preset.Desert;
         public DayNight dayNight;
         [Tooltip("Parent of DEC_*lamp* objects (the environment root)")] public Transform lampRoot;
@@ -53,8 +53,8 @@ namespace OpenZ
         public static float BankScale = 0.052f, BankThreshold = 0.402f, BankSoftness = 0.346f;
         public static float BankDrift = 0.7f, BankDetail = 0.36f, BankDetailScale = 2.31f;  // drift x wind (~0.9 m/s), wisp octave share / scale
         public static float NightHaze = 0.00045f;     // City haze at night (was 0.0012: a uniform blue-grey veil); the banks carry the night fog
-        public static float SkyFloorY = -1.7f;                                                                                                  
-                                                                                                                                                         
+        public static float SkyFloorY = -1.7f;        // the depthless L17 sea skirt plane (SKIRT y in L17_CarPark.unity = OpenZSetup city -1.7)
+        /// <summary>A/B reference only (FogReadCheck): 0 normal, 1 banks off (haze on), 2 the whole atmosphere pass off. Not a shipped switch.</summary>
         public static int DebugFog = 0;
         const int MaxLamps = 8;
         // task_performance_pass: ids for the globals that were set by name every frame, and the nearest-lamp scratch (no LINQ per frame)
@@ -212,7 +212,7 @@ namespace OpenZ
             float midday = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.10f, 0.22f, Mathf.Min(t, 1 - t)));
             Color amb = RenderSettings.ambientEquatorColor.linear * 0.8f;
 
-            Shader.SetGlobalFloat(IdEnabled, 1);
+            Shader.SetGlobalFloat(IdEnabled, OzQuality.SkipBattleFog ? 0f : 1f);
             Shader.SetGlobalColor(IdAmbient, amb);
             Shader.SetGlobalFloat(IdBase, 0f);
             Shader.SetGlobalFloat(IdMaxDist, 480f);
@@ -246,13 +246,30 @@ namespace OpenZ
                 Shader.SetGlobalFloat(IdG, Mathf.Lerp(0.35f, 0.65f, golden));
                 Shader.SetGlobalFloat(IdLow, 0.05f * blue); Shader.SetGlobalFloat(IdLowH, 2.5f); Shader.SetGlobalFloat(IdLowW, 3f);
                 Shader.SetGlobalFloat(IdLowMode, -1f);   // Analytically integrate the thin river mist, even from a high camera.
-                Shader.SetGlobalFloat(IdShimmer, 0f);                                                                                                        
+                Shader.SetGlobalFloat(IdShimmer, 0f);
                 lampK = night * 0.6f;
                 UpdateDesertParticles(1 - night * 0.7f);
             }
             else if (preset == Preset.Volcanic) lampK = OzVolcanicAir.Apply(t, night, golden, blue);   // level 7: its own air (OzVolcanicAir.cs)
             else if (preset == Preset.Jungle) lampK = OzJungleAir.Apply(this, t, night, golden, blue);   // level 16: its own air (OzJungleAir.cs)
-            else if (OzArcticAir.Live) lampK = OzArcticAir.Apply(t, night, golden, blue);   // 1.6 kit l10_u4: level 10's arctic air (OzArcticAir.cs; switch OzL10Weather.On)
+            else if (OzArcticAir.Live) lampK = OzArcticAir.Apply(t, night, golden, blue);
+            else if (preset == Preset.Arctic)
+            {
+                Shader.SetGlobalColor(IdColor, Color.Lerp(new Color(.72f, .86f, .94f), new Color(.40f, .56f, .76f), night));
+                Shader.SetGlobalFloat(IdDensity, .00145f);
+                Shader.SetGlobalFloat(IdFalloff, 31f);
+                Shader.SetGlobalFloat(IdNoiseScale, .024f);
+                Shader.SetGlobalFloat(IdNoiseAmount, .46f);
+                Shader.SetGlobalVector(IdWind, new Vector4(2.2f, 0, .9f, 0));
+                Shader.SetGlobalFloat(IdSun, .82f);
+                Shader.SetGlobalFloat(IdG, .36f);
+                Shader.SetGlobalFloat(IdLow, .009f + .014f * night);
+                Shader.SetGlobalFloat(IdLowH, 2.8f);
+                Shader.SetGlobalFloat(IdLowW, 2.2f);
+                Shader.SetGlobalFloat(IdLowMode, 0);
+                Shader.SetGlobalFloat(IdShimmer, 0);
+                lampK = night;
+            }
             else
             {
                 Shader.SetGlobalColor(IdColor, Color.Lerp(new Color(0.86f, 0.88f, 0.9f), new Color(0.62f, 0.68f, 0.8f), night));
@@ -262,7 +279,7 @@ namespace OpenZ
                 Shader.SetGlobalVector(IdWind, new Vector4(1.2f, 0, 0.6f, 0));             // slow drift over the canal
                 Shader.SetGlobalFloat(IdSun, 1.0f); Shader.SetGlobalFloat(IdG, 0.4f);
                 float mystery = Mathf.Max(night, golden * 0.35f + blue * 0.7f);
-                                                                                                                                             
+                // old 0.14 to 0.4 is the banned milky wash). Wind-scrolled FBM patches (~45 m) with clear gaps; ~5.5 m deep over the canal /
                 // old 0.14 to 0.4 is the banned milky wash). Wind-scrolled FBM patches (~45 m) with clear gaps; ~5.5 m deep over the canal /
                 // harbour with a soft falloff from the water (mask G), thin (1.6 m, 0.35x) over the car park and streets; lit by the moon
                 // in-scatter and the FogLampSource lamps; capped by _MinTransmittance. Same night / dawn curve as before: no pop.
@@ -394,7 +411,7 @@ namespace OpenZ
             if (sand)
             {
                 if (rts) sand.transform.position = rts.focus + Vector3.up * 0.4f;
-                var em = sand.emission; em.rateOverTime = 60 * strength;                                     
+                var em = sand.emission; em.rateOverTime = 60 * strength;
             }
             var storm = ZGame.I ? ZGame.I.World?.DustStorm : null;
             for (int i = 0; i < devils.Count; i++)

@@ -3,12 +3,12 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                            
-                                                                                                                                
-                                                                                                                      
-                                                                                    
-                  
+    /// <summary>
+    /// Z turns 30 (1996-2026): the "30TH ANNIVERSARY · OPEN-SOURCE 3D REMAKE" badge under the OPENZ logo and on the loading
+    /// screen. Kit style: gold stencil capitals (Inter Tight, wide tracking) between two thin gold rules, a small gold "30" tab
+    /// in front, and a soft shine that sweeps across the letters every few seconds (masked to the glyphs, so the dark
+    /// background never flashes). Reduced motion (OzMotion.Reduced) keeps it still.
+    /// </summary>
     public sealed class OzAnniversaryBadge : MonoBehaviour
     {
         public const string Line = "30TH ANNIVERSARY  ·  3D TRIBUTE REMAKE";               // bundle_main_I H15 (was OPEN-SOURCE 3D REMAKE)
@@ -17,7 +17,7 @@ namespace OpenZ
         RectTransform shine; float width, period = 6.5f, t0;
         CanvasGroup cg;
 
-                                                                                                                                       
+        /// <summary>Builds the badge at (x, y) in kit units (top-left anchored like Hud.Label). size = cap size of the line.</summary>
         public static OzAnniversaryBadge Build(Transform parent, float x, float y, float size = 13f)
         {
             var root = Hud.Node("Anniversary30", parent);
@@ -27,7 +27,7 @@ namespace OpenZ
             float w = tabW + gap + lineW;
             root.Place(new OzRect(x, y, w, h));
 
-                                                                               
+            // the "30" tab: a gold chamfer-less plate with dark stencil digits
             var tab = Hud.Img(root, "Tab", Gold); tab.rectTransform.Place(new OzRect(0, h * 0.14f, tabW, h * 0.72f));
             Hud.Label(tab.transform, "N", "30", size * 1.3f, new Color32(20, 18, 14, 255), 0.06f, OzStyle.Plain).At(tabW * 0.5f, h * 0.36f, OzH.C, true, tabW);
             // thin rules above and below the line (the stencil plate look)

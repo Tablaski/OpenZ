@@ -1,4 +1,4 @@
-                                                                                                                                  
+// OpenZ (GPL-3.0)
 // The Unit editor's Arctic floor, the part that stands in the scene: level 10's snow ground over the playground's 320 x 200 m field.
 using System.Text;
 using UnityEngine;
@@ -6,27 +6,27 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                            
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                                       
-                                                                                                                                      
-                                                                                                                              
-                                                                                                                               
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                       
-                                                                                                                                         
-                                                                             
-                                                                                                                                     
-                                                                                   
-               
-                                                                                                                                        
-                  
+    /// <summary>
+    /// One per Unit editor visit (View/OzUeFloor.cs Init adds it beside the code-drawn floor). While the background is Arctic:
+    /// <list type="bullet">
+    /// <item><b>The ground</b>: 16 x 10 pieces of one dense flat mesh (21 m, one point every 35 cm, as level 10's map ground) over the
+    /// field + 5 to 8 m, and one large frame round them (far past every view, 2 cm lower, lapping 0.5 m under the pieces), all with
+    /// level 10's snow shader in its map role (material Resources/OpenZ/UnitEditor/M_UeArcticSnow.mat). The code-drawn floor quad is not
+    /// drawn meanwhile (it comes back with every other background, and stays if the snow material cannot load).</item>
+    /// <item><b>The trails</b>: one OzL10Trails (level 10's trail picture) laid over the pieces' rectangle; TrackMarks feeds it as on
+    /// level 10. SNOW COVER: DEEP = level 10's deep snow (the depth picture white), PACKED = its packed snow (black: x 0.15),
+    /// OFF = the picture is kept but not shown (flat snow, TrackMarks' dark ribbons, as level 10 with OzL10Trails.On off): kit
+    /// ue16_arctic_backdrop_fix1, so switching the row never loses a trail; only CLEAR FIELD and another background wipe them.</item>
+    /// <item><b>Blasts</b>: every blast on the floor (FxManager.Exploded, level 10's own listener rule; the test explosions through
+    /// OzUeArctic.ScorchOnSnow / BlastOnSnow) presses level 10's ragged hollow into the trail picture; a scorch that is not a blast
+    /// (a burning hull's stain, a laser miss) leaves only level 10's soft mark (kit ue16_arctic_backdrop_fix1).</item>
+    /// <item><b>Floor lines</b> (the popover's option; off by default on this floor): a thin 1 / 10 / 50 m grid in Snow field's ink over
+    /// the field (Resources/OpenZ/UnitEditor/OzUeArcticLines.shader).</item>
+    /// <item><b>Snowfall</b>: level 10's two flake layers (its materials, its mesh builder, its calm-weather numbers: light snowfall
+    /// 0.55, wind 2 m/s, fall 0.8 m/s) and its wind bed at the calm volume.</item>
+    /// </list>
+    /// Leaving the background or the editor: everything is taken down, level 10's trail rectangle and the weather globals are put back.
+    /// </summary>
     [DefaultExecutionOrder(-25)]
     public sealed class OzUeArcticFloor : MonoBehaviour
     {
@@ -38,8 +38,8 @@ namespace OpenZ
         public const float ChunkM = 21f, CellM = ChunkM / ChunkCells;
         /// <summary>The frame round the pieces: 2 cm lower, lapping 0.5 m under them (no crack at the joint).</summary>
         public const float FrameDrop = 0.02f, FrameLap = 0.5f, LinesLift = 0.03f;
-                                                                                                                                         
-                                                                                                                                        
+
+        // bake_relief.py) over ONE rectangle 640 x 400 m centred on the field, read through level 10's snow shader's own inputs, set on
         // this floor's runtime material copy only (Shaders/OzL10Snow.shader unchanged; level 10 untouched):
         //   _GroundPaint by _EnvRect  the albedo (1 = the white snow as before; roads about x 0.93, patches about x 0.95 (slightly
         //                             warm), in level 10's packed hue measured in its own ground paint; the drifts' soft blue shade);
@@ -53,8 +53,8 @@ namespace OpenZ
         // snow marks, scorch decals and track ribbons as before); only on a berm's crest a unit stands up to 8 cm sunk in.
         public const string PaintRes = "OpenZ/UnitEditor/T_UeArcticPaint", DepthRes = "OpenZ/UnitEditor/T_UeArcticDepth", ReliefRes = "OpenZ/UnitEditor/T_UeArcticRelief";
         public const float RX0 = -160f, RZ0 = -300f, RW = 640f, RD = 400f;
-                                                                                                                                         
-                                                                                             
+        /// <summary>The Play check's spot (kit _work\bake_numbers.json): a big patch beside the road; a Bizon drives north from the deep
+        /// snow south of it over the patch and the road into the deep snow beyond.</summary>
         public static readonly Vector3 ReliefLook = new Vector3(150f, 0f, -123.17f), ReliefDriveFrom = new Vector3(150f, 0f, -157.17f), ReliefDriveTo = new Vector3(150f, 0f, -99.17f);
         /// <summary>Checks: the relief is on the floor now; its state in words; times put on / taken off.</summary>
         public static bool ReliefShown { get; private set; }
@@ -144,8 +144,8 @@ namespace OpenZ
                 {
                     Shader.SetGlobalTexture(IdTrail, rt);
                     Shader.SetGlobalVector(IdRect, new Vector4(X0, Z0, 1f / W, 1f / D));
-                                                                                                                                             
-                                                                                                                                        
+                    // kit ue16_arctic_backdrop_fix1: SNOW COVER OFF keeps the picture and only stops the ground reading it (z 0 = flat snow,
+                    // level 10's own "picture not live" state); DEEP / PACKED read it again, with every trail made before and meanwhile
                     Shader.SetGlobalVector(IdTx, OzUeArctic.TrailsHidden ? Vector4.zero : new Vector4(1f / rt.width, 1f / rt.height, 1f, 0f));
                 }
             }

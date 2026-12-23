@@ -3,30 +3,30 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                     
-                            
-                                                                                                                                                  
-                                                                                                                                                  
-                                                                                                          
-                                                                                                                                                  
-                                                                                                                                                 
-                  
-                                                                                                                                                  
-                                                                                                         
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                         
-                                                                                                                                                   
-                                                                                               
-               
-                                                                                                                                              
-                                                
-                  
+
+
+    /// <summary>
+    /// The Unit editor's BOX: the holo obstacle's rule (<see cref="PlaceObstacle"/>, the harbour-wreck rule DV39) on a
+    /// <see cref="BoxTiles"/> x <see cref="BoxTiles"/> tile footprint, plus a stack LEVEL (whole numbers, no float, no random draw):
+    /// <list type="bullet">
+    /// <item><see cref="PlaceBox"/>: a box dropped where boxes stand goes on top of the highest standing box its footprint overlaps (level = that
+    /// box's + 1; 0 on the floor), at most <see cref="BoxLevels"/> high. The footprint tiles no standing box covers must be free floor as for the
+    /// obstacle (an overhang, brick style, is allowed: the box rests on the highest box under it).</item>
+    /// <item>Every box is a neutral map item of <see cref="WreckType"/>, a destroyable impassable with its whole footprint impassable: units path
+    /// round a stack as round the obstacle, only explosives attack it, any splash of its level hurts it, EngageBarrierBetween stops shots across
+    /// it.</item>
+    /// <item>A blast hurts the boxes of ONE level (<see cref="BoxBlastOff"/>, hook in ProcessMissileDamage): the level of the box it was aimed at
+    /// (that box's last level when it is gone), else the floor level 0. The NUKE hurts every box.</item>
+    /// <item>A box destroyed or taken out: in the same tick every box above settles under gravity, lowest first (<see cref="BoxSettle"/>, hook at
+    /// the end of Tick; the Unit editor's Delete calls it at once, also while paused): its new level = 1 + the highest settled box its footprint
+    /// overlaps, else 0. The fall is instant in the rules: nothing can stand under a box (its tiles stay closed for the whole stack), so no rule
+    /// depends on the fall's time; the view draws it with gravity (View/OzUeObstacleView.Box.cs).</item>
+    /// <item>Tiles: a box that died this tick opens its tiles in the settle (not one tick later in DeleteObject) and every box left closes its own
+    /// again in the same call, so a tile under a standing box is never open for a tick.</item>
+    /// </list>
+    /// Never called in a level: every hook returns at its first line while no box was ever placed in this world (no table, no field written).
+    /// Pure C# like the rest of the Sim folder.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>The box's footprint side in tiles (2 = 4 m), the most levels of a stack, the default hit points (the obstacle's).</summary>
@@ -62,9 +62,9 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                                         
-                                                                                                                                   
-                                                               
+        /// <summary>Can a box stand with its top-left tile at (tx, ty), and on which level? why (when not): "edge", "high" (the stack is
+        /// <see cref="BoxLevels"/> high), and for a footprint tile no box covers: "ground", "obstacle", "flag", "empty", "unit" as
+        /// <see cref="ObstacleSpotFree"/> says them.</summary>
         public bool BoxSpotFree(int tx, int ty, out int level, out string why)
         {
             level = 0; why = null; const int n = BoxTiles;
@@ -95,9 +95,9 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                        
+        /// <summary>The playground's BOX: made as <see cref="PlaceObstacle"/> makes the obstacle (a neutral map item of <see cref="WreckType"/>,
+        /// <see cref="BoxTiles"/> x <see cref="BoxTiles"/> tiles, hp hit points, a destroyable impassable over its whole footprint) on the level
+        /// <see cref="BoxSpotFree"/> gives. Null (why = its word) when it cannot stand there.</summary>
         public ZObject PlaceBox(int tx, int ty, int hp, out int level, out string why)
         {
             if (!BoxSpotFree(tx, ty, out level, out why)) return null;

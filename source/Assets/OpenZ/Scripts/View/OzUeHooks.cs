@@ -23,7 +23,7 @@ namespace OpenZ
         public static bool Active => OzUnitEditor.Active;
 
         static readonly HashSet<object> typingOwners = new HashSet<object>(), modalOwners = new HashSet<object>();
-                                                                                                                                             
+        /// <summary></summary>
         public static bool Typing => Active && typingOwners.Count > 0;
         public static void SetTyping(object owner, bool on)
         {
@@ -32,7 +32,7 @@ namespace OpenZ
             if (on) typingOwners.Add(owner); else typingOwners.Remove(owner);
             if (was != typingOwners.Count > 0) Debug.Log($"{OzUnitEditor.Tag} typing {(typingOwners.Count > 0 ? "on: the game keys are silent" : "off")}");
         }
-                                                                                                                                                 
+        /// <summary></summary>
         public static bool AnyModal => Active && modalOwners.Count > 0;
         public static void SetModal(object owner, bool open)
         {
@@ -41,9 +41,9 @@ namespace OpenZ
             if (open) modalOwners.Add(owner); else modalOwners.Remove(owner);
             if (was != modalOwners.Count > 0) Debug.Log($"{OzUnitEditor.Tag} dialog {(modalOwners.Count > 0 ? "open: the field takes no input" : "closed")}");
         }
-                                                                                                                                       
+        /// <summary></summary>
         public static bool RightDragged;
-                                                                                                                                         
+        /// <summary>The frame a right release picked a unit while nothing was picked (OzUeField): that release gives no order.</summary>
         internal static int RightPickFrame = -1;
 
         /// <summary>D13: the game actions that clash with the editor's keys or mean nothing in the playground (one place: OzBindings.Control).
@@ -76,15 +76,15 @@ namespace OpenZ
         public static bool NoCheatPanel => Active || OzUnitEditor.IsPlayground(SceneManager.GetActiveScene());
         /// <summary>View/Zod/ZodBriefing.cs Install: Commander Zod's cameo (briefing, transmissions, idle barbs) never comes to the playground.</summary>
         public static bool NoCameo(Scene s) => OzUnitEditor.IsPlayground(s);
-                                                                                                                                           
-                                                                                  
+        /// <summary>View/AudioDirector.cs AnnounceImpl: the announcer is silent in the playground (no "game paused" on Space, no territory
+        /// lines for one side); unit voices and every world sound stay.</summary>
         public static bool MuteAnnouncer => Active;
         /// <summary>View/AudioDirector.cs SwitchMusic (Q11): the playground plays the main menu's music playlist, never the level's calm /
         /// battle music (OzUnitEditor switches this scene's MusicCore off, so the director's own music voices play it).</summary>
         public static bool MenuMusic => Active;
         /// <summary>UI/OpenZPauseMenu.cs: Esc belongs to the editor (its close chain); the pause menu never opens there (D13, Q9).</summary>
         public static bool EscTaken => Active;
-                                                                                                                                                
+        /// <summary>UI/OpenZCursors.cs Decide: the cursor's team = the team of the first live picked unit (both teams can be picked).</summary>
         public static Team CursorTeam(OpenZHud hud)
         {
             var me = hud != null ? hud.Player : Team.Red;
@@ -97,9 +97,9 @@ namespace OpenZ
             }
             return me;
         }
-                                                                                                                                            
+        /// <summary>UI/OpenZHud.cs CanExit: in the playground a picked carrier of either team lets its crew out on EXIT CREW (E).</summary>
         public static bool BothTeams(Team t) => Active && t != Team.Neutral;
-                                                                                                                                  
+        /// <summary>UI/OpenZUnitOverlay.cs BracketColor: the selection brackets in each unit's team colour (spec E209).</summary>
         public static bool TeamBrackets => Active;
         /// <summary>View/CombatView.cs: a dying wreck-type object that is a playground obstacle breaks as a hologram (no stone burst).
         /// True = handled.</summary>
@@ -114,10 +114,10 @@ namespace OpenZ
             var k = UnityEngine.InputSystem.Keyboard.current;
             return k != null && k.ctrlKey.isPressed ? OzUePlatformViews.Under(mp) : null;
         }
-                                                                                                                                                   
+        /// <summary>View/PlayerInput.cs `over`: no order this frame (a right drag panned the view, or this right release picked a unit).</summary>
         public static bool OrdersHeld => Active && (RightDragged || RightPickFrame == Time.frameCount);
-                                                                                                                                              
-                                                      
+        /// <summary>View/PlayerInput.cs BuildWaypoint: a plain right-click on the obstacle = a move toward it (Ctrl + right-click attacks it;
+        /// OzUeField shows the hint toast).</summary>
         public static bool PlainObstacleClick(ZObject target, bool ctrl) => Active && !ctrl && OzUePlayground.IsObstacle(target);
         /// <summary>View/TrackMarks.cs Ensure and View/CraterField.cs OnBlast (D19): the ground dressing made for a terrain (track prints,
         /// dust trails, sand craters) is not laid on the playground's code-drawn floor.</summary>
@@ -129,7 +129,7 @@ namespace OpenZ
         /// its deep tone on a light floor (RED_DEEP / BLUE_DEEP / NEUTRAL_DEEP, by the SHOWN colour), not the light RED_HI / BLUE_HI.</summary>
         public static Color DeepMark(Team t) => (t = TeamColors.Shown(t)) == Team.Red ? OzUi.RedDeep : t == Team.Blue ? OzUi.BlueDeep : OzUi.NeutralDeep;
 
-                                                                                                                    
+        /// <summary>OzUnitEditor.OnDestroy: nothing is left typing, modal or dragged for a later session.</summary>
         internal static void Reset()
         {
             typingOwners.Clear(); modalOwners.Clear(); RightDragged = false; RightPickFrame = -1;

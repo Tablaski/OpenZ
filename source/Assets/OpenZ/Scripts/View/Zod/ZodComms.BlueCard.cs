@@ -1,19 +1,19 @@
-                                                                                                                                                   
+// OpenZ (GPL-3.0) - version 1.2, owner item 48: the comms window as the blue side's channel card (View/Zod/ZodComms.cs, ZodBriefing.BlueComms.cs).
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                             
-                                                                                                                                          
-                         
-                  
+
+    /// <summary>
+    /// box is ticked, the commander's strip shows the blue side's channel instead of Commander Zod. It is the same comms window (plate,
+    /// header band, well, scanlines, sheen, brackets, the opening static, the scan band reveal and the CRT-off fold) with the eyebrow
+    /// <see cref="BlueEyebrow"/>, no feed: in the well the game's NO SIGNAL card (the unit portrait's card without its SELECT A UNIT line)
+    /// under a light steady static, the live dot dim in the blue side's colour; beside it the speaker <see cref="BlueSpeaker"/> in the blue
+    /// side's text colour and <see cref="BlueLine"/>. No portrait, name or voice of the commander. Opened by
+    /// <see cref="OpenBlueCard"/>, closed by <see cref="Close"/> as any transmission; the next <see cref="Open"/> builds the window again
+    /// without the card.
+    /// </summary>
     public sealed partial class ZodComms
     {
         public const string BlueEyebrow = "COMMS · BLUE", BlueChannel = "CH 02", BlueSpeaker = "BLUE COMMAND";
@@ -21,7 +21,7 @@ namespace OpenZ
         RectTransform blueRoot; bool blueOn;
         static Sprite blueCardSprite; static bool blueCardFailed;
 
-                                                                                                                                             
+        /// <summary>The blue channel's card is up (opening or open) in the window as it is now (a later Open builds a new window).</summary>
         public bool BlueCard => blueOn && CardInWindow && (state == State.Opening || state == State.Open);
         bool CardInWindow => blueRoot && win && blueRoot.IsChildOf(win);
         /// <summary>Checks: what the window's speaker and eyebrow read now.</summary>

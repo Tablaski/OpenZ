@@ -60,7 +60,7 @@ namespace OpenZ
             }
             else if (s < StampCut)
             {
-                                                                              
+
                 float u = U(WindCut, StampCut, s);
                 var eye = Vector3.Lerp(new Vector3(12.3f, 1.36f, -94.2f), new Vector3(13.4f, 1.22f, -94.9f), u);
                 Vector3 ray = Quaternion.Euler(-2.85f, 166f - 17f*u, 0) * Vector3.forward;

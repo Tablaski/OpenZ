@@ -3,25 +3,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                             
-                                         
-                            
-                                                                                                                                            
-                                                                                                                                      
-                                                                  
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                          
-                                                                       
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                   
-                                                                    
-                                                                                                                                      
-                                                                                                                                               
-               
-                  
+    /// <summary>
+    /// K436, the kickflip as a real manoeuvre (the view's side; the rules: DV129, Sim/ZWorld.ShuttleKick.cs; the plain part:
+    /// View/OzShuttleKickflip.Evade.cs).
+    /// <list type="bullet">
+    /// <item>THE DOUBLE CLICK'S FLIP asks the rules on the frame it pops (ZWorld.ShuttleKickOrder): the rules' window opens with it, so the
+    /// ship dashes forward through the roll (the spiral), is a harder target, and no second flip can start. The steady test also asks
+    /// the rules first (the way for the dash, no flip on).</item>
+    /// <item>THE SHIP'S OWN FLIP: when the rules start the evasive self-flip, the same flip pops here at once (the same curve, arc,
+    /// trails and sounds; off screen nothing is heard or seen). On screen AND selected, the pilot says one of the evasive lines
+    /// (vo_shuttle_evade: "Buckle up!", "It's gonna hurt!", ...), never over another voice line (the robot channel's own gap, the shuttle
+    /// lines' wait for Rachel, and not while any voice speaks).</item>
+    /// <item>THE FRAME: the selection frame, the health bar and the name chip stay the level hull's (never turned with the roll) and move
+    /// with the drawn hull's middle through the arc (its offset from the level ship: the rise, the swing, the lead), so the hull never
+    /// leaves its frame and the frame never jumps or changes size. The route line starts there too (it used to start at the rolled
+    /// root, which circled the hull's middle with the roll).</item>
+    /// <item>THE WHOOSH IN THE MIX: under the long whoosh the music and the ambience bed step back 6 dB and the combat buses 3 dB for
+    /// 2 s (the flip's rows also carry on the broad distance curve: AudioDirector.K436.cs); the roll's swish plays at the fastest turn.</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzPlayableShuttle
     {
         /// <summary>K436 knobs: the mix under the whoosh (dB, s), the roll's swish at the fastest turn, the frame following the drawn
@@ -32,8 +32,8 @@ namespace OpenZ
 
         /// <summary>K436: the drawn hull's middle minus the level hull's middle in the last drawn frame (world; 0 when not flipping).</summary>
         public Vector3 KickFrameOffset { get; private set; }
-                                                                                                                                            
-                                                                                                                                                     
+        /// <summary>K436 proof counts: the rules accepted / refused the double click's flip, the ship's own flips started here, the evasive
+        /// lines said, skipped (not selected, off screen, a voice speaking, no row), the largest frame offset (m), the last skip's reason.</summary>
         public int KickSimOrders { get; private set; }
         public int KickSimRefused { get; private set; }
         public int KickSelfFlips { get; private set; }

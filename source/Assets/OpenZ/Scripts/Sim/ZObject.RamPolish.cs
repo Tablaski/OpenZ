@@ -2,52 +2,52 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                               
-                                                                                                   
-                            
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                     
-                                                                                                                                            
-                                                                                       
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                              
-                                                           
-                                                                                                                       
-                                                                                                                                          
-                                                                                                                               
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                      
-               
-                                                                                                                                                     
-                                                                                                                           
-                  
+
+    /// <summary>
+    /// OpenZ 1.5 deviation DV188 "the ram polish" (kit ram_polish, on top of DV182 the Mammoth ram, DV183 the Bizon crush, DV185 the ram duel,
+    /// <list type="bullet">
+    /// <item>FIRE (both big tanks): from the start of a ram / crush until its target is dead the big tank never fires at THAT target (its gun,
+    /// its second barrel, its hatch driver): the target is dropped at once and the next valid enemy in range is engaged in the same tick (Zod's
+    /// own passive pick, the ram target left out); none = it holds its fire. A shell already in flight lands as it was fired.</item>
+    /// <item>THE DOOMED (both): a vehicle whose fate is sealed (rammed / crushed) attacks nothing any more (CanAttackObject false for every
+    /// target) on top of DV182's hold, which already skips its whole fire step.</item>
+    /// <item>DRAWN CONTACT (both): the impact is the touch of the DRAWN hulls, not of the spacing circles: the centre distance against the big
+    /// tank's drawn front reach plus the target's drawn half extent along the line between them (oriented boxes of the game models, measured
+    /// from Resources/OpenZ/VehicleLights/vehicle_lights.json, whole px, the headings as whole numbers x 1024). A target that has never moved
+    /// (no heading known) keeps its spacing radius.</item>
+    /// <item>PUSH (Mammoth): after the contact the Mammoth drives on <see cref="RamPushPx"/> px along the ram (at most
+    /// <see cref="RamPushMaxTicks"/> ticks), shoving the held target (the view moves its drawn hull with the spikes); then the heave tick
+    /// (<see cref="RamHeaveTick"/>): the flip, and the kill <see cref="RamFlipTicks"/> ticks later (after the landing).</item>
+    /// <item>SWEEP (Mammoth): enemy robots of the Mammoth (never its own team, never neutral) behind the target inside the band the pushed and
+    /// rolling hull covers are squashed like a run-over (DV65's death: Squashed, the kill the Mammoth's) at the tick the hull's far edge reaches
+    /// them: during the push its far face + the advance; in the roll its far face + the push + <see cref="RamRollPx"/> x the flight's part
+    /// (the view's flight is 72 % of the flip). Robots beside the band, in front of the target or in a building are untouched.</item>
+    /// </list>
+    /// Deterministic: whole numbers only (px, x 1024 headings, ticks), object order, no random draw. Switch <see cref="ZWorld.RamPolishDeviation"/>:
+    /// View/ZGame.cs on at every start (off in 'Zod exact'), headless default off; off: not one field of any unit changes.
+    /// </summary>
     public partial class ZObject
     {
-                                                                                                                                                   
-                                                                                                                    
+        /// <summary>The push after the contact (px; 5 px = 0.63 m), its longest time (0.7 s). 1.5 rework 14i: no longer used for the distance (the
+        /// lift is <see cref="RamLiftPxOf"/>); the longest lift is <see cref="RamPushMaxTicks"/> (1.5 s).</summary>
         public const int RamPushPx = 5, RamPushMaxTicks = 150;
-                                                                                                                                                     
+        /// <summary>The roll's share of the flip (1.5 rework 14i: the view's fall over onto its roof is about 55 % of the flip; was 72 %).</summary>
         public const int RamRollFlightPct = 55;
-                                                                                                                                                  
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                              
-                                                                                                                                
-                                                                                                                            
+        /// <summary>
+        /// the LIFT. From the drawn contact the Mammoth drives on under the near side of the target (its low wedge front lifts that side while the
+        /// target pivots on its far track, then its glacis pushes the lifted hull on over: the view) for the target's drawn length along the ram
+        /// + <see cref="RamLiftOverPx"/> (<see cref="RamLiftMinPx"/>..<see cref="RamLiftMaxPx"/>; measured on the drawn wedge in the Unit editor:
+        /// the tipping point comes after about that advance): there the target passes its tipping point (the heave). Its speed eases from the
+        /// boost down to <see cref="RamTipSpeedPx"/> px/s at the tip (linear in the distance left), then it brakes to a stop at
+        /// <see cref="RamStopAccelPx"/> px/s2 (never below its plain speed, then it stands as any unit arriving).</summary>
         public const int RamLiftOverPx = -2, RamLiftMinPx = 16, RamLiftMaxPx = 48, RamTipSpeedPx = 40, RamStopAccelPx = 96;
-                                                                                                                                 
+        /// <summary>1.5 rework 14i: the stop after the tip: (RamTipSpeedPx)^2 / (2 x RamStopAccelPx), rounded up (px).</summary>
         public const int RamStopPx = (RamTipSpeedPx * RamTipSpeedPx + 2 * RamStopAccelPx - 1) / (2 * RamStopAccelPx);
 
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                           
+
+        /// <summary>The drawn hulls (px at 8 px per m), the front reach, the rear reach and the half width. 1.5 rework 14i: measured on the game's
+        /// drawn hulls (mesh vertices of the hull and tracks, the turret and the barrels left out, along the rules' heading, Unit editor 10 Nov:
+        /// the drawn hulls met). The Mammoth's front is its low wedge where it meets a hull (3.41 m at 0.25-0.5 m height; 3.48 m at the ground).</summary>
         public static void RamDrawnBox(string type, out int front, out int rear, out int halfW)
         {
             switch (type)
@@ -66,7 +66,7 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                                   
+        /// <summary>1.5 rework 14i: the drawn height (px, the turret included, the barrels left out; same probe), for the roll's travel.</summary>
         public static int RamDrawnHeight(string type)
         {
             switch (type)
@@ -77,8 +77,8 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                     
-                                                  
+        /// <summary>1.5 rework 14i: the lift for target t along the unit direction (ux, uy) x 1024: its drawn length along the ram +
+        /// RamLiftOverPx, clamped (px).</summary>
         public static int RamLiftPxOf(ZObject t, int ux, int uy)
         {
             int w = RamDrawnExtent(t, ux, uy, true) + RamDrawnExtent(t, -ux, -uy, true) + RamLiftOverPx;
@@ -121,7 +121,7 @@ namespace OpenZ.Sim
         public bool RamFireBarred(ZObject o) =>
             ZWorld.RamPolishDeviation && o != null && Kind == ZKind.Vehicle && (RamDoomBy >= 0 || (ram != null && ram.targetId == o.Id) || o.RamDoomBy == Id);
 
-                                                                                                                                             
+        /// <summary>ProcessServer, before the passive check: a barred target is dropped and the next one picked in this same tick.</summary>
         void RamFireDrop(double time)
         {
             if (!ZWorld.RamPolishDeviation || AttackObject == null || !RamFireBarred(AttackObject)) { RamFightStep(); return; }   // 1.5 DV196 (kit mammoth_ram_fight_n26c): a Mammoth in a ram keeps a target in range (Sim/ZObject.RamFight.cs)
@@ -131,14 +131,14 @@ namespace OpenZ.Sim
             RamFightStep();   // 1.5 DV196 (kit mammoth_ram_fight_n26c): the next enemy in range at once
         }
 
-                                                                                                                                                
+        // ------------------------------------------------------------------ push (1.5 rework 14i: the lift under the near side, then the stop)
         int rpOn, rpTarget = -1, rpFromX, rpFromY, rpDirX, rpDirY, rpHeld, rpLift; long rpStart;
         /// <summary>The Mammoth pushes now (its ram's target on its wedge: rpOn 1 = the lift, 2 = the stop after the tip).</summary>
         public bool RamPushing => rpOn != 0 && ram != null && ram.targetId == rpTarget;
 
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                                        
+        /// <summary>The rammed vehicle (set by DV188): the tick the flip starts (-1 = still lifted / not rammed), the push done (px: 1.5 rework
+        /// 14i always 0, the hull is never shoved, it pivots on its far track), the roll (px), the ram's direction x 1024 and its centre at the
+        /// contact, its drawn half extents ahead / across; 1.5 rework 14i: the planned lift (px) and the Mammoth's advance at the heave (px).</summary>
         public long RamHeaveTick = -1;
         public int RamPushDone, RamRollPx, RamSweepDirX, RamSweepDirY, RamSweepOx, RamSweepOy, RamSweepAhead, RamSweepAcross, RamSweepBy = -1, RamLiftPlan, RamLiftDone;
         public Team RamSweepTeam;
@@ -164,9 +164,9 @@ namespace OpenZ.Sim
         /// <summary>The Mammoth's advance along the ram since the contact (whole px).</summary>
         long RamPushAdvance() => ((long)(CenterX - rpFromX) * rpDirX + (long)(CenterY - rpFromY) * rpDirY) / 1024;
 
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                
+        /// <summary>1.5 rework 14i, RamHurry: the speed cap now (px/s; negative = none): the lift eases from the boost to RamTipSpeedPx at the
+        /// tip (linear in the distance left), the stop after it brakes at RamStopAccelPx; the Bizon's drive over a crushed target brakes toward
+        /// its end (Sim/ZObject.CrushRollOff.cs). Whole-number distances; Math.Sqrt is exact in IEEE (deterministic).</summary>
         double RamBrakeCap()
         {
             if (rpOn == 1 && rpLift > 0)
@@ -204,8 +204,8 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                                           
-                                               
+        /// <summary>1.5 rework 14i: the tipping point: the flip's fall starts now and the kill RamFlipTicks later (after the landing); the
+        /// Mammoth brakes to a stop.</summary>
         void RamHeave(ZObject t, long now, long adv)
         {
             if (rpOn != 1) return;
@@ -217,8 +217,8 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                         
-                                                                        
+        /// <summary>1.5 rework 14i: RamEnd / RamOrdered / RamDoomStop: a lift still running ends here (its target heaves now, never left
+        /// hanging on the wedge); the brake state is cleared.</summary>
         void RamPushClear()
         {
             if (rpOn == 0) return;

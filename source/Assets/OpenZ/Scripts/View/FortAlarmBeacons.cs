@@ -5,40 +5,38 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                               
-                                                                                  
-                            
-                                                                                                                                      
-                                                                                                                                
-                                                                                                                                  
-                                                                                                  
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                  
-                                                                                          
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                   
-                                                                                             
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                      
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                   
-                                                               
-               
-                                                                                              
-                  
+
+
+    /// <summary>
+    /// View only, the Sim is never read for anything but state and never written.
+    /// Auto-boots in every level scene (ZGame), like NightLights / VehicleLights.
+    /// <list type="bullet">
+    /// <item><b>Where</b>: 4 small chunky toy beacons on OUR fort only (the player's fort, like the klaxon; never on the enemy fort):
+    /// two on the front parapet walkway flanking the gate (fort-local x +-3.6, z 5.70) and two at the front corners on the side
+    /// walkways just behind the front towers (x +-6.75, z 1.60), all on the 7.045 m deck. Measured on the live FortBase (fort_v2:
+    /// their gunners' ledge, the searchlight brackets, the gate / side floods and the defenders' roof nests. Seated at run time on
+    /// TowerMounts.FortSurface (2 cm sunk: never floating, never co-planar); the measured height is the fallback. Fort palette: a
+    /// cream foot like the fort walls, gunmetal collar and cap, a glossy red dome.</item>
+    /// <item><b>When</b>: ON the frame AudioDirector starts the klaxon (AlarmStarts: StartLoop "fortalarm", its ALARM START line);
+    /// on while AudioDirector.FortDanger (Zod danger level FORT, debounced like the music) or the klaxon still sounds. Within the same
+    /// attack (the klaxon's own AlarmCalm re-arm window) a new FORT danger lights them again without a new klaxon. When the attack
+    /// ends the reflectors spin slower and slower and the light fades out over fadeTime (2 s), then off. Never stuck on: game over
+    /// (ZWorld.GameOver: a victory inside the klaxon burst too) = the same 2 s spin-down at once and never on again (AudioDirector
+    /// OnGameOver also stops the klaxon); our fort destroyed or hidden = off at once.</item>
+    /// <item><b>Light</b>: per beacon a rotating reflector = one real red spot light (no shadows) offered to the night package's
+    /// budget through NightBudgetShare (the same cap, heat and frame-time scaling as every night light; without the night package a
+    /// small own budget), a faint haze cone at night, the dome flashing each time the reflector faces the camera (lit red dome +
+    /// additive bulb + small halo, HDR kept low: no bloom blobs), and a soft red NightPool glow on the nearby walls and deck (no
+    /// real light). Readable by day (the dome flash) and at night (+ the sweeping red spot on walls and sand).</item>
+    /// <item><b>Sound</b> (every visible change has one): ON with the klaxon (bld_fort_alarm), in sync with it; a relight within the
+    /// same attack without a new klaxon = a quiet relay clunk (ngt_searchlight_on, pitched up); the spin-down (attack over or game
+    /// over) = the quiet radar spin-down whine (bld_radar_dish_stop, sd_radar_spindown 2.4 s: it runs down with the reflectors; the
+    /// klaxon burst is long over by then). Our fort destroyed = its own destruction sound. Every state change goes to OzSoundLog
+    /// under bld_fort_alarm (src FAB: BEACONS ON / SPIN DOWN / OFF, naming the sound it plays, next to AudioDirector's ALARM START /
+    /// STOP lines; never a PLAY line itself, so no sound counter changes), the sound's own AD PLAY line follows in the same frame,
+    /// and the Console gets "[OpenZ] FortAlarmBeacons".</item>
+    /// </list>
+    /// </summary>
     [DefaultExecutionOrder(85)]   // Update before NightLights (90) ticks the budget; LateUpdate after it (and VehicleLights' fallback budget, 80)
     public class FortAlarmBeacons : MonoBehaviour
     {
@@ -86,7 +84,7 @@ namespace OpenZ
         public float SpinDownAt { get; private set; } = -1f;
         public float OffAt { get; private set; } = -1f;
         public int TimesOn { get; private set; }
-                                                                                                                                            
+        /// <summary>lights_tail_v1 review fix: the game is over (ZWorld.GameOver): the beacons spun down and never come on again.</summary>
         public bool Over { get; private set; }
         public int RealLit { get; private set; }
         public int Count => beacons.Count;
@@ -220,8 +218,8 @@ namespace OpenZ
             if (!built && now >= nextBuild) { nextBuild = now + 1f; Build(); }
             int starts = AudioDirector.AlarmStarts; bool klaxonStart = starts != seenStarts; seenStarts = starts;
             var ad = AudioDirector.I;
-                                                                                                                                      
-                                                                                                                     
+            // lights_tail_v1 review fix: after the game over AudioDirector.UpdateMusic no longer runs (a klaxon started just before a
+            // victory was never stopped there): the game over alone ends the alarm, whatever the klaxon / danger say
             bool over = game.World != null && game.World.GameOver;
             if (over && !Over) { Over = true; armed = false; }
             bool danger = !over && AudioDirector.FortDanger, klaxon = !over && ad && ad.LoopActive("fortalarm");
@@ -238,14 +236,14 @@ namespace OpenZ
                            : "again (same attack: danger FORT again, the klaxon already sounded)";
                 State = Phase.On; OnAt = now; TimesOn++;
                 if (klaxonStart) Note($"BEACONS ON {beacons.Count} {why}");                                // the klaxon is the sound
-                else { Note($"BEACONS ON {beacons.Count} {why}, sound {relightSound}"); BeaconSound(relightSound, relightVol, relightPitch); }                                           
+                else { Note($"BEACONS ON {beacons.Count} {why}, sound {relightSound}"); BeaconSound(relightSound, relightVol, relightPitch); }   // review fix: a relight is never silent
             }
             else if (klaxonStart && State == Phase.On) Note("klaxon again (a much bigger wave): beacons already on");
             else if (!want && State == Phase.On && fortOk)
             {   // (our fort gone: OFF at once below, its destruction is the sound)
                 State = Phase.SpinDown; SpinDownAt = now; s0 = Spin; l0 = Level;
                 Note("BEACONS SPIN DOWN (" + (over ? "game over" : !armed ? "re-armed" : "attack over: danger " + (danger ? "FORT" : "left FORT") + ", klaxon " + (klaxon ? "on" : "off")) + $"), fade {fadeTime:F1} s, sound {spinDownSound}");
-                BeaconSound(spinDownSound, spinDownVol, 1f);                                                                                                                
+                BeaconSound(spinDownSound, spinDownVol, 1f);                                                // review fix: the spin-down whine runs down with the reflectors
             }
 
             if (!fortOk && State != Phase.Off) { State = Phase.Off; Level = Spin = 0f; OffAt = now; Note("BEACONS OFF at once (our fort destroyed / hidden)"); }
@@ -325,9 +323,9 @@ namespace OpenZ
             RealLit = lit;
         }
 
-                                                                                     
-                                                                                                                                        
-                                                                                                 
+        // ------------------------------------------------------------------ helpers
+        /// <summary>lights_tail_v1 review fix: the one-shot of a beacon change (relight / spin-down), at the middle of the first fort's
+        /// beacons; its AD PLAY (or DROP) line follows the FAB line in the same frame.</summary>
         void BeaconSound(string key, float vol, float pitch)
         {
             if (beacons.Count == 0 || string.IsNullOrEmpty(key)) return;

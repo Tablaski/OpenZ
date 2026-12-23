@@ -1,18 +1,18 @@
-                                                                                                                                       
-                                                                                                                                 
-                                                                                                                       
-                                                                                                                               
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                      
-                                                       
-                                                                                                                       
-                                                                                                                                   
-                                                                                                                                          
-                                                                                                               
-                                                                                                                                      
-                                                                                                                                    
+// OpenZ/UeHolo: the Unit editor's holographic obstacle (1.2 item 6, owner 6j; View/OzUeObstacleView.cs; design spec E211), a box drawn
+// as a clean hologram in the floor style's light colour (_HoloColor = its hi colour mixed 42 % toward #E6EFE9, set by the view):
+//   part 0 POOL   a faint light pool on the floor round it (radius 0.9 x the larger side, 10 % from 0.35 R to 0 at R);
+//   part 1 BODY   a dark body #050809 at 42 % over the box silhouette (front faces only: a convex box covers each pixel once);
+//   part 2 HIDDEN the faces turned away from the camera, faint (back 3.5 %, sides 5 %; the sides' 1 m grid 10 %), their edges faint 30 %;
+//   part 3 SEEN   the faces turned to the camera: the top lit 13 %, the front a vertical gradient 14 % (bottom) -> 4 % (top), a side 5 %;
+//                 a 1 m grid (front / top 22 %, sides 10 %); neon edges 1.4 px at 95 % with one 5 px soft added glow (16 %), the back
+//                 vertical edges of the sides faint; 3 px corner dots; a slow scan line (0.3 cycles / s) rising up the front face and
+//                 running over the top (45 %, 1.2 px).
+// "Front" = the side face that looks most at the camera (the nearest quarter turn), so a turned camera keeps the look.
+// Per obstacle (MaterialPropertyBlock): _BoxSize (w, h, d m), _BoxCentre (world, floor), _Hit (a hit flash, +12 % on the faces for
+// 0.18 s), _Alpha (the low-health flicker; the break-up fade), _Rise (the break-up: only the top outline, rising 2.5 m and growing 25 %),
+// _Seed (scan phase). Per material: _HoloColor, _HoloTime (the scan clock: it stops while the game is paused).
+// Mesh (the view builds it): uv0 = the face's own coordinates in metres (u along the face, v = the height on side faces); uv1 = (face
+// width m, face height m, face id: 0..3 the side faces +x -x +z -z, 4 the top, 5 the pool, 0). Premultiplied alpha, no depth write.
 Shader "OpenZ/UeHolo"
 {
     Properties

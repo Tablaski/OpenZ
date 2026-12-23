@@ -4,36 +4,36 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                              
-                                                                                                                                                
-                                                                                                               
-                                                                                                                                      
-                                                     
-                            
-                                                                                                                                           
-                                                                                                                                      
-                                                                                    
-                                                                                                                                       
-                                                                                                                                     
-                                                                                   
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                    
-                                     
-                                                                                                                                         
-                                                          
-                                                                                                                                          
-                                                                                                                                 
-               
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                 
-                  
+    /// <summary>
+    /// The playable shuttle's CRASH landing (rule DV118: the rules decide it and own its clock, ZObject.ShuttleRoughLanding /
+    /// ShuttleRoughSide / ShuttleTouchdownAt / ShuttleLevelStartAt / ShuttleLevelledAt; no hit points are lost, but the 1.3 BIG crash's, DV154:
+    /// ZObject.ShuttleBigCrash, its show on top of this one in View/OzPlayableShuttle.BigCrash.cs). View only.
+    /// A SCRIPTED pose on the rules' clock (the same picture at any frame rate and game speed; the twin tools/e_flight_twin.py of the
+    /// kit holds every number of it, line for line):
+    /// <list type="bullet">
+    /// <item>THE WAY DOWN: from 1.3 s before the contact it wobbles (4 degrees of roll at 2.4 Hz, eased in and out), Alan calls "Coming in
+    /// hot!" 1.0 s before the contact (a crash never says the landing line), and the last 0.5 s it drops fast (5 m/s at the contact),
+    /// leaning 14 degrees to the side the rules name, 3.5 degrees nose down.</item>
+    /// <item>THE SLAM (0 s): the low side's pads hit: the crash and the heavy metal sounds, sparks and a ring of dust at each pad, two
+    /// gouges in the ground, a few torn bits of plating, a camera kick; robots within 6 m of the hull flinch (a stagger within 3 m).
+    /// The low side REBOUNDS 0.32 m (on gravity) while the hull rolls over.</item>
+    /// <item>THE OTHER SIDE (0.33 s): its pads bang down while the first side is still up: a clank, sparks and a second puff.</item>
+    /// <item>THE SLUMP (0.51 s): the first side comes down again and its struts give 0.10 m; the hull slumps onto that side, its other
+    /// side lifting (a damped swing with one small overshoot), and it SLIDES 1.15 m along its flight (slewing 5 degrees) with the
+    /// scrape's sound, streaks of dust thrown out from under the scraping pads and a dark scrape mark 5-6 m long left in the ground
+    /// (it fades after 25 s).</item>
+    /// <item>AT REST (from about 0.7 s to the rules' levelling start, 2.4 s): crooked, 13.7 degrees, the high side's pads 0.85 m off the
+    /// ground, a thin smoke wisp from the low pod.</item>
+    /// <item>RIGHTED (2.4 -> 3.6 s, the rules' levelling): the levelling hydraulic and a servo; it rights itself and slides back onto the
+    /// rules' point and heading, exactly level at the rules' levelled moment (the ramp, EXIT and a take-off wait for it).</item>
+    /// </list>
+    /// OzShuttleTouchdown stays the state holder (its Active: the landed ring stays hidden, the older proof's checks; its statics and its
+    /// log are written here), its physics is no longer stepped. The dust comes through the ship's own downwash (OzShuttleDownwash: Burst,
+    /// Ring, Streak), the fort blast's soft fog family. Every visible action here has its sound.
+    /// </summary>
     public sealed partial class OzPlayableShuttle
     {
-                                                                                                                            
+        // ------------------------------------------------------------------ the numbers (the twin: tools/e_flight_twin.py)
         /// <summary>The lean (deg, to the low side) and nose-down pitch (deg) at the contact, the speed at the contact (m/s), the fast last
         /// part of the descent (s).</summary>
         public static float CrashLeanDeg = 14f, CrashPitchDeg = 3.5f, CrashTouchMps = 5f, CrashFastSec = 0.5f;
@@ -54,9 +54,9 @@ namespace OpenZ
         // ------------------------------------------------------------------ read by the Play checks (the last crash)
         /// <summary>The crash is being drawn now.</summary>
         public bool CrashOn => crashOn;
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                      
+        /// <summary>The last crash: the low side's rebound (m), when the other side came down (s), the mean tilt at rest (deg), the high
+        /// side's lowest pad at rest (m), how long it rested at 13 degrees or more (s), how long before the contact "Coming in hot!" was asked
+        /// (s; -1 = not asked), the scrape mark's length (m), the robots that flinched, the side (+1 / -1).</summary>
         public float CrashHopSeen { get; private set; }
         public float CrashHighAtSeen { get; private set; } = -1f;
         /// <summary>run 27D: the crash clock of the frame before the other side came down (the moment lies between the two frames).</summary>
@@ -72,7 +72,7 @@ namespace OpenZ
         /// <summary>The rules' seconds since the contact of the crash being drawn, and its roll now (deg).</summary>
         public float CrashT => crashClock;
         public float CrashRollNow { get; private set; }
-                                                                                                                                               
+        /// <summary>Every crash landing drawn, every "Coming in hot!" asked by a crash, and every landing line asked on a crash (0).</summary>
         public static int CrashesDrawn, CrashHotCalls, CrashLandedLines;
 
         bool crashOn, crashLevelled, hotSaid; float crashSide = 1f, crashLs, crashLe, crashClock, crashH0, crashStrutNow, crashPuffT, crashSmokeT, crashRestSum; int crashEv, crashRestN;
@@ -86,8 +86,8 @@ namespace OpenZ
         {
             rollDeg = 0f; pitchDeg = 0f;
             if (!hotSaid && tau <= CrashHotLeadSec)
-            {                                                                                     
-                hotSaid = true; CrashHotLead = -1f;                                                                                                                                          
+            {   // "Coming in hot!": a crash is called before it hits, never with the landing line
+                hotSaid = true; CrashHotLead = -1f;                                                   // K407: the landing's one voice is picked now (View/OzPlayableShuttle.LandingVoice.cs)
                 if (CrashHotIsTheVoice()) { CrashHotLead = tau; CrashHotCalls++; Voice("vo_shuttle_hot"); LastAlanId = "vo_shuttle_hot"; LastAlanAt = Time.unscaledTime; }
             }
             if (CrashDropOn) return CrashDropDescent(tau, hRule, out rollDeg, out pitchDeg);             // K408: the hang, the engines cut, the accelerating drop (View/OzPlayableShuttle.CrashDrop.cs)
@@ -204,8 +204,8 @@ namespace OpenZ
             CrashHighPrevT = -1f; crashRestFrom = -1f; crashPrevT = 0f;
             if (!hotSaid) CrashHotLead = -1f;
             CrashesDrawn++;
-            crashBig = Obj != null && Obj.ShuttleBigCrash; if (crashBig) BigCrashBegin();                                                                                                                                            
-                                                                                                                                 
+            crashBig = Obj != null && Obj.ShuttleBigCrash; if (crashBig) BigCrashBegin();          // 1.3 item 7 DV154: the BIG crash: more sparks, a harder sound, a stronger shake, the banter (View/OzPlayableShuttle.BigCrash.cs)
+            // the touchdown stays the state holder: its Active (the landed ring waits, the older proof), its numbers and its log
             OzShuttleTouchdown.LeanDeg = CrashLeanDeg; OzShuttleTouchdown.PitchDeg = CrashPitchDeg; OzShuttleTouchdown.TouchSpeed = CrashSlamMps;
             OzShuttleTouchdown.StrutDrop = CrashStrutM; OzShuttleTouchdown.Skid = CrashSkidM; OzShuttleTouchdown.SkidSec = CrashSkidSec; OzShuttleTouchdown.SlewDeg = CrashSlewDeg;
             touch.Arm(crashSide); touch.Begin(crashDir, crashLs, crashLe);
@@ -223,7 +223,7 @@ namespace OpenZ
             pos.y += y; pos += crashDir * skid;
             rollAdd += rollDeg - bank; pitchAdd += pitchDeg - pitch; yawAdd += slew;
             CrashRollNow = rollDeg;
-                                                                                   
+            // the counts (the touchdown's statics too: the older proof reads them)
             float phi = rollDeg * Mathf.Deg2Rad, th = pitchDeg * Mathf.Deg2Rad, lowSide = float.MaxValue, highSide = float.MaxValue, lowest = float.MaxValue;
             for (int i = 0; i < 4; i++)
             {
@@ -474,11 +474,11 @@ namespace OpenZ
 
             static void Free(ScrapeMark m) { if (m.go) Object.Destroy(m.go); if (m.mesh) Object.Destroy(m.mesh); if (m.mat) Object.Destroy(m.mat); }
 
-                                                          
+            /// <summary>Proof: marks alive now.</summary>
             public static int Alive => live.Count;
         }
 
-                                                                      
+        /// <summary>Proof: scrape marks laid and alive now.</summary>
         public static int ScrapesLaid => ScrapeMark.Laid;
         public static int ScrapesAlive => ScrapeMark.Alive;
         static void ScrapeTick() => ScrapeMark.Tick();

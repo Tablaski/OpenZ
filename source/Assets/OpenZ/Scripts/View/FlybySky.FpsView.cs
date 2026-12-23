@@ -1,18 +1,18 @@
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                              
-                                                                                         
-                                                                                                                                          
-                                                                                                                                           
-                                                                                   
-                                                                                                                                              
-                                                                                                       
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                      
+// OpenZ (GPL-3.0)
+// The flyby sky in the hidden first-person view.
+// While OzFpsView is on (and no flyby, cine recording or ForceOn wants the sky: those keep their own way exactly) the sky dome, the sun disc
+// and its bloom glow are drawn for the player's camera, loaded on demand when the view goes in (FpsFadeSeconds), faded out and unloaded by the
+// flybys' own path when it is left (LateFadeSeconds, then Unload 2 s later: LastUnload logged). The RTS camera: nothing changes (Weight 0, no
+// dome, no texture resident, every global as Atmosphere / DayNight set it). In the view:
+//  - the sun disc on the DayNight key light's REAL direction (the shadows fall away from it), not the flybys' low drawn sun; its strength
+//    SunUpK: full by day, eased out at dusk (DuskOut0 .. DuskOut1 on DayNight's clock: the blue hour) and in at dawn (DawnIn0 .. DawnIn1);
+//    at night the key light is the moon (DayNight's night keys): no disc, no glow;
+//  - the painted panorama graded to DayNight's sky colours away from sunrise (the flybys' own _Away grading: as painted at dawn, the gameplay
+//    sky's colours by day, the night's dark sky at night), so a night level never shows a bright dawn;
+//  - a level with no painted sky (no entry in sky_panoramas.json, or its panorama failed to load): a 8 x 4 white map graded by the same gains
+//    to the gameplay gradient (haze colour at the horizon, DayNight's sky colour above) with the sun disc and glow (FpsSkyChoice names it).
+// The MAYHEM fog of war's full-screen pass draws after the dome (BeforeRenderingPostProcessing + 1) and the dome writes no depth, so the fog's
+// wall over ground not explored yet covers the dome's sky low over it as it covered the gradient sky.
 using UnityEngine;
 
 namespace OpenZ

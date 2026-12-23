@@ -1,49 +1,49 @@
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                       
-                                                                              
+
+// OpenZ (GPL-3.0) - version 1.5, kit big_tank_wake_r3 (FAILS_LIST A2, 13 Nov 2026 on exe 13c
+// redone by 1.5 kit bizon_ripple_r6 (A2, 14 Nov 2026 on exe 14b.
+// View only: reads the drawn water and the unit, writes nothing to the rules.
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                            
-                                         
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                                      
-                            
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                        
-                                                                                                                                            
-                                                                                                                              
-               
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                              
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                       
-                                                                                                                                           
-                                                                                                              
-                                                                                                                                              
-                                                                                            
-                                                                                                                                               
-                                                                                                                                                     
-                                                                                       
-                  
+
+    /// <summary>
+    /// The water round a wading Bizon (DV192). 1.5 kit bizon_ripple_r6: NOTHING is drawn round the hull any more (r3's pale foam skirt, its
+    /// waterline, its two standing loops, its two lines along the hull and the water shaders' contact ring round it all made one closed pale
+    /// outline: a selection frame). The water itself now moves instead, the usual way of game water (a disturbance is DATA the water shader
+    /// reads, not paint over the water):
+    /// <para>Wake stamps. Where the hull really disturbs the water (its four track ends = the hull corners, and the track sides when it
+    /// stands) this script drops small stamps into four global shader lists (_OZWakeA / B / C / Hull, Shaders/OpenZWaterContact.hlsl
+    /// OzWaterWake). A stamp stays where it was dropped in the WATER (world space; the tank drives on) and the water shaders work out its age:</para>
+    /// <list type="bullet">
+    /// <item>a ripple arc / a wake wavelet = a short train of two or three wave crests that travels and fades, read by the water as a change
+    /// of its SLOPE (normal): it shows as the water's own light, reflection and glints bending, in the water's own colours, never as a pale
+    /// line. A ripple is always an open arc with gaps, a wavelet a short feather: nothing is ever a closed ring.</item>
+    /// <item>a churn stamp = a soft patch of churned water that grows a little and dies: the water's small waves are calmer inside it and a
+    /// few broken foam flecks (the water's own foam colour through moving noise, eroding as the patch dies) lie on it.</item>
+    /// </list>
+    /// <para>Moving: each track end (hull corner) drops a WAVELET every <see cref="StepM"/> m or more it travels (uneven steps): a short
+    /// packet of two or three crests, turned about 55 deg off the path (each its own angle, length, bend and gaps: never a straight bar),
+    /// that drifts away from the path at tan(19.5 deg) of the speed. So the wavelets of one corner lie by themselves on the arm of the wake
+    /// wedge of a real hull (19.5 deg each side), as separate feathers that open behind it, stay in the water along the path it drove (they
+    /// curve when it turns) and fade ~<see cref="WaveLife"/> s later; bow corners and stern corners each make their own pair of arms, as a
+    /// real hull does. A small churn patch at each leading corner is the water the bow pushes; the TRAILING corners drop larger churn
+    /// patches (the wash of the tracks: uneven, stretched along the path) that stay behind in the water. Turning on the spot: ONE track end
+    /// at a time throws a short narrow ripple arc sideways, from a point along the track, never the four corners together. Standing (the
+    /// idling engine shakes the hull): a small ripple arc every ~1 s from one of six points along the tracks, never the same point twice
+    /// running, two or three alive at once at different ages, no foam. Into the water: one ripple arc at a bow corner, a second smaller one
+    /// on the other side a moment later, and a churn patch (the plunge sound and the spray as before).</para>
+    /// <para>The hull itself (critic pass): its footprint goes to the water each frame it wades (_OZWakeBoxA / B, OzWaterWakeHull): the water
+    /// the water's shore-foam line is held back at its flanks. No ring and no line comes with any of the three.</para>
+    /// <para>Kept from r3 (not part of the outline): the small spray + foam patch particles at the track fronts while it moves, the drips,
+    /// the dark wet band on the hull sides that dries on land (the only mesh this script still draws).</para>
+    /// Cost: no mesh round the hull, no extra draw call, no texture; a stamp is written when it is dropped (not per frame; per frame only the
+    /// four hull circles and footprints, 12 vectors, while a Bizon wades); the water shader
+    /// loops 24 stamps only inside a circle round each wading Bizon (at most <see cref="MaxHulls"/> at once; elsewhere one test per Bizon, and
+    /// nothing at all while no Bizon is in water). GRAPHICS QUALITY LOW: ripples only (no churn patches), fewer standing ripples, no drips, no mist.
+    /// Off (<see cref="On"/> false) = the old rings of exe 13c (before / after proof).
+    /// </summary>
     [DefaultExecutionOrder(80)]   // after UnitView (60) and OpenZWading (70)
     public sealed class OzWadeWake : MonoBehaviour
     {
@@ -77,7 +77,7 @@ namespace OpenZ
         /// <summary>The unlit wet band's light: by day / at full night (DetailKit.Night).</summary>
         public static float DayLight = 0.95f, NightLight = 0.32f;
 
-                                             
+        /// <summary>Counted proof.</summary>
         public static int Hosts, Builds, Wavelets, TurnRipples, Washes, Pushes, StandRipples, EntryStamps, Starved, CutShort, Uploads, Puffs, Drips, Entries, Exits, OldRingsHeld, BoxFrames;
         /// <summary>CutShortWorst = the largest share of its life a stamp still had when its place was taken (near 0 = it was already faded).</summary>
         public static float WidestX, WidestZ, PeakMps, FarthestReach, CutShortWorst;
@@ -89,7 +89,7 @@ namespace OpenZ
         static readonly List<Color32> C = new List<Color32>(256);
         static readonly List<int> T = new List<int>(512);
         static string colLevel; static Color cFoam, cLine, cRip, cWet, cWater; static OpenZFxPlayer chMade;
-                                                                                                                                     
+        /// <summary>The water's own colours after <see cref="Colours"/> (OzWadeRipples draws the robots' ripples in them).</summary>
         internal static Color FoamTint => cFoam; internal static Color LineTint => cLine; internal static Color RippleTint => cRip;
 
         // ------------------------------------------------------------------ the wake stamps (Shaders/OpenZWaterContact.hlsl OzWaterWake)
@@ -147,7 +147,7 @@ namespace OpenZ
             h.fedFrame = Time.frameCount; h.p = p; h.kc = kc; h.sc = sc; h.dt = Mathf.Max(0f, dt); h.seen = seen;
             fwd.y = 0f; if (fwd.sqrMagnitude > 1e-6f) h.fwd = fwd.normalized;
             // 1.5 kit bizon_ripple_r6: the wading Bizon is NOT handed to the water shaders as a contact any more (r3 did, OzVehicleWaterDip.Wader):
-                                                                                                                                               
+            // their contact ring was the crisp closed line round the hull in the owner's picture, with the clearer rounded-box halo inside it.
         }
 
         /// <summary>OzBizonWade: true = the old round rings / ring splashes are left out (this kit moves the water instead).</summary>
@@ -241,7 +241,7 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ the stamps
-                                                                                                                                                                 
+        /// <summary>This wader's 24 places in the lists: its own, or a free one (its owner gone or released). False = four other Bizons hold them all.</summary>
         bool Slot(bool count = true)
         {
             if (slot >= 0 && slotOf[slot] == this) return true;
@@ -392,8 +392,8 @@ namespace OpenZ
                 float k01 = Mathf.Clamp01((sk - StandMps) / full);
                 var perp = off - vh * Vector2.Dot(off, vh); if (perp.sqrMagnitude < 0.04f) perp = off; perp.Normalize();   // away from the hull, across its path
                 if (Mathf.Abs(lead) < TurnLead)
-                {                                                                                                                        
-                                                                                                                                         
+                {   // turning on the spot: this track end is ready to throw a ripple arc sideways; ONE of the ready ends is picked below
+                    // (all four move at one speed in a spot turn: four arcs at the four corners at once would read as a frame's corners)
                     float step = Mathf.Max(StepM * 1.4f, sk * TurnLife / 2f);
                     if (kOdo[k] - kRip[k] < step || turnT > 0f || k == turnLast) continue;
                     if (Random.value * ++turnSeen < 1f)

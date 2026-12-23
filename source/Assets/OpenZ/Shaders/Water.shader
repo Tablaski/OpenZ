@@ -1,5 +1,5 @@
-                                                                                                             
-                                                                                                                    
+// OpenZ/Water: M12 style stylised water. L02 turquoise river, L17 murky harbour/canal (set per material).
+// Two scrolling ripple normal layers (lake_ripple_normal.png), fresnel sky tint, sun glint (HDR, feeds bloom), fog.
 Shader "OpenZ/Water"
 {
     Properties

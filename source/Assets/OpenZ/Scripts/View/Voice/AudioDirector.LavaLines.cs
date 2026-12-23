@@ -1,19 +1,19 @@
-                                                                                                                                     
+// OpenZ (GPL-3.0) - version 1.3, level 7: the line a robot says when the player sends it into lava (rule DV152, Sim/ZWorld.Lava.cs).
 using System.Collections;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                                                                                                    
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                       
-                                                                                                                                       
-                  
+    /// <summary>
+    /// A click on lava is obeyed, and one robot of the squad complains at the order ("Not into lava!", "You gotta be kidding me!" and the rest of
+    /// the vo_order_lava pool), then they go. One line of the pool through the gate of the no-way answer (View/Voice/OzOrderKillRules.cs): it waits
+    /// for quiet voices (at most Wait s), it cuts nobody, at most one every Gap seconds, never the same line twice running. Inside the gap the click
+    /// sound alone answers (no "Yes sir" after a refusal). The speaker: the selected robot that spoke last when it is on the order, else the first
+    /// one on it. EvilZod says nothing of the kind: alone he gives his own move line. BRAD neither (the lines are not in his voice, as with the
+    /// no-way line): alone he gives his own hero line. The step-in line of View/OzLava.cs keeps its gap from this one.
+    /// View only: reads ZWorld.LavaCalls (a new click on lava) and the selected robots' waypoints; nothing here writes the simulation.
+    /// </summary>
     public partial class AudioDirector
     {
         public const string LavaOrderEvent = "vo_order_lava";

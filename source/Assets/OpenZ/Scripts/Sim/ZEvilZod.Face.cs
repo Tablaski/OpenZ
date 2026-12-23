@@ -2,23 +2,23 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                            
-                                                                                                     
-                            
-                                                                                                                                                                  
-                                                                                                                                                                           
-                                                                                                                                                                     
-                                                                                                                                                                      
-                                                                                                                                                                      
-                                                                                                                                                                        
-                                                                                                                   
-                                                                                                                                                                             
-               
-                                                                                                                                                                  
-                                                                                                                                                                  
-                                                                                 
-                  
+
+
+    /// <summary>
+    /// <list type="bullet">
+    /// <item>Zod's rules never read a direction (zobject.cpp:2102-2213); OpenZ's view turns a robot onto its target and holds the DRAWN shot until its gun points
+    /// there (View/UnitAim.cs: robots within <see cref="TolCenti"/> / 100 deg, at <see cref="TurnCentiPerTick"/> x 100 / 100 deg/s). EvilZod's shot (DV161) left the rules
+    /// on the tick a target was picked, and his view drew it within 0.1 s whatever way he faced, so a target behind him got the pellets before he had turned.</item>
+    /// <item>Now the rules keep his heading, in hundredths of a degree on the map (0 = east, 9000 = south): every tick it turns toward his target (the dash line in a
+    /// dash, the attack target, else the way he walks) by at most <see cref="TurnCentiPerTick"/>, the robots' body turn of the view (720 deg/s). His shot waits until
+    /// that heading is within <see cref="TolCenti"/> of the target (10 deg, the robots' aim tolerance of the view). The reload, the damage, the range, the cone and the
+    /// dash are DV161's and DV167's: only the moment of a shot that needs a turn moves, by the turn itself.</item>
+    /// <item>He starts facing south (<see cref="StartCenti"/>), as his drawn body does when it is made (every unit view is made unturned: its front is the map's +y).</item>
+    /// </list>
+    /// Determinism: whole numbers only (an integer arctangent from a 65-entry table of whole hundredths of a degree), sim ticks, no random draw, no float. Switch
+    /// <see cref="ZWorld.EvilFaceFireDeviation"/> (on; the game never sets it, as the auto dash's): off = the 1.4 rules before this kit, bit for bit (the heading
+    /// is still kept, it decides nothing). Without an EvilZod nothing here runs.
+    /// </summary>
     public static class ZEvilFace
     {
         /// <summary>A whole turn, in hundredths of a degree.</summary>

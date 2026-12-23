@@ -2,32 +2,32 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                                                     
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                                
-                                           
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                             
-                  
+
+
+    /// <summary>
+    /// FAILS A14.
+    /// <para>Cause: DV26 (combat_nb_v1, Sim/ZObject.CombatNB.cs WallAim) aims every rocket, shell and grenade at a building at the point of its
+    /// walls nearest to the shooter, 4 px in. A bridge has no wall table (ZClearance.Mesh), so its "walls" are its whole rectangle and that point
+    /// is the middle of the bridge's near END, the entrance, when the shooter stands on the road before it (its near corner from the side).
+    /// Zod's scatter (+-16 px, a grenade +-24 px) then spreads the shots from 1.5 m in front of the entrance to 2.4 m onto it: at the feet of a
+    /// unit that stands at the bridge head, and nearly half of them (45 %, counted) outside the bridge (the bridge takes only part of those).</para>
+    /// <para>DV210: the aim point at a bridge is on the deck's centre line, <see cref="ZWorld.BridgeAimDepthPx"/> (40 px = 5 m) past the end
+    /// nearer to the shooter, spread +-<see cref="ZWorld.BridgeAimSpreadPx"/> (8 px = 1 m) along the deck from shot to shot by an integer hash
+    /// of the shooter, the bridge and the tick (no random draw: Zod's random stream is drawn exactly as before, the scatter below included),
+    /// never past the middle of the bridge (a 10 m bridge 4-5 m, a 12 m one 4-6 m, a 22-24 m one 4-6 m). A shooter beside the deck (a robot
+    /// wading in the river by it) aims at the deck point nearest to it, at least that far in; a shooter standing on the deck aims about 5 m
+    /// ahead of itself along the deck, never in its last 2 m. Zod's scatter is added after it as before, so the shots land 2-8 m onto the deck,
+    /// every one inside the bridge.</para>
+    /// <para>Unchanged: the range (measured to the bridge's nearest point, DV26: units stop before the bridge where they stop today), every
+    /// weapon's damage and blast radius, DV207's 46546 hit points, no friendly fire (ZWorld.ProcessMissileDamage), every other target (a
+    /// building keeps DV26's nearest wall), the heavy tank's second barrel (Zod's aim at the bridge's centre, on the deck already), a Tough
+    /// hatch driver's rocket, the Pyro's flame (DV113: its ground fire at the near end its flame touches). The bridge takes the full blast of
+    /// every shot now, so it falls to somewhat fewer shots than with DV210 off (counted in the kit's README; the MLRS stays at Z's 6).</para>
+    /// <para>Switch <see cref="ZWorld.BridgeDeckAimDeviation"/>: View/ZGame.cs on at every level start, off in 'Zod exact'; headless default
+    /// off; off in every counted check unless the check sets it (Editor/OzV11Kit.cs); the parity report's Zod rows and probes hold it off; its
+    /// row DV210 (Editor/OpenZParity.V15BridgeAim.cs). Integers only, no random draw, deterministic. The view half (shells drawn on the deck at
+    /// this point, the MLRS's cosmetic ripple kept off the shooter's side): View/OzBridgeDeckHits.cs.</para>
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV210 switch (static like the others). View/ZGame.cs sets it at every level start (off in 'Zod exact').</summary>

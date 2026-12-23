@@ -64,10 +64,10 @@ Shader "OpenZ/FlybySky"
                 half3 grad = lerp(_Horizon.rgb, _SkyTop.rgb, pow(saturate(d.y), _Exponent));
                 // the painting, its clear corridor locked to the sun azimuth (u grows with atan2(x, z): not mirrored)
                 float3 s = _FlybySunDir.xyz;
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                           
-                                                                                              
+                // wide, so a 49 deg frame round the sun showed no clouds. Slide both cloud banks toward the sun by _CloudShift (their shapes
+                // kept: slope 1 outside the ramp), eased in over the first _CloudShiftRamp of the corridor and out again behind the camera
+                // (120-180 deg), so the mapping stays continuous all round: no seam anywhere.
+
                 float da = atan2(d.x, d.z) - atan2(s.x, s.z);
                 da -= 6.2831853 * round(da * 0.15915494);
                 float ada = abs(da);

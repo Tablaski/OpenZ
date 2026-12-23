@@ -2,15 +2,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                 
-                                                                                                                     
-                                                         
-                                                                                                                                    
-                                                                                                                                   
-                                                                                               
-                  
+
+    /// <summary>
+    /// ratio 8, attack 3 ms, release 220 ms), so twenty explosions at once squash instead of clipping. Sits on the AudioListener
+    /// rig (CombatAudio.EnsureRig); OnAudioFilterRead on the listener's GameObject processes everything Unity mixes.
+    /// Soft knee as in the Web Audio DynamicsCompressor.
+    /// audio_v2 (T19 audit P1): the knee now sits ABOVE the threshold like Web Audio's (the port started compressing 6 dB early and
+    /// squashed every voice line into a duck of the whole world), +4 dB make-up (Chrome adds about +6 for these settings; the take
+    /// measured -27.2 LUFS for gameplay), and a -1 dBFS ceiling so the make-up can never clip.
+    /// </summary>
     public class LegacyMixCompressor : MonoBehaviour
     {
         public float thresholdDb = -16f, kneeDb = 12f, ratio = 8f, attack = 0.003f, release = 0.22f;

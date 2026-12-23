@@ -4,44 +4,44 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                              
-                                                                                                                    
-                                                               
-                                                                                                                      
-                                                                                                                                  
-                  
+
+    /// <summary>
+    /// lamp pools -> dawn, 12 minute cycle. Minimum brightness stays playable. Lamps: every child of LampRoot named
+    /// "*lamp*" gets a warm point light that fades in at dusk.
+    /// Night package: moonlit night keys (0.49 moonrise, 0.56-0.80 night, 0.86 pre-dawn), NightGrade.Apply (exposure,
+    /// contrast, cool rim, moon shadows) after every Apply, and in level scenes NightLights owns the lamp lights (ExternalLamps).
+    /// </summary>
     [ExecuteAlways]
     public partial class DayNight : MonoBehaviour
     {
         [Tooltip("Directional light used as the sun")] public Light sun;
         [Tooltip("Full cycle length in seconds (12 minutes)")] public float cycleSeconds = 720f;
         /// <summary>Sun steps in Play (degrees of elevation or azimuth): between steps the shadow map is perfectly still.</summary>
-                                                                                                                                  
+        // flickering holes were never the sun's speed (0.0083 deg azimuth per 60 fps frame) but slits torn into the shadow map by the
         // flickering holes were never the sun's speed (0.0083 deg azimuth per 60 fps frame) but slits torn into the shadow map by the
         // caster normal bias on flat-shaded meshes (shadow_fix 01, TeamLit); two-sided casters did not close them. With closed
-                                                                                                                                 
+
         public static float SunStepDeg = 0f;
         Vector2 sunShown; bool sunStepInit;
         [Range(0, 1), Tooltip("0 = noon, 0.3 = golden sunset, 0.4 = blue hour, 0.55 = night, 0.9 = dawn")]
         public float timeOfDay = 0.08f;
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                      
-                                                                                              
+        public bool arcticLight;
+        /// <summary>
+        /// fading out); ZGame sets it in Awake. Noon follows ~1 min later, sunset ~5 min in, night ~7 min in (12 min cycle).</summary>
+        /// 0.915 -> 0.935 (+29 game minutes: the key light
+        /// 9 -> 21 deg up, still the warm dawn colour; the painted flyby dawn sky is centred on 0.93). Static: the briefing data file
+        /// (Resources/OpenZ/Zod/briefing_shots.json, startTod) can tune it without a rebuild.
         public static float SunriseStart = 0.935f;
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                               
-                                    
+        /// <summary>
+        /// A level with a cool palette (warmth below this, the city 0.35) gets this warmth around the sunrise (full from
+        /// 0.90 to 1.00, back to its own by 0.05), so the city morning is the same warm golden dawn as the desert, not a grey night-blue wash.
+        /// Below 0 = off.</summary>
         public static float MorningWarmth = 0.9f;
-                                                                                                                                                    
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                          
+        /// <summary>
+        /// city's dark concrete (flat ground gets sun x sin(elevation): 1.25 x sin 25 deg at the start against 1.9 x sin 58 deg at noon, a third of
+        /// the light; frame mean 60 against 93 at noon), not the clock, the weather or the menu. A cool-palette level (warmth below 1) gets this
+        /// much more sun (x1.7) and ambient (x1.35) in the morning (full from 0.90 to 0.945, gone by 0.99 as the sun climbs), so it starts in a
+        /// bright warm morning like the desert. Statics (the briefing data file can tune them).</summary>
         public static float MorningSunLift = 0.7f, MorningAmbientLift = 0.35f;
         /// <summary>task_briefing_cine_finish: the clock waits while the level-start briefing flies (ZodFlyover.Live), so every briefing shows the
         /// same sunrise light and the player gets the sunrise start time when the camera is handed back; it runs normally from there.</summary>
@@ -56,7 +56,7 @@ namespace OpenZ
             if (t <= 0.945f) return 1f;
             return 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.945f, 0.99f, t));
         }
-                                                                                                  
+        /// <summary>The time of day the running level started at (ZGame.Awake; proofs).</summary>
         public static float LevelStartTod = -1f;
         public bool running = true;
         [Tooltip("Parent of the lamp props (DEC_*lamp*) that light up at night")] public Transform lampRoot;
@@ -72,7 +72,7 @@ namespace OpenZ
         // keyframes (sRGB colours), map 12 palette
         static readonly Key[] Keys =
         {
-                                                                                                                                   
+
             new Key { t = 0.00f, elevation = 58, intensity = 1.9f, lamps = 0, sun = C(1.00f, 0.92f, 0.78f), sky = C(0.58f, 0.74f, 0.96f), equator = C(0.88f, 0.75f, 0.58f), ground = C(0.66f, 0.47f, 0.27f), fog = C(0.90f, 0.80f, 0.64f) },
             new Key { t = 0.22f, elevation = 34, intensity = 1.8f, lamps = 0, sun = C(1.00f, 0.88f, 0.70f), sky = C(0.58f, 0.72f, 0.94f), equator = C(0.88f, 0.73f, 0.55f), ground = C(0.64f, 0.45f, 0.26f), fog = C(0.90f, 0.78f, 0.60f) },
             new Key { t = 0.32f, elevation = 18, intensity = 1.6f, lamps = 0.2f, sun = C(1.00f, 0.76f, 0.52f), sky = C(0.66f, 0.70f, 0.82f), equator = C(0.82f, 0.72f, 0.64f), ground = C(0.48f, 0.40f, 0.32f), fog = C(0.90f, 0.74f, 0.60f) },   // The shooter project's dusk: warm sun, cool bright sky fill (was orange + dark)
@@ -120,7 +120,8 @@ namespace OpenZ
         Color Cool(Color c)
         {
             float g = c.grayscale; var cool = new Color(g * 0.96f, g * 1.0f, g * 1.06f);
-            return Color.Lerp(cool, c, warmthNow);
+            var tint = Color.Lerp(cool, c, warmthNow);
+            return arcticLight ? new Color(tint.r * .83f, tint.g * .96f, tint.b * 1.12f, tint.a) : tint;
         }
 
         float warmthNow = 1f;
@@ -146,10 +147,10 @@ namespace OpenZ
             if (sun != null)
             {
                 float el = Mathf.Lerp(a.elevation, b.elevation, f);
-                                                                                                                                             
+                // 100 deg when t wrapped (220 -> -40 = 320), so every shadow jumped once per day cycle: a full turn per cycle is continuous
                 // 100 deg when t wrapped (220 -> -40 = 320), so every shadow jumped once per day cycle: a full turn per cycle is continuous
                 float az = -40f + 360f * Mathf.Repeat(t, 1f) + DesertLightingV2.SunOffset(this,t) + (OzCaldera.Active ? OzCaldera.Active.SunOffset : OzFrontier.Active ? OzFrontier.Active.SunOffset : 0f);
-                                                                                                                                            
+
                 // flickering slits). In Play the sun now moves in steps of SunStepDeg (same average speed); edit mode / jumps apply at once.
                 var want = new Vector2(el, az);
                 if (!Application.isPlaying || !sunStepInit || Mathf.Abs(Mathf.DeltaAngle(want.x, sunShown.x)) >= SunStepDeg

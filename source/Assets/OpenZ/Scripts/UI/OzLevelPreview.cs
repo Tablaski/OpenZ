@@ -89,24 +89,34 @@ namespace OpenZ
 
         public string[] Chips(OzLevelDef d) => !Ok ? d.FallbackChips : new[] { $"{Zones} ZONES", $"{Flags} FLAGS", $"{Forts} FORTS", $"{Width}×{Height} TILES" };
 
-        public static OzLevelInfo Load(string level)
+        public static OzLevelInfo Load(string level, bool fixedTeamColors = false, int target = 1080, bool tactical = false)
         {
             var info = new OzLevelInfo();
             try
             {
+                if (!tactical && Experimental.OzPortfolioKit.LoadCatalogMap(level,info,target)) return info;
                 var st = Resources.Load<TextAsset>("OpenZ/default_settings");
                 var map = Resources.Load<TextAsset>($"OpenZ/Maps/{level}_grid");
-                if (st == null || map == null) { Debug.LogWarning($"[OpenZ Menu] {level}: map or settings missing in Resources, card uses its fallback facts"); return info; }
-                var w = ZWorld.Create(st.text, map.text, 1);
-                if (w.Map.heroes != null)
-                    foreach (var hero in w.Map.heroes)
-                        if (hero != null && hero.owner=="red" && hero.squad==ZHeroSquads.AlanBrad) info.HasCrew=true;
+                var portfolio = OzPortfolioLibrary.Find(level);
+                if (st == null || map == null && portfolio == null) { Debug.LogWarning($"[OpenZ Menu] {level}: map or settings missing in Resources, card uses its fallback facts"); return info; }
+                var grid = portfolio == null ? ZMapData.FromJson(map.text) : Experimental.OzPortfolioKit.PreviewGrid(portfolio);
+                if (!tactical) info.Mini = Experimental.OzPortfolioKit.CachedImage(grid,target <= 640 ? ".small.jpg" : ".jpg");
+                if (info.Mini)
+                {
+                    info.Width = grid.width;
+                    info.Height = grid.height;
+                    info.Zones = grid.zones?.Count ?? 0;
+                    info.Flags = grid.objects.FindAll(o => o.kind == "map_item:flag").Count;
+                    info.Forts = grid.objects.FindAll(o => o.kind is "building:fort_front" or "building:fort_back").Count;
+                    return info;
+                }
+                var w = ZWorld.Create(st.text, portfolio == null ? map.text : JsonUtility.ToJson(grid), 1);
                 info.Width = w.Map.width; info.Height = w.Map.height;
                 info.Zones = w.Zones.Count; info.Flags = w.Flags.Count;
                 int forts = 0;
                 foreach (var o in w.Objects) if (o.Kind == ZKind.Building && (o.Type == "fort_front" || o.Type == "fort_back")) forts++;
                 info.Forts = forts;
-                info.Mini = Bake(w, level);
+                info.Mini = Bake(w, level, includeUnits: portfolio != null || w.Map.aiMap, fixedTeamColors: fixedTeamColors, target: target);
             }
             catch (Exception e) { Debug.LogWarning($"[OpenZ Menu] {level}: could not read the map ({e.Message}), card uses its fallback facts"); info.Zones = -1; }
             return info;
@@ -116,25 +126,38 @@ namespace OpenZ
         static Color32 Mix(Color32 a, Color c, float t) => new Color32((byte)Mathf.Lerp(a.r, c.r * 255f, t), (byte)Mathf.Lerp(a.g, c.g * 255f, t), (byte)Mathf.Lerp(a.b, c.b * 255f, t), 255);
         static float Hash(int x, int y) { unchecked { int h = x * 374761393 + y * 668265263; h = (h ^ (h >> 13)) * 1274126177; return ((h ^ (h >> 16)) & 1023) / 1023f; } }
 
-                                                                                                                                          
-        static Texture2D Bake(ZWorld W, string level)
+        /// <summary>Same palette and zone tint as the in-game minimap (OpenZMinimap.Palette / RebuildZones), Render at the requested preview resolution, with integral tile boundaries.</summary>
+        public static Texture2D Bake(ZWorld W, string level, bool includeUnits = false, bool fixedTeamColors = false, int target = 1440)
         {
-            const int k = 3; const float zoneTint = 0.3f;
+            int k = Mathf.Max(2,Mathf.CeilToInt((float)target / Mathf.Max(W.Map.width,W.Map.height)));
+            int edge = Mathf.Max(1,k/5), flagRadius = Mathf.Max(2,k*2/3), unitRadius = Mathf.Max(1,k/3);
+            const float zoneTint = 0.3f;
+            Color Mark(Team team) => fixedTeamColors ? OzUi.OriginalMark(team) : OzUi.Mark(team);
+            Color Paint(Team team) => fixedTeamColors ? TeamColors.OriginalPaint(team) : TeamColors.Of(team);
             int mw = W.Map.width, mh = W.Map.height, tw = mw * k, th = mh * k;
-            bool city = OzCity.Is(level);
+            bool city = W.Map.planet == "city";
             Color32 ground = city ? new Color32(86, 86, 84, 255) : new Color32(158, 120, 80, 255), road = city ? new Color32(118, 116, 110, 255) : new Color32(126, 124, 118, 255),
                     water = city ? new Color32(92, 104, 58, 255) : new Color32(78, 168, 160, 255), deep = city ? new Color32(70, 82, 44, 255) : new Color32(56, 128, 128, 255),
                     cliff = city ? new Color32(172, 168, 158, 255) : new Color32(190, 136, 86, 255), cliffDark = city ? new Color32(138, 134, 126, 255) : new Color32(158, 106, 64, 255);
-            if (level == "L16" || OzFrontier.Grove(level))
+            if (W.Map.planet == "jungle")
             {   // level 16: grass, grey road, brown swamp, brown rock (the in-game minimap's colours)
                 ground = new Color32(104, 122, 54, 255); road = new Color32(124, 122, 116, 255); water = new Color32(110, 96, 50, 255);
                 deep = new Color32(86, 74, 38, 255); cliff = new Color32(132, 104, 70, 255); cliffDark = new Color32(104, 80, 52, 255);
             }
-            if (OzVolcanic.Is(level))
+            if (W.Map.planet == "volcanic")
             {   // level 7: ash ground, grey rock; lava tiles below in lava orange
                 ground = OzVolcanic.MiniGround; road = OzVolcanic.MiniRoad; cliff = OzVolcanic.MiniCliff; cliffDark = OzVolcanic.MiniCliffDark;
             }
-            if (OzWinter.Is(level) || OzFrontier.Polar(level)) { ground = OzWinter.MiniGround; road = OzWinter.MiniRoad; water = OzWinter.MiniWater; deep = OzWinter.MiniDeep; cliff = OzWinter.MiniCliff; cliffDark = OzWinter.MiniCliffDark; }   // 1.6 kit l10_route (level 10 The Wall)
+            if (OzWinter.Is(level))
+            {
+                ground = OzWinter.MiniGround; road = OzWinter.MiniRoad; water = OzWinter.MiniWater;
+                deep = OzWinter.MiniDeep; cliff = OzWinter.MiniCliff; cliffDark = OzWinter.MiniCliffDark;
+            }
+            else if (W.Map.planet == "arctic")
+            {
+                ground=new Color32(226,237,242,255); road=new Color32(167,202,221,255); water=new Color32(52,134,194,255);
+                deep=new Color32(28,75,132,255); cliff=new Color32(177,207,226,255); cliffDark=new Color32(112,150,180,255);
+            }
             var px = new Color32[tw * th];
             int Idx(int x, int yTop) => (th - 1 - yTop) * tw + x;
             var zoneOf = new int[mw * mh];
@@ -151,27 +174,29 @@ namespace OpenZ
                     bool eN = solid && !Solid(tx, ty - 1), eS = solid && !Solid(tx, ty + 1), eW = solid && !Solid(tx - 1, ty), eE = solid && !Solid(tx + 1, ty);
                     int z = zoneOf[ty * mw + tx]; var owner = z >= 0 ? W.Zones[z].Owner : Team.Neutral;
                     bool zN = ZoneAt(tx, ty - 1) != z, zS = ZoneAt(tx, ty + 1) != z, zW = ZoneAt(tx - 1, ty) != z, zE = ZoneAt(tx + 1, ty) != z;
+                    Color32 Shade(Color32 baseColor, bool rim, bool border)
+                    {
+                        var q = Mul(baseColor,rim ? n*.62f : n);
+                        if (owner == Team.Neutral) return q;
+                        return border ? Mix(q,Mark(owner),.85f) : Mix(q,Paint(owner),zoneTint);
+                    }
+                    Color32 fill = Shade(c,false,false);
+                    Color32 stripe = Shade(cliffDark,false,false);
                     for (int sy = 0; sy < k; sy++)
                         for (int sx = 0; sx < k; sx++)
                         {
-                            Color32 q = c;
-                            if (solid && !lava && !city && (ty * k + sy) % 3 == 0) q = cliffDark;
-                            if (city && (sx == 0 || sy == 0) && cls == ZClass.Ground) q = Mul(q, 0.9f);
-                            float f = n;
-                            if ((eN && sy == 0) || (eS && sy == k - 1) || (eW && sx == 0) || (eE && sx == k - 1)) f *= 0.62f;
-                            q = Mul(q, f);
-                            if (owner != Team.Neutral)
-                            {
-                                bool border = (zN && sy == 0) || (zS && sy == k - 1) || (zW && sx == 0) || (zE && sx == k - 1);
-                                q = border ? Mix(q, OzUi.Mark(owner), 0.85f) : Mix(q, TeamColors.Of(owner), zoneTint);
-                            }
+                            bool dark = solid && !lava && !city && sy < k/3;
+                            bool rim = eN && sy < edge || eS && sy >= k-edge || eW && sx < edge || eE && sx >= k-edge;
+                            bool border = zN && sy < edge || zS && sy >= k-edge || zW && sx < edge || zE && sx >= k-edge;
+                            var q = rim || border ? Shade(dark ? cliffDark : c,rim,border) : dark ? stripe : fill;
+                            if (city && (sx < edge || sy < edge) && cls == ZClass.Ground) q = Mul(q,.9f);
                             px[Idx(tx * k + sx, ty * k + sy)] = q;
                         }
                 }
             foreach (var o in W.Objects)                                                                  // building footprints: forts / factories / radar / repair
             {
                 if (o.Kind != ZKind.Building || o.Type.StartsWith("bridge")) continue;
-                Color32 bc = o.Owner == Team.Neutral ? new Color32(200, 194, 180, 255) : (Color32)OzUi.Mark(o.Owner);
+                Color32 bc = o.Owner == Team.Neutral ? new Color32(200, 194, 180, 255) : (Color32)Mark(o.Owner);
                 int x0 = o.LocX * k / 16, y0 = o.LocY * k / 16, x1 = (o.LocX + o.WidthPix) * k / 16, y1 = (o.LocY + o.HeightPix) * k / 16;
                 for (int y = Mathf.Max(0, y0); y < Mathf.Min(th, y1); y++)
                     for (int x = Mathf.Max(0, x0); x < Mathf.Min(tw, x1); x++)
@@ -180,28 +205,38 @@ namespace OpenZ
             foreach (var f in W.Flags)                                                                    // flags: INK dot with a dark rim (owned: team mark)
             {
                 int cx = (f.LocX + 8) * k / 16, cy = (f.LocY + 8) * k / 16;
-                Color32 fc = f.Owner == Team.Neutral ? (Color32)OzUi.Ink : (Color32)OzUi.Mark(f.Owner);
-                for (int y = cy - 2; y <= cy + 2; y++)
-                    for (int x = cx - 2; x <= cx + 2; x++)
-                        if (x >= 0 && y >= 0 && x < tw && y < th) px[Idx(x, y)] = Mathf.Abs(x - cx) == 2 || Mathf.Abs(y - cy) == 2 ? new Color32(11, 13, 12, 255) : fc;
+                Color32 fc = f.Owner == Team.Neutral ? (Color32)OzUi.Ink : (Color32)Mark(f.Owner);
+                for (int y = cy - flagRadius; y <= cy + flagRadius; y++)
+                    for (int x = cx - flagRadius; x <= cx + flagRadius; x++)
+                        if (x >= 0 && y >= 0 && x < tw && y < th) px[Idx(x, y)] = Mathf.Max(Mathf.Abs(x-cx),Mathf.Abs(y-cy)) > flagRadius-edge ? new Color32(11, 13, 12, 255) : fc;
             }
+            if (includeUnits)
+                foreach (var o in W.Objects)
+                {
+                    if (!o.IsUnit || o.Destroyed) continue;
+                    int cx = o.CenterX * k / 16, cy = o.CenterY * k / 16;
+                    Color32 mark = o.Owner == Team.Neutral ? (Color32)OzUi.NeutralText : (Color32)Mark(o.Owner);
+                    for (int y = cy - unitRadius; y <= cy + unitRadius; y++)
+                        for (int x = cx - unitRadius; x <= cx + unitRadius; x++)
+                            if (x >= 0 && y >= 0 && x < tw && y < th) px[Idx(x, y)] = mark;
+                }
             var tex = new Texture2D(tw, th, TextureFormat.RGBA32, true) { filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, name = "OpenZ_MenuMini_" + level };
-            tex.SetPixels32(px); tex.Apply(true, false);
+            tex.SetPixels32(px); tex.Apply(true, true);
             return tex;
         }
     }
 
-                 
-                                                                                                            
-                                                                                                             
-                                                                                                                         
-                                                                                                                          
-                                                                                                                                           
-                                                                                                                          
-                                                                                                                                             
-                                                                          
-                  
-    public sealed partial class OzLevelPreview   // kit menu16_winter_flybys: partial (UI/OzLevelPreview.CardOnly.cs)
+    /// <summary>
+    /// Animated level preview (guide 9.14 / 9.15): a muted VideoPlayer rendering into a RenderTexture, from
+    /// Resources/OpenZ/Menu/&lt;id&gt;_preview (VideoClip) or StreamingAssets/menu_&lt;id&gt;.mp4; the still
+    /// Resources/OpenZ/Menu/&lt;id&gt;_preview (Texture2D) is the poster frame and the fallback (slow Ken Burns pan, see
+    /// <see cref="KenBurns"/>). A cheap two-step downsample of the current frame gives the blurred level-select backdrop.
+    /// 1.3 item 23: every clip may have a LIGHT twin &lt;name&gt;_1080p30 (1920x1080, 30 fps, the same frames and cuts); UI/OzMenuVideo.cs
+    /// picks which copies the menu opens with, and <see cref="ToLight"/> switches a running menu to them without a stall.
+    /// 1.3 item 23, the very first start: the flybys are prepared ONE AT A TIME (<see cref="PumpPrepares"/>), the level the menu shows first
+    /// going first; every level shows its still until its video is ready.
+    /// </summary>
+    public sealed partial class OzLevelPreview
     {
         /// <summary>Where the poster sits in the clip; hovering a card starts the video from here.</summary>
         public const double PosterTime = 5.0;
@@ -213,15 +248,15 @@ namespace OpenZ
         public bool HasVideo { get; private set; }
         public bool Prepared { get; private set; }
         public bool Failed { get; private set; }
-        RenderTexture[] blurChain; long blurredFrame = -2; bool posterBlurred;                                                                                   
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                                         
+        RenderTexture[] blurChain; long blurredFrame = -2; bool posterBlurred;
+        /// <summary>select_blur_fix: sizes of the level-select blur chain. Down by halves (each bilinear blit averages 2x2, so
+        /// no pixel is skipped: the old 1920 -> 320 -> 160 jump sampled one pixel in six and shimmered in big blocks), then back
+        /// The chain stops at 240x135 (was 120x68), so the backdrop keeps twice the detail and stays soft.</summary>
+
         static readonly Vector2Int[] BlurSizes = { new Vector2Int(960, 540), new Vector2Int(480, 270), new Vector2Int(240, 135),
                                                    new Vector2Int(480, 270), new Vector2Int(960, 540) };
         float playCalledAt = -10f;
-                                                                                                                                        
+
         public string LastError { get; private set; }
         float prepareStartAt = -1f;
         public string StillReason()
@@ -242,10 +277,7 @@ namespace OpenZ
         /// <summary>The flybys in their play order (names), for the log.</summary>
         public string ClipOrder { get { var sb = new System.Text.StringBuilder(); foreach (var c in clips) { if (sb.Length > 0) sb.Append(" > "); sb.Append(c.name); } return sb.ToString(); } }
         /// <summary>A new random play order; notFirst (the flyby that just played) never opens it.</summary>
-        void Shuffle(VideoClip notFirst)
-        {
-            OzWinterFlybys.Shuffle(clips, Rng, notFirst);   // kit menu16_winter_flybys: the same shuffle, moved to a Unity-free file (its test runs outside Unity)
-        }
+        void Shuffle(VideoClip notFirst) => OzWinterFlybys.Shuffle(clips, Rng, notFirst);
         public int ClipCount => clips.Count;
         public int ClipIndex => clipIx;
 
@@ -257,10 +289,10 @@ namespace OpenZ
         /// <summary>The clip list holds the light copies (1920x1080, 30 fps).</summary>
         public bool IsLight { get; private set; }
         bool lightLoading;
-        float pausedAt = -10f;                                                                                                                                                             
+        float pausedAt = -10f;                                                                            // item 23: a just-paused player may still show (a card's live picture fades out)
 
-                                                                                                                                      
-                                                                                                                                  
+        // ---- 1.3 item 31 (GitHub issue 2, Linux): a failed flyby is never prepared again, says so in one clear line, and is counted
+        /// <summary>Prepare() calls of every menu flyby player since the start (the [OpenZ MenuPerf] line, the checks).</summary>
         public static int PrepareCalls { get; private set; }
         /// <summary>VideoPlayer error events of every menu flyby player since the start (counted even after the first, which alone is logged).</summary>
         public static int ErrorEvents { get; private set; }
@@ -277,8 +309,8 @@ namespace OpenZ
             Prepared = false; prepareStartAt = Time.unscaledTime; PrepareCalls++; Player.Prepare();
         }
 
-                                                                                                                                    
-                                                                                                                                                        
+        /// <summary>The VideoPlayer's error: this level shows its still for good. One line per level; the engine's text is not used
+        /// (the 1.2 Linux log printed an Options tooltip there: "CAMERA SHAKE ON EXPLOSIONS|..."), the clip, platform and a fixed reason are.</summary>
         void OnVideoError(VideoPlayer v, string engineText)
         {
             ErrorEvents++;
@@ -300,13 +332,13 @@ namespace OpenZ
             return $"the VideoPlayer could not play {what} on {Application.platform}, {SystemInfo.graphicsDeviceType}: {why} (the engine's error text is not used, {(engineText ?? "").Length} chars)";
         }
 
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                          
-                    
+
+        // ---- 1.3 item 23, the very first start (a player, 30 Oct 2026:
+        // Create used to Prepare() all three at
+        // once. Now each player waits in this queue: the first one starts at the menu's first request (PlayFrom, the level the menu shows
+        // first), the others one after the other (PumpPrepares: every menu frame from View/OzMenuPerf.cs, and at once when a prepare ends
+        // or fails). Until its video is ready a level shows its still (Sharp / IsStill, as before). The clips, frames, order and cuts are
+        // the same.
         static readonly List<OzLevelPreview> waiting = new List<OzLevelPreview>();
         static OzLevelPreview preparing;
         static float queueStartAt = -1f; static bool queueLogged;
@@ -318,12 +350,12 @@ namespace OpenZ
         /// <summary>Checks only (Editor/OzV13MenuPerfCheck.cs P9): a first prepare counts as running at least this long, a slow first open
         /// emulated (0 = off, never saved).</summary>
         public static float ProofOpenDelaySec;
-        bool queued, wantPlay, wantLoop, firstRunning; double wantT; float queuedAt;
+        bool deferred, queued, wantPlay, wantLoop, firstRunning; double wantT; float queuedAt;
         /// <summary>A first prepare still waits or runs (View/OzMenuPerf.cs holds the shader warm-up meanwhile; the checks).</summary>
         public static bool PreparesPending { get { Prune(); return waiting.Count > 0 || preparing != null; } }
         /// <summary>Checks: the most first prepares that ran at the same time in this menu (1 = one at a time).</summary>
         public static int ProofMaxAtOnce { get; private set; }
-                                                                                                                                                       
+        /// <summary>Checks and the log: the levels in the order their first prepare started, each with its wait ("L02 0.00 s > L16 0.21 s").</summary>
         public static string ProofOrder => queueOrder.ToString();
         /// <summary>Checks: seconds from the first first-prepare to the last one ready (-1 = not yet).</summary>
         public static float ProofAllReadySec { get; private set; } = -1f;
@@ -340,8 +372,8 @@ namespace OpenZ
             { preparing.firstRunning = false; preparing = null; }
         }
 
-                                                                                                                                           
-                                                                                                           
+        /// <summary>Starts the next waiting first prepare when none runs (never while <see cref="QueueHold"/>). Called every menu frame by
+        /// View/OzMenuPerf.cs, when a prepare ends or fails, and when the menu asks for a flyby.</summary>
         public static void PumpPrepares()
         {
             Prune();
@@ -359,7 +391,7 @@ namespace OpenZ
             p.BeginFirstPrepare();
         }
 
-                                                                                                                                              
+        /// <summary>This player's first prepare (the clip the menu opens with); a play the menu asked for meanwhile starts with it.</summary>
         void BeginFirstPrepare()
         {
             int atOnce = 1;
@@ -391,14 +423,15 @@ namespace OpenZ
             return Resources.Load<VideoClip>(MenuPath + name);
         }
 
-                                                                                                                               
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                  
+        /// <summary>
+        /// (Resources.LoadAsync); the list then holds them; a hidden player takes its copy at its next <see cref="TakePending"/> (it shows
+        /// nothing meanwhile), the player on screen keeps its clip and takes the copy at its next cut (<see cref="NextClip"/>), so no
+        /// frame waits and the picture never jumps. A missing copy keeps its full clip.</summary>
         public void ToLight()
         {
             if (IsLight || selectionOnly || lightLoading || !VideoOk || clips.Count == 0) return;
-            lightLoading = true; ToLightCard();   // kit menu16_winter_flybys: the card-only clip's light twin too
+            lightLoading = true;
+            ToLightCard();
             var names = new string[clips.Count]; var got = new VideoClip[clips.Count]; int left = clips.Count;
             for (int i = 0; i < names.Length; i++) names[i] = clips[i].name;
             for (int i = 0; i < names.Length; i++)
@@ -429,7 +462,7 @@ namespace OpenZ
         public void TakePending()
         {
             if (WaitForSelection || !IsLight || !VideoOk || clips.Count == 0 || Player.isPlaying || Player.clip == clips[clipIx]) return;
-            if (Time.unscaledTime - playCalledAt < 1f || Time.unscaledTime - pausedAt < 1f) return;                                                                                                                                            
+            if (Time.unscaledTime - playCalledAt < 1f || Time.unscaledTime - pausedAt < 1f) return;          // the menu just asked it to play (it may still be starting), or just paused it (its picture may still fade out): never in its way
             if (queued) { Player.clip = clips[clipIx]; SizeFrame(Player.clip); ApplyAudio(); return; }       // item 23 (first start): its first prepare has not started: it prepares the copy at its turn
             Player.Stop(); Player.clip = clips[clipIx]; SizeFrame(Player.clip); ApplyAudio(); StartPrepare();   // item 31: StartPrepare (counted)
             Debug.Log($"[OpenZ Menu] flyby {Level}: hidden player takes {Player.clip.name} ({Player.clip.width}x{Player.clip.height}, {Player.clip.frameRate:0.##} fps)");
@@ -456,13 +489,14 @@ namespace OpenZ
         public const float MenuFlybyVolume = 0.22f;
         /// <summary>The flybys are heard quietly in the menu: the clip's own sound track (battle and world sounds) at a low level,
         /// scaled by the effects volume setting. Silent when the clip has no sound track. Call before Prepare.</summary>
+        readonly bool silent;
         void ApplyAudio()
         {
             if (!Player) return;
             var c = Player.clip;
-            if (c == null || c.audioTrackCount == 0) { Player.audioOutputMode = VideoAudioOutputMode.None; return; }
+            if (silent || c == null || c.audioTrackCount == 0) { Player.audioOutputMode = VideoAudioOutputMode.None; return; }
             // Prepare on the same game bus as the startup film and victory movie.
-                                                                                    
+
             var sound = Player.GetComponent<AudioSource>();
             if (!sound)
             {
@@ -479,23 +513,37 @@ namespace OpenZ
             Player.SetTargetAudioSource(0, sound);
         }
 
-        OzLevelPreview(string level) { Level = level; }
+        OzLevelPreview(string level, bool silent) { Level = level; this.silent = silent; }
 
-        public static OzLevelPreview Create(Transform host, string level)
+        public static OzLevelPreview Create(Transform host, string level, bool mute = false)
         {
-            var p = new OzLevelPreview(level);
-            Prune(); if (waiting.Count == 0 && preparing == null) { queueStartAt = -1f; queueLogged = false; queueOrder.Clear(); ProofMaxAtOnce = 0; ProofAllReadySec = -1f; }                                      
-                                                                                                                                          
-                                                                                                    
-                                                                                                                                                                    
+            bool aiMap = OzAiMapCatalog.Find(level) != null;
+            var p = new OzLevelPreview(level, aiMap || mute);
+            Prune(); if (waiting.Count == 0 && preparing == null) { queueStartAt = -1f; queueLogged = false; queueOrder.Clear(); ProofMaxAtOnce = 0; ProofAllReadySec = -1f; }   // item 23: a new menu, a new queue
+            // the level card / select still = the first of the level's chosen loading stills (L02: sunrise canyon red fort, L17: car park
+            // war machines at dusk), which replaced the old posters; the old poster is the fallback
+            // 1.5: a level whose card has its own still (Menu/<id>_card, level 18: a frame of its blue briefing's flight) shows that one; its loading picture stays
             p.legacyPoster = Resources.Load<Texture2D>($"OpenZ/Menu/{level}_card") ?? Resources.Load<Texture2D>($"OpenZ/Loading/{level}_loading_1") ??Resources.Load<Texture2D>($"OpenZ/Menu/{level}_preview") ?? Resources.Load<Texture2D>($"OpenZ/Menu/{level}_poster");
-            // Mission captures are loaded by the visible landing rail, chart or loading screen.
+            if (aiMap) p.legacyPoster = Resources.Load<Texture2D>($"OpenZ/AiMaps/Posters/{level}_poster");
             bool light = OzMenuVideo.UseLight;                                                                // item 23: the light twins on a PC that needs them (a missing twin = its full clip)
-            var clip = p.HasMissionStill ? null : LoadClip($"{level}_preview", light);
-            clip=p.OpenAlbum(clip,light);
+            var clip = aiMap ? Resources.Load<VideoClip>($"OpenZ/AiMaps/Videos/{level}_preview") : LoadClip($"{level}_preview", light);
+            if (!aiMap) clip = p.OpenAlbum(p.HasMissionStill ? null : clip, light);
+            else if (clip != null)
+            {
+                p.clips.Add(clip);
+                for (int k = 2; k <= 9; k++)
+                {
+                    var more = LoadClip($"{level}_preview_{k}", light);
+                    if (more == null) break;
+                    p.clips.Add(more);
+                }
+
+                p.Shuffle(null);
+                clip = p.clips[0];
+            }
             p.IsLight = clip != null && (clip.name.EndsWith(OzMenuVideo.Suffix) || clip.name.EndsWith(OzMenuVideo.LinuxSuffix));   // item 31: the Linux copies are light too (ToLight then does nothing)
             string url = null;
-            if (clip == null && !OzMenuVideo.NoH264)                                                                                                               
+            if (clip == null && !OzMenuVideo.NoH264)                                                          // item 31: no .mp4 on a player that cannot decode it
             {
                 var sa = Path.Combine(Application.streamingAssetsPath, $"menu_{level}.mp4");
                 if (File.Exists(sa)) url = sa;
@@ -523,17 +571,18 @@ namespace OpenZ
                 vp.errorReceived += (v, msg) => p.OnVideoError(v, msg);                                          // item 31: one fixed line, never prepared again
                 vp.errorReceived += (v, msg) => PumpPrepares();                                                // item 23: a failed flyby lets the next one prepare
                 p.Player = vp; p.HasVideo = true; p.ApplyAudio();
-                p.queued = true; p.queuedAt = Time.unscaledTime; if(!p.WaitForSelection) waiting.Add(p);                                // item 23: prepared one at a time (PumpPrepares), the level the menu shows first going first
+                p.deferred = aiMap;
+                if (!p.deferred) { p.queued = true; p.queuedAt = Time.unscaledTime; if (!p.WaitForSelection) waiting.Add(p); }                                // item 23: prepared one at a time (PumpPrepares), the level the menu shows first going first
                 live.Add(p);                                                                                  // item 23: the AUTO pick sees it
             }
-            Debug.Log($"[OpenZ Menu] preview {level}: video {(clip != null ? "Resources clip x" + p.clips.Count + " in the order " + p.ClipOrder + (p.cardClip != null ? " + the card's own clip " + p.cardClip.name + " (level select only)" : "") + " (" + clip.width + "x" + clip.height + (p.IsLight ? ", light copies: " + OzMenuVideo.Why : "") + ")" : url != null ? "StreamingAssets" : "none")}, still {(p.HasMissionStill ? "on selection" : p.legacyPoster != null ? p.legacyPoster.width + "x" + p.legacyPoster.height : "none")}");
+            Debug.Log($"[OpenZ Menu] preview {level}: video {(clip != null ? "Resources clip x" + p.clips.Count + " in the order " + p.ClipOrder + " (" + clip.width + "x" + clip.height + (p.IsLight ? ", light copies: " + OzMenuVideo.Why : "") + ")" : url != null ? "StreamingAssets" : "none")}, still {(p.Poster != null ? p.Poster.width + "x" + p.Poster.height : "none")}");
             return p;
         }
 
         /// <summary>The video can be shown (prepared, no error).</summary>
         public bool VideoOk => HasVideo && !Failed && Player != null;
         public bool IsPlaying => VideoOk && Player.isPlaying;
-                                                                                                                                          
+        /// <summary>A real frame of the running clip is in <see cref="Frame"/> (a short grace after Play for the first decode).</summary>
         public bool ShowingVideo => IsPlaying && Player.frame >= 0 && Time.unscaledTime - playCalledAt > 0.12f;
         public double Length => VideoOk && Player.length > 0 ? Player.length : VideoOk && Player.clip != null ? Player.clip.length : 0;
         public float Progress => Length > 0 ? Mathf.Clamp01((float)(Player.time / Length)) : 0f;
@@ -545,15 +594,16 @@ namespace OpenZ
         public void PlayFrom(double t, bool loop)
         {
             if (!VideoOk) return;
+            if (deferred) { deferred = false; queued = true; queuedAt = Time.unscaledTime; }
             if (queued)                                                                                       // item 23 (first start): its first prepare still waits
             {
-                waiting.Remove(this); waiting.Insert(0, this);                                                                                          
+                waiting.Remove(this); waiting.Insert(0, this);                                                // the flyby the menu wants now goes first
                 wantPlay = true; wantT = t; wantLoop = loop; Player.isLooping = loop;
                 PumpPrepares();                                                                               // at once when no other first prepare runs, else right after it
                 return;
             }
-                                                                                   
-                                                                                     
+
+
             if (!Prepared) { wantPlay = true; wantT = t; wantLoop = loop; return; }
             Player.isLooping = loop;
             if ((t > 0 || (t == 0 && Player.frame > 0)) && Player.canSetTime) Player.time = Length > 0 ? Math.Min(t, Math.Max(0, Length - 0.5)) : t;
@@ -572,11 +622,11 @@ namespace OpenZ
 
         /// <summary>Blurred copy (select_blur_fix: halving chain to 240x135 and back up to 960x540, see BlurSizes): the level-select backdrop. Refreshes only when a new frame
         /// arrived; the still is blurred once.</summary>
-        long stallFrame = -1; float stallFor, stallPlayAt = -10f; int stallTick = -1;                                                                                           
-                                                                                                                                                                                                                                                                
-                                                                                                                                                                    
-                                                                                                                                                               
-                                                                                                                                                                          
+        long stallFrame = -1; float stallFor, stallPlayAt = -10f; int stallTick = -1;                     // 1.4: the wait is summed from menu frames, never read from the clock
+        /// <summary>A decoder that stops handing out frames while the engine still calls it playing (Media Foundation's "sample allocator is empty") would hold a frozen picture: after 2.5 s on screen without a new frame the clip starts again. Always true.
+        /// 1.4: the menu calls it once a frame for the flyby on screen (UI/OpenZMainMenu.cs TickBackground). The wait adds each menu frame's time, capped at 0.1 s:
+        /// one long frame (a dragged window, a warm-up hitch) adds 0.1 s at most, time off screen adds nothing, and a seek or start by the menu (PlayFrom sets
+        /// playCalledAt) begins a new wait (the engine keeps the old frame number until a seek lands). A real freeze still restarts after 2.5 s of menu frames.</summary>
         public bool StallGuard()
         {
             if (stallTick == Time.frameCount) return true;                                                  // 1.4: once a menu frame (the 1.3 editor check's Sharp calls it too)
@@ -696,7 +746,13 @@ namespace OpenZ
         {
             ReleaseCard();
             live.Remove(this); waiting.Remove(this); queued = false; if (preparing == this) preparing = null;   // item 23
-            if (Player) { Player.Stop(); Player.targetTexture = null; }
+            if (Player)
+            {
+                Player.Stop();
+                Player.targetTexture = null;
+                UnityEngine.Object.Destroy(Player.gameObject);
+                Player = null;
+            }
             if (Frame) { Frame.Release(); UnityEngine.Object.Destroy(Frame); }
             if (blurChain != null) { foreach (var b in blurChain) if (b) { b.Release(); UnityEngine.Object.Destroy(b); } blurChain = null; }
         }
@@ -721,10 +777,10 @@ namespace OpenZ
         }
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                               
+        // ---- 1.5 kit mac_perf_1_5b (GitHub issue 4; Mac player only, called by View/OzMacPerf.cs): a flyby that plays without one decoded
+        // picture (the reporter's iMac: "playing but no frame decoded 3.6 s after Play") gives up for this run: its level shows its still as
+        // after a VideoPlayer error (the menu moves on by the still's timer) and its decoder stops. Windows, Linux, editor: not built.
+        /// <summary>Seconds this flyby has played without a decoded picture (View/OzMacPerf.cs counts them, each menu frame capped).</summary>
         internal float MacNoFrameSec;
 
         /// <summary>This flyby shows its still from now on (as after a VideoPlayer error, without one); the next first prepare may start.</summary>

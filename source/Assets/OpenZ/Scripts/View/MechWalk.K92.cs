@@ -3,27 +3,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                                       
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                                   
-                                                                                                                                            
-                                                                                                                                                   
-                                                                                                                                             
-                                                                                                               
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                         
-                                                                                        
-                  
+    /// <summary>
+    /// 1.2 owner item 146 for the mech ("tracks never wobble ... and remain on ground": the mech's tracks are its feet), v1 AND v2 (one walk
+    /// code), after the mech v2 Play checks (the walk film: v2 327 and v1 47 planted foot-frames more than 3 cm under where the walk stands the
+    /// sole; v2's resting soles 3.6 cm over and 4.5 cm under the ground for the whole game; a standing foot dragged up to 64-77 cm). Causes and fixes:
+    ///  * THE ANKLE HEIGHT read at Start was the WORLD height of each ankle over the unit's root: a mech spawned on a slope (tilted root) kept
+    ///    one sole 3.6 cm over and the other 4.5 cm in the ground for life. Now it is the ankle's height in the unit's own frame (tilt-free).
+    ///  * A SOLE ON UNEVEN GROUND: the planted plate was turned to the ground normal sampled 0.35 m round the ankle and set at the ankle height
+    ///    over the ground under the ankle; a long sole on a crease or a curved bank sank 3.6-10 cm for a WHOLE stance (the film: constant per
+    ///    stance, walking straight). Now the sole rests on the ground: at a plant the ankle's height is set so that the sole's lowest point
+    ///    (its own outline from the foot mesh: <see cref="SoleDirs"/> directions, half-way points and its centre, turned to the plate's normal and
+    ///    the foot's yaw) stands exactly at its design height over the ground under it (v2 0, v1's 3.5 cm as v1 always stood); the swinging
+    ///    foot eases from its old height to the one it will land at; the pelvis follows. On a ridge the sole rests on the ridge, never through it.
+    ///  * A FOOT ABOUT TO BE DRAGGED (past 0.95 of its reach while walking and turning) waited for the other foot's 0.06 s landing rest (the
+    ///    turn steps' fairness); now it lifts as soon as the other foot stands (<see cref="LiftBeforeDrag"/>).
+    ///  * THE HIP ROLL LIMIT: turning fast while walking, a standing foot ends up to 34 deg out of its leg's plane; at 18 deg the clamped
+    ///    roll left the drawn ankle off its spot (slid 7-29 cm, dipped 1-6 cm): MechWalk.MaxRoll is 30 deg (the legs' clearance unchanged).
+    /// Measured off the engine with the walk's numpy port (walking, firing, turning in place and walking turns at 140 deg/s on flat, 12 deg,
+    /// side, bumpy and creased ground): the shared walk script v2 0 standing soles more than 3 cm off (was 2), drift 0 cm (was 11); walking
+    /// turns v1 51 -> 5, v2 31 -> 10 frames, no drag left on v2. View only. Switches: <see cref="SoleOnGround"/>, <see cref="DragLift"/>
+    /// (off = the walk as before, statement for statement; MaxRoll is a tuning number).
+    /// </summary>
     public partial class MechWalk
     {
         /// <summary>The switch for the tilt-free ankle height and the sole resting on the ground under it (off = as before).</summary>
@@ -47,8 +47,8 @@ namespace OpenZ
             return body.InverseTransformPoint(g.ankle.position).y * Mathf.Abs(body.lossyScale.y);
         }
 
-                                                                                                                                                  
-                                                                                                                                   
+        /// <summary>Start: the sole of this leg's foot (Mech_footL / _R, its mesh's bottom: the vertices within 2 cm of its lowest, as the proofs
+        /// read it) as offsets from the ankle in the unit's frame (metres); none (no lift) when the mesh cannot be read.</summary>
         void K92Sole(Leg g)
         {
             if (soleOff == null) { soleOff = new Vector3[2][]; soleDepth = new float[2]; soleLift = new float[2]; soleLiftYaw = new float[2]; soleLiftAt = new Vector3[2]; soleLiftN = new Vector3[2]; }

@@ -2,13 +2,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                  
-                  
+
+    /// <summary>
+    /// ghost: GREEN where Zod allows the spot (ZWorld.CannonPlacable), RED where not; a soft fill with a bright border and corner ticks,
+    /// conforming to the ground (5 x 5 grid on GroundY), gently pulsing. On a fort tower pad the footprint snaps flat onto the pad
+    /// (the ghost already sits exactly on the tower seat, combat_nb_v1 NB28). A change of validity ticks (ui_hover, rate-limited) so
+    /// the colour flip is heard; arming / refusing keep ui_cannon_place_arm / ui_cannon_place_invalid. View only.
+    /// </summary>
     public static class PlacementFootprint
     {
         static GameObject go; static Mesh mesh; static Material mat; static bool lastValid, shown; static float lastTick = -10f;
@@ -41,8 +41,11 @@ namespace OpenZ
             if (valid != lastValid)
             {
                 lastValid = valid; Flips++;
-                if (Time.unscaledTime - lastTick > 0.15f) { lastTick = Time.unscaledTime; AudioDirector.UI("ui_hover", 0.7f, valid ? 1.15f : 0.85f); }
-                OzSoundLog.Add("ui", "place_footprint", "ui_hover", valid ? "GREEN (allowed)" : "RED (blocked)");
+                if (OzHoverSounds.Enabled)
+                {
+                    if (Time.unscaledTime - lastTick > 0.15f) { lastTick = Time.unscaledTime; AudioDirector.UI("ui_hover", 0.7f, valid ? 1.15f : 0.85f); }
+                    OzSoundLog.Add("ui", "place_footprint", "ui_hover", valid ? "GREEN (allowed)" : "RED (blocked)");
+                }
             }
             go.SetActive(true);
             float pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 6f);

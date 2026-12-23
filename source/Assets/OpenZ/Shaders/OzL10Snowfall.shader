@@ -1,9 +1,9 @@
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                                      
-                                                                  
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", kit l10_u4 (Unity step U4): falling snow (effects spec 1 and 2; TECHNIQUES 1, option C).
+// One static mesh of quads per layer (View/OzL10Weather.cs builds it); every flake is moved in the vertex shader only: start point + the
+// fall and wind integrated by the C# side (_OzL10SnowOff), a slow sway, wrapped in a box round the camera's look point (far layer) or
+// 3-12 m in front of the lens (near layer), faded at the box walls so the wrap never shows. Flakes turn into streaks along their screen
+// motion when it is more than twice their width in one exposure of 1/12 s (the storm). Lit by the sun and sky like the land (warm at low sun, blue at
+// night). No simulation, no particle system: no main-thread work.
 Shader "OpenZ/L10Snowfall"
 {
     Properties

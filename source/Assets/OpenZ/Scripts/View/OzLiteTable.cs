@@ -13,9 +13,9 @@ namespace OpenZ
         /// <summary>The sun's (at night the moon's) shadows reach as far as the farthest ground in view, between these limits (m).
         /// At the full overview (camera 230 m up) the screen's lower edge lies 243 m away and its top corners 399 m.</summary>
         public static readonly float[] ReachMin = { 110f, 110f, 60f }, ReachMax = { 480f, 320f, 200f };
-                                                                                                                                   
-                                                                                                                             
-                                                                              
+        /// <summary>What each preset's own settings file holds (m). Before this change that fixed number was the reach of a preset
+        /// picked in the Options during play (a game STARTED on a preset followed the view up to HIGH's 480 m instead). Only
+        /// printed and measured against; the game does not read it.</summary>
         public static readonly float[] ReachFile = { 260f, 180f, 120f };
         /// <summary>Shadow steps (cascades) of the sun. SunStepsBefore = what the preset had before this change.</summary>
         public static readonly int[] SunSteps = { 4, 2, 1 }, SunStepsBefore = { 4, 2, 2 };
@@ -32,9 +32,9 @@ namespace OpenZ
         /// (The game's own two switches; the fort's red alarm light and the Jungle's fires follow them too.) The lens, the bulb,
         /// the painted pool on the ground and the real light are not touched.</summary>
         public static readonly bool[] Halos = { true, true, false }, Beams = { true, true, false };
-                                                                                                                                              
-                                                                                                                                                  
-                                                                                                                                                        
+        /// <summary>
+        /// Are the water's new extras drawn (the sun lane, the fire / lamp reflection, level 18's clear band round objects in the
+        /// water: the shaders' global _OZWaterLite)? LOW alone: no. The water's colour, ripples, foam, sky and its old sparse sun glint stay.</summary>
         public static readonly bool[] WaterExtras = { true, true, false };
 
         /// <summary>Does this cut lower anything on this preset (1 = MEDIUM, 2 = LOW)? The measuring menu leaves the others out.</summary>
@@ -55,14 +55,14 @@ namespace OpenZ
             }
         }
 
-                                                                                                                         
-                                                                                                                                     
-                                                                          
+        // ------------------------------------------------------------------ the rule for keeping a cut, and the targets
+        /// <summary>A cut stays only if, in the worst view of at least one level, the frame costs at least this much more without it
+        /// (mean of 300 frames; main thread, or graphics chip).</summary>
         public const float LeastMainMs = 0.25f, LeastGpuMs = 0.40f;
-                                                                                                                                       
-                                                                                                                                               
+        /// <summary>A preset must not cost more than it does today (either way of reaching it) in a level's worst view. More than this
+        /// over today's window counts as more (main thread, graphics chip; the same allowances the measuring has for its own noise).</summary>
         public const float TodaySlackMainMs = 0.20f, TodaySlackGpuMs = 0.40f;
-                                                                                                                           
+        /// <summary>Wanted: this share less main-thread time than HIGH in each level's worst view (MEDIUM, LOW).</summary>
         public static readonly float[] TargetLess = { 0f, 0.25f, 0.45f };
 
         // ------------------------------------------------------------------ rule 1: how many night lights the budget grants
@@ -77,11 +77,11 @@ namespace OpenZ
             return max;
         }
 
-                                                                                                                     
-                                                                                                                                
-                                                                                                                                
-                                                                                                       
-                                                                              
+        // ------------------------------------------------------------------ rule 2: how far the sun's shadows reach
+        /// <summary>The game's own rule (shadows reach the farthest ground in view plus a margin, in steps, growing at once and
+        /// shrinking late) between this preset's limits. With the cut off (or at HIGH) the limits are the game's own.</summary>
+        /// <param name="far">distance from the camera to the farthest ground point in view (m)</param>
+        /// <param name="current">the reach in force (m), 0 = none yet</param>
         public static float Reach(int level, bool cut, float far, float current, float highMin, float highMax, float margin, float step)
         {
             bool mine = cut && level > 0 && level < ReachMax.Length;

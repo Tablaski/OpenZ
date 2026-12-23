@@ -3,37 +3,37 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                               
-                                                                                                                             
-                                                                                                                                
-                                                                                    
-                            
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                         
-                                                                                                                                 
-                                                                                                                       
-                                                                                                                                    
-                                                                                                                                        
-                                                             
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                 
-                                                                           
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                   
-                                                                                                                               
-                                                                                                                                         
-               
-                                                                                                                                
-                                                                          
-                  
+
+    /// <summary>
+    /// switch on ZWorld (ZGame sets them at every start from PlayerPrefs; all off in 'Zod exact' oz_zod_exact = 1 and in the
+    /// parity report's Zod rows). Pure sim: integer / double maths on the pixel grid, sim time, Zod's rand() stream never drawn
+    /// by any of them (a toggle never changes the number of draws), no UnityEngine.
+    /// <list type="bullet">
+    /// <item><b>DV25 fort mortar</b> (NB27, on top of DV7 + fortgun_v2): the fort's big gun reloads FortMortarReload (30 s), lobs a slow
+    /// ballistic shell (flight = a 60 deg lob under FortMortarGravity from the roof, 2.9-4.2 s) at where the target stands (no lead:
+    /// it can be dodged; the target still gets Zod's DodgeMissile call), and it can be destroyed: every enemy shell that damages the
+    /// fort also damages its gun (FortGunMaxHealth). Destroyed = silent for the rest of the game.</item>
+    /// <item><b>DV26 building reach</b> (NB14): range to a building is measured to its walls (the building's own mesh tiles, the
+    /// ZClearance coverage table, the gate included), not to its centre (Zod: points_within_distance centre to centre,
+    /// zobject.cpp:4760-4765 WithinAttackRadius); the shell is aimed at the nearest wall (4 px inside) and the building's own blast
+    /// damage falls off from its walls (Zod: from its centre, zserver.cpp:1080-1098), so a tank shells the nearest wall section as soon
+    /// as it is in range instead of driving up to it.</item>
+    /// <item><b>DV27 exposed drivers</b> (NB11): Zod has no rear-hit or target-preference rule (zobject.cpp:1603-1853 engages the first
+    /// enemy in range in object order; the snipe roll zobject.cpp:2190 has no direction; zvehicle.cpp:178-186 CanBeSniped is lid only).
+    /// OpenZ: a snipe-capable unit (Zod's can_snipe: grunt, psycho, sniper, pyro, laser, jeep, gatling) auto-targets an enemy in range
+    /// whose driver is exposed (CanBeSniped: jeep / gatling crew, a tank with its lid open) before any other, and a hit from behind
+    /// (the attacker inside the rear RearDeg cone of where the vehicle looks: its target, else its last heading) rolls the snipe
+    /// with RearSnipeFactor x Zod's chance (capped): flanking pays.</item>
+    /// <item><b>DV28 attack approach</b> (NB13): an attack order on a target out of range walks to the NEAREST reachable spot in range
+    /// (with a clear line for direct fire) instead of Zod's walk at the target itself (NearestAttackLoc, zobject.cpp:1985-2040), so
+    /// a unit never takes the long way round (a far bridge) to reach a target it can already shoot across a river, and its path ends
+    /// where it can fire (the bridge queue and lanes never hold it one pixel out of range).</item>
+    /// <item><b>DV29 armour chip</b> (NB5 proposal, default OFF): bullets of the light automatic weapons (grunt, psycho, jeep,
+    /// gatling) deal ArmourChipFactor x damage to vehicle / cannon hulls. The measured time-to-kill table matches Zod without it.</item>
+    /// </list>
+    /// Also (not a deviation, view data only): LastEnemyHit, the sim time a unit / building last took damage from an enemy team
+    /// (FortAlert NB31: "our fort is taking fire" only after a real hit).
+    /// </summary>
     public partial class ZObject
     {
         // ================================================================== NB31: last enemy hit (view data, no gameplay effect)
@@ -52,9 +52,9 @@ namespace OpenZ.Sim
         /// <summary>Sim time of the fort gun's last shot (-100 = none): the view's reload ring.</summary>
         public double FortGunLastShot = -100;
         /// <summary>DV25: the gun is destroyed (silent for the rest of the game).</summary>
-        public bool FortGunDestroyed => IsFort && ZWorld.FortGunDeviation && ZWorld.FortMortarDeviation && FortGunHealth <= 0;
+        public bool FortGunDestroyed => IsFort && World?.FortMortarEnabled == true && FortGunHealth <= 0;
         /// <summary>DV25: reload progress 0..1 (1 = ready), for the view's ring.</summary>
-        public double FortGunReload01 => !ZWorld.FortMortarDeviation || FortGunLastShot < 0 || World == null ? 1.0
+        public double FortGunReload01 => World?.FortMortarEnabled != true || FortGunLastShot < 0 ? 1.0
             : Math.Max(0.0, Math.Min(1.0, (World.Time - FortGunLastShot) / FortMortarReload));
 
         /// <summary>DV25: flight time (s) of the lob to a point distPx away (m = px / 8): T = sqrt(2 (h tan 60 + H) / g).</summary>
@@ -63,7 +63,7 @@ namespace OpenZ.Sim
         /// <summary>DV25: an enemy shell damaged the fort by `damage`: its gun takes the same.</summary>
         internal void FortGunTakeHit(int damage)
         {
-            if (!IsFort || !ZWorld.FortGunDeviation || !ZWorld.FortMortarDeviation || damage <= 0 || FortGunHealth <= 0) return;
+            if (!IsFort || World?.FortMortarEnabled != true || damage <= 0 || FortGunHealth <= 0) return;
             FortGunHealth -= damage;
             if (FortGunHealth <= 0) { FortGunHealth = 0; FortGunTarget = null; FortGunKilledAt = World.Time; }
         }
@@ -73,9 +73,9 @@ namespace OpenZ.Sim
         // ================================================================== DV26 building reach
         static readonly Dictionary<string, (int dx, int dy)[]> solidTiles = new Dictionary<string, (int, int)[]>();
 
-                                                                                                                                      
-                                                                                         
-        (int dx, int dy)[] solidMine; int solidW = -1, solidH = -1;                                                                                                     
+        /// <summary>DV26: the building's wall tiles (rect-relative): its mesh coverage >= 40 % (the gate corridor 'o' included), from
+        /// ZClearance.Mesh; a type without a table (bridges) = its whole rect.</summary>
+        (int dx, int dy)[] solidMine; int solidW = -1, solidH = -1;                                  // 1.5 pass C (15 Nov): this object's own tile list, looked up once
         (int dx, int dy)[] SolidTiles()
         {
             if (solidMine != null && solidW == WidthPix && solidH == HeightPix) return solidMine;
@@ -97,7 +97,7 @@ namespace OpenZ.Sim
             return solidMine = s;
         }
 
-                                                                                                                                             
+        /// <summary>DV26: the point of the building's walls nearest to (x, y) (inside it when (x, y) is) and its squared distance.</summary>
         public long WallPoint(int x, int y, out int wx, out int wy)
         {
             long best = long.MaxValue; wx = CenterX; wy = CenterY;
@@ -111,10 +111,10 @@ namespace OpenZ.Sim
             return best;
         }
 
-                                                                                               
+        /// <summary>DV26 applies to shots at this object: a building, the switch on.</summary>
         internal bool ReachToWalls => ZWorld.BuildingReachDeviation && Kind == ZKind.Building;
 
-                                                                                                                                           
+        /// <summary>Range test to o from (x, y): Zod's centre-to-centre points_within_distance, or (DV26) to a building's walls.</summary>
         internal bool InReach(ZObject o, int x, int y, double range)
         {
             if (o.Kind == ZKind.MapItem && World != null && World.BoxFaceReach(o, x, y, range, out bool boxIn)) return boxIn;   // 1.5 N29 (kit ue_boxes_range_n29, DV194): a box's range is measured to its near face (Sim/ZWorld.UeBoxRange.cs)
@@ -122,7 +122,10 @@ namespace OpenZ.Sim
             return o.WallPoint(x, y, out _, out _) <= (long)(range * range);
         }
 
-                                                                                                                                
+        internal bool InPlannedReach(ZObject target, int x, int y, int range) =>
+            target.TryFortTargetDistance(x, y, out double distance) ? distance <= range : InReach(target, x, y, range);
+
+        /// <summary>DV26: where a shell at building t is aimed from here: the nearest wall point, 4 px into the wall.</summary>
         void WallAim(ZObject t, out int tx, out int ty)
         {
             if (BridgeDeckAim(t, out tx, out ty)) return;                                       // 1.5 DV210 (kit bridge_aim_further_r6): a bridge: on its deck 4-6 m past the near end, not at the entrance (Sim/ZObject.BridgeDeckAim.cs)
@@ -131,7 +134,7 @@ namespace OpenZ.Sim
             if (dx != 0 || dy != 0) { double l = Math.Sqrt((double)dx * dx + (double)dy * dy); tx += (int)Math.Round(dx / l * 4); ty += (int)Math.Round(dy / l * 4); }
         }
 
-                                                                                                                                         
+        /// <summary>DV26: the missile's own target building takes its blast from its walls (0 when the blast is on / in them).</summary>
         internal float WallBlastDistance(int x, int y) => (float)Math.Sqrt((double)WallPoint(x, y, out _, out _));
 
         // ================================================================== DV27 exposed drivers
@@ -152,13 +155,22 @@ namespace OpenZ.Sim
             return (fx * ax + fy * ay) / (fl * al) <= -Math.Cos(ZWorld.RearDeg * Math.PI / 180.0 * 0.5) + 1e-9;   // inside the rear cone
         }
 
+        // Estimate driver exposure without firing or updating the rear-hit diagnostics.
+        internal double AiDriverDamagePerSecond(ZObject target, bool forecastingOpenLid = false)
+        {
+            if (Stunned || !CanSnipe || DamageIsMissile || Grenades > 0 || (Leader?.Grenades ?? 0) > 0 ||
+                !forecastingOpenLid && !target.CanBeSniped()) return 0;
+            return Math.Clamp(HitChance() * BehaviorAccuracy, 0, 1) * SnipeChanceAt(target, countRear: false) *
+                World.DriverHitDamage(this, target) / Math.Max(ZConst.TICK, AttackSpeed);
+        }
+
         /// <summary>DV27: Zod's snipe chance, x RearSnipeFactor (capped) for a hit from behind.</summary>
-        double SnipeChanceAt(ZObject t)
+        double SnipeChanceAt(ZObject t, bool countRear = true)
         {
             double sc = RestSnipeChance(t, SnipeChanceAgainst(t));                                                   // veterancy_v1 DV12: veteran crews stay buttoned up (x0.25)
             sc = ChargeSnipeChance(t, sc);                                                                           // DV121: a Laser / hero aims at the driver of a vehicle that drives at him from close (Sim/ZObject.JeepCharge.cs)
             if (!ZWorld.ExposedDriverDeviation || !t.HitFromBehind(this)) return sc;
-            if (ZWorld.RearHitsCounted < int.MaxValue) ZWorld.RearHitsCounted++;
+            if (countRear && ZWorld.RearHitsCounted < int.MaxValue) ZWorld.RearHitsCounted++;
             return Math.Min(ZWorld.RearSnipeCap, sc * ZWorld.RearSnipeFactor);
         }
 
@@ -185,15 +197,15 @@ namespace OpenZ.Sim
         /// <summary>DV28 plans (checks / harness): attack orders sent to the nearest in-range spot instead of the target itself.</summary>
         public int ApproachPlans { get; private set; }
 
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                               
+        /// <summary>DV28 hook in ProcessAttackWP's planning step (before DV23's shot spot): a target out of range sends the unit to the
+        /// nearest reachable footprint in range (DV26: of a building's walls; a clear line for direct fire, no Zod barrier), found by
+        /// a breadth-first walk of its own A* graph. False = no such spot (or the switch off): Zod's goal and DV23 decide as before.</summary>
         bool ApproachPlan(ZObject t, ref int ex, ref int ey)
         {
             if (!ZWorld.ApproachDeviation || World.Pathing == null || !World.Pathing.Enabled || !CanMove) return false;
-            if (InReach(t, CenterX, CenterY, RangeTo(t)) && HasLineOfSight(t)) return false;
+            if (WithinAttackRadius(t)) return false;
             if (PS.level > 0) return false;                                                 // stuck on the way there once: Zod's goal and the layer's detours take over
-                                                                                                                                       
+            // (d > R - EntryBand) for good, so a vehicle that had to approach never manoeuvred; duel pairs stop inside the band
             // (d > R - EntryBand) for good, so a vehicle that had to approach never manoeuvred; duel pairs stop inside the band
             int reach = DuelPair(t) ? AttackRadius - ZDuel.EntryBand - 4 : HeroPlanRadius() - LosSpotSlack;   // KH2: a hero member plans no farther out than his leader (Sim/ZHeroSquad.Kh2.cs)
             if (!World.NearestInRangeSpot(this, t, Math.Max(8, reach), out int sx, out int sy, out approachPts)) return false;
@@ -211,6 +223,8 @@ namespace OpenZ.Sim
         bool ApproachWalk()
         {
             var pts = approachPts; approachPts = null;
+            if (pts == null || pts.Count == 0) return false;
+            pts = World.Pathing.CheckPath(this, pts);
             if (pts == null || pts.Count == 0) return false;
             StopMove();
             cur.pathFindingId = 0; cur.gotPfResponse = true; cur.pfPoints = pts;
@@ -233,7 +247,7 @@ namespace OpenZ.Sim
         /// <summary>DV25 fort mortar (NB27): 30 s reload, slow dodgeable lob, destroyable gun. Needs DV7 (FortGunDeviation). Off = DV7
         /// with the Zod howitzer's numbers. PlayerPrefs oz_fort_mortar.</summary>
         public static bool FortMortarDeviation = true;
-                                                                                                                                              
+        /// <summary>DV26 building reach (NB14): range, aim and blast measured to a building's walls. PlayerPrefs oz_building_reach.</summary>
         public static bool BuildingReachDeviation = true;
         /// <summary>DV27 exposed drivers (NB11): snipers prefer exposed drivers; hits from behind snipe RearSnipeFactor x easier.
         /// PlayerPrefs oz_exposed_drivers.</summary>
@@ -246,8 +260,8 @@ namespace OpenZ.Sim
         /// <summary>DV29 armour chip (NB5 proposal): default OFF (the measured time-to-kill matches Zod). PlayerPrefs oz_armour_chip.</summary>
         public static bool ArmourChipDeviation = false;
         public const double ArmourChipFactor = 2.0;
-                                                                                                                                    
-                                                                                                                                     
+        /// <summary>NB12, part of DV9: light / medium / heavy tanks do not duel-manoeuvre against a jeep (they stop and fire, Zod);
+        /// </summary>
         public static bool NoTankDuelVsJeep = true;
 
         int[] apSeen, apQueue, apParent, apBlock; int apStamp;                               // apBlock: 1.3 item 25, the parked tiles of this walk (= apStamp)
@@ -282,7 +296,7 @@ namespace OpenZ.Sim
             // a unit sent onto one waits behind it forever (NB13 harness, L17: 72 s held behind a parked neutral light tank)
             apParked.Clear();
             foreach (var o in PerfFastRules ? UnitObjects : Objects)                        // 1.3 item 25: the units of Objects, same order (Sim/ZWorld.PerfRules.cs)
-                if (o != u && o != t && o.IsUnit && !o.Destroyed && o.KillAt < 0 && !o.IsMinion && o.Leader != u && (o.Kind == ZKind.Cannon || o.Owner == Team.Neutral || (o.Waypoints.Count == 0 && !o.IsMoving)))
+                if (o != u && o != t && o.IsUnit && !HiddenFromOrders(u.Owner, o) && !o.Destroyed && o.KillAt < 0 && !o.IsMinion && o.Leader != u && (o.Kind == ZKind.Cannon || o.Owner == Team.Neutral || (o.Waypoints.Count == 0 && !o.IsMoving)))
                     apParked.Add(o);
             apDecks.Clear();
             foreach (var o in Objects) if (o.IsBridge && !o.Destroyed) apDecks.Add(o);           // never a goal on a bridge deck (the unit would queue for it)
@@ -293,7 +307,7 @@ namespace OpenZ.Sim
             {
                 int cur = apQueue[head++], cx = cur % w, cy = cur / w;
                 var (px, py) = ZReach.FootCentre(cx, cy, robot);
-                if (u.InReach(t, px, py, range) && (t.IsDestroyableImpass || t.ShuttleAirborne || !EngageBarrierBetween(px, py, t.CenterX, t.CenterY)) &&   // DV118: the flying shuttle over any ground tile
+                if (u.InPlannedReach(t, px, py, range) && (t.IsDestroyableImpass || t.ShuttleAirborne || !EngageBarrierBetween(px, py, t.CenterX, t.CenterY)) &&   // DV118: the flying shuttle over any ground tile
                     (!line || Sight.Clear(px, py, 0, t.CenterX, t.CenterY, exT)) && !(fast ? apBlock[cur] == apStamp : ParkedAt(px, py, half, pad)) && !OnDeck(px, py, half))
                 { sx = px; sy = py; path = ApproachPath(cur, w, robot); NoteApproachWalk(tail); return true; }
                 for (int k = 0; k < 8; k++)

@@ -1,4 +1,4 @@
-                                                                                                                            
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ
@@ -30,7 +30,7 @@ namespace OpenZ
         bool N33Tongue(int i, bool onHull, ref Vector3 root)
         {
             if (n33Keep == null) n33Keep = new Vector3[4];
-            if (n33T0 != wreckFlameT0) { n33T0 = wreckFlameT0; n33Kept = 0; }                                                          
+            if (n33T0 != wreckFlameT0) { n33T0 = wreckFlameT0; n33Kept = 0; }                             // the spots were picked anew
             if (i < 0 || i >= n33Keep.Length) return true;
             bool fresh = (n33Kept & (1 << i)) == 0; n33Kept |= 1 << i;
             return OzFireSource.Tongue(this, onHull, fresh, ref n33Keep[i], ref root);

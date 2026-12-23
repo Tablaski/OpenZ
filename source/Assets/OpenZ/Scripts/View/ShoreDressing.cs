@@ -7,16 +7,16 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                          
-                                                                                                                           
-                                                                                                                              
-                                                                                                                           
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                       
-                                                 
-                  
+
+    /// <summary>
+    /// details only fit the few non-walkable bank spots, so the water edges get LOW walk-over dressing: green grass tufts,
+    /// reeds at the waterline, pebbles and small flat stones, all under 0.3 m, in irregular groups along the banks and around
+    /// the bridge ends (never a continuous line). The bank line comes from the RENDERED terrain (TrackSurface.RenderY: the
+    /// carved river bed and the widened channels) against the flat water plane. No collider, no sim change, not on roads, not
+    /// under bridge decks, not on steep cliffs. Deterministic (fixed seed). URP Lit with a tiny generated swatch texture (grass /
+    /// reed gradients base -> tip, pebble tones); grass + reeds two-sided without shadow casting, stones cast shadows.
+    /// View only; L02 only (L17 has quay walls).
+    /// </summary>
     [DefaultExecutionOrder(98)]
     public class ShoreDressing : MonoBehaviour
     {

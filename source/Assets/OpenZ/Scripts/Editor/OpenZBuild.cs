@@ -1,15 +1,28 @@
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                                              
-                                                                                                                               
-                                                                 
-                  
+    public sealed class ForkChangelogBuild : BuildPlayerProcessor
+    {
+        public override int callbackOrder => 0;
+
+        public override void PrepareForBuild(BuildPlayerContext context)
+        {
+            string source = OpenZMainMenu.ForkChangesSource;
+            if (!File.Exists(source)) throw new BuildFailedException("Missing OpenZ-VK changelog: " + source);
+            context.AddAdditionalPathToStreamingAssets(source, OpenZMainMenu.ForkChangesFile);
+        }
+    }
+
+    /// <summary>
+    /// "OpenZ/Build Windows": the enabled Build Settings scenes (Intro = index 0, MainMenu, L02, L17) into builds/OpenZ/OpenZ.exe (repo root)
+    /// (x64, windowed 1920x1080 default). Writes builds/OpenZ/BUILD_INFO.txt (time, size, result) and logs the report summary.
+    /// A heavy job: run it alone (no Play, no render, GPU cool).
+    /// </summary>
     public static class OpenZBuild
     {
         [MenuItem("OpenZ/Build Windows", false, 20)]
@@ -40,10 +53,10 @@ namespace OpenZ.EditorTools
             return info;
         }
 
-                                                                                                                                 
-                                                                                                                       
-                                                                                                                               
-                                                                                                                    
+        /// <summary>Shaders looked up by name at runtime (Shader.Find) only reach a player build when something references them:
+        /// the first build had no OpenZ/ScorchDecal and no particle shader for the atmosphere. Adds every shader under
+        /// Assets/OpenZ/Shaders plus the named URP / built-in ones to Graphics Settings > Always Included Shaders (URP Lit and
+        /// TMP are pulled in by materials already; always-including Lit would explode the variant count).</summary>
         [MenuItem("OpenZ/Build: Include Runtime Shaders", false, 21)]
         public static string IncludeRuntimeShaders()
         {

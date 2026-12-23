@@ -3,42 +3,42 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                       
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                                                    
-                                                                                                                                                               
-                                                                                                                                                                       
-                                                                                                                                                        
-                                                                                                                                                                   
-                                                                                                                                                              
-                                                 
-                                                                                                                                                                    
-                                                                                                                                                                   
-                                                                                                                                                                     
-                                                                                                                                                     
-                                                                                           
-                                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                   
-                                                                                             
-                                                                                                                             
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                           
-                                                      
-                  
+    /// <summary>
+    /// DV152, version 1.3, level 7 "Pyro Technics": robots can walk into lava, but only when the player sends them, and it melts them.
+    ///   Zod        a lava tile is an Impassable tile like a cliff (volcanic.tileinfo); nobody ever enters it, it does no harm (the Z wiki: lava
+    ///              is "not actually hazardous to your units, but impassable"). That stays true for vehicles, for the computer player and
+    ///              for the path finder: the map keeps every lava tile as class Impassable (Resources/OpenZ/Maps/L07_grid.json, "lava").
+    ///   in         a click on a lava tile means walk in. A robot squad of a HUMAN team ordered (MOVE, also a Shift-queued one) onto a lava tile walks to the shore
+    ///              spot of its own ground with the least way: its walk on dry ground (a walking map of the robot grid) + the wade to that tile (LavaShore), a
+    ///              normal MOVE with no fight or grab on the way, then straight in (Zod's FORCE_MOVE, the move factories use for their exits): the first leader to the
+    ///              clicked tile's centre, every other robot to its own lava tile round it (LavaOwnSpot). A squad member finishes its walk in after its
+    ///              leader's has ended, round a wall if it must (LavaFollowIn). The walk never enters a rock, building or cliff tile (ZObject.ProcessMove: it ends
+    ///              where the next step would). No dry spot within LavaSearchTiles tiles with a clean line (none on level 7): the order stays as it was (Zod:
+    ///              the nearest reachable spot).
+    ///   out        a robot in lava with an order of the player walks straight out at the shore spot with the least way to the order's goal: the wade + the walk on
+    ///              dry ground, so it goes forward over the lava when that is shorter, back only when forward is blocked or it would melt on the way (LavaWadePx).
+    ///              A squad leaves by its leader's spot; a member still on its way in comes in after its leader and over with it. Then it carries on with the order.
+    ///              Orders of its own (agro, help calls, grabs) are dropped while it is in lava, and Zod's scuffle step stays inside it. A new order
+    ///              always ends a lava walk (Zod would keep a FORCE_MOVE: CanOverwriteWP).
+    ///   forgotten  a robot of a human team in lava with no order, no target and no hold position for LavaIdleSeconds walks to the closest dry shore by itself
+    ///              and stops there (LavaIdle). A new order or a target starts its time again; a robot with a target or on hold stays, as ordered.
+    ///   burn       a robot whose centre is on a lava tile loses LavaBiteHp() = MaxHealth / LavaMeltBites (rounded up) after each whole
+    ///              second in it (the first one second after it stepped in): a full-health robot melts at the 12th bite, 12 s in, of
+    ///              every type. The bite is a fire hit (LastFireHit: the death is a melt, the cry the fire cry); no killer, no kill
+    ///              credit. Heat (the view's glow) = lava HP lost / (that + HP left): 0 at the first step, 1 at the melt. Out of the lava
+    ///              the burning stops at once and the heat falls to 0 over LavaCoolSeconds; after that a new dip starts from cold.
+    ///   speed      in lava a robot walks at LavaWalkSpeed (Zod's water speed, 0.7: wading).
+    ///   events     LavaStep (radius 1 in, 0 out, 2 critical at heat LavaCriticalHeat), the usual Death event (flag = fire).
+    /// Deterministic: whole pixels and HP, the sim clock, list order, fixed scan orders; no random draw (Zod's rand() is untouched).
+    /// Switch: ZWorld.LavaDeviation (the game sets it at every start from OPTIONS "LAVA BURNS ROBOTS", default on; off in 'Zod exact';
+    /// headless default off, so every parity row and counted check runs without it). Off = Zod exactly, tick for tick: nobody enters lava.
+    /// Maps without lava: nothing runs (Map.HasLava).
+    /// </summary>
     public sealed partial class ZWorld
     {
         public static bool LavaDeviation = false;
-                                                                                                                                       
-                                                                                                                               
+        /// <summary>Bites to melt a full-health robot (one per whole second inside), seconds between bites, walk speed factor in lava,
+        /// seconds for the glow to cool, the heat of the "critical" warning, how far (tiles) a dry spot is searched.</summary>
         public const int LavaMeltBites = 12;
         public const double LavaBiteEvery = 1.0, LavaWalkSpeed = ZConst.WATER_SPEED, LavaCoolSeconds = 4.0, LavaCriticalHeat = 0.75;
         public const int LavaSearchTiles = 8;

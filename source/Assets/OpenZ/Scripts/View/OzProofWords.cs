@@ -21,8 +21,8 @@ namespace OpenZ
         static string RecordsRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "../../../../work/records"));
 #endif
 
-                                                                                                                               
-                                                 
+        /// <summary>The folder a dev check writes its report into: sub is "qc", "gate/L02" and the like (the editor: the job's
+        /// records folder, as before).</summary>
         public static string Records(string sub) => Path.GetFullPath(Path.Combine(RecordsRoot, sub));
     }
 }

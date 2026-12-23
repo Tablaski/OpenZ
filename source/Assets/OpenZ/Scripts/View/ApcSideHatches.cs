@@ -4,24 +4,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                              
-                                                                                                                                    
-                                                                                                             
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                                                                                    
-                                                       
-                  
+
+
+    /// <summary>
+    /// casts on the hull, root space: the two small square ports on the door panels at z -0.15 / +0.715 and the slot box at z +1.33,
+    /// centres y 1.78-1.84, flank surface x +-1.195) get real hatch covers: a khaki lid hinged at its top edge (it covers the
+    /// moulded knob) that flips up 150 deg, clear of the port (as a 100 deg awning it hid its own port, the head and the rifle from
+    /// the game camera, which looks down at 55 deg), a dark port behind it, and while it is open a crew head
+    /// (gunmetal, amber eyes) and a rifle barrel poke out of the port. Every bullet the APC fires (CombatView.DrawShot) leaves from
+    /// the barrel tip of one open hatch on the side facing the target (round robin over the three), so the tracer, the muzzle flash
+    /// and the recoil sit at the port; the barrel swings toward the target (+-50 deg off the flank). A hatch opens on its first shot
+    /// (0.12 s), the other two hatches of that side open with it, and they close 2 s after the side's last shot; sounds: hatch open clank (s3_hatch_open_*) and close (sd_hatch_close_*), 3D at the
+    /// hatch. View only, nothing here changes the sim.
+    /// </summary>
     public class ApcSideHatches : MonoBehaviour
     {
         const float PortW = 0.36f, PortH = 0.30f, LidT = 0.035f, SurfX = 1.207f, OpenDeg = 150f, OpenTime = 0.12f, CloseTime = 0.25f, Hold = 2f, Stagger = 0.07f;
         static readonly Vector3[] PortCentres = { new Vector3(0f, 1.78f, -0.15f), new Vector3(0f, 1.80f, 0.715f), new Vector3(0f, 1.84f, 1.33f) };
-                                                         
+        /// <summary>Proof counters (all APCs).</summary>
         public static int Built, Opens, Closes, Shots;
 
         sealed class Port
@@ -151,7 +151,7 @@ namespace OpenZ
             var au = CombatAudio.I; if (!au) return;
             var at = p.hinge.position;
             au.PlayPitched(key, at, vol, 0.04f, view.Obj.Id * 8 + ports.IndexOf(p), Random.Range(0.95f, 1.1f), clips);   // logs its own PLAY / DROP line
-                                                                                                                                      
+
         }
 
         static void Part(Transform parent, string name, Mesh mesh, Material m, bool shadows, Vector3 pos, Quaternion rot)

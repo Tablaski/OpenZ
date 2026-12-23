@@ -1,23 +1,23 @@
-                                                                                                                                      
-                                                                                       
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                 
-                                                 
-                                                                                                                                   
-                                                                                                         
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                         
-                                                                                                                                  
-                                                                                                                             
+
+// OpenZ (GPL-3.0)
+//  - The far pyramid (L16_Structures/Surround SUR_Pyramid*, 92 m east of the map) stood at three times the size of the map's own big
+//    pyramid: 48.6 m wide and 28.7 m tall, six factories wide. It is half that size now, made smaller about the middle of its base, so
+//    its foot stays on its ground; it is done in the level's first frame, before the land under the landmarks (LandmarkRises) and the
+//    start flyover's islands (OzL16FlyoverFlora.Isles.cs) are made from its box. The big leafy tree on its north-west corner is a part
+//    of the pyramid's own model (its crown 13.5 m wide at that size, 6.8 m at half of it, over the 2.78 m crown cap of the plants round
+//    the map): its two levels of detail are drawn with copies of the same model without that tree (Resources/OpenZ/L16Props, the
+//    stone, the step plants and the vines kept).
+//  - The land under every landmark part beyond the rim reaches under its whole foot (and a grid cell more), so no corner of a ruin
+//    stands over a dip of the land (the land round the plateau rose only under the middle of each part).
+//  - Round 4's rocks at the ends of the rim's waterfall beds (L16_Outskirts_Rock_*): the two at the north flumes were the level's wall
+//    pieces (cliff faces made to stand against the rim's wall: a flat plain back, a grass top), 10 to 12 m tall, turned with their plain
+//    back to the map; at the RTS zoom their far shape drew that back with the grass picture pulled down it in long streaks (the
+//    owner's "floating rock"). Each is a pair of the level's own free-standing rock mass now (the cleanest far shape of the rock kit),
+//    side by side across the wall piece's place so the flume's mouth stays closed, and every one of the rocks is at most as big as the
+//    biggest of its kind on the map, upright as round 4 turned it, seated on the ground the camera sees (its lowest point a little under
+//    the lowest land under it). The level's own rocks outside the map are only lowered where they stand over the ground.
+// Drawn only: no rule reads any of it, nothing inside the map changes, nothing more is drawn (the pyramid draws fewer triangles).
+// Switch: PropsOn (default true; read when the level starts). Play check: return OpenZ.OzL16Outskirts.OutskirtsPropsCheck();
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -28,7 +28,7 @@ namespace OpenZ
     {
         /// <summary>Off = the landmarks and rocks outside the map as before (for a before / after look); set before the level starts.</summary>
         public static bool PropsOn = true;
-                                                                                                         
+        /// <summary></summary>
         public static float PyramidScale = 0.5f;
         /// <summary>Where the pyramid's levels of detail without its own tree are (Resources; the mesh's name + PropsNoTree).</summary>
         public const string PropsMeshes = "OpenZ/L16Props/", PropsNoTree = "_notree";
@@ -109,8 +109,8 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ the land under the landmarks' whole foot (after LandmarkRises)
-                                                                                                                                           
-                                                                                                                                                    
+        /// <summary>BuildSliced, after LandmarkRises: the same parts (a SUR_ landmark's, not LOD2, beyond the rim, not down in the water),
+        /// the land at their foot under the whole of it and one grid cell more (so each point of the drawn land under it reads that top).</summary>
         void PropsRises()
         {
             if (!PropsOn) return;
@@ -378,8 +378,8 @@ namespace OpenZ
             return $"OzL16Outskirts props{(PropsOn ? "" : " (PropsOn false: the props as before)")}: {(fail == 0 ? "PASS" : "FAIL")}" + sb;
         }
 
-                                                                                                                                          
-                                                                                                                                      
+        /// <summary>Play helper for the pictures: the RTS camera over the far pyramid turned to it (heading, deg; the camera's own tilt),
+        /// </summary>
         public static string PropsView(float height, float heading = 65f, float fx = 300f, float fz = -80f)
         {
             var o = I; var cam = o ? o.rts : null; if (!cam) return "no RTS camera";

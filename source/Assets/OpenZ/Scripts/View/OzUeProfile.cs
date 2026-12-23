@@ -6,22 +6,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                  
-                                 
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                         
-                                                                                                  
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                              
-                  
+    /// <summary>
+    /// 1.2 item 6 (the Unit editor, View/OzUeSets.cs): the player's SAVED Custom stats, "the Custom profile", the one the levels can play:
+    /// the level screen offers UNIT STATS: OPENZ / CUSTOM only while a profile is saved, and OPENZ (the game's own numbers) stays the
+    /// default there. SAVE writes it (every way of saving: SAVE, SHARE, SAVE AGAIN, SAVE STATS AND GO; View/OzUeFiles.cs) from the Custom
+    /// values the editor holds at that moment; RESET STATS removes it (View/OzUeSets.Reset.cs). Kept in the game's settings store
+    /// (PlayerPrefs), four keys:
+    ///  oz_ue_profile          every editable Custom value: "grunt.build=72;grunt.hp=1081;..." (unit id, a dot, the stat's key, "=", the
+    ///                         value in the Unit editor's own units: s, HP, m, m/s, %; invariant culture, round trip), the same format
+    ///                         as the editor's own working copy oz_ue_custom; a unit or a stat it does not name keeps OpenZ's value;
+    ///  oz_ue_profile_name     the Custom stats' name ("My custom stats", or the name of a loaded file);
+    ///  oz_ue_profile_base     the set the values were based on (0 OpenZ, 1 ZodEngine, 2 Z-Wiki);
+    ///  oz_ue_profile_changed  how many of its values differed from OpenZ's own numbers when it was saved (0 = it plays as OpenZ).
+    /// A level start reads it with Values() (the editor's units by stat index, NaN where it names nothing) and builds its rule rows the
+    /// way the playground does (View/OzUeStatsApply.cs Make, then ApplyToWorld). The working copy oz_ue_custom (written a second after
+    /// every change) is NOT the profile: changes since the last SAVE stay in the Unit editor until they are saved or dropped.
+    /// </summary>
     public static class OzUeProfile
     {
         public const string KeyValues = "oz_ue_profile", KeyName = "oz_ue_profile_name", KeyBase = "oz_ue_profile_base", KeyChanged = "oz_ue_profile_changed";
@@ -35,7 +35,7 @@ namespace OpenZ
         /// <summary>The saved values as stored (empty = no profile).</summary>
         public static string Text { get { try { return PlayerPrefs.GetString(KeyValues, "") ?? ""; } catch (Exception) { return ""; } } }
 
-                                                                                                    
+        /// <summary>The saved Custom stats' name ("My custom stats" when none was given).</summary>
         public static string Name
         {
             get { string n = ""; try { n = PlayerPrefs.GetString(KeyName, ""); } catch (Exception) { } return string.IsNullOrEmpty(n) ? OzUeSets.DefaultName : n; }
@@ -82,9 +82,9 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 if (!values.TryGetValue(id, out var a) || a == null) continue;
-                for (int i = 0; i < (int)UeStat.Dps && i < a.Length; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount && i < a.Length; i++)
                 {
-                    if (double.IsNaN(a[i]) || double.IsInfinity(a[i])) continue;
+                    if (i == (int)UeStat.Dps || double.IsNaN(a[i]) || double.IsInfinity(a[i])) continue;
                     if (sb.Length > 0) sb.Append(';');
                     sb.Append(id).Append('.').Append(OzUeLiveStats.Defs[i].key).Append('=').Append(a[i].ToString("R", CultureInfo.InvariantCulture));
                 }
@@ -114,7 +114,7 @@ namespace OpenZ
             Debug.Log(Log + "Custom profile removed (" + KeyValues + (had ? "" : ": there was none") + "): the levels play OpenZ");
         }
 
-                                                                                                                                         
+        // ------------------------------------------------------------------ the Play proof: the profile before a run, put back after it
         internal sealed class Snap { public bool had; public string text, name; public int basedOn, changed; }
 
         internal static Snap Take()
@@ -124,7 +124,7 @@ namespace OpenZ
             {
                 s.had = PlayerPrefs.HasKey(KeyValues);
                 s.text = PlayerPrefs.GetString(KeyValues, ""); s.name = PlayerPrefs.HasKey(KeyName) ? PlayerPrefs.GetString(KeyName, "") : null;
-                s.basedOn = PlayerPrefs.HasKey(KeyBase) ? PlayerPrefs.GetInt(KeyBase, 0) : -1; s.changed = PlayerPrefs.HasKey(KeyChanged) ? PlayerPrefs.GetInt(KeyChanged, 0) : -1;                                                                                                                            
+                s.basedOn = PlayerPrefs.HasKey(KeyBase) ? PlayerPrefs.GetInt(KeyBase, 0) : -1; s.changed = PlayerPrefs.HasKey(KeyChanged) ? PlayerPrefs.GetInt(KeyChanged, 0) : -1;   // settings_tidy (1.5): -1 = not saved (the proof's own mark, as before); a saved value read with the keys' one default 0
             }
             catch (Exception) { }
             return s;

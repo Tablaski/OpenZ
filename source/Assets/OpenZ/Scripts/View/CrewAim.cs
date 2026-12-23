@@ -4,16 +4,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                        
+
+    /// <summary>
+    /// vehicle / gun's crew is exposed (sim CanBeSniped: jeep driver, crewed open gun, tank with its lid open), every drawn small-arms
+    /// round (grunt, psycho, sniper, jeep MG, gatling, APC MG) flies at the crew figure's chest and lands there (tracer + sparks on the
+    /// crew), with no hull / bounds test in between, from any side; misses fly past the crew. Heavy weapons keep hitting the vehicle.
+    /// The sim decides the damage (Zod's snipe roll per hit, DV2 driver hits, DV27 exposed-driver targeting).</summary>
     public static class CrewAim
     {
         public static bool Enabled = true;
-                                                                                                                                             
+        /// <summary>Proof counters: drawn small-arms rounds aimed at an exposed crew, and the last impact's distance to the chest.</summary>
         public static int Shots, Hits, Misses; public static float LastErr;
         static readonly HashSet<string> Small = new HashSet<string> { "grunt", "psycho", "sniper", "jeep", "gatling" };
 

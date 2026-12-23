@@ -7,24 +7,22 @@ using Object = UnityEngine.Object;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                                
-                                                                                                                           
-                                                                                                                               
-                                                                                                      
-                                                                                                                                
-                                                                                                                             
-                                                                                                                                
-                                                                                                                               
-                                                                                                                              
-                                                                                                                         
-                                                                                                                            
-                                                                                                                                       
-                                                                                                                                                             
-                                                                                                                                                  
-                                                                                                                                                 
-                  
+
+
+
+    /// <summary>
+    /// dotted circle in the owner's colour (ZObject::RenderAttackRadius, zobject.cpp:702-777, called for the whole selection in
+    /// zplayer.cpp:2167-2171): 10 dots per quadrant (PI/20 apart) at attack_radius + 3 px round the unit centre, 2 x 2 px,
+    /// crawling PI/20 rad per second of game time (zobject.cpp:1032-1045), and a dot that falls inside another selected unit's
+    /// radius is not drawn (WithinAttackRadiusOf, zobject.cpp:877-885), so a group draws one outline.
+    /// unit type for a group (units of one type standing together share one ring at their middle, a type spread over the map
+    /// gets one ring per cluster); radius = the sim's own AttackRadius (so an APC uses its crew's, zobject.cpp:182 / vapc.cpp);
+    /// dots lie ON the ground (each dot's height is sampled from ZGame.GroundY: terrain, bridge decks), lifted 12 cm and drawn
+    /// with OpenZ/Overlay (depth-tested so units cover them, polygon offset, no depth write): no z-fighting, no clipping into
+    /// slopes. One pooled dynamic mesh per ring (13-vertex feathered dots), no allocations per frame, nothing when idle.
+    /// Trigger: a new selection (PlayerInput.SelectTime: click / box release, group recall, Ctrl+R/V/C/A, R/V/G cycling) or
+    /// units added to the selection outside a box drag (HUD alert tab, minimap). Dots use the team's ground-disc colour (HDR, blooms).
+    /// </summary>
     [DefaultExecutionOrder(75)]
     public partial class AttackRangeRings : MonoBehaviour   // a gun's ring and the gun being placed: AttackRangeRings.Placement.cs (this same ring); its blind sectors: AttackRangeRings.BlindSectors.cs
     {
@@ -36,8 +34,9 @@ namespace OpenZ
         [Tooltip("OpenZ/Overlay material (taken from SelectionOverlay when empty)")] public Material overlayMaterial;
 
         [Header("Timing, seconds (expands from the unit, holds ~1.5 s, fades)")]
-        public float expandTime = 0.38f;
-        public float holdTime = 1.5f, fadeTime = 0.55f, dropFade = 0.2f;
+        internal const float DefaultExpand = .38f, DefaultHold = 1.5f, DefaultFade = .55f, DefaultDrop = .2f;
+        public float expandTime = DefaultExpand;
+        public float holdTime = DefaultHold, fadeTime = DefaultFade, dropFade = DefaultDrop;
 
         [Header("Dots")]
         [Tooltip("Zod: 40 dots on every ring (zobject.cpp:712-713); OpenZ keeps ~this spacing (m) so a big ring does not read sparse")] public float dotSpacing = 1.25f;
@@ -51,13 +50,15 @@ namespace OpenZ
 
         [Header("Grouping")]
         [Tooltip("units of one type (and range) closer than this (m) to a ring's middle share it")] public float mergeDistance = 5f;
-        [Tooltip("Zod WithinAttackRadiusOf: dots inside another ring are hidden (one outline per group). OPTIONS GROUPED RANGE ON (default): all unit rings of one team, a gun's ring only rings of its own gun type; OFF: only rings of the SAME type, other types stay whole. Unticked: no ring hides another's dots")]
+        [Tooltip("Zod WithinAttackRadiusOf: dots inside another ring of the SAME type are hidden (one outline per group); rings of other types stay whole so every type's range reads")]
         public bool unionSameType = true;
 
         const int V = 13, T = 18;                                      // feathered dot: centre + 6 inner + 6 outer, 18 triangles
 
         class Ring
         {
+            public bool gun;
+            public int unionIndex = -1;
             public string type; public Team team; public int radiusPx; public float radius;
             public readonly List<ZObject> units = new List<ZObject>();
             public Vector3 center; public float t0, dropAt = -1f, curR, a; public int n;
@@ -65,10 +66,12 @@ namespace OpenZ
             public float[] h; public Vector3 hAt; public float hR = -1f;
             public bool live;
             public bool held;                                                                                  // 1.4 range_rings_option: ALWAYS holds this ring (View/OzRingHold.cs)
-            public int ui = -1; public bool gun;                                                               // 1.6 kit ui16_grouped_range: its place in the group's outline, a gun's ring (AttackRangeRings.GroupedRange.cs)
         }
 
         readonly List<Ring> rings = new List<Ring>();
+        readonly Dictionary<int, Ring> reviewRings = new();
+        readonly HashSet<int> reviewIds = new();
+        readonly List<int> expiredReviewRings = new();
         readonly Stack<Ring> pool = new Stack<Ring>();
         readonly HashSet<int> lastSel = new HashSet<int>(), curSel = new HashSet<int>();
         readonly Dictionary<Team, Material> mats = new Dictionary<Team, Material>();
@@ -97,6 +100,7 @@ namespace OpenZ
         void OnDestroy()
         {
             foreach (var r in rings) if (r.mesh) Destroy(r.mesh);
+            foreach (var r in reviewRings.Values) if (r.mesh) Destroy(r.mesh);
             foreach (var r in pool) if (r.mesh) Destroy(r.mesh);
             foreach (var kv in mats) if (kv.Value) Destroy(kv.Value);
             BlindDestroy();                                                                                // the blind sectors' meshes and material (AttackRangeRings.BlindSectors.cs)
@@ -122,7 +126,7 @@ namespace OpenZ
         Color DotColour(Team t)
         {
             if (inkDark) return OzUeHooks.DeepMark(t);
-            Color c = t == Team.Red ? TeamColors.DiscRed : t == Team.Blue ? TeamColors.DiscBlue : TeamColors.DiscEmpty;
+            Color c = TeamColors.Disc(t);
             return new Color(c.r * glow, c.g * glow, c.b * glow, 1f);
         }
         bool inkDark;
@@ -138,6 +142,14 @@ namespace OpenZ
             if (!game) game = input && input.game ? input.game : ZGame.I;
             if (!input || !game || game.World == null) return;
             if (inkDark != OzUeHooks.DarkMarks) { inkDark = !inkDark; foreach (var kv in mats) if (kv.Value) kv.Value.SetColor("_Color", DotColour(kv.Key)); }   // 1.3 item 26: false in every level
+            var debug = Replay.DebugSession.For(game);
+            if (debug?.Reviewing == true)
+            {
+                DrawReviewRings(debug);
+                return;
+            }
+            foreach (var ring in reviewRings.Values) Recycle(ring);
+            reviewRings.Clear();
             var sel = input.Selection;
             // what changed? (a box drag grows the selection every frame: wait for its release, which sets SelectTime)
             curSel.Clear(); bool added = false;
@@ -157,7 +169,7 @@ namespace OpenZ
             for (int i = rings.Count - 1; i >= 0; i--)
             {
                 var r = rings[i];
-                                                                                                                
+                // members: alive and still selected (a unit leaves the selection when it dies or changes owner)
                 for (int u = r.units.Count - 1; u >= 0; u--) { var o = r.units[u]; if (o == null || o.Destroyed || !curSel.Contains(o.Id)) r.units.RemoveAt(u); }
                 if (r.units.Count == 0 && r.dropAt < 0f) r.dropAt = now;
                 float age = RingAge(r, now), life = expandTime + holdTime + fadeTime;                         // 1.4 range_rings_option: FADE now - r.t0 as before; ALWAYS holds the player's rings (AttackRangeRings.KeepOption.cs)
@@ -166,8 +178,49 @@ namespace OpenZ
                 if (r.units.Count > 0) r.center = Middle(r.units);
                 Timing(r, age, now);                                                                          // the one burst / hold / fade of every ring (Timing)
             }
-            UnionSolve(now);                                                                                  // 1.6 kit ui16_grouped_range: GROUPED RANGE ON: the group's one outline, worked out when the rings moved or changed (AttackRangeRings.GroupedRange.cs)
+            UpdateGroupedRange();
             for (int i = 0; i < rings.Count; i++) Draw(rings[i], now, now - rings[i].t0, cam);                 // the one drawing of every ring (Draw)
+        }
+
+        void DrawReviewRings(Replay.DebugSession debug)
+        {
+            reviewIds.Clear();
+            if (debug.RecordedSelectionFrame is Replay.DebugFrame frame)
+            {
+                float now = Time.unscaledTime;
+                var cam = Camera.main;
+                foreach (var unit in frame.objects)
+                {
+                    if (!unit.mobile || unit.destroyed || !debug.IsRecordedSelected(unit.id)) continue;
+                    int radius = debug.InspectedUnit(frame, unit).radius;
+                    if (radius <= 0) continue;
+                    reviewIds.Add(unit.id);
+                    var team = (Team)unit.owner;
+                    if (!reviewRings.TryGetValue(unit.id, out var ring))
+                    {
+                        ring = pool.Count > 0 ? pool.Pop() : new Ring();
+                        Begin(ring, unit.type, team, radius, now);
+                        reviewRings.Add(unit.id, ring);
+                    }
+                    else if (ring.radiusPx != radius || ring.team != team || ring.type != unit.type)
+                        Begin(ring, unit.type, team, radius, now);
+                    ring.center = ZGame.PxToWorld(unit.x, unit.y);
+                    ring.curR = ring.radius;
+                    ring.a = alpha;
+                    float distance = cam ? Vector3.Distance(cam.transform.position, ring.center) : 40f;
+                    Build(ring, now, Mathf.Clamp(distance / 40f, zoomScale.x, zoomScale.y), recorded: true);
+                    var material = Mat(team);
+                    if (material) Graphics.DrawMesh(ring.mesh, Matrix4x4.identity, material, 0, null, 0, null, ShadowCastingMode.Off, false);
+                }
+            }
+            expiredReviewRings.Clear();
+            foreach (int id in reviewRings.Keys)
+                if (!reviewIds.Contains(id)) expiredReviewRings.Add(id);
+            foreach (int id in expiredReviewRings)
+            {
+                Recycle(reviewRings[id]);
+                reviewRings.Remove(id);
+            }
         }
 
         Vector3 Middle(List<ZObject> us)
@@ -199,6 +252,7 @@ namespace OpenZ
                 if (best != null) { best.units.Add(o); continue; }
                 var n = pool.Count > 0 ? pool.Pop() : new Ring();
                 Begin(n, o.Type, o.Owner, o.RingRadius, now);                                                // the one set-up of every ring (Begin)
+                n.gun = o.Kind == ZKind.Cannon;
                 n.units.Add(o);
                 rings.Add(n);
             }
@@ -212,22 +266,29 @@ namespace OpenZ
             n.type = type; n.team = team; n.radiusPx = radiusPx;
             n.radius = (radiusPx + 3) / 8f;                                                                    // zobject.cpp:739-740 (attack_radius + 3) px, 8 px = 1 m
             n.units.Clear();
+            n.gun = false;
+            n.unionIndex = -1;
             n.t0 = now; n.dropAt = -1f; n.hR = -1f; n.live = false;
             n.held = false;                                                                                    // 1.4 range_rings_option: a pooled ring starts unheld
-            n.ui = -1; n.gun = false;                                                                          // 1.6 kit ui16_grouped_range: not in the outline until UnionSolve places it
             int want = Mathf.Clamp(Mathf.RoundToInt(2f * Mathf.PI * n.radius / Mathf.Max(0.2f, dotSpacing) / 4f) * 4, minDots, maxDots);
             Alloc(n, want);
         }
 
         /// <summary>A ring's burst, hold and fade at age (s): the radius grows out of the middle, the alpha follows.</summary>
-        void Timing(Ring r, float age, float now)
+        internal static (float scale, float opacity) AnimationAt(float age, float expandTime, float holdTime, float fadeTime)
         {
             float k = Mathf.Clamp01(age / Mathf.Max(0.01f, expandTime));
             float ease = 1f - Mathf.Pow(1f - k, 3f);                                                       // out-cubic: bursts out, settles
-            r.curR = r.radius * (0.1f + 0.9f * ease);
+            float scale = 0.1f + 0.9f * ease;
             float a = Mathf.Clamp01(age / Mathf.Max(0.01f, expandTime * 0.5f));                            // fade in with the burst
             float fadeK = Mathf.Clamp01((age - expandTime - holdTime) / Mathf.Max(0.01f, fadeTime));
-            a *= 1f - fadeK * fadeK;
+            return (scale, a * (1f - fadeK * fadeK));
+        }
+
+        void Timing(Ring r, float age, float now)
+        {
+            var (scale, a) = AnimationAt(age, expandTime, holdTime, fadeTime);
+            r.curR = r.radius * scale;
             if (r.dropAt >= 0f) a *= 1f - Mathf.Clamp01((now - r.dropAt) / Mathf.Max(0.01f, dropFade));
             r.a = a * alpha;
             r.live = true;
@@ -236,11 +297,11 @@ namespace OpenZ
         /// <summary>A ring's dots this frame: sized by the zoom, swelling as the ring lands, in the team's material.</summary>
         void Draw(Ring r, float now, float age, Camera cam)
         {
+            if (r.unionIndex >= 0 && groupedRange.State(r.unionIndex) == OzRingUnion.Hidden) return;
             float camDist = cam ? Vector3.Distance(cam.transform.position, r.center) : 40f;
             float zs = Mathf.Clamp(camDist / 40f, zoomScale.x, zoomScale.y);
             float ping = 1f + 0.45f * (1f - Mathf.Clamp01((age - expandTime * 0.6f) / 0.3f)) * Mathf.Clamp01(age / Mathf.Max(0.01f, expandTime * 0.6f));   // dots swell as the ring lands
             DrawBlind(r, age, zs);                                                                         // a gun's blind sectors, with this ring (AttackRangeRings.BlindSectors.cs); first, so the dots over a blind arc are dimmed (K333b)
-            if (UnionHidden(r)) return;                                                                    // 1.6 kit ui16_grouped_range: GROUPED RANGE ON, a ring wholly inside the group's outline: no dots to build or draw (all were alpha 0 before)
             Build(r, now, zs * ping);
             var m = Mat(r.team);
             if (m) Graphics.DrawMesh(r.mesh, Matrix4x4.identity, m, 0, null, 0, null, ShadowCastingMode.Off, false);
@@ -284,7 +345,7 @@ namespace OpenZ
             lerp = Mathf.Lerp(h[i0], h[i1], t); max = Mathf.Max(h[i0], h[i1]);
         }
 
-        void Build(Ring r, float now, float size)
+        void Build(Ring r, float now, float size, bool recorded = false)
         {
             int n = r.n; if (n == 0) return;
             float phase = now * crawlDegPerSec * Mathf.Deg2Rad;                                               // Zod radius_i crawl
@@ -316,11 +377,10 @@ namespace OpenZ
                 GridH(r.h, ang, out _, out float hc);
                 p.y = hc + up;
                 byte a = core;
-                bool cut = DotCut(r, ang, p);                                                                  // 1.6 kit ui16_grouped_range: GROUPED RANGE ON, the outline's arcs (AttackRangeRings.GroupedRange.cs); OFF, unionSameType && Covered(r, p) as before
-                if (cut) a = 0;
-                if (cut && grouped && !r.gun) { int b0 = d * V; for (int q = 0; q < V; q++) { r.v[b0 + q] = p; r.c[b0 + q] = c0; } continue; }   // 1.6 kit ui16_grouped_range: ON, a unit ring's hidden dot folded to a point (no shape work); a gun's ring keeps the full path for its grey dots
+                if (!recorded && unionSameType &&
+                    (r.unionIndex >= 0 ? !groupedRange.Visible(r.unionIndex, ang) : Covered(r, p))) a = 0;
                 if (edgeClip && a != 0) a = EdgeAlpha(a, p.x, p.z);                                           // 1.3: outside the play area the dot is not drawn, eased over the last half metre (AttackRangeRings.PlayEdge.cs)
-                var ca = BlindRingDotGrey(r, d, ang, a);                                                   // K333b / K333c: over a blind arc of its gun the dot fades out for its grey twin (AttackRangeRings.BlindClearer.cs)
+                var ca = recorded ? new Color32(255, 255, 255, a) : BlindRingDotGrey(r, d, ang, a);
                 int b = d * V;
                 r.v[b] = p; r.c[b] = ca;
                 for (int i = 0; i < 6; i++)

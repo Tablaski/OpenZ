@@ -1,28 +1,28 @@
-                                                                                                                                                 
-                                                                                                                                              
+
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                               
-                                                                                               
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                
-                                                           
-                  
+    /// <summary>
+    /// 1.5 review R11 (view only): every ground dust puff of the moving units goes on the levels' lit sand wake dust (the channel m12_dust_wake
+    /// of OpenZFxPlayer: the lit smoke flipbook, soft irregular lobes, sun + ambient + self shadow, so dark at night; the colour of the ground
+    /// it came from), the dust the L02 desert shows behind its tanks since pass 6b (gate A14).
+    /// <para>What still drew round discs: (1) DustTrails.Emit, its own OpenZ/TrackDust ball per puff (unlit, so as bright at night as by day):
+    /// the robots' footfall puffs, the mech's step dust and every wake puff when the lit channel was not there; (2) the MAMMOTH's and the
+    /// BIZON's track dust (OzBigTanksDust.DustPuff: its own particle system, a soft round young puff at the Unit editor's close camera: the
+    /// pale circles behind both tanks in the clip). Both now emit on that channel with their own place, speed, size, life, strength and ground
+    /// colour (a big-tank puff's final size given as the channel's start size, which grows 0.5 -> 2.3 x like m12_dust). The Unit editor (desert
+    /// dunes / snow floors: OzUeDust) and every level take the same road. The big tanks' exhaust is not dust: unchanged.</para>
+    /// Off (<see cref="On"/> false) = the puffs as before.
+    /// </summary>
     public static class OzLevelDust
     {
         public static bool On = true;
         /// <summary>A big-tank puff's final size (m) -> the channel's size (it grows 0.5 -> 2.3 x).</summary>
         public static float BigTankSizeK = 1f / 2.3f;
         static readonly Color Pale = new Color(0.9f, 0.86f, 0.8f);
-                                                                                                       
+        /// <summary>Counted proof: DustTrails puffs and big-tank puffs drawn on the channel.</summary>
         public static int Puffs, BigTankPuffs;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

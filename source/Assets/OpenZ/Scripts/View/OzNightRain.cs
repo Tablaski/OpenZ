@@ -2,20 +2,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                           
-                                                                                                                           
-                            
-                                                                                               
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                    
-                                                                                       
-                                                                                                                         
-               
-                                                                                                                   
-                  
+    /// <summary>
+    /// The player's option NIGHT &amp; RAIN (OPTIONS, GRAPHICS tab, in the main menu and in the pause menu). The switch is
+    /// OzWeather.Enabled, saved as oz_weather, default ON, so every player keeps the choice made under the row's old name.
+    /// <list type="bullet">
+    /// <item>ON (the default): the day / night cycle and the weather exactly as before.</item>
+    /// <item>OFF, on every level: the day clock never goes into dusk or night (OzDayOnlyClock: the level-start sunrise runs on into
+    /// the day and the clock stands there), so no night look, no lamps, searchlights or night sounds, and the endings play by day;
+    /// no rain, no storm, no lightning, no thunder, no wet ground (the city's night storm and the jungle's day rain start nothing,
+    /// not even when forced). Switched off during a match: dusk or night travels back to day in 4 s, the rain fades in 3 s, the wet
+    /// ground dries in a few seconds and a thunder still on its way is dropped.</item>
+    /// <item>View only: the rules never read the day clock or the weather, so the switch changes nothing in play.</item>
+    /// </list>
+    /// Hooked from DayNight.Update (one line). The counters below are for the Play check (menu OpenZ/V1.1/KW ...).
+    /// </summary>
     public static class OzNightRain
     {
         public const string Label = "NIGHT & RAIN";

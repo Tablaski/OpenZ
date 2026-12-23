@@ -48,7 +48,7 @@ namespace OpenZ
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetRimSeatStatics()
-        {                                                          
+        {   // every Play session: the switch on, the counters at 0
             RimSeatOn = true; RimSeated = RimSeatCells = RimSeatRefused = RimGoneHeld = RimEdgeFine = 0; RimSeatWhy = RimEdgeFineNames = "";
         }
 

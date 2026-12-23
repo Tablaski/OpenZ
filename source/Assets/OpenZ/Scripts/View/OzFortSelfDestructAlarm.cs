@@ -5,26 +5,26 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                             
-                            
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                  
-                                                                                                                                                     
-                                                                                                                                         
-                                                     
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                                       
-                                                                                                                             
-               
-                                                                                         
-                  
+
+    /// <summary>
+    /// A red rotating ALARM BEACON on the hallway wall right
+    /// above every fort's SELF DESTRUCT panel (View/OzFortSelfDestructPanels.cs, made about 1.8 x bigger by this kit) and a soft alarm hum heard
+    /// only close by. Decoration only (no collider, no gameplay); view only (the fort's health is read, nothing is written).
+    /// <list type="bullet">
+    /// <item>The beacon: a gunmetal wall plate and a short arm out of the wall (<see cref="Box"/> lines below: the clearance proof reads them), the
+    /// beacon foot on the arm, a red glass dome, inside it a turning reflector (the night lights' bulb glow) that flashes when it faces the eye,
+    /// a small halo, and one small red spot light turning with it that sweeps the hallway walls (a real light only while the camera is within
+    /// <see cref="LightNearM"/> m: from the RTS camera it is never drawn).</item>
+    /// <item>Always on while the fort stands: one turn every <see cref="SpinCalm"/> s; below <see cref="UrgentShare"/> of the fort's health it spins
+    /// faster (<see cref="SpinUrgent"/> s a turn) and the whole glow pulses (<see cref="PulseHz"/> a second), and the hum rises (pitch x
+    /// <see cref="HumUrgentPitch"/>, louder).</item>
+    /// <item>The hum: the sound event <see cref="HumEvent"/> (a soft electronic two-tone alarm hum, 3D, heard within 10 m: never at the RTS
+    /// camera), one loop per fort, started while the camera is within <see cref="HumNearM"/> m and the beacon is shown, stopped otherwise.</item>
+    /// <item>Gone with the fort: it hangs on the fort's FactoryView rig beside the panel (FactoryView.SetShown hides it with the rig), and it is shown
+    /// only while the panel is (the panel follows the hall: the collapse, the game-over fall); hidden = dark, silent.</item>
+    /// </list>
+    /// Boots itself in every level scene (ZGame present). Switch: <see cref="Enabled"/>.
+    /// </summary>
     [DefaultExecutionOrder(32110)]   // after OzFortSelfDestructPanels (32100) set its panels' shown state this frame
     public sealed class OzFortSelfDestructAlarm : MonoBehaviour
     {
@@ -36,7 +36,7 @@ namespace OpenZ
         public static float LightNearM = 22f, HumNearM = 16f, HumUrgentPitch = 1.22f, HumUrgentVol = 1.45f;
         /// <summary>The dome's centre in panel space (x along the wall, y up from the panel's centre, -z out of the wall) and its radii.</summary>
         public const float DomeBaseY = 0.494f, DomeZ = -0.140f, DomeR = 0.052f, DomeH = 0.058f;
-                                                                                                              
+        /// <summary>Proof counters: beacons built, frames urgent, hum starts / stops, light frames.</summary>
         public static int Built, UrgentFrames, HumStarts, HumStops, LightFrames;
         public static OzFortSelfDestructAlarm I { get; private set; }
 
@@ -143,7 +143,7 @@ namespace OpenZ
             return b;
         }
 
-                                                                                                                           
+        /// <summary>A gunmetal box of the beacon's mount in panel space (the clearance proof reads these lines).</summary>
         void Box(Beacon b, float x0, float y0, float z0, float x1, float y1, float z1)
         {
             var go = NightMeshes.Part("Mount", b.root, NightMeshes.Cube(), Plate, false, new Vector3((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), Quaternion.identity,

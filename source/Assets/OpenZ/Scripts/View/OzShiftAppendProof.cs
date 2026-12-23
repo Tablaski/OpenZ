@@ -9,31 +9,31 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                         
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                      
-                            
-                                                                                                                                            
-                                                                                                                                          
-                                              
-                                                                                                                
-                                                                                                                                              
-                                                                                                            
-                                                                                                                                   
-                                                                                                                                        
-                                                                                       
-               
-                                                                                                                               
-                  
+    /// <summary>
+    /// 1.2 item 9 Play proof (rule DV135, View/OzShiftAppend.cs: a Shift queue is added to the order the units already have), on any level in
+    /// Play with free flags (level 2 recommended; menu OpenZ/V1.2/Orders: 9 Shift Adds Proof (Play), Editor/OzShiftAppendMenu.cs). Set-up:
+    /// the CPU teams removed, the other teams hold their fire (OzProofHoldFire), the player's other units hold position (none of them takes
+    /// a flag by itself during the walks), morning (day clock 0.10, held). A selection of a grunt squad,
+    /// two jeeps and a light tank is made beside the player's fort. Every order goes through PlayerInput's own path: OzShuttleQueueInput.Click,
+    /// the flag's waypoint of a right-click (PlayerInput.OrderFor = BuildWaypoint with the flag under the pointer) into PlayerInput's own
+    /// queue, then its Flush (by reflection), as the plain click does at once and the Shift queue when Shift goes up.
+    /// <list type="bullet">
+    /// <item>A, the case reported: a plain click on flag 1; while the units are on their way, a Shift click on flag 2. The Shift preview is
+    /// shown first (the queue drawn without being sent, the K410 proof's way): its line goes on from flag 1. Then the lists sent, and the
+    /// units take flag 1, then flag 2.</item>
+    /// <item>B: from standing, Shift clicks on flag 3 and flag 4: [flag 3, flag 4], taken in that order.</item>
+    /// <item>C to G, the lists only: two plain clicks (the second replaces), the rule off (the cause: [flag 2] only), movement-layer moves in
+    /// front (not copied), a first move that cannot be overwritten (kept once), a patrol (replaced).</item>
+    /// <item>H, the minimap and the real Shift key: a plain click on flag 1, then the Shift key held (the keyboard's own state, as
+    /// View/InputSelfTest.cs holds it), the minimap's right-click order at flag 2 (OpenZMinimap.Order), Shift let go: PlayerInput sends
+    /// the queue itself and the minimap's point goes after the order to flag 1.</item>
+    /// </list>
+    /// Counted PASS / FAIL lines and pictures at the normal RTS camera (70 m, full screen) in <see cref="Folder"/>. Test only.
+    /// </summary>
     public sealed class OzShiftAppendProof : MonoBehaviour
     {
         public static string Report = "idle";
-                                                                                                                                                           
+        /// <summary></summary>
         public static string Folder()
         {
             var d = new System.IO.DirectoryInfo(Application.dataPath);
@@ -108,8 +108,8 @@ namespace OpenZ
         string Lists() => string.Join(" ", sel.Select(u => u.Type + " #" + u.Id + " " + List(u)));
         bool ListIs(params string[] want) => sel.All(u => u.Waypoints.Select(Tok).SequenceEqual(want));
 
-                                                                                                                                                  
-                                                                                                                                
+        /// <summary>The Shift preview shown without being sent (the K410 proof's way): put into PlayerInput's queue after its Update (the overlay
+        /// draws it in this frame's LateUpdate) and taken out at the end of the frame, so PlayerInput never sends it.</summary>
         void LateUpdate()
         {
             if (keepShown && setSelectTime != null && input) setSelectTime.Invoke(input, new object[] { Time.unscaledTime });
@@ -316,9 +316,9 @@ namespace OpenZ
             foreach (var u in sel) W.SendStop(me, u);
         }
 
-                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                             
+        // ------------------------------------------------------------------ H: a Shift click on the minimap, the real Shift key
+        /// <summary>H: a plain click on flag 1; the Shift key held through the keyboard's own state; the minimap's right-click order at flag 2
+        /// (OpenZMinimap.Order, its own path, by reflection); Shift let go: PlayerInput's Update sends the queue (not this proof).</summary>
         IEnumerator CaseH()
         {
             var mm = FindFirstObjectByType<OpenZMinimap>();

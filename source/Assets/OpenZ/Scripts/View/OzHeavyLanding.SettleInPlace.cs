@@ -3,23 +3,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                  
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                               
-                  
+    /// <summary>
+    /// After the 1.3 kit and its update some landed turrets still moved in their first frames on bumpy or steep ground (the 1.3 check on level
+    /// 2: a light tank's turret moved 1.38 m in one frame, a gun's rose 3.58 m). The movers were the turret's own heavy landing (item 172,
+    /// OzHeavyLanding.Update), which drew it for a whole second: a bounce of up to 12 cm, a rock about its pivot, a skid of 0.15-0.6 m along its
+    /// flight, and a new ground fit on every frame from the 0.5 m ground lattice (its lowest point 5 cm in). On a slope the skid went uphill;
+    /// over a bump, a ledge or a cliff the lattice smooths the wall into a 0.5 m ramp and the fit climbed it, and the fit's band (five ground
+    /// samples under its box) let a point sink into a wall and come out of it again in one frame.
+    /// <see cref="TurretSettleInPlace"/>: a turret's landing is planned once, on its landing frame (<see cref="SettlePlan"/>), and then only
+    /// played (<see cref="SettleStep"/>). It keeps the pose its arc ended in (its real lowest vertex 5 cm in: UnitView.TossAimRest). It slides
+    /// on along its flight while its sideways speed runs out (at most 0.24 s and 0.6 m, at most 4 m/s at the start, 12 % of its speed in
+    /// metres as before). The slide is cut where the fit would rise (uphill, a bump) or drop more than its own length (an edge), and there is
+    /// no slide at all where the ground under it and its way is steeper than 45 degrees (a cliff, a ledge, rough ground). Its height follows
+    /// the planned fit, which only ever goes down; each frame it is moved by the plan's change only, so another mover's step is never undone.
+    /// No bounce, no rock. Done after the slide: nothing moves it until its wreck sinks. A small puff where it stops (the bounce's second puff
+    /// before). The water and lava rules take it as before. The fort cannon's heavy landing and every other one are unchanged. View only.
+    /// Switch: <see cref="TurretSettleInPlace"/> (false = the 1.3 landing: bounce, rock, skid and the ground fit every frame).
+    /// </summary>
     public partial class OzHeavyLanding
     {
         public static bool TurretSettleInPlace = true;

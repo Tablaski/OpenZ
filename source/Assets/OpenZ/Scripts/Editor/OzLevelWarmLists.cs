@@ -13,16 +13,16 @@ using UnityEngine.Rendering;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                                        
-                                                                                                                    
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                             
-                                                                                                                                             
-                                                                  
-                  
+    /// <summary>
+    /// The level warm lists that View/OzLevelWarm.cs warms on a level's loading screen: Resources/OpenZ/Shaders/Levels/&lt;id&gt;_warm.
+    /// For each level of the menu (OzLevelDef.All, level 7 too before it is registered) the list is the shared list
+    /// (Resources/OpenZ/Shaders/OzWarmVariants, Editor/OzShaderWarmup.cs) without the shaders that only OTHER scenes use: a shader the level's
+    /// scene uses, one that any Resources asset uses (the game loads those on any level: units, effects, lava), an always-included one and the
+    /// unit shaders all stay. So a list never misses what its level can draw, and a level drops what only the other maps, the menu or the
+    /// Unit editor draw. Made by the menu OpenZ/Shaders/Level warm lists - make now, and by itself before every player build
+    /// (<see cref="OzLevelWarmListsBuild"/>): a new map registered in OzLevelDef.All gets its list at the next build. A list is written only
+    /// when its variants changed. Report: Logs/oz_level_warm.txt.
+    /// </summary>
     public static class OzLevelWarmLists
     {
         public const string Dir = "Assets/OpenZ/Resources/OpenZ/Shaders/Levels";
@@ -39,7 +39,7 @@ namespace OpenZ.EditorTools
             return l;
         }
 
-                                                                                                                 
+        /// <summary>The scene's asset path: from the build settings, else found by name (null = none).</summary>
         public static string ScenePath(string scene)
         {
             foreach (var s in EditorBuildSettings.scenes) if (Path.GetFileNameWithoutExtension(s.path) == scene) return s.path;
@@ -203,7 +203,7 @@ namespace OpenZ.EditorTools
         static void MenuMake() => BuildAll("menu");
     }
 
-                                                                                                                                        
+    /// <summary>Before every player build: every level's list made again from the shared list (a new map gets its list here).</summary>
     public sealed class OzLevelWarmListsBuild : IPreprocessBuildWithReport
     {
         public int callbackOrder => 10;

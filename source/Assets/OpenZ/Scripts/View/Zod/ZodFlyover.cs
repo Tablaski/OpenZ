@@ -1,13 +1,13 @@
-                                                                                                                              
-                                                                                                                             
-                                                                                                                              
-                                                                                                                     
-                                                                                                                                
-                                                                                                                            
-                                                                                                                  
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                        
+
+// OpenZ (GPL-3.0) - Commander Zod briefing: the slow map fly-over. Owns the game camera while RtsCamera is disabled and flies
+// between named shots that zod_beats.json anchors on the words of the briefing ("Welcome to the desert" -> establish, "flag"
+// -> the nearest neutral flag, "bridges" -> a bridge, "blue fort" -> the enemy fort, "gears" -> home). Every shot is an orbit
+// (target on the ground, distance, pitch, yaw + a slow yaw drift) and the camera eases to it with SmoothDamp on each
+// parameter, so any timing gives smooth, eased moves. "home" is exactly the RtsCamera pose the level starts with: the hand-back
+// to the player has no jump. The listener rig and the height-based audio / LOD rules follow through rts.focus / rts.height.
+// v2: the briefing is about 8 s now (shots every 1-1.5 s), so the flight may move faster (180 m/s, zoom 240 m/s).
+// level's SHOT LIST now (ZodFlyover.Cine.cs: whole map, sunrise, enemy fort, our base easing into the RTS camera; one slow move per
+// shot, hard cuts or a short dip, the cuts on Zod's line breaks). The orbit flight below stays for UseShotList = false.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -31,7 +31,7 @@ namespace OpenZ
         // audit_E_night_fog_flyby_sky (NB39) -------------------------------------------------------------------------------------
         /// <summary>The flyover that owns the camera now (FlybySky reads it), null when none.</summary>
         public static ZodFlyover Live { get; private set; }
-                                                                                                                                                    
+        /// <summary>FlybySky: the painted sky is wanted (a briefing shot, not the hand-back to "home"); it fades out over ~1 s at "home".</summary>
         public bool SkyWanted => Active && camT && (cine != null ? CineSkyWanted : goalName != "home");   // camT gone = its level was unloaded mid-briefing; shot list: until the last shot
         /// <summary>ZodBriefing: Zod's voice is playing (the dip whoosh is ducked under it).</summary>
         public System.Func<bool> VoiceOn;
@@ -51,8 +51,10 @@ namespace OpenZ
         }
 
         /// <summary>Takes the camera: records the RtsCamera home pose, resolves the level's shots, cuts to `first`.</summary>
-        public bool Begin(string first = "overview")
+        // duel starts at the fort without solo flyover
+            public bool Begin(string first = "overview")
         {
+            if (OpenZ.Multiplayer.DuelRuntime.Active) return false;
             if (!rts || !camT || game == null || game.World == null) return false;
             if (game.level == "L16" || OzVolcanic.Is(game.level))
             {   // the level sets its start hour when it wakes, the sun turns to it only in the day clock's own Update: the jungle's
@@ -174,7 +176,7 @@ namespace OpenZ
             shots["flag_near"] = new Shot { target = f1, dist = 72f, pitch = 50f, yaw = -16f, drift = 1.4f };
             shots["flag_far"] = new Shot { target = f2, dist = 80f, pitch = 52f, yaw = 12f, drift = -1.2f };
 
-                                                                                        
+            // a neutral factory (producer) near the player
             Vector3 fac = Vector3.Lerp(f1, f2, 0.5f); best = float.MaxValue;
             foreach (var o in W.Objects)
             {
@@ -197,7 +199,7 @@ namespace OpenZ
             shots["enemy_zone"] = new Shot { target = Vector3.Lerp(centre, theirFort, 0.55f), dist = Mathf.Clamp(span * 0.7f, 100f, 160f), pitch = 56f, yaw = -8f, drift = 0.8f };
             shots["centre"] = new Shot { target = centre, dist = Mathf.Clamp(span * 0.75f, 110f, 180f), pitch = 55f, yaw = 6f, drift = 0.8f };
 
-                                                                                                                                       
+            // vehicles (L17: the 20 in the bottom rows, 2 m per tile); the whole group in frame
             // vehicles (L17: the 20 in the bottom rows, 2 m per tile); the whole group in frame
             var parked = new List<Vector3>();
             foreach (var o in W.Objects) if (o.Kind == ZKind.Vehicle && o.Owner == Team.Neutral && !o.Destroyed) parked.Add(Ground(o));
@@ -211,10 +213,10 @@ namespace OpenZ
             foreach (var q in parked) if ((q - cp).sqrMagnitude < 75f * 75f) cpR = Mathf.Max(cpR, (q - cp).magnitude);
             shots["carpark"] = new Shot { target = cp, dist = Mathf.Clamp(55f + 1.4f * cpR, 75f, 150f), pitch = 54f, yaw = 12f, drift = -1.0f };
 
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                            
+            // The camera sits 6 m inside the map edge, ~30 m over the ground, looks a few degrees under the horizon and dollies inwards:
+            // the frame shows the map, the finished CliffsV3 outside world past the edge (hazed into the sky), the painted sunrise sky
+            // (FlybySky) and, in "horizon", the sun disc on the side the shadows fall away from (right third of the frame).
+
             mapSize = size;
             Vector3 sunH = SunFlat();
             float sunYaw = Mathf.Atan2(sunH.x, sunH.z) * Mathf.Rad2Deg;

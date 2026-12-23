@@ -7,32 +7,32 @@ namespace OpenZ
     /// <summary>Size class of a piece that comes down on water: by its largest side.</summary>
     public enum OzWaterSize { Small = 0, Medium = 1, Large = 2 }
 
-                 
-                                                                                                                               
-                                                                                                                
-                                                                                                                                  
-                                                                                                                             
-                                                                                                                               
-                                                                                                                               
-                                                                                                                               
-                                                               
-                                                                                                                            
-                                                                                                                                  
-                                                                                                                             
-                                                                                             
-                                                                                                                             
-                                                                                                                                
-                                                        
-                                                                                                                         
-                                                                                                                       
-                                                                                                                           
-                                                                                                                  
-                                                                                                                          
-                                                                                                                             
-                                                                                     
-                  
+    /// <summary>
+    /// The one rule for every piece that falls into water (debris, vehicle parts, blown-off turrets, wreck hulls, building and
+    /// bridge chunks, rocks, palm parts, sandbags, robot bits). View only: the rules of the game never read it.
+    /// <para><b>Where water is.</b> Open water = under a drawn water surface (the level's WAT_ meshes, the grid the fishing spots
+    /// use) with the walk surface (bed, bank or a bridge deck) at least <see cref="MinDepth"/> under it. Not the map's water
+    /// tiles: on the Desert the drawn river is wider than its tiles, the ravine streams of the Jungle run over land tiles, and
+    /// a bridge deck over a water tile is not water. The height of the surface is the height of the drawn water itself at that
+    /// place (kept per cell of that grid), so every pool, stream and step has its own; the water table and the one flat height
+    /// are asked only when a water mesh cannot be read.</para>
+    /// <para><b>What happens.</b> Once per piece, on the frame its lowest point reaches the surface: droplets and spreading
+    /// rings of its size in the game's own splash look (the m12_splash / m12_ripple channels, the level's water tint), one splash
+    /// sound of its size through the game's sound events (they play on camera only), with a spacing and a cap so a shower of
+    /// pieces never stacks. A burning or smoking piece goes out with a hiss and steam. Then:
+    /// a SMALL piece (largest side under <see cref="SmallMax"/>) goes under and is gone after its ripple; so does a THIN one
+    /// (a slab, a plate, a plank, a door: under <see cref="ThinMax"/> high when it lies flat), with the splash and the sound of
+    /// its size: nothing lies flat on top of the water;
+    /// any other MEDIUM or LARGE piece dips, bobs once and settles partly under the surface (<see cref="ShareMedium"/> /
+    /// <see cref="ShareLarge"/> of its resting height), lying on its largest face, a little tilted; where the water is
+    /// shallower than that it rests on the bed (<see cref="MudSink"/> into it). At rest a faint ring now and then where it
+    /// breaks the surface. When the piece's own code ends its life (sinks, pops, fades), the rule lets go.</para>
+    /// <para><b>Two ways in.</b> <see cref="Watch"/>: a body is handed over when it is made and the rule finds the moment
+    /// itself. <see cref="Enter"/> / <see cref="Splash(Vector3, OzWaterSize, string, float, bool, int, string)"/>: code that
+    /// moves a piece by hand calls the rule when its piece reaches the water.</para>
+    /// </summary>
     [DefaultExecutionOrder(230)]
-    public sealed partial class OzWaterLanding : MonoBehaviour                                                                              
+    public sealed partial class OzWaterLanding : MonoBehaviour   // 1.5 review R8 (kit review_r8_r12): partial (View/OzWaterLanding.Edge.cs)
     {
         // ================================================================================================ numbers
         /// <summary>Test aid, never saved: false = the rule makes no splash and holds no piece (where water is stays the same).</summary>
@@ -50,9 +50,9 @@ namespace OpenZ
         public const float SinkDepth = 0.6f;
         /// <summary>Water shallower than this over the walk surface is a wet film, a bank or a deck: the dry rules.</summary>
         public const float MinDepth = 0.08f;
-                                                                                                                                          
-                                                                                                                                                    
-                                                                                                                                      
+        /// <summary>Share of the piece's resting height that ends under the surface, and how far it settles into a shallow bed.</summary>
+        /// water_depth_soft (1.5): a steel piece rests 60 % under (was 33 %: a hull rode 2/3 out of the water, "lying on the surface"); wood floats
+        /// higher (ShareFloats); where the water is shallower it rests on the bed (the L02 river: a tank hull sits on the river bed).
         public const float ShareMedium = 0.60f, ShareLarge = 0.60f, ShareFloats = 0.50f, MudSink = 0.06f;
         /// <summary>Tilt off its flat rest (degrees; a Large piece x TiltLargeK).</summary>
         public const float TiltMin = 4f, TiltMax = 9f, TiltLargeK = 0.75f;
@@ -83,7 +83,7 @@ namespace OpenZ
         public struct Entry
         {
             public int serial, piece; public float time, utime; public string kind; public OzWaterSize size; public Vector3 at; public float speed;
-                                                                                                                                                                
+            /// <summary>Droplets drawn; rings drawn; what became of the sound ("PLAY id", "HELD spacing / cap / merged", "DROP sound rules", "none").</summary>
             public bool fx; public int rings; public string sound;
             /// <summary>Its fire went out; no splash (it already lay there); came through a collision relay; the rule holds the piece.</summary>
             public bool doused, quiet, relay, held;
@@ -101,7 +101,7 @@ namespace OpenZ
         /// <summary>The serial of the newest landing (the counted check looks at the landings after it).</summary>
         public static int LastSerial => serial;
         static readonly Dictionary<string, int> perKind = new Dictionary<string, int>();
-                                                                        
+        /// <summary>Landings of one kind so far this session.</summary>
         public static int Count(string kind) => kind != null && perKind.TryGetValue(kind, out var n) ? n : 0;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -275,7 +275,7 @@ namespace OpenZ
         }
 
         static readonly List<Vector3> extentPts = new List<Vector3>(4096);
-                                                                                                                                                           
+        /// <summary>Proof counters: landings whose resting height was read from the points of the piece's meshes / from the boxes of its meshes.</summary>
         public static int ExtentFromPoints { get; private set; }
         public static int ExtentFromBoxes { get; private set; }
 
@@ -376,13 +376,13 @@ namespace OpenZ
             var rs = piece.GetComponentsInChildren<Renderer>();
             if (!Bounds(rs, piece, out var b)) return false;
             var over = b.center;                                                                            // its middle, or its pivot when the middle hangs over the bank
-            bool edge = false;                                                                                                                                                            
+            bool edge = false;   // 1.5 review R8 (kit review_r8_r12): middle and pivot dry, a good part of its footprint over open water = it went in there (View/OzWaterLanding.Edge.cs)
             if (!OpenWaterAt(over, out float wy)) { over = piece.position; if (!OpenWaterAt(over, out wy)) { if (!EdgeWater(b, out over, out wy)) return false; edge = true; } }
             int id = piece.GetInstanceID();
             if (m.byId.TryGetValue(id, out var old)) m.Forget(old, 3);                                      // a pooled piece thrown again
             var r = new Rec { t = piece, kind = kind ?? "piece", id = id, keepPose = keepPose, born = Time.time, prev = piece.position, last = piece.position, rs = rs, pooled = true };
             float bed = Mathf.Min(ZGame.I.GroundY(over.x, over.z), wy - MinDepth);
-            m.EnterWater(r, edge ? EdgeBox(b, over) : b, wy, bed, velocity, false, burning);                                                                               
+            m.EnterWater(r, edge ? EdgeBox(b, over) : b, wy, bed, velocity, false, burning);   // 1.5 review R8: an edge landing is taken from the middle of its wet points
             if (r.state == 0) return false;                                                                 // Small or thin: only the splash
             m.recs.Add(r); m.byId[id] = r;
             return true;
@@ -435,9 +435,9 @@ namespace OpenZ
 
         static Color Tint() => OpenZFxCatalog.RippleColorFor(ZGame.I ? ZGame.I.level : null);
 
-                                                                                                                                     
-                                                                                                                              
-                                                                   
+        /// <summary>The game's splash droplets (the recipe of OpenZFxCatalog.M12Splash on its own channel, as OpenZFxPlayer.Droplets
+        /// emits them) at the height the rule gives them: the drawn surface, also where the map's tile says something else (a
+        /// stream over a land tile, a step in a stream).</summary>
         static void Drops(OpenZFxPlayer fxp, Vector3 at, float s, int count)
         {
             if (OzWaterSplash.Drops(at, s, count, Tint())) return;                                          // 1.5 water_fx: round soft drops, a crown, foam (OzWaterSplash.cs)
@@ -696,9 +696,9 @@ namespace OpenZ
             PublishContacts();                                                                              // water_depth_soft (1.5)
         }
 
-                                                                                                                                                               
-                                                                                                                                              
-                                                                                                                  
+        // ================================================================================================ water_depth_soft (1.5): the water shaders' contacts
+        /// <summary>Pieces in the water published to the water shaders this frame (Shaders/OpenZWaterContact.hlsl: a soft waterline, the part
+        /// under the surface faintly seen, a thin foam / ripple ring round the outline). Proof counter.</summary>
         public static int ContactsShown { get; private set; }
         /// <summary>The shader's list size (OZ_WATER_CONTACTS).</summary>
         public const int MaxContacts = 16;
@@ -730,7 +730,7 @@ namespace OpenZ
                 boxB[n] = new Vector4(uf.x, uf.y, r.waterY, Mathf.Max(0.05f, r.under));
                 n++;
             }
-            n = OzVehicleWaterDip.Contacts(boxA, boxB, n, MaxContacts);                                                                                                                                    
+            n = OzVehicleWaterDip.Contacts(boxA, boxB, n, MaxContacts);                                    // 1.5 review R8 (kit review_r8_r12): the hulls dipping a track into the water, and their wrecks
             if (n == 0 && ContactsShown == 0) return;                                                       // nothing then, nothing now: no upload
             for (int i = n; i < MaxContacts; i++) { boxA[i] = Vector4.zero; boxB[i] = Vector4.zero; }
             Shader.SetGlobalVectorArray(BoxAId, boxA); Shader.SetGlobalVectorArray(BoxBId, boxB); Shader.SetGlobalFloat(BoxCountId, n);
@@ -776,7 +776,7 @@ namespace OpenZ
             if (!r.falling)
             {
                 float support = g.GroundY(b.center.x, b.center.z);
-                if (b.min.y - support < 0.3f || support > wy - MinDepth) { r.dryUntil = Time.time + 0.25f; return; }                                                              
+                if (b.min.y - support < 0.3f || support > wy - MinDepth) { r.dryUntil = Time.time + 0.25f; return; }   // it stands on something (asked again in a quarter second)
                 r.falling = true; r.vy = 0f;
             }
             r.vy -= 9.81f * dt;

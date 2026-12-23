@@ -1,38 +1,38 @@
-                                                                                                                                                   
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                               
-                                              
-       
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                             
-                                    
-                            
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                            
-                                                         
-                                                                                                                                          
-                                                                               
-                                                                                                                                       
-                                                                                       
-                                                                                                                               
-               
-                                                                                                                                               
-                                                                                                                                          
-                               
-                                                                                      
-                  
+
+    /// <summary>
+    /// View only: the toss, its landing place, the heavy landing, the break-up,
+    /// the trees and the rules are untouched.
+    ///
+    /// Before: on the landing frame the old small RTS camera shake (RtsCamera.Shake 0.5 = about 3 px at the default camera) through the shared
+    /// gate's 2.5 s cooldown, so in a fight the kicks of the shells around it usually held it back: the 6 t cannon came down without a jolt.
+    /// Now, once per landing (UpdateToss's landing frame), with the same OpenZFxShake rules as the mega cannon's death blast
+    /// (FortGunView.DeathShake.cs):
+    /// <list type="bullet">
+    /// <item>a kick of <see cref="LandKickPx"/> px (1080 px reference; the death blast's is 26, a fort shell impact about 10.5, the building
+    /// collapse 9) at the landing point on the ground: only when it is in the camera view (10 % edge), smaller the further out the camera is
+    /// (x 50 m / span, never under 0.4: about 8.6 px at the default RTS camera), SCREEN SHAKE off / CALM SCREEN on = none, not held back by
+    /// the cooldown (a landing is its own event);</item>
+    /// <item>a short rumble under it (<see cref="LandTailPx"/> px, eased in and out, gone at <see cref="LandTailEnd"/> s), only while the
+    /// landing point stays on screen, stopped while the game is paused;</item>
+    /// <item>the bounce: one smaller kick of <see cref="LandBounceKickPx"/> px when the cannon comes down again (OzHeavyLanding's fort
+    /// cannon bounce, <see cref="LandBounceAt"/> s of game time after the hit);</item>
+    /// <item>the private first-person view: one light kick (<see cref="LandFpsKickPx"/> px), no rumble, no bounce kick.</item>
+    /// </list>
+    /// Over open water (a splash, no ground landing), in the ending (its locked camera and talking scene: the outro blast's cannon lands while
+    /// the scene talks, and the death blast's own rumble was kept clear of it) and with the switch <see cref="LandShakeOn"/> off: the old
+    /// small shake, as before.
+    /// When the new kick played, the old small shake is left out (one jolt, not two).
+    /// </summary>
     public partial class FortGunView
     {
         /// <summary>Switch: the landing kick of the thrown mega cannon (on). Off = the old small shake, as before.</summary>
         public static bool LandShakeOn = true;
-                                                                                                                                                   
+        /// <summary>The kick, the bounce's kick and the first-person view's light kick (px at the 1080 px reference, at 50 m or nearer).</summary>
         public static float LandKickPx = 12f, LandBounceKickPx = 5f, LandFpsKickPx = 4f;
         /// <summary>The bounce kick's time (s of game time after the hit): OzHeavyLanding.FortGun's bounce comes down at 0.30 s.</summary>
         public static float LandBounceAt = 0.30f;

@@ -1,19 +1,19 @@
-                                                                                                                            
-                                                                                                                       
-                                                                              
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                         
-                                                                                
-                                                                                                                                 
-                                                                                                                                      
-                                                                       
-                                                                                                                                    
-                                                                                                                                
-                                                                                                        
-                                                                                                                                  
-                                                                                                     
-                                                  
+// OpenZ (GPL-3.0) - version 1.3, item 25 (h): Options rows for slower computers (GRAPHICS tab). Every row starts on today's
+// behaviour: with no saved value nothing in the game changes, and none of them is ever switched on by the game itself.
+//  * SMOOTH FRAMES ON SLOW PCS   OFF (default) / ON   oz_smooth_frames   live
+//      ON: one frame carries at most FrameStepOn s of game time instead of ZGame.MaxFrameStep (0.1 s), so a frame that comes late
+//      runs at most 5 rule ticks (1x) and 2-3 physics steps instead of 10 and 5: under load the battle runs a little slower for that
+//      moment instead of the next frames getting long too. Every rule tick is the same; only how much game time a slow frame catches up.
+//  * ENDING DEBRIS               FULL (default) / LIGHT  oz_ending_debris  live
+//      LIGHT: while the end-of-level sequence runs, buildings that break throw half of their small (S / XS) concrete chunks, and
+//      those small chunks cast no shadow and are not smoothed between physics steps. Big chunks, the fort, dust, fire and sound stay.
+//  * SUN SHADOW STEPS            4 (default) / 2   oz_sun_steps   live
+//      2: the sun's shadow map is drawn in 2 steps instead of HIGH's 4 (MEDIUM and LOW already use 2 and 1: nothing changes there).
+//      Written on the settings file in force for this session only and put back on 4, on another preset and when the game ends.
+//  * GRAPHICS API                DX12 (default) / DX11   oz_gfx_api   from the next start, Windows only
+//      DX11: at the next start the game starts itself again once with the engine's own -force-d3d11 switch (the look is the same:
+//      same settings, same shaders). A start with -force-d3d11 typed by the player is never touched.
+// View only: no rule of the game reads any of it.
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -114,7 +114,7 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                                          
+        /// <summary>DX11 chosen and the game came up on DX12 without being told otherwise: start again with -force-d3d11, once.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSplashScreen)]
         static void Boot()
         {

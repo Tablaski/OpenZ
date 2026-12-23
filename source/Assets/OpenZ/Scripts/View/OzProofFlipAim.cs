@@ -5,28 +5,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                     
-                                                                               
-                            
-                                                                                                                                         
-                                                                                                             
-                                                                                                                                           
-                                                                                                                                          
-                                    
-               
-                  
+    /// <summary>
+    /// K420, the kickflip proof's close stage (K344 k2, camera 35 m; test only). The flip starts only with its whole arc in view (round 2:
+    /// the centre, the end of the flip 13 m ahead, the top 5.6 m up, both sides; OzPlayableShuttle.KickArcOnScreen). At 35 m a camera
+    /// FOLLOWING the ship (centred on the ground under it) never holds that arc: the ship at its cruise height already sits near the top
+    /// edge and the end point is off screen, so the armed flip waited until the ship had landed ("state Landed", run 28). The off-engine
+    /// count of the gate (out/twin_flip_gate.txt): at 35 m it opens only with the camera aimed at the flip's airborne middle and the
+    /// flight across the screen. The rule is as designed; the stage was wrong.
+    /// <list type="bullet">
+    /// <item><see cref="Across"/>: the far spot (as OzProofFarSpot.Frame: free and landable, 42-60 m, framed with the ship from 70 m and
+    /// up for the click) only along the screen's width (within 30 deg of the camera's right or left).</item>
+    /// <item><see cref="For"/>: an aim point the camera follows (RtsCamera.follow): the ground point under the view ray through the flip's
+    /// middle in the air (the ship's pivot + its velocity x half the flip's time, half the arc's rise up), updated every frame before the
+    /// camera places itself.</item>
+    /// </list>
+    /// </summary>
     public sealed class OzProofFlipAim : MonoBehaviour
     {
         OzPlayableShuttle ship; RtsCamera rts; Transform aim;
-                                                               
+        /// <summary>Proof: frames the aim was moved.</summary>
         public static int Frames;
 
-                                                                                                                                    
+        /// <summary>The aim point's transform for that ship (made on the proof's object once; follow it with rts.follow).</summary>
         public static Transform For(GameObject host, OzPlayableShuttle ship, RtsCamera rts)
         {
             var a = host.GetComponent<OzProofFlipAim>(); if (!a) a = host.AddComponent<OzProofFlipAim>();
@@ -57,8 +57,8 @@ namespace OpenZ
             Frames++;
         }
 
-                                                                                                                                        
-                                                                                                            
+        /// <summary>OzProofFarSpot.Frame with the flight across the screen: a free landable spot minM..maxM from the landed ship within
+        /// 30 deg of the camera's right / left, framed with the ship (70 m and up) for the click.</summary>
         public static bool Across(ZWorld W, ZGame g, ZObject s, RtsCamera rts, Camera cam, float minM, float maxM, out Vector2Int px, out Vector2 screen, System.Action<string> log)
         {
             px = default; screen = default;

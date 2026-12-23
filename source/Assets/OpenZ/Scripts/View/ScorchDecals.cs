@@ -5,40 +5,38 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                                                                                                                                                        
+    /// <summary></summary>
     public enum ScorchKind { Contact = 0, Explosion = 1, Wreck = 2 }
 
-                 
-                                                                                                                             
-                                                                                                                           
-                                                            
-       
-                                                                                                                               
-                                                                                                                                
-                                                                                                                           
-                                                                                                                            
-                                                                                                                              
-                                                                                                                              
-                                                                                                                               
-       
-                                                                                                                                            
-                                                                                                                           
-                                                                                                                       
-                                                                                                                           
-                                                                                                                          
-                                                                                                                     
-                  
+
+    /// <summary>
+    /// Replaces FxManager's flat 24-gon disc, which sat at the ground
+    /// height of its centre and half sank into every slope.
+    ///
+    /// Why a mesh decal and not a URP DecalProjector: URP 17.3 has DecalProjector, but PC_Renderer.asset has no Decal renderer
+    /// feature (only SSAO + the inactive Atmosphere pass) and OpenZ's own ground / unit shaders (Sand, TeamLit) have no DBuffer
+    /// support, so a DBuffer decal would not show and a screen-space decal would also paint the units standing in it. This
+    /// conforms to the real walk surface instead: a grid (7-21 vertices a side, <= ~0.4 m cells) sampled with ZGame.GroundY
+    /// (terrain + bridge decks), lifted 3.5 cm + a depth Offset, vertices fading out over open water (bridge decks keep their
+    /// marks), at the grid rim and where the ground drops or rises .9-1.6 m from the centre (cliff edges, deck ends): nothing
+    ///
+    /// there, OpenZ/ScorchDecal here), radial soot with a wobbly edge and 5-16 streaks, 4 procedural variants (atlas built
+    /// once at start), random rotation, random size x0.7-1.4, soft edges; opacity = 1 - smoothstep(age, fadeAt, life):
+    /// explosions 45-65 s (fade from 20 %), wrecks / buildings 90-130 s (30 %), contacts 18-26 s; a mark is skipped when a
+    /// stronger one lies within max(.7, r x .42) and is younger than 1 s (contacts 20 s); max 40 marks (10 contacts), the
+    /// oldest / faintest of the lowest priority is recycled first; air bursts (> 3.5 m above the ground) leave none.
+    /// </summary>
     [DefaultExecutionOrder(105)]
     public class ScorchDecals : MonoBehaviour
     {
         public const int MaxMarks = 40, MaxContacts = 10;
         public const float Lift = 0.035f;                                                   // the project rules: decals >= 2-3 cm above their surface
         const int Tile = 256;
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                                                      
-                                                                                                                                                           
+        /// <summary>1.5 pass 6b (gate A16, the i still see rings around them): every mark is darkest in its middle and fades smoothly to
+        /// nothing at its edge. Variants 4 (small crater: dark pit, PALE EJECTA RING), 7 (BURNT RING, paler centre) and 8 (big crater, DOUBLE RIM)
+        /// drew a dark jagged outline round a lighter middle at the shell hits (L02 road / sand, the Unit editor sand); they now get a solid dark
+        /// core under the same wobbly outline, rays and specks, and every variant's burn is capped by a soft radial envelope (<see cref="Envelope"/>:
+        /// no speck or ray near the edge darker than the mark inside it). false = the old atlas (proof only: set it, then <see cref="Rebake"/>).</summary>
         public static bool SoftCentre = true;
 
         public static ScorchDecals I { get; private set; }
@@ -67,9 +65,9 @@ namespace OpenZ
         /// <summary>Leave a scorch mark of about `radius` metres (x random 0.7-1.4) at `at` (x, z; the height is resampled).</summary>
         public static bool Add(Vector3 at, float radius, ScorchKind kind = ScorchKind.Explosion) => Ensure() && I.AddMark(at, radius, kind);
 
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                          
+        /// <summary>A lasting soot mark of the atlas laid flat at a place that is not the ground (a fort's roof): an object of its
+        /// own under parent, so it goes when its owner goes; it does not fade and is not one of the ground marks. variant = the
+        /// atlas tile (0 .. 8), opacity 0 .. 1. The caller frees the mesh (named "ScorchFlat") with the object.</summary>
         public static GameObject Flat(Transform parent, Vector3 at, float radius, int variant, float rotDeg, float opacity)
         {
             if (!Ensure() || !I.mat) return null;
@@ -96,8 +94,8 @@ namespace OpenZ
             return go;
         }
 
-                                                                                                                                      
-                                                                                                         
+        /// <summary>
+        /// `strength` (0..1) of a scorch's darkening, for `life` s (fades over the last 65 %).</summary>
         public static bool AddSand(Vector3 at, float radius, float life, float strength)
         {
             if (!Ensure() || !I.AddMark(at, radius, ScorchKind.Contact)) return false;
@@ -105,10 +103,10 @@ namespace OpenZ
             SandMarks++;
             return true;
         }
-                                                                
+        /// <summary>Proof: disturbed-sand marks laid.</summary>
         public static int SandMarks;
 
-                                                                                                                                                            
+        /// <summary>1.5 pass 6b proof: bakes the atlas again with the current <see cref="SoftCentre"/> (every live mark redraws with it at once).</summary>
         public static void Rebake()
         {
             if (!I || !I.mat) return;
@@ -166,9 +164,9 @@ namespace OpenZ
             return waterY;
         }
 
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                  
+        /// <summary>
+        /// banks and dune rims, so part of the grid sat under the visible surface. The rendered TER_ height (TrackSurface, exact
+        /// per half-metre cell) where known; bridge decks and the rest from the walk surface as before.</summary>
         static float Ground(float x, float z)
         {
             var s = TrackMarks.I ? TrackMarks.I.Surface : null;
@@ -206,7 +204,7 @@ namespace OpenZ
             float rnd = Random.value;
             var mk = spare.Count > 0 ? spare.Pop() : new Mark();
             mk.at = new Vector3(at.x, ground, at.z); mk.kind = kind; mk.born = now; mk.strength = 1f;
-            mk.radius = radius * Random.Range(0.7f, 1.4f);                                                               
+            mk.radius = radius * Random.Range(0.7f, 1.4f);
             mk.life = kind == ScorchKind.Wreck ? 90f + rnd * 40f : kind == ScorchKind.Explosion ? 45f + rnd * 20f : 18f + rnd * 8f;
             mk.fadeAt = mk.life * (kind == ScorchKind.Wreck ? 0.3f : 0.2f);
             if (!mk.mesh) { mk.mesh = new Mesh { name = "ScorchDecal" }; mk.mesh.MarkDynamic(); }
@@ -220,9 +218,9 @@ namespace OpenZ
 
         static float Sq(float v) => v * v;
 
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                        
+        /// <summary>
+        /// variants; small marks (contacts, grenades, robots) get the soot splashes, medium blasts any soot shape plus the small
+        /// crater and the burnt ring, big blasts (heavy shells, vehicles, buildings) the craters with ejecta.</summary>
         static readonly int[] SmallPool = { 0, 1, 3, 5, 6 }, MidPool = { 0, 1, 2, 3, 4, 6, 7 }, BigPool = { 2, 4, 7, 8, 4, 8 };
         static int PickVariant(ScorchKind kind, float r)
         {
@@ -231,7 +229,7 @@ namespace OpenZ
             Variants[v]++;
             return v;
         }
-                                                             
+        /// <summary>Proof: marks laid per variant.</summary>
         public static readonly int[] Variants = new int[Kinds];
         const int Kinds = 9, Cols = 3;
 
@@ -250,10 +248,10 @@ namespace OpenZ
             return k;
         }
 
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                   
-                                                                            
+        /// <summary>
+        /// Every mark inside the world rect [min, max] (x / z) that sits on a deck over water
+        /// (a water tile, more than 0.3 m above the water surface) fades out over 0.4 s, under the bridge's own blast. Returns the
+        /// marks cleared. CombatView calls it when a bridge dies.</summary>
         public static int ClearDeck(Vector3 min, Vector3 max)
         {
             if (!I) return 0;

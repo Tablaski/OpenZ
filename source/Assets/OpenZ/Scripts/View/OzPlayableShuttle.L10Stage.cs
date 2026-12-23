@@ -1,11 +1,11 @@
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                 
+// OpenZ (GPL-3.0) - version 1.6, kit l10_brief_redo: the GAME'S OWN leg rig on a ship that is no unit (the level 10 briefing's stage ship).
+// The owner (28 Nov, job 8). The playable shuttle's legs are the visible
+// suspension (OzPlayableShuttle.Suspension.cs: foot, strut, chrome piston) and the fold (OzPlayableShuttle.LegsFold.cs: the whole leg
+// swings flat under the belly like an insect's). Both are private to the playable shuttle's view and driven by the rules' ship. This
+// file is a NEW part of the same class (no existing file is changed): it fits the same rigs on a ship that has no rules object and
+// lets a stage pose them: the fold's progress and each foot's place under its pod. Nothing else of the playable shuttle runs on such a
+// ship (Update / LateUpdate return at once without a rules object; it is never in the ships' list; no sounds, no jets, no shadow).
+// WRITTEN BY READING ONLY: compiled off-line against the project's code, never run in the engine. Remove this line once it runs.
 using UnityEngine;
 
 namespace OpenZ
@@ -14,8 +14,8 @@ namespace OpenZ
     {
         bool stageShip;
 
-                                                                                                                                    
-                                                                                                                                                         
+        /// <summary>Fits the game's suspension and fold rigs on a stage copy of the shuttle view prefab (never a unit). Returns the
+        /// component (ask <see cref="StageLegsReady"/>); null without a ship. A model that is not the measured one keeps its legs as they are.</summary>
         public static OzPlayableShuttle StageRig(GameObject go)
         {
             if (!go) return null;

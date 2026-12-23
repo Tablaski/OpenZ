@@ -60,7 +60,7 @@ namespace OpenZ
             if(a.TryGetComponent<RobotLegIK>(out var ik) && ik.poseLab81==c)ik.poseLab81=null;
         }
         internal static void Attach(UnitView u,Animator a,SkinnedMeshRenderer s,string type) {
-            if(Apply==Inspect||!a)return;                                                                   
+            if(Apply==Inspect||!a)return;
             var c=a.GetComponent<OzPosePreview81>();
             if(c){ c.enabled=false;c.valid=false; }
             if(!u||!s||u.Obj==null||u.Obj.IsHero||!s.rootBone||string.IsNullOrEmpty(type))return;
@@ -104,7 +104,7 @@ namespace OpenZ
         AnimatorStateInfo s0,s1;
         bool valid,transition,lag;
         internal bool ReferenceOnly;
-        internal bool ForcePlayback;                                                                 
+        internal bool ForcePlayback;
         internal int FkFrames, FootGoals, HingeFrames, Guarded, Dropped, LastState;
         internal float AnchorError, Step;
         internal bool Ready=>valid;
@@ -263,8 +263,8 @@ namespace OpenZ
                     float horizontal=Mathf.Sqrt(Mathf.Max(0f,span*span-vector.y*vector.y));
                     V local=Q.Inverse(f.rotation)*vector;
                     Q Resolve(Q candidate){
-                                                                          
-                                                                              
+
+
                         V delta=candidate*local;
                         V hd=new V(delta.x,0f,delta.z);
                         if(hd.sqrMagnitude<1e-10f){

@@ -1,30 +1,30 @@
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                         
-                                                                                                                
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                        
-                                                                                                                                            
-                                                                                                                                        
-                                                                                              
-                                                                                           
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                          
-                                                                                
-                                                                                                                                         
-                                                                                                                                                    
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                         
-                                                                         
-                                                                                                                                 
+
+
+
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", blue side: the briefing "L10_start" in the evil HQ (kit l10_briefings, BRIEFING_L10.md 3).
+// BS-01 has turned the World-Domination-inator into a Christmas tree: the game's own bomb (Resources/OpenZ/FX/legacy_nuke in blue paint) stands
+// UPRIGHT on a small wheeled dolly in the room, wrapped in a spiral of 40 chasing bulbs (four colours), baubles on short hooks, two loops of
+// tinsel and a gold star on its nose; the alcove behind the doors stands empty for this scene (EvilZod comes out of it).
+//  - Scene beats added here (the human limits of the stage hold: hands inside reach, the head within its turn):
+//    set lights_chase / jingle_start / doors_slam / jingle_tag; ez storm_in (a = seconds of the walk from the alcove to his mark, his own walk
+//    take, a lean into it, a skid at the stop), ez admire (his head to the tree: the board's line, the tree stands on it); sk hang_bauble
+//    (a = seconds to the contact: he turns to the tree, his mittens to it, the bauble hangs, swings, clinks), sk pull_dolly (a = seconds: he
+//    turns to the wing and tows the dolly behind him by its handle, small slow steps, leaning into it, the ornaments swing and jingle, the
+//    casters squeak), sk freeze (he stops mid-step). New framings: l10_tree, l10_two_tree, l10_ez_tree.
+//  - The jingle (L10Cut/Music/l10_jingle_loop) from its first downbeat; on the slam it stops dead (one frame's fade) and the record scratch
+//    plays on the same frame; the doors bang open in 0.16 s (not the nuke scene's slow slide); the 2-bar tag after "I like it." (switch
+//    OzL10Briefing.TagOn) plays from the director's object, so it outlasts the window's fold.
+// Every other scene: nothing of this is built and the alcove's bomb is where it always is.
+// A black plate with the yellow radiation trefoil (drawn by code)
+// on the bomb's lens side, standing out of the lights; black-and-yellow hazard blocks round the dolly; the lights and baubles keep off
+// the fins and the nose, so the bomb's own outline shows. EvilZod's half turn to it on "Is that my nuke?!" (beats nuke_take / nuke_back).
+// The tag at NukeTagDb, cut to NukeTagSeconds.
+// hull's own triangles under the disc (baked off-line into OzL10NukeDecal.cs), no plate, no struts; switch NukeSignDecal (false = round 2's plate).
+// The bomb's fins and legs
+// in yellow (NukeYellowFins: the picture legacy_nuke_l10tree, the blue paint's own shading in the yellow of the sign), the window's framings
+// fitted to the real places of both robots and the bomb so nobody is cut by the frame (NukeReframe: l10_tree, l10_ez_tree, l10_two), the
+// intro jingle 2 dB down (NukeIntroJingleDb). Each switch off = round 3.
+// WRITTEN BY READING ONLY: compiled off-line against the project's code, never run in the engine. Remove this line once it runs.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -33,10 +33,10 @@ namespace OpenZ
 {
     public sealed partial class OzEvilStage
     {
-                                                                                                                                                     
-                                                                                                   
-                                                                                                                                              
-                                                              
+        /// <summary>The tree's place (stage frame: +X screen left, the doors at z -3.42 behind): on EvilZod's line to the board, so his "look_board"
+        /// looks at it; BS-01's mark beside it (screen left), three-quarter to the lens.</summary>
+        // round 4 (full screen take 1: BS-01 stood half behind the tree in every two-shot, the sad pull did not read): his mark 1.2 m off the
+        // tree's centre (was 0.83) and 0.35 m nearer the lens
         public static Vector3 TreePos = new Vector3(1.55f, 0f, -2.3f), TreeSkMark = new Vector3(2.75f, 0f, -1.85f), StormFrom = new Vector3(0f, 0f, -3.95f);
         /// <summary>The bomb's height upright (m), the dolly's top, the bulbs' radius as a share of the bomb's widest span, the chase (steps a second).</summary>
         // round 3: BulbRadiusK 0.3 -> 0.44 (the span counts the fins: at 0.3 most of the helix sat inside the body, only the fin ring showed)
@@ -44,36 +44,36 @@ namespace OpenZ
         /// <summary>Round 4: the bomb's paint (multiplies its texture), the bulbs (count, size, glow), the baubles (count, size).</summary>
         public static Color TreeTint = new Color(0.30f, 0.74f, 0.40f, 1f);
         public static int TreeBulbCount = 64, TreeBaubleCount = 18; public static float TreeBulbSize = 0.115f, TreeBulbGlow = 4.6f, TreeBaubleSize = 0.15f, TreeHelixTurns = 6f;
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                  
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                       
+        /// <summary>Kit l10_brief_blue (switch OzL10BlueNuke.On). The warning plate: its side (m), its centre's share of the bomb's height, the
+        /// way it faces (deg in the tree's frame: 90 = +Z, the lens side; 100 = a little toward EvilZod's mark), how far it stands from the
+        /// bomb's axis as a share of the bomb's height (measured on the model file legacy_nuke.glb: the hull on the lens side is 0.31 to
+        /// 0.34 of the length out between 0.55 and 0.80 of its height), its own soft glow (the yellow reads in the dark room, no bloom).
+        /// The lights' helix and the baubles start above the fins (the lowest fifth) and stop under the nose. The outro jingle: its level
+        /// (dB on the voice gain; the film before: JingleDb -2) and its length (s, then a 0.35 s fade).</summary>
+        // Round 2, 29 Nov (the lead on the first recorded take
+        // the plate is 0.40 m (was 0.66: 61 %) and sits at 0.47 of the height (was 0.67): on the
+        // body between the two stub wings (model legacy_nuke.glb: wings 0.30 to 0.50 of the height, 0.33 of the length out to each side;
+        // the nose cone from 0.60 up; the tail fins the lowest fifth), so the nose with its star, both wings and the fins show round it.
+        // The lens side of the hull is as far out there as higher up (0.33 to 0.34), so NukeSignRadiusK stays. Round 1 again in Play:
+        // OzEvilStage.NukeSignSize = 0.66f; OzEvilStage.NukeSignHn = 0.67f; (before the scene starts).
         public static float NukeSignSize = 0.40f, NukeSignHn = 0.47f, NukeSignAzimuth = 100f, NukeSignRadiusK = 0.345f, NukeSignGlow = 0.5f;
         public static float NukeHelixFrom = 0.22f, NukeHelixTo = 0.84f, NukeBaubleFrom = 0.26f, NukeTagDb = -13f, NukeTagSeconds = 1.0f;
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                        
-                                                                                                                                                          
+        /// <summary>
+        /// mesh made of the hull's own triangles under the disc, baked off-line from legacy_nuke.glb by the kit's tool bake_nuke_decal.py into
+        /// OzL10NukeDecal.cs (lens azimuth 100, centre at 0.61 of the height, a 0.46 m disc: its place, size and facing are the bake's; the
+        /// NukeSign* knobs above serve the plate, except NukeSignGlow, the yellow's glow on both). NukeSignDecal false = round 2's plate on its
+        /// struts. NukeDecalLift: m off the skin along the hull's own normals; URP Lit has no depth offset, so this lift alone keeps the decal
+        /// from z-fighting (5 mm against a 24-bit depth step under 0.1 mm at 8 m, near plane 0.05). NukeDecalRing: where the thin black rim of
+        /// the disc starts (share of its radius). NukeDecalKeep: m beyond the disc's edge the bulbs and the tinsel keep off (BuildTree,
+        /// OffDecal; 0.08 = nothing over the disc from any of the three framings' lenses, the kit's bake report); the baubles move to its side.</summary>
         public static bool NukeSignDecal = true;
-                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                           
-                                                                             
+        /// <summary>Round 4, 30 Nov. NukeYellowFins: the tree bomb wears NukeFinsRes (made by the kit's tool make_nuke_yellow.py from
+        /// legacy_nuke_blue.png: only the team-painted parts, the fins, stub wings and legs, change to yellow; false or picture missing = the
+        /// blue paint of round 3). NukeIntroJingleDb: the opening jingle's level on the voice gain in this film (round 3: JingleDb, -2 dB).
+        /// NukeReframe: the three window framings below are fitted to the bomb's and the robots' boxes with these free shares of the picture
+        /// (x = left, y = right, z = top, w = bottom); false = round 3's framings. NukeOpen*: the opening shot (the bomb whole on its dolly
+        /// and BS-01 whole beside it), its lens (deg), camera elevation and heading (deg). NukeBoxEz / NukeBoxSk: a robot's half width and
+        /// its top as shares of its height (arms and hat counted).</summary>
         public static bool NukeYellowFins = true, NukeReframe = true;
         public static string NukeFinsRes = "OpenZ/L10Cut/legacy_nuke_l10tree";
         public static float NukeIntroJingleDb = -4f;
@@ -121,12 +121,12 @@ namespace OpenZ
             Debug.Log($"[EvilZod] L10 tree scene: tree {(treeRoot ? "built" : "MISSING")} ({bulbs.Count} bulbs, {baubles.Count} baubles), the alcove's bomb hidden{(l10Held ? ", full screen held for the opening fly-by" : "")}");
         }
 
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                         
+        // ================================================================================================ round 4: the HQ full screen
+        // Critic round 3: the HQ scene played only in a small corner window over calm panoramas.
+        // OzBlueCameo starts this scene ON SCREEN (OzL10Briefing.BlueScreen); the stage's camera rests while the opening fly-by plays
+        // (the game's camera unmasked), cuts in on "l10_screen_on" (the jingle's first downbeat) and over the whole screen through
+        // "Now go!", and lets the game's camera back on "l10_screen_off". A window take (switch off) never holds: both beats do nothing.
+
         bool l10Held;
         void L10HoldScreen()
         {
@@ -191,7 +191,7 @@ namespace OpenZ
             var blue = Resources.Load<Texture2D>("OpenZ/FX/legacy_nuke_blue");
             NukeFinsUsed = "blue";
             if (nuke && NukeYellowFins)
-            {                                                                                                                     
+            {
                 var yellow = Resources.Load<Texture2D>(NukeFinsRes);
                 if (yellow) { blue = yellow; NukeFinsUsed = "yellow"; Debug.Log("[EvilZod] L10 tree: the bomb's fins and legs in yellow (" + NukeFinsRes + ")"); }
                 else Debug.LogWarning("[EvilZod] L10 tree: Resources/" + NukeFinsRes + " missing: the fins stay blue");
@@ -205,9 +205,9 @@ namespace OpenZ
                 {
                     if (!m) continue;
                     if (blue && m.HasProperty("baseColorTexture")) m.SetTexture("baseColorTexture", blue);
-                                                                                                                                              
-                                                                                           
-                                                                                                                                                  
+
+                    // round 4 (critic: the tree "reads pale and peach"): BS-01 painted it fir green (the body's cream x this = a fresh green,
+                    // the fins a dark teal), so the shape reads as a tree under the lights
                     if (m.HasProperty("baseColorFactor") && !OzL10Briefing.Polish28Blue) m.SetColor("baseColorFactor", TreeTint);
                 }
                 r.materials = mats;
@@ -458,7 +458,7 @@ namespace OpenZ
             BuildDollyHazard();
         }
 
-                                                                                                                                                        
+        /// <summary>The dolly's edge in black-and-yellow blocks (round 1 and 2 built them inside BuildNukeSign; the same blocks, both paths).</summary>
         void BuildDollyHazard()
         {
             // the dolly's edge in black-and-yellow blocks (real geometry: the stage's hazard texture is switched off on EvilZod's side)
@@ -501,7 +501,7 @@ namespace OpenZ
                 {
                     var c = ClipOf(OzL10Briefing.JingleLoopRes); if (!c) { Debug.LogWarning("[EvilZod] L10: the jingle Resources/" + OzL10Briefing.JingleLoopRes + " is missing"); return true; }
                     if (!jingle) { jingle = NewSource(20); jingle.loop = true; }
-                    jingle.clip = c; jingle.volume = Mathf.Clamp01(VoiceGain * Mathf.Pow(10f, (OzL10BlueNuke.On ? NukeIntroJingleDb : JingleDb) / 20f)); jingle.Play(); jingleOutAt = -1f;                                                                     
+                    jingle.clip = c; jingle.volume = Mathf.Clamp01(VoiceGain * Mathf.Pow(10f, (OzL10BlueNuke.On ? NukeIntroJingleDb : JingleDb) / 20f)); jingle.Play(); jingleOutAt = -1f;
                     OzSoundLog.Add("EvilZod", "l10_jingle", c.name, "PLAY 2D music (the tree scene)", jingle.volume);
                     return true;
                 }
@@ -516,7 +516,7 @@ namespace OpenZ
                     return true;
                 case "jingle_tag":
                     if (OzL10Briefing.TagOn && !OzBlueCameo.L10Skipping)
-                    {                                                                                                                                   
+                    {
                         bool nk = OzL10BlueNuke.On;
                         OzBlueCameo.L10PlayTag(ClipOf(OzL10Briefing.JingleTagRes), Mathf.Clamp01(VoiceGain * Mathf.Pow(10f, (nk ? NukeTagDb : JingleDb) / 20f)), nk ? NukeTagSeconds : 0f);
                     }
@@ -541,13 +541,13 @@ namespace OpenZ
                     ezLeanGoal = 8f; ezLook = LookMode.Cam; stormOn = true; stormParity = -1;
                     return true;
                 }
-                case "nuke_take":                                                                                                                                                                                                                               
+                case "nuke_take":                                                                            // kit l10_brief_blue, "Is that my nuke?!": a half turn of his body to the bomb (it stands behind his left shoulder), his head on to it, leaning in
                     ezYawGoal = b.a > 0f ? b.a : 50f; ezLook = LookMode.Board; ezLeanGoal = 5f; Servo();
                     return true;
                 case "nuke_back":                                                                            // square to the lens again for BS-01's answer
                     ezYawGoal = 0f; ezLeanGoal = 0f; Servo();
                     return true;
-                case "admire":                                                                                                                                                                                
+                case "admire":                                                                               // "I like it.": his head to the tree (it stands on his line to the board), the chest up a little
                     ezLook = LookMode.Board; ezChestGoal = 4f * Mathf.Max(0.2f, b.a); ezLeanGoal = 0f;
                     return true;
             }
@@ -574,7 +574,7 @@ namespace OpenZ
                     KickBaubles(6f);
                     return true;
                 }
-                case "freeze":                                                                                                                       
+                case "freeze":                                                                                // "Leave the bomb.": he stops mid-step
                     if (sk.Rig.Walking) sk.Rig.StopWalk(0.1f);
                     skWalkAt = -10f; skWalkHasTarget = false; pushOn = false; skLeanGoal = 0f; skLook = SkLook.Ez; skBlinkT = 0f;
                     KickBaubles(4f);
@@ -669,14 +669,14 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                       
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                
+        // ================================================================================================ polish28 blue: the slam's sounds, the point
+        // take (voice at 11.30 s, slam 10.59 s): (1) every Sfx is a PlayOneShot on a SHARED source whose pitch is set per call, so the
+        // storm steps (pitch 0.72-0.8 on sfxB, the same frame as the slam) pulled the whip whoosh down a quarter: a muffled thump; (2) the
+        // record scratch's SECOND stroke (0.55-0.80 s of its clip) sat 0.4 s before "WHAT"; (3) the door clip is a slow pneumatic door
+        // (0.5 s hiss, its latch clunk 1.5 s later, on "is going on"). Now: each slam sound on its own source at pitch 1, the scratch's
+        // first stroke only (stopped at ScratchStroke s, 25 ms fade), the door clip from its latch clunk (DoorFrom s: the clunk 0.1 s after
+        // the slam, under the 0.16 s bang open), the steps at their own pitch on their own source, StormStepDb.
+
         public static float ScratchStroke = 0.24f, DoorFrom = 1.40f, DoorDb = -5f, WhooshDb = -9f, StormStepDb = -12f;
         AudioSource l10DoorSrc, l10WhooshSrc, l10ScratchSrc, l10StepSrc;
 
@@ -709,7 +709,7 @@ namespace OpenZ
             if (l10ScratchSrc.volume <= 0.001f) { l10ScratchSrc.Stop(); OzSoundLog.Add("EvilZod", "l10_jingle_scratch", l10ScratchSrc.clip ? l10ScratchSrc.clip.name : null, "STOP after its first stroke"); }
         }
 
-                                                                                                                                         
+        // the hand folded back over the forearm). point_sk aimed the arm straight at BS-01's head, who stands behind his right shoulder by
         // the hand folded back over the forearm). point_sk aimed the arm straight at BS-01's head, who stands behind his right shoulder by
         // the tree (z -1.85 m, he at 0): a point BACKWARDS with the elbow pole up folds the forearm and turns the wrist past its limit.
         // Polish28Blue: the point stays in his front (out to his right side at least PointSideMin, forward at least PointFwdK of that,
@@ -731,12 +731,12 @@ namespace OpenZ
         // ================================================================================================ framings
         static bool L10Known(string n) => n == "l10_tree" || n == "l10_two_tree" || n == "l10_ez_tree" || n == "l10_two";
 
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                          
+
+        // (kit tool _work\round4_30nov\fit_check.py): Pair() fits the spread of two aim points at the depth of their middle. In this scene
+        // EvilZod's mark (-0.55, 0, 0) is 1.85 m nearer the lens than BS-01's (2.75, 0, -1.85), so he is drawn larger and further out than
+        // the fit counts: "two" put his body from 0.70 to 1.26 of the window's width (half of him outside), "l10_ez_tree" 0.55 to 1.11 with
+        // BS-01 cut at the left edge; "l10_tree" was a close single of the bomb's middle (nose, dolly and BS-01 cut). L10Fit places the lens
+        // by the real boxes of whoever is in the shot, seen in perspective, with free room on every side.
         readonly List<Vector3> fitPts = new List<Vector3>(24);
         static void L10Box(List<Vector3> o, Vector3 c, float hw, float hd, float h)
         {
@@ -778,8 +778,8 @@ namespace OpenZ
             L10Box(fitPts, new Vector3(sp.x, 0f, sp.z), NukeBoxSk.x * h, 0.2f * h, NukeBoxSk.y * h);          // BS-01
             if (n == "l10_tree") { f = L10Fit(fitPts, NukeOpenFov, NukeOpenElev, NukeOpenYaw, NukeOpenFree, 0); return true; }   // the opening: the whole bomb, BS-01 whole beside it
             L10Box(fitPts, new Vector3(ep.x, 0f, ep.z), NukeBoxEz.x * H, 0.17f * H, NukeBoxEz.y * H);         // EvilZod, hat and arms
-            if (n == "l10_ez_tree") { f = L10Fit(fitPts, 32f, -6f, -4f, NukeTwoFree, 1); return true; }                                                         
-            f = L10Fit(fitPts, 32f, -5f, -6f, NukeTwoFree, 0); return true;                                                                                                           
+            if (n == "l10_ez_tree") { f = L10Fit(fitPts, 32f, -6f, -4f, NukeTwoFree, 1); return true; }       // "WHAT IS GOING ON HERE?!" / "Is that my nuke?!"
+            f = L10Fit(fitPts, 32f, -5f, -6f, NukeTwoFree, 0); return true;                                   // l10_two: "Now get back ..." (film 0:16) and "Leave the nuke! Now go!"
         }
 
         bool L10Frame(string n, out Framing f)
@@ -791,7 +791,7 @@ namespace OpenZ
             EzPoints(out var eTop, out var eFace, out var eChest, out var eHips, out var eFeet);
             SkPoints(out var sTop, out var sEyes, out var sHips, out var sFeet);
             if (L10FrameR4(n, tp, top, out f)) return true;                                                  // round 4: fitted to the real boxes
-            if (n == "l10_two") { f = ResolveHq("two"); return true; }                                                                          
+            if (n == "l10_two") { f = ResolveHq("two"); return true; }                                       // NukeReframe off: round 3's "two"
             switch (n)
             {
                 case "l10_tree": f = Single(mid, -0.05f, top + 0.05f, 1.5f, 30f, 5f, 12f, 0); f.wide = true; return true;   // the blinking tree, close
@@ -804,9 +804,9 @@ namespace OpenZ
     public sealed partial class OzBlueCameo
     {
         AudioSource l10Tag;
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                   
+        /// <summary>Round 4, OnShowDone of a full-screen scene: level 10's blue briefing played full screen (OzL10Briefing.BlueScreen); at its
+        /// end, or its skip, the game's camera comes back and the stage goes as a window briefing's does (the owner's weight rule: UnloadStage).
+        /// Every other full-screen scene (the endings) keeps its last picture as before.</summary>
         void L10ScreenDone(Show p)
         {
             if (p == null || p.kind != "briefing" || p.scene == null || p.scene.id != OzL10Briefing.BlueScene) return;
@@ -815,7 +815,7 @@ namespace OpenZ
         }
         /// <summary>The scene on now is being skipped (its fade-out runs): the tree scene's music stops with the voices.</summary>
         public static bool L10Skipping => I && I.show != null && I.show.fadeSpeed > 0f;
-                                                                                                                                                         
+        /// <summary>Level 10's jingle button after "I like it.": on the director's own object, so it outlasts the window's fold and the stage.</summary>
         public static void L10PlayTag(AudioClip c, float vol, float seconds = 0f)
         {
             if (!I || !c) return;

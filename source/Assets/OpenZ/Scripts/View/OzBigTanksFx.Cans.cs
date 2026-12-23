@@ -15,7 +15,7 @@ namespace OpenZ
         /// <summary>Share of crushed empties among them; their throw (m/s out, up) and spin (rad/s).</summary>
         public static float CanCrushedShare = 0.25f, CanOutMin = 3.5f, CanOutMax = 7.5f, CanUpMin = 4f, CanUpMax = 8f;
 
-                                                                                                                                                            
+        /// <summary>The Bizon's break-up: its fuel cans fly out of the hull (OzBigTanksFx.cs says what). A seeded pick per death (the tank's id).</summary>
         static void ThrowCans(UnitView v)
         {
             if (!OzFuelCan.Enabled || !v || v.Obj == null) return;

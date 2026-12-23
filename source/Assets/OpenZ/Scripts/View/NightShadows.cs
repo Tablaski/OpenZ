@@ -6,20 +6,20 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                               
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                               
-                  
+
+
+
+    /// <summary>
+    /// Answer: on purpose: only the 3 searchlights cast shadows. Per the no-silent-cuts rule this is now an
+    /// Options row NIGHT LIGHT SHADOWS: OFF / SEARCHLIGHTS / NEARBY LIGHTS (oz_night_shadows, default NEARBY, saved, live). It is THE
+    /// NEARBY = the searchlights + up to <see cref="NearbySlots"/> real SPOT lights (street lamps, floods, work lights) nearest the
+    /// screen centre that have something to shadow in their pool, ranked by NightLightBudget with hysteresis (a slot is kept at least
+    /// <see cref="HoldSeconds"/> s; a held slot changes hands only on a clear score lead <see cref="SwapLead"/>), cross-faded
+    /// (shadowStrength 0 -> 0.88 over 0.35 s with LightShadows.Soft kept on during the fade: no pops). Point lights never get one
+    /// (6 atlas slices each). Per shadowed light: soft quality MEDIUM on the light (the global / sun setting is untouched), shadow
+    /// map tier HIGH for the 2 best, MEDIUM for the rest, depth / normal bias set per light (no acne, no peter-panning), and the
+    /// rule; NightLightBudget keeps HeatLevel 0). Vehicle headlights stay unshadowed in this version (see the package README).
+    /// </summary>
     public static class NightShadows
     {
         public const string Pref = "oz_night_shadows";
@@ -65,8 +65,8 @@ namespace OpenZ
             l.shadowBias = DepthBias; l.shadowNormalBias = NormalBias;
         }
 
-                                                                                                                                              
-                                                                                                       
+        /// <summary>Something to shadow in the light's pool (units, wrecks, buildings, map items, or a Props / Buildings collider).</summary>
+        /// <summary>Where the light's axis meets the ground (its pool), capped at its range.</summary>
         public static Vector3 PoolCentre(NightFixture f)
         {
             var lp = f.LightPos; if (!f.Light) return lp;

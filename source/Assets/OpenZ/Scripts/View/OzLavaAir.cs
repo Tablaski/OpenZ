@@ -4,14 +4,14 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                                           
-                                                                                                                                                           
-                                                                                                                                                               
-                                                                                                                                                
-                  
+
+    /// <summary>
+    /// Level 7: the air over the lava, near the camera only, all following the lava's temperature. Embers rising off the lava (40-80 live; the
+    /// other embers on this level, OzVolcanicAir's, drift round the camera and are a different set), thin low wisps of smoke, a rare taller pale
+    /// at most 6 quads of the game's own OpenZ/HeatDistort in its plume mode (the opaque texture is already on at every preset), each square to the camera
+    /// with its foot on the lava, eased in and out over its life, on a lake of its own while a free lake is in view. LIGHTEST: half the particles, no hot air.
+    /// Emits nothing it cannot be seen: a spot is drawn at random and tried against the view, as OzLava.OnScreen does it. No garbage per frame.
+    /// </summary>
     public sealed class OzLavaAir
     {
         public const float EmberRate = 13f, WispRate = 2.6f, TallRate = 0.14f;

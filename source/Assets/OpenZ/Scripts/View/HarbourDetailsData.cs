@@ -1,4 +1,4 @@
-                                                                                                                          
+
 // OpenZ frame: x east, z north (tile centre x = tx*2+1, z = -(ty*2+1)); heights come from the terrain at run time.
 using UnityEngine;
 

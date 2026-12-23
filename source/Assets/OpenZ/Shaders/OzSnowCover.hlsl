@@ -1,8 +1,8 @@
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                       
-                                           
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit l10_u3 (Unity step U3): snow on objects (effects spec section 13,
+// TECHNIQUES section 5). A world-up snow layer in TeamLit: faces that point up get snow with a lumpy, never straight edge and a drip
+// band under the cap line, driven by one global amount. _OzSnowAmount is set only on level 10 (View/OzL10Look.cs); unset = 0 = every
+// level exactly as before (the branch is skipped). Units never get it (night class 1, a per-unit property would break batching), nor a
+// material with _SnowOff 1 (the penguins).
 #ifndef OZ_SNOW_COVER_INCLUDED
 #define OZ_SNOW_COVER_INCLUDED
 
@@ -21,9 +21,9 @@ half4 OzSnowTri(float3 p, float3 n)
          + SAMPLE_TEXTURE2D(_OzSnowEdgeNoise, sampler_OzSnowEdgeNoise, q.xy) * w.z;
 }
 
-                                                                                                                     
-                                                                                                                                     
-                                                                                  
+// t = 1 - 3 x amount: 0.55 on level 10 (faces within about 57 deg of up), spec cover formula with the 0.06 soft band
+// keep = the team paint (1 = never snowed: whose building it is must stay readable); tAdd raises the threshold (buildings 0.25: snow
+// only on their flat roofs and ledges, U3 Play: at 0.55 a factory went all white)
 void OzSnowCoverApply(inout SurfaceData s, float3 positionWS, float3 normalWS, half keep, half tAdd)
 {
     half4 e = OzSnowTri(positionWS, normalWS);

@@ -3,22 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                          
-                            
-                                                                                                                            
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                         
-                                                                                    
-                                                                                                                                        
-                                                                                                                   
-               
-                                                                                                                                
-                  
+    /// <summary>
+    /// Version 1.2, item 72 (the request: a destroyed MLRS keeps its tracks "as one piece" ring; they must fall apart). Three causes, all
+    /// in the MLRS break only (the light and heavy tanks break their own way, OzTankWreck.cs, untouched):
+    /// <list type="bullet">
+    /// <item>the right track (MLRS_RegularTread_R) has no baked wreck fragments (only the left one has): it flew whole. Now
+    /// <see cref="Ensure"/> bins a track without fragments at its break exactly as the editor bake binned the left one (its triangles by
+    /// their centre into the 12 bins of the mesh's own bounds), so WreckPieces' fragment path cuts it at the bin walls like the left;</item>
+    /// <item>the break's 12-piece budget glued the smallest pieces (the track lengths among them) back onto the biggest one, in place: the
+    /// ring came back on one body. Now (<see cref="Regroup"/>) every track length rides on the hull piece it lies under (most overlap,
+    /// else the nearest), as the tanks' torn tracks do, and over the budget the smallest piece without a track length joins the piece it
+    /// overlaps most (where it sits), never a track length onto another one;</item>
+    /// <item>the death's tear-off (WheeledBreakup.Tear) threw a whole track loop off as one piece three times in ten: that candidate is
+    /// left out (<see cref="TearWholeTrack"/>; the other torn parts stay), the tracks break with the wreck.</item>
+    /// </list>
+    /// The pieces are WreckPieces' own bodies (the same throw, clanks, settle, sink and fade, the same rocks rules). View only.
+    /// </summary>
     public static class OzTreadBreak
     {
         public static bool On = true;
@@ -27,7 +27,7 @@ namespace OpenZ
         /// <summary>A/B only: true = the old tear-off that threw a whole track loop off at the death (three times in ten).</summary>
         public static bool TearWholeTrack = false;
 
-                                                                                   
+        // ------------------------------------------------------------------ proof
         public static int Binned, BinnedFrags, NotReadable, Breaks, Joined, BudgetJoins;
         /// <summary>The latest break: its track lengths (their transforms, per side), the track meshes they came from, and a summary.</summary>
         public static readonly List<Transform> LastTread = new List<Transform>();

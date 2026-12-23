@@ -1,33 +1,33 @@
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                      
-                                          
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                           
-                                                                                                                                        
-                                                                                                                     
-                                                                                                                                          
-                                                                              
-                                                                                                                                      
-                                                                             
-                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                       
-                                                                 
-                                                                                                                          
-                                                                                                                                     
-                                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                               
-                                                         
+// OpenZ (GPL-3.0)
+// commands the blue fort, the CPU red) flies its own cinematic shot list at the start, under the blue briefing dialog, exactly as a red
+// level flies Zod's: ZodShotList.For(level) answers the BLUE list of the level while the side is blue (B02 / B16 / B17), and everything of
+// ZodFlyover (Begin, PlanCine, the cut anchors, the dip, the hand-back, the skip, the painted sky, the jungle's low look) runs unchanged.
+// Every blue list has the same four beats, cut on the breaks of the dialog (the sidekick asks, the general answers, the sidekick asks
+// where, the general names the red fort):
+//   1 blue_base_dawn  from OUR BLUE BASE: a low camera on the sun-opposite side of the blue fort looking across it into the rising sun
+//                     (the disc with its bloom in the top part of the frame: the sun's place is in the frame from the first frame,
+//                     the painted sky that draws the disc loads and fades in with the flight, about 1 s), one slow push-in
+//   2 the_world       "TAKE OVER THE WORLD!": the whole map high from the blue side, the red fort far at the top, a slow push and drift
+//                     (the jungle: a high glide south from over the north edge down the middle road to the red fort)
+//   3 red_fort        "Where do we start?" - "THAT RED FORT! PAINT IT BLUE!": the red fort from a low three-quarter angle, a slow push-in
+//                     with a 12 deg orbit, a short dip and wind swell into it
+//   4 blue_home       "NOW MOVE!": our blue fort from behind, craning up into the RTS start camera of the blue level (lands at rest a
+//                     moment after the last word; the hand-back has no jump)
+// New here: the subject OwnFortDawn (shot 1: it resolves itself on the map at Begin, like EnemyFort and OwnBaseHome, so it fits every
+// level and the real sun), the blue lists in the data file (B02 / B16 / B17, BOpen / BLastMin / BMaxTotal: tune in Play, ZodShotList.ToJson),
+// BlueBriefingLine (the approved recording's line breaks and anchor words, for the briefing that drives the flight and for the proofs)
+// and PlanBlue. The red lists and their flights are not touched.
+// THE ENTRY POINT for the blue briefing (the cutscene kit): do what ZodBriefing.BriefingRoutine does, with the blue line:
+//   fly = new ZodFlyover(rts, game); fly.VoiceOn = () => voice.isPlaying; fly.Begin("overview");          // the blue list by itself
+//   ZodShotList.BriefingRoom(game.level, line, ref preroll, voiceEnd, ref end);                           // the quiet opening, the last shot's room
+//   fly.PlanCine(preroll, end, line, clock);   or   fly.PlanBlue(preroll, end, clock);                  // the cuts on the line breaks
+//   every frame: fly.Tick(dt);  at the end: fly.HandBack(skipped); wait until fly.HomeError <= 0.04 (at most 1.6 s); fly.End();
+// `line` = ZodShotList.BlueBriefingLine() (the approved take's cue starts and the words "where" / "now"), or the briefing's own ZodLine with
+// FIVE cues (line 4 split before "NOW MOVE!") or word times for "where" and "now". Begin must come after the blue level has placed its
+// camera (OzPlayBlueLevel.Placed, execution order -55); begun earlier (a component of order -60 that flies in its Start), Begin places it
+// itself the same way and OzPlayBlueLevel's own Start is switched off (BlueBeforeBegin), so the home pose is the blue start view.
+// Play checks: ZodFlyover.Status(), ZodFlyover.LastPlan, ZodShotList.LastRoom, ZodCinePreview.Play() in a blue level, the menu
+// OpenZ/V1.2/Blue Flyovers (View/OzBlueFlyoverProof.cs).
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -68,8 +68,8 @@ namespace OpenZ
             distA = 76f, fovA = 30f, aimUp = 3f, ease = ZodCineEase.InOut, cutWord = "now", cutAt = 0, cutCue = 5 };
         const float BlueOpen = 0.9f, BlueLastMin = 2.0f, BlueMaxTotal = 20f;
 
-                                                                                                                                               
-                                                                                                                              
+        /// <summary>Desert, 144 x 180 m, as blue: our fort top-left (38, -26), the red fort at the bottom (106, -155), the sun ESE. Every pose
+        /// below was resolved off-line on the map's numbers (k75c tools/shot_math.py) before it came into the game.</summary>
         public static ZodShotList B02 = new ZodShotList
         {
             level = "L02B", open = BlueOpen, lastMin = BlueLastMin, maxTotal = BlueMaxTotal,
@@ -78,7 +78,7 @@ namespace OpenZ
                 // 1. our base at dawn: from the north-west corner (the map's edge, 22 m up) across our fort into the low sun, a slow push-in
                 new ZodCineShotDef { name = "blue_base_dawn", subject = ZodCineSubject.OwnFortDawn, seconds = 3.2f, yawA = -10f, yawB = -10f, distA = 40f, distB = 27f,
                     heightA = 22f, heightB = 20f, pitchA = 15f, pitchB = 16f, fovA = 52f, fovB = 50f, floor = 6f },
-                                                                                                                                                  
+                //    the red fort, one slow glide south and down; the whole picture between the bars stays on the map (k75c2 tools/shot_math2.py)
                 //    the red fort, crossing the central channel toward the southern road and bridge
                 new ZodCineShotDef { name = "the_world", subject = ZodCineSubject.Free, seconds = 4.7f, camA = new Vector3(110f, 57f, -64f), camB = new Vector3(113f, 51.4f, -96f),
                     lookA = new Vector3(83f, 0f, -93f), lookB = new Vector3(90f, 0f, -124f), fovA = 42f, fovB = 42f, floor = 10f, cutWord = "same", cutAt = 1, cutCue = 2 },
@@ -127,10 +127,10 @@ namespace OpenZ
                 // 1. our base at dawn: from the north-west corner of the city (30 m up) across our fort into the low sun, a slow push-in
                 new ZodCineShotDef { name = "blue_base_dawn", subject = ZodCineSubject.OwnFortDawn, seconds = 3.2f, yawA = 20f, yawB = 20f, distA = 58f, distB = 52f,
                     heightA = 30f, heightB = 27f, pitchA = 13f, pitchB = 14f, fovA = 50f, fovB = 50f, floor = 6f },
-                                                                                                                                                   
-                                                                                                                                                      
-                                                                                                                                                       
-                                                                                                                                                        
+
+                //    A slow cinematic turn, 15 deg round the middle of the map (yaw 97 -> 82, pitch 59 -> 57)
+                //    with a push-in (138 -> 120 m) and a drift east, moving from the first frame, the Soft ease; the whole picture on the map at every
+                //    moment (at least 6 m inside its edges; W/run10_l17_world/tools/world_math.py). Was a 20 m glide at one heading (camA 43,120,-128).
                 new ZodCineShotDef { name = "the_world", subject = ZodCineSubject.Free, seconds = 4.7f, camA = new Vector3(41.5f, 118.3f, -123.3f), camB = new Vector3(61.3f, 100.6f, -133.1f),
                     lookA = new Vector3(112f, 0f, -132f), lookB = new Vector3(126f, 0f, -124f), fovA = 40f, fovB = 40f, floor = 10f, cutWord = "same", cutAt = 1, cutCue = 2 },
                 // 3. the red fort from the south-south-east looking up the map, front-lit, a three-quarter with a 12 deg orbit and a push-in; the whole
@@ -168,11 +168,11 @@ namespace OpenZ
             f.B02 = B02.shots; f.B16 = B16.shots; f.B17 = B17.shots; f.BOpen = B02.open; f.BLastMin = B02.lastMin; f.BMaxTotal = B02.maxTotal;
         }
 
-                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                   
+        // ---------------------------------------------------------------------------------------- the blue briefing's line breaks
+        /// <summary>The approved blue briefing take (one file, the four lines with 0.4 s pauses), measured: the start of each spoken part (s from
+        /// the voice start), the words the cuts hang on, and the end of the last word. Cues: 1 the sidekick's question, 2 the general's answer,
+        /// 3 the sidekick's two questions (the cut on "where" inside it), 4 "THAT RED FORT! PAINT IT BLUE!" (9.00 - 11.21 s), 5 "NOW MOVE!"
+        /// (11.42 - 11.97 s; "PAINT" starts at 10.33, "NOW" at 11.42: read from the take's loudness and its word times).</summary>
         public static readonly float[] BlueCueStarts = { 0.10f, 2.48f, 5.58f, 9.00f, 11.42f };
         public static readonly string[] BlueCueTexts =
         {
@@ -181,8 +181,8 @@ namespace OpenZ
         };
         public const float BlueWordWhere = 7.24f, BlueWordNow = 11.42f, BlueVoiceEnd = 11.98f, BlueTakeLength = 12.19f;
 
-                                                                                                                                            
-                                                                                                                                        
+        /// <summary>The blue briefing as a ZodLine for the flyover's cut anchors: five cues and the two anchor words at the approved take's
+        /// times (duration = the end of the last word). A briefing with its own clip passes its own line to PlanCine instead.</summary>
         public static ZodLine BlueBriefingLine() => BlueLine(BlueCueStarts, BlueVoiceEnd, BlueCueTexts, new[] { "where", "now" }, new[] { BlueWordWhere, BlueWordNow });
 
         /// <summary>A ZodLine from cue starts (s from the voice start, ascending), the voice end, optional cue texts and word times.</summary>
@@ -207,7 +207,7 @@ namespace OpenZ
         /// <summary>Checks: the times Begin placed a blue level's camera itself (the flight began before OzPlayBlueLevel.Start).</summary>
         public static int BluePlacedEarly { get; private set; }
 
-                                                                                                                     
+        /// <summary>PlanCine with the approved blue briefing's line breaks (ZodShotList.BlueBriefingLine).</summary>
         public void PlanBlue(float preroll, float end, Func<float> clock) => PlanCine(preroll, end, ZodShotList.BlueBriefingLine(), clock);
 
         /// <summary>Shot 1 of a blue list: the camera on the sun-opposite side of the player's fort (its bearing from the fort = the anti-sun heading

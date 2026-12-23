@@ -3,15 +3,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                               
-                            
-                                                                                                                                         
-                                                                                                                                                 
-                                                                                                                                         
-                                                                                                                            
-               
-                  
+    /// <summary>
+    /// K256b Play Proof A, the door sounds' order (test only).
+    /// <list type="bullet">
+    /// <item>S2 (boarding): the door and its hydraulic start together at an opening (the ramp fires both in the same frame, as the Rules
+    /// Proof's R1 reads it: the hydraulic within 0.3 s of the door, never before it); then the close, the latch, the crew in, All aboard!</item>
+    /// <item>S8 (the exit): no latch while the ramp stands open (a lock clank with the door open is the wrong sound: the lock belongs to
+    /// the shut) and no jump-landing thud (the crew walks down the ramp; the ramp foot's step clank is their sound).</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzShuttlePolishProof
     {
         /// <summary>The latches played after t0 while the ramp stood open (after its opening began, before its closing began), and the two

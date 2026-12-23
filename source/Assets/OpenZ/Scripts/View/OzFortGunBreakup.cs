@@ -5,40 +5,40 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                
-                                                                                                                                 
-                            
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                         
-                                                                   
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                    
-                     
-                                                                                                                                       
-                                                                                                                                     
-                                                                                               
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                     
-                                                 
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                     
-                              
-                                                                                                                                     
-                                                                                                        
-                                                                                                                                   
-               
-                                                                                                                                        
-                                                                                                                                          
-                                                                                        
-                  
+    /// <summary>
+    /// Version 1.1, item 205: the fort's big cannon stayed whole and too perfect when it fell on the ground; now it falls apart into its
+    /// parts at that moment, naturally. On the cannon's landing frame, right after the heavy landing (FortGunView.UpdateToss ->
+    /// OzHeavyLanding.FortGun: the dust ring, puff, stone chips, concrete thud and camera kick, all kept), the gun breaks apart:
+    /// <list type="bullet">
+    /// <item>its REAL parts: the barrel (FortGunRecoil; it comes off the mantlet and rolls a little), the mantlet with its sleeve
+    /// (FortGunPitch), the turret head (FortGunHead) and the turret ring (the yaw mesh) with its two hydraulic rams; the sides that were
+    /// hidden inside the gun and open (the head's underside, the ring's top under it, the sleeve's back end) are closed by a burnt plate
+    /// just inside them, so no piece shows a hollow inside;</item>
+    /// <item>cut out of the model's own triangles like the vehicles' wreck fragments (OzMeshSlice, every vertex attribute kept; each cut
+    /// closed by a burnt cap in the wrecks' dark core material, WreckPieces.CoreMat): the head's breech block cracks off the rear in two,
+    /// two side armour plates (off the side that lands facing up, FortGunView.TossEndRot) and a roof plate come away, the ring breaks
+    /// into its main piece and two chunks, and four small shards (0.3-0.8 m) break off the corners of the two plates and the roof's
+    /// front;</item>
+    /// <item>each piece keeps the cannon's material and paint exactly as drawn (team colour, war paint, charred), a convex collider of
+    /// its own mesh, mass by size, heavy metal (little bounce, high friction); they all tumble on the impact: the small ones scatter
+    /// a few metres, the big ones slump, the plates flip off the top, the barrel rolls;</item>
+    /// <item>the gun landed up to 0.2 m into the ground: all pieces are lifted together until the lowest is 2 cm clear (cut faces stay
+    /// flush); pieces that start deep inside each other (deeper than <see cref="HoldDepth"/>: the barrel in the sleeve, the sleeve in the
+    /// head, the rams in the head) ignore each other until they are apart (checked every 0.2 s); a pair still inside each other when one
+    /// of them comes to rest collides again and is pushed apart by the physics, and at <see cref="PushAt"/> s it is moved out, so no
+    /// two pieces rest inside each other;</item>
+    /// <item>on the frame: a metal break (tear + clang) and the debris scatter on top of the crash and the thud, metal sparks, a scorch
+    /// where it hit; each piece crashes / clanks when it hits the ground (a clank the sound table drops is tried once more 0.07 s
+    /// later), a rolling or sliding piece knocks; the three heaviest burn and smoke for a while; the counters count only sounds that
+    /// really started;</item>
+    /// <item>when a piece rests (asleep, or after 7 s) it stops and lies ON the ground by its REAL lowest vertex (3 cm in, the exact
+    /// ground probe); a piece lying on another piece or on the ruin stays where it came to rest;</item>
+    /// <item>after the cannon's own wreck time (FortGunView.wreckSeconds) they sink away together, as the whole cannon did.</item>
+    /// </list>
+    /// The pieces are cut while the cannon is still in the air, one step per frame (a watcher sees FortGunView.Tosses; each step is one
+    /// cut, closing, mesh or cooked collider, timed), so the landing frame only builds the bodies. Over open water the cannon lands whole
+    /// as before. View only. Switch: <see cref="Enabled"/> (off = KC5's whole landing).
+    /// </summary>
     public partial class OzFortGunBreakup : MonoBehaviour                                    // item 331: + OzFortGunBreakup.Rocks.cs (the rocks)
     {
         public static bool Enabled = true;
@@ -50,9 +50,9 @@ namespace OpenZ
         public const float HoldDepth = 0.03f;
         /// <summary>A piece whose held pair is still inside each other at this age (s) is moved out of it, then it rests.</summary>
         public const float PushAt = 9f;
-        public const int HeavyLayerFallback = 28;                                                                                                                              
+        public const int HeavyLayerFallback = 28;                                                          // TagManager "DebrisHeavy": the pieces hit each other and the world
 
-                                                                                                                                               
+        // ------------------------------------------------------------------ statistics (Play check; sound counters count started sounds only)
         public static int Breaks, Pieces, BreakSounds, ScatterSounds, Clanks, Crashes, Knocks, RetriedClanks, Prepared, Baked, RestedCount, OnGround, OnOther, InWaterCount, Floating, Sunk, Faded;
         public static int HeldPairs, ReleasedPairs, ForcedPairs, PushedOut;
         public static int LastBreakFrame = -1, LastLandingsAtBreak = -1, LastPrepareSteps;
@@ -362,7 +362,7 @@ namespace OpenZ
         {
             Clean();
             var job = new Job { plan = new Plan() };
-            job.it = CutOnWorker ? PrepareOnWorker(yaw, seed, landRot, job) : PrepareSteps(yaw, seed, landRot, job.plan);                                                                        
+            job.it = CutOnWorker ? PrepareOnWorker(yaw, seed, landRot, job) : PrepareSteps(yaw, seed, landRot, job.plan);
             jobs[yaw] = job;
             return job;
         }
@@ -390,7 +390,7 @@ namespace OpenZ
             if (plans.TryGetValue(yaw, out var have)) return have;
             if (!jobs.TryGetValue(yaw, out var job)) job = StartJob(yaw, seed, gun.TossEndRot);
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            Landing = true; try { while (!Step(yaw, job)) { } } finally { Landing = false; }                                                                                      
+            Landing = true; try { while (!Step(yaw, job)) { } } finally { Landing = false; }
             job.plan.landingMs = (float)sw.Elapsed.TotalMilliseconds;
             return plans.TryGetValue(yaw, out var p) ? p : null;
         }
@@ -413,7 +413,7 @@ namespace OpenZ
                 foreach (var y in stepKeys)
                 {
                     if (!y) { jobs.Remove(y); continue; }
-                    if (jobs.TryGetValue(y, out var job)) StepFrame(y, job);                                                                                                              
+                    if (jobs.TryGetValue(y, out var job)) StepFrame(y, job);
                 }
             }
         }
@@ -669,7 +669,7 @@ namespace OpenZ
         public float StartOutwardY { get; private set; }
         public Vector3 LaunchVel { get; private set; }
         public Vector3 LaunchSpin { get; private set; }
-                                                                                                                                              
+        /// <summary>Its largest world size (m) and where it came to rest: "ground", "on &lt;what&gt;", "water", "floating", "sunk".</summary>
         public float Size { get; private set; }
         public string RestOn { get; private set; } = "-";
         /// <summary>After it rested: its real lowest vertex to the exact ground under it (m, - = in); on another piece: to the surface under it.</summary>
@@ -683,7 +683,7 @@ namespace OpenZ
         /// <summary>Where it started (its pivot as drawn on the landing frame) and how far it moved over the ground until it rested (flat, m).</summary>
         public Vector3 StartPos { get; private set; }
         public float Moved { get; private set; }
-                                                                                                                 
+        /// <summary>Moved out of a piece it was still inside at <see cref="PushAt"/> s (m; 0 = never).</summary>
         public float PushedBy { get; private set; }
         public int Hits => hits;
         public int HeardHits => heard;
@@ -847,7 +847,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                     
+        /// <summary>At <see cref="PushAt"/> s, still inside another piece: moved straight out of it (the penetration direction and depth).</summary>
         void PushOut()
         {
             if (grp == null) return;
@@ -915,8 +915,8 @@ namespace OpenZ
             return Mathf.Max(deep, RockDepthIfMoved(delta));                                          // item 331: nor into a rock
         }
 
-                                                                                                                                       
-                                              
+        /// <summary>What lies right under its lowest vertex (within 8 cm): "ground", another collider's name, or null; `support` = the
+        /// distance down to it (m).</summary>
         string Under(Vector3 low, out float support)
         {
             support = 0f;
@@ -1019,8 +1019,8 @@ namespace OpenZ
             return n >= 8;
         }
 
-                                                                                                                                            
-                                                                          
+        /// <summary>Play check: pairs of pieces of the latest break whose colliders lie more than <see cref="HoldDepth"/> inside each other
+        /// now; `worst` = the deepest (m), `which` = that pair.</summary>
         public static int ThroughEachOther(out float worst, out string which)
         {
             worst = 0f; which = "-"; int n = 0;

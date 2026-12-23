@@ -4,28 +4,28 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                    
-                            
-                                                                                                                                               
-                                                                                                                                
-                                                                                                    
-                                                                                                                                        
-                                                                                                                                           
-               
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                 
-                  
+
+
+    /// <summary>
+    /// Real detail at the mushroom's size, wrapped around NukeFx's glowing cap and stem meshes (they stay as the
+    /// a copy of the blast_smoke channel material: sun + point lights, self shadow, detail erosion, soft particles), placed and
+    /// moved procedurally every frame on the same timeline as NukeFx (rise 27 m, cap radius 10 m, x1.4 fort scale):
+    /// <list type="bullet">
+    /// <item><b>Crown</b>: two layered shells of puffs on the dome (outer + darker inner layer for depth), each boiling (radial pulse).</item>
+    /// <item><b>Toroidal vortex</b>: puffs on a torus around the cap edge travelling around the tube (up the inside, out over the
+    /// top, down the outside, back in underneath: the cap rolls inward), hottest underneath.</item>
+    /// <item><b>Stem</b>: five rising columns that twist up into the cap, wider at the base, plus small dark debris swirling up.</item>
+    /// <item><b>Skirt</b>: a pale condensation ring on the stem (1.5-9 s). <b>Base surge</b>: tan dust rolling out over the ground.</item>
+    /// </list>
+    /// Colour: fiery (birth heat glow, per puff temperature = the mushroom's heat x the puff's place: underside / core hotter) cooling
+    /// to dark grey-brown over ~6 s; lit by the NukeFx fire light from inside and the sun outside; a cloud-scale self shadow per puff
+    /// (away from the sun / underneath darker). Two particle systems so the puffs on the far side draw BEFORE the glowing mesh and
+    /// the near side AFTER it (sorted back to front on the CPU). Lives Life s (longer than NukeFx's 8.5 s), thinning into wisps.
+    /// </summary>
     public sealed partial class OpenZNukeMushroom : MonoBehaviour
     {
         public static bool Enabled = true;
-        public static float Life = 14f, PuffScale = 1.4f, AlphaScale = 0.85f,                                                                           
+        public static float Life = 14f, PuffScale = 1.4f, AlphaScale = 0.85f,
              GlowTau = 3f, HeatGain = 1f, FrontFadeIn = 1.0f;   // task_nuke_mushroom_rest: puffs in sooner and carry the orange glow longer
         /// <summary>Linear HDR heat glow of the hottest puffs (blast_smoke's is (1.1, .36, .06)).</summary>
         public static Vector4 HeatColor = new Vector4(4.2f, 1.0f, 0.14f, 1f);
@@ -185,16 +185,16 @@ namespace OpenZ
                         break;
                     }
                     case Kind.Torus:
-                    {   // the roll: tube angle decreases = up the inside, out over the top, down the outside, back in underneath
+                    {   // the vortex: tube angle decreases = up the inside, out over the top, down the outside, back in underneath
                         float ang = q.a + spinBase * 0.7f, psi = q.b - t * 0.55f;
                         Vector3 dir = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
                         axisPt = capC - up * (capR * 0.05f) + dir * torR;
                         pos = axisPt + dir * (torA * Mathf.Cos(psi)) + up * (torA * 0.82f * Mathf.Sin(psi));
                         size = torA * q.size * PuffScale;
                         float under = Mathf.Clamp01(-Mathf.Sin(psi));
-                        temp = 0.65f + 0.6f * under + 0.15f * Mathf.Clamp01(-Mathf.Cos(psi));                                              
-                                                                                                                                            
-                                                                                                                            
+                        temp = 0.65f + 0.6f * under + 0.15f * Mathf.Clamp01(-Mathf.Cos(psi));                // hottest underneath / inside
+                        // dark and sooty, its underside stays lit orange by the fire below (warm albedo + extra heat there)
+
                         shadeK = Mathf.Lerp(RingDark, 1f, under);
                         col = Color.Lerp(smoke, UnderLit, under * 0.75f);
                         temp += 0.35f * under;
@@ -239,7 +239,7 @@ namespace OpenZ
                     }
                     default:
                     {   // base surge: tan dust rolling outward over the ground
-                                                                                                                                                  
+                        // own pace and reach (0.55-1.3 x, tau 1.5-3.4 s), drifts sideways a little, so the surge breaks into lumps, never a ring
                         // own pace and reach (0.55-1.3 x, tau 1.5-3.4 s), drifts sideways a little, so the surge breaks into lumps, never a ring
                         float rr = (4f + 25f * (1f - Mathf.Exp(-t / (1.5f + 1.9f * q.rnd)))) * (0.55f + 0.75f * q.c);
                         float ang = q.a + t * (0.02f + 0.05f * (q.rnd - 0.5f));
@@ -301,7 +301,7 @@ namespace OpenZ
             if (frontMat) Destroy(frontMat); if (backMat) Destroy(backMat); KdDestroy();
         }
 
-                                                                                                               
+        /// <summary>Proof: puff counts, size range and the biggest puff on screen (px) for camera c.</summary>
         public string Status(Camera c)
         {
             float big = 0f;

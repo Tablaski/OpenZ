@@ -4,31 +4,31 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                          
-                     
-       
-                                                                                                                               
-                                                                                                                          
-                                                                                    
-                                                                                                                              
-                                                                        
-                                                                                      
-                                                                                     
-                                                                                                                             
-                                                                                                                               
-                                                                                                            
-       
-                                                                                                                              
-                                                                  
-       
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                            
-                                                                                                                            
-              
-                  
+
+    /// <summary>
+    /// The end screen's score strip (between the forces chart and the buttons): SCORE counting up, the RANK, and what the result
+    /// did in the level's table: NEW RECORD, its place in the top 10, or why it is not in it. Count, ranks and the table:
+    /// OzHighScores.
+    ///
+    /// 144 / 144b: GENERAL ZOD, red, or GENERAL EVILZOD, blue: the same rules, the same tables; the entry keeps its side:
+    /// OzScoreSides, every row of a table shows it): not when a CPU played his side
+    /// (bot match, demo, autopilot), not in a test session (also while the gate battery runs, which stages a victory screen),
+    /// not when the testing overlay put units on the map. A defeat or a
+    /// draw shows its score and rank and the line "WIN THE LEVEL TO ENTER THE TABLE".
+    /// An entry is the result only: nothing is asked for, typed or shown besides it.
+    /// The right half holds two lines that both end at the strip's right margin: what the result did in the table and, under
+    /// it, the amber TOP 10 sign. The level's table is one hover away and the sign says so: hovering that half shows the table
+    /// (place, rank, score, time), hovering the left half shows how the score was made and the rank ladder.
+    ///
+    /// The two hover areas are switched off until the strip is fully shown (ScoreLive): a pointer resting there while the end
+    /// screen opens calls no tooltip over the still-empty screen.
+    ///
+    /// Timeline (s after the end screen opens, with the rest of OpenZEndScreen.Animate): 2.45 the strip rises (ui_plate_land),
+    /// 2.55 - 3.35 the score counts up (ui_count_tick), 3.40 - 3.54 rank, table line and TOP 10 sign fade in; when they stand the
+    /// hover areas go live and the cue plays: NEW RECORD ui_victory_hit, a place in the top 10 ui_unit_ready, anything else
+    /// ui_stamp. A click that skips the reveal skips the strip's sounds too, except the record / table cue: that one always
+    /// plays.
+    /// </summary>
     public partial class OpenZEndScreen
     {
         const float ScoreAt = 2.45f, ScoreNoteW = 330f;
@@ -49,44 +49,49 @@ namespace OpenZ
         public bool ProofScoreLive => scoreTableHot != null && scoreTableHot.Alive;
 
         /// <summary>null = this ending enters the table; else the line the strip shows instead.</summary>
-        string UnrankedWhy()
+        string UnrankedWhy(bool modern)
         {
-            var customStats = OzLevelStats.UnrankedWhy(); if (customStats != null) return customStats;                                                                                                                          
-            if (kind == "defeat") return "WIN THE LEVEL TO ENTER THE TABLE";
-            if (kind != "victory") return "A DRAW DOES NOT ENTER THE TABLE";
+            if (OpenZ.Multiplayer.DuelRuntime.Active) return OpenZ.Multiplayer.DuelRuntime.I.SkirmishRoom
+                ? "MULTIPLAYER SKIRMISH" : "ONLINE DUEL · NOT IN THE SOLO TABLE";
+            if (game.World.Map.skirmish) return "LOCAL SKIRMISH";
+            var customStats = OzLevelStats.UnrankedWhy(); if (customStats != null) return customStats;      // 1.2 item 60: a Custom stats match, won or lost, is not compared with the others (CUSTOM STATS · NOT IN THE TABLE)
+            if (!modern && kind == "defeat") return "WIN THE LEVEL TO ENTER THE TABLE";
+            if (!modern && kind != "victory") return "A DRAW DOES NOT ENTER THE TABLE";
             var W = game.World;
             foreach (var b in W.Bots) if (b.Team == hud.Player) return "THE CPU PLAYED YOUR SIDE · NOT IN THE TABLE";
-                                                                                                                                         
+            // owner items 144 / 144b: a blue match (GENERAL EVILZOD) is entered as a red one is; its entry keeps the side (OzScoreSides)
             if (GameBoot.TestMode || PlayerPrefs.GetInt("oz_botmatch", 0) == 1 || OzDevEnding.I || GateBattery.Running) return "TEST SESSION · NOT IN THE TABLE";
             return OzHighScores.Unranked;
         }
 
-                                                                                                                   
+        /// <summary>Show(): counts the score, enters it in the table (once per match), builds the strip.</summary>
         void BuildScore(Color accent, float sx0)
         {
             var W = game.World; var me = hud.Player; var st = hud.Stats;
             int zonesTotal = W.Zones.Count, zonesMine = 0; foreach (var z in W.Zones) if (z.Owner == me) zonesMine++;
             int kills = OpenZMatchStats.Get(st.Kills, me), losses = OpenZMatchStats.Get(st.Losses, me), built = OpenZMatchStats.Get(st.Built, me);
-            scoreParts = OzHighScores.Score(win, W.MatchTime, kills, losses, zonesMine, zonesTotal, OzHighScores.HeadStart(game.ShownDifficulty));   // 1.6 kit rank16_general: the table's difficulty gives the head start
-            scoreWhy = UnrankedWhy();
+            scoreParts = OzHighScores.Score(win, W.Time, kills, losses, zonesMine, zonesTotal, game.ShownDifficulty);
+            bool modern = ZAiDifficulty.IsModern(game.SoloAi2026);
+            string exclusion = UnrankedWhy(modern);
+            scoreWhy = exclusion ?? (modern && !win ? "2026 AI SOLO PROGRESS" : null);
             if (!scoreSubmitted)
             {
                 scoreSubmitted = true; scorePlace = 0; scoreEntry = null;
-                if (scoreWhy == null)
+                if (exclusion == null)
                 {
-                    scoreEntry = OzScoreSides.Entry(scoreParts.total, W.MatchTime, kills, losses, built, zonesMine, zonesTotal, me);                                                                      
-                    if (win) OzCampaignRoute.Victory(game.level,me);
-                    scorePlace = OzHighScores.Submit(game.level, game.ShownDifficulty, scoreEntry);
+                    scoreEntry = OzScoreSides.Entry(scoreParts.total, W.Time, kills, losses, built, zonesMine, zonesTotal, me);
+                    scorePlace = modern ? OzHighScores.RecordModern(game.level, game.ShownDifficulty, game.SoloAi2026, scoreEntry, kind)
+                        : OzHighScores.Submit(game.level, game.ShownDifficulty, scoreEntry);
                     if (scorePlace == 0) scoreEntry = null;
                 }
-                Debug.Log($"[OpenZ] end screen score: {scoreParts.total} = victory {scoreParts.victory} + speed {scoreParts.speed} (head start {OzHighScores.HeadStart(game.ShownDifficulty)} s) + combat {scoreParts.combat} + territory {scoreParts.territory} "
-                          + $"(time {(int)W.MatchTime} s, kills {kills}, losses {losses}, zones {zonesMine}/{zonesTotal}), rank {OzHighScores.Rank(scoreParts.total)}, "
+                Debug.Log($"[OpenZ] end screen score: {scoreParts.total} = victory {scoreParts.victory} + speed {scoreParts.speed} + combat {scoreParts.combat} + territory {scoreParts.territory} "
+                          + $"(time {(int)W.Time} s, kills {kills}, losses {losses}, zones {zonesMine}/{zonesTotal}), rank {OzHighScores.Rank(scoreParts.total)}, "
                           + $"{game.level} {OpenZDifficulty.Label(game.ShownDifficulty)} as {OzScoreSides.Tag[OzScoreSides.Of(me)]}: {(scoreWhy != null ? "not entered (" + scoreWhy + ")" : scorePlace > 0 ? "place " + scorePlace + " of the table" : "outside the top " + OzHighScores.TableSize)}");
             }
             scoreShown = -1; scoreLanded = scoreRevealed = false; scoreRevealAt = -100f; scoreTableHot = scoreBreakHot = null;
 
             float w = OzLayout.EndChartW, h = OzLayout.EndScoreH;
-            scoreRt = Hud.Node("Score", root).Place(new OzRect(OzAnchor.TC, sx0, OzLayout.EndScoreY, w, h));
+            scoreRt = Hud.Node("Score", resultBody).Place(new OzRect(OzAnchor.TC, sx0, OzLayout.EndScoreY, w, h));
             Hud.Plate(scoreRt, "md", 0f, accent);
             scoreFlash = Hud.Img(scoreRt, "Flash", OzUi.A(win ? OzUi.AmberHi : OzUi.Alert, 0f)); scoreFlash.rectTransform.Fill();
             Hud.Icon(scoreRt, "Glyph", "star", 18, (h - 20f) * 0.5f, 20, accent);
@@ -131,10 +136,10 @@ namespace OpenZ
 
         string NoteText()
         {
-            var best = OzHighScores.Best(game.level, game.ShownDifficulty);
-            string bestText = best != null ? OzHighScores.NoBreak(" · BEST " + OzHighScores.Group(best.score)) : "";   // 1.6 kit rank16_general r2
+            var best = OzHighScores.Best(game.level, game.ShownDifficulty, game.SoloAi2026);
+            string bestText = best != null ? OzHighScores.KeepScoreLabelsTogether(" · BEST " + OzHighScores.Group(best.score)) : "";
             if (scoreWhy != null) return scoreWhy + (kind == "victory" ? "" : bestText);
-            if (scorePlace == 1) return "NEW RECORD · " + game.level + " · " + OpenZDifficulty.Label(game.ShownDifficulty);                                             
+            if (scorePlace == 1) return "NEW RECORD · " + game.level + " · " + OzHighScores.DifficultyLabel(game.ShownDifficulty, game.SoloAi2026);   // 1.4 MAYHEM: "NEW RECORD · L02 · MAYHEM"
             if (scorePlace > 1) return "PLACE " + scorePlace + " OF THE TOP " + OzHighScores.TableSize + bestText;
             return "OUTSIDE THE TOP " + OzHighScores.TableSize + bestText;
         }
@@ -142,9 +147,9 @@ namespace OpenZ
         string BreakdownTip()
         {
             var p = scoreParts;
-            return OzHighScores.NoBreak("SCORE " + OzHighScores.Group(p.total) + "|"                       // 1.6 kit rank16_general r2: no-break spaces
+            return OzHighScores.KeepScoreLabelsTogether("SCORE " + OzHighScores.Group(p.total) + "|"
                  + "Victory " + OzHighScores.Group(p.victory) + "\n"
-                 + "Speed " + OzHighScores.Group(p.speed) + " (" + OzHighScores.SpeedRule(game.ShownDifficulty) + ")\n"   // 1.6 kit rank16_general: names the head start
+                 + "Speed " + OzHighScores.Group(p.speed) + " (" + OzHighScores.SpeedRule(game.ShownDifficulty) + ")\n"
                  + "Combat " + OzHighScores.Group(p.combat) + " (3 000 x kills / kills + losses)\n"
                  + "Territory " + OzHighScores.Group(p.territory) + " (3 000 x zones held / zones)\n"
                  + OzHighScores.LadderTip() + "|");
@@ -153,8 +158,14 @@ namespace OpenZ
         /// <summary>The level's table for the hover of the right half (OzHighScores.TableLines: place, rank, score, mission time).</summary>
         string TableTip()
         {
-            string lines = OzHighScores.NoBreak(OzHighScores.TableLines(game.level, game.ShownDifficulty, scoreEntry));   // 1.6 kit rank16_general r2
-            return OzHighScores.TableTitle(game.level, game.ShownDifficulty) + "|" + (lines.Length > 0 ? lines : "No victory on this level at this difficulty yet.") + "|";
+            var difficulty = game.ShownDifficulty;
+            var ai = game.SoloAi2026;
+            string lines = OzHighScores.TableLines(game.level, difficulty, scoreEntry, ai);
+            if (lines.Length == 0) lines = "No victory on this level at this difficulty yet.";
+            var progress = OzHighScores.Progress(game.level, difficulty, ai);
+            if (progress != null)
+                lines += $"\n{progress.Results}\n{progress.kills} killed / {progress.losses} lost / {progress.built} built";
+            return OzHighScores.TableTitle(game.level, difficulty, ai) + "|" + OzHighScores.KeepScoreLabelsTogether(lines) + "|";
         }
 
         // ------------------------------------------------------------------ reveal (Animate)

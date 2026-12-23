@@ -1,5 +1,5 @@
-                                                                                                                                                 
-                                                                                                      
+
+// OpenZ (GPL-3.0)
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -8,30 +8,30 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                  
-                            
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                        
-                                                                                                                                               
-                                                                                                                                      
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                                   
-                                                        
-                                                                                                                                                   
-                                                                                                                                                 
-                                  
-               
-                                                                                                                                                
-                                                                     
-                  
+    /// <summary>
+    /// 1.5 notes N18 (VIEW ONLY: no rule reads it; the bridge, its deck and every unit are as before): a bridge's side railing breaks PER
+    /// SECTION where a vehicle's drawn hull overlaps it, never the whole railing.
+    /// <list type="bullet">
+    /// <item><b>Sections</b> (<see cref="Prepare"/>, from ZGame.MakeWalkable, once per shown bridge model: the intact and the damaged one, every
+    /// level): the railing's own triangles are found on the model (above the deck's side girders, in the narrow band of the railing line on each
+    /// side: the posts and the rails; never the girders, the deck, the end posts or the stone) and cut at the middle between two posts, so a
+    /// section is one post with the rail lengths to its neighbours; each section is drawn by its own child (the same materials, light and paint
+    /// blocks: nothing changes on screen), the bridge model keeps everything else. The plank bridge (L16): its posts and rope rails the same way
+    /// (fixed lengths where it has no posts); the plank wobble still sways them.</item>
+    /// <item><b>Contact</b>: every frame each vehicle near a bridge (its drawn hull: the measured hull + track box of ZObject.RamDrawnBox, the
+    /// turret and the barrels left out; its height) against each standing section's rail line: an overlap breaks that section.</item>
+    /// <item><b>Break</b>: the section bends out about its foot on the girder (0.3 s, eased: the metal gives), scrapes (bld_bridge_rail_scrape,
+    /// five takes from the game's own metal grind and skid sounds, no take twice in a row) with a few sparks where the hull rubs, then tears off
+    /// (bld_bridge_rail_tear, sparks at its two torn ends) and falls with real physics (the debris layer: it lands on the bank, the deck or in
+    /// the water, its landings dst_debris_metal; in the water the shared water landing: splash, sinks). The plank bridge's: wood (the plank knock,
+    /// a wood snap, dst_debris_wood), no sparks.</item>
+    /// <item><b>For the match</b>: the gap stays; a bridge model shown later (damaged after intact, intact again after a repair) comes without the
+    /// sections broken before (by place). A piece that came to rest on a deck pops out after a few seconds (units drive there); one on a bank or
+    /// in the water stays.</item>
+    /// </list>
+    /// Sounds and sparks only on screen (the events are in-view only; sparks only drawn on screen). Switch <see cref="On"/> (off before a level
+    /// loads = the railings as before; off in play = no new breaks).
+    /// </summary>
     public sealed class OzBridgeRails : MonoBehaviour
     {
         public static bool On = true;
@@ -46,7 +46,7 @@ namespace OpenZ
         public static float DeckRestPop = 6f;
         public const string ScrapeEv = "bld_bridge_rail_scrape", TearEv = "bld_bridge_rail_tear";
 
-                                                                                                                                   
+        /// <summary>Proof: bridge models prepared, sections made, sections broken, scrapes / tears sent, pieces resting.</summary>
         public static int Prepared, SectionsMade, Broken, Scrapes, Tears, Rested;
         public static string LastLine = "";
 
@@ -167,7 +167,7 @@ namespace OpenZ
             var wv = wm.vertices; if (wv.Length == 0) return;
             var wb = new Bounds(walk.transform.TransformPoint(wv[0]), Vector3.zero);
             foreach (var q in wv) wb.Encapsulate(walk.transform.TransformPoint(q));
-            var R = new Rail { art = art.transform, alongZ = wb.size.z >= wb.size.x, deckY = wb.max.y, wood = art.name.Contains("jungle") || (ZGame.I && ZGame.I.level == "L16") };
+            var R = new Rail { art = art.transform, alongZ = wb.size.z >= wb.size.x, deckY = wb.max.y, wood = art.name.Contains("jungle") || (ZGame.I && ZGame.I.BridgeLevel == "L16") };
             R.c = R.alongZ ? wb.center.z : wb.center.x; R.mid = R.alongZ ? wb.center.x : wb.center.z;
             R.halfFull = R.alongZ ? wb.extents.z : wb.extents.x; R.halfWidth = R.alongZ ? wb.extents.x : wb.extents.z;
             var ap = art.transform.position; R.key = new Vector2Int(Mathf.RoundToInt(ap.x * 4f), Mathf.RoundToInt(ap.z * 4f));
@@ -235,7 +235,7 @@ namespace OpenZ
                 }
             }
             if (picked.Count == 0) return;
-                                                                                                                                         
+            // the railing's length per side (long rails' ends; else everything picked) and its cuts (between posts; else every SectionM)
             var cuts = new List<float>[2] { new List<float>(), new List<float>() };
             for (int sd = 0; sd < 2; sd++)
             {
@@ -252,7 +252,7 @@ namespace OpenZ
                     for (int i = 1; i < n; i++) cuts[sd].Add(Mathf.Lerp(railEnds[sd, 0], railEnds[sd, 1], i / (float)n));
                 }
             }
-                                                                                                                                               
+            // ---- pass 3: cut the picked triangles into the sections (those of an end post's cap beyond the rails' ends stay with the bridge)
             var keep = new HashSet<long>();
             var builds = new Dictionary<(int d, int side, int sec), Build>();
             var poly = new List<V>(); var lo = new List<V>(); var hi = new List<V>(); var rest = new List<V>();

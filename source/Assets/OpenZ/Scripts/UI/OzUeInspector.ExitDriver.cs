@@ -1,6 +1,6 @@
-                                                                                                                                       
-                                                                                                                                           
-                        
+// OpenZ (GPL-3.0) - 1.5 kit ue_exit_placement: the EXIT DRIVER button in the Unit editor's picked-unit card (the STATS box's inspector
+// head, under REMOVE). The rules stay the game's (UI/OzUeDriverTab.cs mirrors OpenZHud's own EXIT DRIVER tab); the column's numbers are in
+// UI/OzUeExitColumn.cs.
 using UnityEngine;
 
 namespace OpenZ
@@ -14,8 +14,8 @@ namespace OpenZ
         public string ExitTip = "";
         float colW, colH, exitW = OzUeExitColumn.ExitW; bool colCompact; UeBox exitBox;
 
-                                                                                                                                         
-                                                                                                                                      
+        /// <summary>Built once with the inspector (OzUeInspector.Build), hidden. Same kit as REMOVE (OzUeGfx.Button: HudButton.Make, the
+        /// HUD's states and sounds, the box's priority), the normal style (REMOVE is the red one), 12 u / 0.12 like REMOVE.</summary>
         public void MakeExit(UeBoxLayout L, RectTransform box, int prio)
         {
             colW = L.w; colH = L.head; colCompact = L.compact;
@@ -50,8 +50,8 @@ namespace OpenZ
         /// width + 8 u is kept free instead.</summary>
         float LiveHpBox(float r) => Mathf.Max(40f, r - textX - (ExitOn && !LeftBig ? LiveL.WidthAt(LiveL.text) + 8f : 40f));
 
-                                                                                                                                               
-                                                                                                                    
+        /// <summary>Beside EXIT DRIVER, an "n / m HP" that does not fit its box at full size is shown as "n / m" (the bar under it still shows
+        /// the fraction; a narrow card, e.g. 1366 x 768 at UI SCALE 100 %). Otherwise the words as given.</summary>
         string LiveHpWords(string right, float r)
         {
             if (!ExitOn || LeftBig || string.IsNullOrEmpty(right) || !right.EndsWith(" HP")) return right;
@@ -72,8 +72,8 @@ namespace OpenZ
         internal HudButton ExitButton => head != null ? head.Exit : null;
         internal UeHead Head => head;
 
-                                                                                                                                            
-                                                                                                                                                   
+        /// <summary>Every frame after the HUD's Update (OzUeDriverTab.LateUpdate): the button shows while the game's own tab would show AND
+        /// this card shows one of those picked tanks; live / greyed and its tooltip as the game's tab. A change lays the head out again.</summary>
         internal void TickExit(OpenZHud hud)
         {
             if (head == null || head.Exit == null || !head.Exit.Rt) return;

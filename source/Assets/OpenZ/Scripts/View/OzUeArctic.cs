@@ -1,37 +1,37 @@
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                        
-                                                                       
-  
-                                                                                                                                      
-                                                                           
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                   
-                                                                                                                                        
-                                                                                                                     
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                          
-                                                                                                                                         
-                                                                                                                     
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                      
-  
-                                                                                                                                  
-                                                                                                                                    
-                                                                                             
-                                                                             
-                                                                                                                              
-                                                                                                     
-                                                                                                                                         
-                                                                                                 
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                        
+// OpenZ (GPL-3.0) - version 1.6, kit ue16_arctic_backdrop (7 Dec 2026). The owner, word for word:
+// Cover setting, maybe add "Arctic" as new background to unit editor so we can simulate same puffy snow like in
+// (and, the same day:
+// this floor is where he studies them on level 10's snow).
+//
+// THE 13TH BACKGROUND "Arctic" (View/OzUeBackdrop.cs: at the END of the list; the twelve keep their order, numbers, colours and saved
+// choice). Its floor is LEVEL 10'S OWN SNOW, by reference, nothing copied:
+//  - the ground: level 10's snow shader (Shaders/OzL10Snow.shader, map role) on a dense flat mesh over the field, through the material
+//    Resources/OpenZ/UnitEditor/M_UeArcticSnow.mat (it holds the shader and level 10's 4 m snow detail picture by their asset ids, so
+//    both are in every build and loaded with the Unit editor, also when it is opened from the main menu: no shader global is relied on);
+//    the snow colour is level 10's ground paint median with its day tone (OzL10LandCut.SnowDayDim); lit by the playground's sun and
+//    ambient, so the DAY / NIGHT switch (View/OzUeNight.cs) lights it as level 10's days and nights light the map;
+//  - the trails: level 10's trail picture (View/OzL10Trails.cs, laid over the field instead of the map) fed by TrackMarks exactly as on
+//    level 10 (track strips, tyre strips, robot and mech feet): the same stamps, depths, banks, blue shade, no fade;
+//  - driving: TrackMarks / DustTrails answer as on level 10's snow (print 1, dust 1, the colour OzWinter.FallbackDust on the lit wake dust);
+//  - blasts and shell hits: level 10's snow powder (OzWinter.RulesHere), its ragged hollow in the trail picture and its soft dark snow
+//    mark in the place of the burn decal (OzL10LifeR3.DentDecal, OzL10Dents); never on a platform's deck;
+//  - sound: the robots' snow steps (AudioDirector Winter: rob_step_snow), the wind bed of level 10 with the snowfall (amb_l10_wind_low);
+//  - snow on parked vehicles (View/OzSnowCaps.cs, the puffy tops), falling snow (level 10's flake layers).
+// Settings (the BACKGROUND popover, UI/OzUeBackdropMenu.cs, remembered): SNOW COVER deep / packed / off, SNOW ON VEHICLES grows / full /
+// off, SNOWFALL on / off. View only: no rule reads this file; nothing in any level changes (every hook answers only while the Unit editor
+// is open on this floor). Switch: OzUeArctic.On (false = the twelve backgrounds as before, nothing of this kit runs).
+//
+// Kit ue16_arctic_backdrop_fix1 (7 Dec 2026, after the first look in the editor and a code review; each point at its code below):
+//  - NIGHT: the floor was a light bright blue at night (about twice level 10's night light): on this floor the night light is level
+//    10's (NightLight) and the snow's albedo takes a night share (NightTint); day unchanged;
+//  - SNOW COVER OFF and back keeps the trails (TrailsWanted / TrailsHidden);
+//  - only blasts press a hollow, as on level 10 (ScorchOnSnow / ScorchIsBlast); every other scorch leaves the soft mark only;
+//  - the popover fits above the bottom bar at every UI SCALE (UI/OzUeBackdropMenu.cs: five layouts).
+// Kit ue16_arctic_backdrop_fix2 (7 Dec 2026, fix1 seen in the editor: the night 20 levels too dark): no night share on the snow's albedo
+// (NightTint 1 1 1); level 10's northern lights' share of the night ambient instead (NightGlow).
+// Kit ue16_arctic_floor_relief: packed roads,
+// big packed patches, wind drifts and low banks on the floor (View/OzUeArcticFloor.cs: three baked pictures read through level 10's snow
+// shader's own inputs on this floor's material copy; the shader and level 10 unchanged). Switch Relief.
 using System.Text;
 using UnityEngine;
 
@@ -45,17 +45,17 @@ namespace OpenZ
         /// <summary>The style's index in OzUeBackdrop's tables (the 13th background).</summary>
         public const int Style = 12;
         public const string Name = "Arctic";
-                                                                                                                                              
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                          
+
+        /// <summary>
+        /// On: the floor shows level 10's kind of ground: one packed road west to east with a branch to the north, six big packed
+        /// patches, the deep snow between them in soft wind drifts (a soft blue shade on their far sides), a low snow berm (8 cm) along
+        /// every road and patch edge, everything else at y 0. SNOW COVER DEEP then presses the trails to level 10's full depth in the deep snow and
+        /// shallow (x 0.15) on the roads and patches; PACKED and OFF as before. False = the floor exactly as before this kit (white,
+        /// flat, one depth). Read every frame by View/OzUeArcticFloor.cs; no setting row (the popover is fitted to the screen).</summary>
         public static bool Relief = true;
 
-                                                                                                                                         
-                                                                            
+        // ------------------------------------------------------------------------------------------------ the questions other code asks
+        /// <summary>Arctic is the background chosen (the kit on).</summary>
         public static bool Chosen => On && OzUeBackdrop.Style == Style;
         /// <summary>THE FLOOR IS ARCTIC SNOW: the Unit editor is open on the Arctic background (for the test explosions: ask this, or
         /// OzUeBackdrop.ArcticSnow, which is the same). False in every level, in the menu and on the twelve other floors.</summary>
@@ -147,10 +147,10 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ hook targets (one line each in the game files)
-                                                                                                                                
-                                                                                                                                               
-                                                                                                                                         
-                                                                      
+        /// <summary>The trail picture is wanted: the floor is Arctic snow (level 10's own switch OzL10Trails.On respected). Kit
+        /// ue16_arctic_backdrop_fix1 (lane 7 Dec
+        /// the picture now stays while the floor stands, whatever SNOW COVER says; with OFF it is only not shown (TrailsHidden).
+        /// Only CLEAR FIELD and another background wipe it.</summary>
         public static bool TrailsWanted => Snow && OzL10Trails.On;
         /// <summary>View/OzL10Trails.cs HideRibbons and the floor: SNOW COVER OFF = the trail picture is kept but not shown (flat snow) and
         /// TrackMarks draws its dark ribbons. False in every level.</summary>
@@ -167,7 +167,7 @@ namespace OpenZ
         {
             if (!Snow || OnDeck(at)) return false;
             OzL10Dents.Add(at, radius); Marks++;
-                                                                                                                                               
+            // Kit ue16_arctic_backdrop_fix1 (code review 7 Dec, confirmed): level 10 presses a hollow only at a BLAST (OzL10Life.OnExplosion);
             // its other scorches (the oil / burn stain under a burning hull every 10 s, a strong laser miss, a prop's burn) leave only
             // the soft mark above. So here too: the hollow only for a scorch laid by a test explosion's own blast (ScorchIsBlast, set by
             // OzUeBlastFx.ScorchL for its impact / destruction scorches); real blasts get theirs from FxManager.Exploded as on level 10.
@@ -179,37 +179,37 @@ namespace OpenZ
         internal static bool ScorchIsBlast;
 
         // ------------------------------------------------------------------------------------------------ the night (kit ue16_arctic_backdrop_fix1)
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                     
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                                   
-                                                                                                                                           
-                                                                                     
+        /// <summary>Lane 7 Dec, seen in the editor: "At NIGHT the snow is a light, bright blue ... not the darker moonlit snow of level 10".
+        /// Measured on the lane's frames (snow, ring round the frame centre, sRGB): level 10's night 105 133 167, the Arctic floor's night
+        /// 184 199 221; by day both 223 to 225. WHY (read in the code, kit tools\night_model.py): the Unit editor's night (View/OzUeNight.cs)
+        /// reads DayNight's moon and ambient on a probe, where NightGrade.Apply has already scaled them (NightLights: moon x 1.65, ambient
+        /// x 1.6), puts them on the playground's sun and ambient and calls NightGrade.Apply again: the scales a SECOND time (moon 0.42 x
+        /// 1.65 x 1.65 = 1.14 against a level's 0.69; ambient x 2.56 against x 1.6); and the playground's sun keeps its day height
+        /// (53.6 deg; level 10's moon stands at 44 to 48). The old code-drawn floors never showed it (they are not lit: they take
+        /// OzUeNight's own night tone); level 10's lit snow gets about twice level 10's night light.
+        /// THE CURE, on this floor only (the twelve other backgrounds' nights are untouched; day is untouched: every factor is 1 at
+        /// NightK 0): (1) the light: the second scale is taken off the moon and the ambient and the moon gets the strength of level
+        /// 10's moon height (NightLight below, called by OzUeNight.Apply right after NightGrade.Apply): units, blast light and lamp pools
+        /// then stand in level 10's own night light; (2) fix1 also took a share off the snow's albedo at night (NightTint) for a part of
+        /// the brightness the model did not explain: seen in the editor that was wrong (20 levels too dark), so kit ue16_arctic_backdrop_fix2 sets
+        /// NightTint to 1 1 1 and adds what level 10's night really has more: the northern lights' share of the ambient (NightGlow below).
+        /// Switch: NightAsLevel10 (false = the first kit's night exactly).</summary>
         public static bool NightAsLevel10 = true;
         /// <summary>Level 10's moon height at night (DayNight's night keys: 48 deg at 0.56, 44 at 0.80).</summary>
         public const float Level10MoonDeg = 46f;
         /// <summary>The share of the snow's albedo kept at full night (linear, per channel; 1 by day). 1 1 1 since kit ue16_arctic_backdrop_fix2: the
         /// albedo is not touched; kept as a knob only.</summary>
         public static Color NightTint = new Color(1f, 1f, 1f, 1f);
-                                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                          
-                                                                                           
+        /// <summary>Kit ue16_arctic_backdrop_fix2 (lane 7 Dec, fix1 seen in the editor: the Arctic night measured 84 113 153 against level 10's 105 133
+        /// 167, the moon on the floor 0.499 against 0.499). That frame is what fix1's model gave for "no unexplained light" (85 116 156): the
+        /// model holds and the albedo share 0.794 0.886 0.886 was wrong, so NightTint is 1 1 1 (the snow's albedo is level 10's by day and at
+        /// night; lamp pools and blast light on it at level 10's strength). With the tint off the floor would show 101 123 163: still short,
+        /// most in the green. What level 10 has at night and the playground has not is the NORTHERN LIGHTS: OzL10Weather adds (0.10, 0.55,
+        /// 0.32) x 0.06 to the ambient sky colour on a clear night and the snow shader adds their glow on the snow (OzL10AuroraGround, share
+        /// 0.40). Here both come as ONE even term on the ambient sky colour at night (no drifting bands): NightGlow, sRGB, added x NightK
+        /// after the scale was put right; sized so that the floor lands on level 10's 105 133 167 (kit tools\night_fix2.py: predicted 105
+        /// 133 167, 104 to 106 / 132 to 136 / 166 to 168 over the ways the ambient may reach an up-facing floor). Not with level 10's own
+        /// switch OzL10Weather.Aurora off. Re-tune: night_fix2.py --after R G B.</summary>
         public static Color NightGlow = new Color(0.036f, 0.106f, 0.040f, 0f);
         /// <summary>Checks: frames the night light was set on this floor; the last factors (moon, ambient) and the values left.</summary>
         public static int NightLightFrames; public static float NightMoonK = 1f, NightAmbientK = 1f, NightMoonNow; public static Color NightSkyNow;

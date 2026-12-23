@@ -10,18 +10,18 @@ namespace OpenZ
     /// zserver.cpp:1747-1748: fire = a pyro flame hit in the last 1.5 s, missile = any splash hit in the last 1.5 s).</summary>
     public enum RobotDeathKind { Ragdoll, Melt, Pop }
 
-                 
-                                                                                                                       
-                                                                                                           
-                                                                                                                               
-                                                                                                                              
-                                                                                                                                     
-                                                                                                                              
-                                                                                                                         
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                      
-                  
+
+    /// <summary>
+    /// <c>if (do_missile_death) ERobotTurrent (the body flips through the air, die5, 33 frames, 3.5-4.4 s)
+    /// else ERobotDeath(do_fire_death)</c>; ERobotDeath (erobotdeath.cpp:19,33-43) plays the 17-frame melt after a flame, else
+    /// one of FOUR death animations picked by <c>rand() % 4</c> - and all four are small pop explosions (assets/units/robots/
+    /// die1-4: a star flash with bits flying, a flash with green sparks and bits, a ring flash scattering dark bits, a flash with an
+    /// expanding ring). So in Z: splash kills (grenade, rocket, tank / cannon / howitzer shell, MLRS, debris) throw the body,
+    /// flame kills melt, and EVERY other kill (grunt / psycho / sniper bullets, lasers, jeep / gatling / APC guns) pops.
+    /// <see cref="Mix"/> = Zod (default) mirrors that exactly: missile -> ragdoll, fire -> melt, otherwise pop (variant = hash % 4,
+    /// deterministic from the dead robot's and the killer's ids, never Random in the sim). <see cref="DeathMix.Shares"/> is an
+    /// option (listed as DV20 when on): a share of each weapon class pops, the rest ragdolls / melts.
+    /// </summary>
     public static class RobotDeathRule
     {
         public enum DeathMix { Zod, Shares }
@@ -50,19 +50,19 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                              
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                              
-                                                                                                                                           
-                                                                                                                                      
-                  
+
+    /// <summary>
+    /// deaths_mech_v1: the robot "pop" death. The robot model is hidden at once; in its place a quick bright HDR pop (additive core
+    /// x12 + a heat-ramp fireball, gain in linear space so it blooms), a pooled flash light + ground light, two OpenZHitSparks bursts
+    /// (hitsparks_v1 streaks, gravity + bounce), glowing sparks, small metal chips (M12 rubble), a smoke puff, a scorch decal (a splash
+    /// in water) and a crunchy pop (rp_pop_a-f, CombatAudio "robot_pop": Destruction bus, 3D, 3 voices). Robot bits fly with a cheap
+    /// (BS-01 kit: helmet, pack, hips plate, and the gun) plus chunky low-poly pieces in its colours (team shoulder domes, gunmetal
+    /// plates and boots, a brass gauge wheel, hex bolts, a leg rod). Zod's four variants set the mix: 0 star (warm, many sparks),
+    /// 1 electric (blue-white crackle, fizz), 2 scatter (many dark bits, darker smoke), 3 ring (big fireball + dust ring). Every
+    /// count, direction, spin, size and the sound take come from a per-death seed, so no two pops look alike.
+    /// Pooled: one manager, &lt;= <see cref="MaxPieces"/> piece objects reused (the oldest resting one is recycled), procedural meshes and
+    /// one material built once, no per-death allocation after warm-up. More than <see cref="FullPerFrame"/> pops in one frame shrink.
+    /// </summary>
     [DefaultExecutionOrder(96)]
     public partial class RobotPopDeath : MonoBehaviour   // 1.5 chips_white: + View/RobotPopDeath.HullChips.cs
     {
@@ -84,7 +84,7 @@ namespace OpenZ
             public int glow;                                                                            // 0 = no glow part on it; else the fade step it shows + 1 (OzGlowFade)
             public int dead;                                                                            // item 228: -1 = no dead colour (a vehicle's part, a chip); else the dead step shown (OzDeadTint, from the age)
             public bool chip, chipLife; public float settle, chk, restGy, restT; public Vector3 restP, restN, restS, fromP; public Quaternion restQ, fromQ;   // 1.5 kit chips_ground_rest
-            public Transform mt; public bool fit; public Vector3 be;                                                                                                                                                                                                           
+            public Transform mt; public bool fit; public Vector3 be;
         }
         readonly List<Piece> pieces = new List<Piece>();
         readonly List<Renderer> parts = new List<Renderer>();
@@ -215,7 +215,7 @@ namespace OpenZ
                 p.mr.shadowCastingMode = ShadowCastingMode.On;
                 p.t.SetPositionAndRotation(src.transform.position, src.transform.rotation); p.t.localScale = src.transform.lossyScale;
                 var ext = src.bounds.extents; p.rad = Mathf.Clamp(Mathf.Min(ext.x, Mathf.Min(ext.y, ext.z)) + 0.05f, 0.08f, 0.6f);
-                Fit(p);                                                                                                                                                                                                                                                                                
+                Fit(p);
                 Launch(p, c, away, sq, 1f);
                 p.heavy = ext.magnitude > 0.35f; if (real > 0 && full) p.smoke = R(0.3f, 0.6f); p.dead = 0;   // PD1: the gun clangs down; item 228: the dead colour fades in
             }
@@ -245,7 +245,7 @@ namespace OpenZ
                 p.mr.shadowCastingMode = s.magnitude * hs > 0.35f ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 p.t.SetPositionAndRotation(c + Random.insideUnitSphere * 0.45f * hs, Random.rotation); p.t.localScale = s * hs;
                 p.rad = Mathf.Clamp(Mathf.Min(s.x, Mathf.Min(s.y, s.z)) * 0.5f * hs + 0.03f, 0.04f, 0.4f);
-                Fit(p);                                                                                                                                                                                                                                                                                
+                Fit(p);
                 Launch(p, c, away, sq, kind >= 5 ? 1.25f : 1f); p.dead = 0;                             // item 228: every piece of a pop is a dead robot's
             }
             return true;
@@ -267,10 +267,10 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ PD1: real body parts
-                                                                                                                                                      
+        /// <summary>A robot type's baked body parts (Resources/OpenZ/RobotParts/&lt;type&gt;, mesh / file name "NN_&lt;bone&gt;@cx,cy,cz").</summary>
         public sealed class PartSet { public Mesh[] mesh; public string[] bone; public Vector3[] centre; }
         static readonly Dictionary<string, PartSet> partSets = new Dictionary<string, PartSet>();
-                                                                     
+        /// <summary>Body parts thrown so far (Play proof).</summary>
         public static int BodyPartsThrown { get; private set; }
 
         public static PartSet PartsOf(string type)
@@ -285,7 +285,7 @@ namespace OpenZ
                 {
                     var nm = ms[i].name; int at = nm.LastIndexOf('@');
                     ps.bone[i] = at > 0 ? nm.Substring(0, at) : nm;
-                    if (ps.bone[i].Length > 3 && char.IsDigit(ps.bone[i][0]) && char.IsDigit(ps.bone[i][1]) && ps.bone[i][2] == '_') ps.bone[i] = ps.bone[i].Substring(3);                        
+                    if (ps.bone[i].Length > 3 && char.IsDigit(ps.bone[i][0]) && char.IsDigit(ps.bone[i][1]) && ps.bone[i][2] == '_') ps.bone[i] = ps.bone[i].Substring(3);   // "NN_" order prefix
                     if (at > 0) { var f = nm.Substring(at + 1).Split(','); if (f.Length == 3) ps.centre[i] = new Vector3(Pf(f[0]), Pf(f[1]), Pf(f[2])); }
                 }
             }
@@ -317,7 +317,7 @@ namespace OpenZ
                 p.t.SetPositionAndRotation(b.TransformPoint(ps.centre[i]), b.rotation); p.t.localScale = sc;
                 var ext = Vector3.Scale(ps.mesh[i].bounds.extents, new Vector3(Mathf.Abs(sc.x), Mathf.Abs(sc.y), Mathf.Abs(sc.z)));
                 p.rad = Mathf.Clamp(Mathf.Min(ext.x, Mathf.Min(ext.y, ext.z)) + 0.04f, 0.08f, 0.6f);
-                Fit(p);                                                                                                                                                                                                                                                                                
+                Fit(p);
                 Launch(p, c, away, sq, full ? 1f : 0.8f);
                 p.smoke = full ? R(0.5f, 0.9f) : 0f; p.heavy = ext.magnitude > 0.3f; p.dead = 0;
                 n++;
@@ -385,8 +385,8 @@ namespace OpenZ
         }
         static int KnockedCount(int id) => knocked.TryGetValue(id, out var k) ? k : 0;
 
-                                                                                                                                        
-                                                              
+        /// <summary>HC1: loose chips from a heavy hit: gunmetal plates / bolts in the unit's colours, or concrete chunks off a building
+        /// (they clatter / crumble when they land).</summary>
         public static void Chips(Vector3 at, Vector3 away, Color col, int n, float size, uint seed, bool concrete)
         {
             if (!ZGame.I || n <= 0) return;
@@ -418,7 +418,7 @@ namespace OpenZ
         }
 
         /// <summary>A free piece; its glow is looked at on its first frame.</summary>
-        Piece Take() { var p = TakeRaw(); if (p != null) { p.glow = -1; Unfit(p); } return p; }                                                                                                                                                  
+        Piece Take() { var p = TakeRaw(); if (p != null) { p.glow = -1; Unfit(p); } return p; }
 
         Piece TakeRaw()
         {
@@ -426,8 +426,8 @@ namespace OpenZ
             if (pieces.Count < MaxPieces)
             {
                 var go = new GameObject("OZ_PopPiece"); go.transform.SetParent(transform, false);
-                var p = NewFitPiece(go);                                                                                                                                                                                                             
-                p.mr.motionVectorGenerationMode = MotionVectorGenerationMode.Object;                                                                           
+                var p = NewFitPiece(go);
+                p.mr.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
                 p.mr.receiveShadows = true;
                 pieces.Add(p); return p;
             }
@@ -467,7 +467,7 @@ namespace OpenZ
                     PopOut.Begin(p.t, PopOut.Style.Debris, () => Retire(pp), false, false);                // The shooter project's debris pop (destruction.js:6-10)
                     continue;
                 }
-                if (p.rest) { if (p.fit && !p.wet) FitRestUpdate(p, dt, game); continue; }                                                                                                                                                     
+                if (p.rest) { if (p.fit && !p.wet) FitRestUpdate(p, dt, game); continue; }
                 if (fx && p.smoke > 0f && p.age < p.smoke && (p.smokeT -= dt) <= 0f)
                 {   // bundle_main_D: a torn-off part trails thin smoke while it flies
                     p.smokeT = 0.07f;
@@ -487,7 +487,7 @@ namespace OpenZ
                 }
                 if (p.wet) { p.v.y = Mathf.Max(p.v.y, -0.8f); p.v.x *= 0.9f; p.v.z *= 0.9f; }
                 if (p.chip) p.rad = ChipHalfUp(p);   // 1.5 kit chips_ground_rest: the chip's real half height as it is turned (was: half its thickness, edges in the ground)
-                float lo = p.fit ? FitHalfUp(p) : p.rad;                                                                                                                                                                                                           
+                float lo = p.fit ? FitHalfUp(p) : p.rad;
                 if (pos.y - lo < gy)
                 {
                     pos.y = gy + lo;
@@ -503,15 +503,15 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ 1.5 kit chips_ground_rest
-                                                                                                                                                   
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                     
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                      
+        /// <summary>
+        /// It was: a piece met the ground with p.rad = half its THINNEST side (a chip's thickness) whatever way it was turned, and stopped
+        /// dead in that pose, so a 0.6-0.8 m chip (x1.85, chips_rts_read) landing on its edge stood up to ~0.35 m inside the ground; it lived
+        /// 3.8-6.5 s counted from the throw (2.5-5 s on the ground), then popped out in 0.5 s; a full pool (140) recycled the oldest resting
+        /// piece at once (the chips, which rest longest). Now a chip (HC1 hull chips + RobotPopDeath.Chips) meets the surface GroundY gives
+        /// (terrain, road, bridge / platform deck) with its real turned half height, bounces, settles FLAT on the surface's slope in
+        /// ChipSettleTime s (its whole thickness above it + ChipLift), lies ChipStayMin-Max s from the moment it lands, follows the ground if
+        /// a crater is dug under it (falls again if the deck goes), then sinks into the surface and shrinks a little over ChipSinkTime s.
+        /// The pool keeps 220 and recycles the piece nearest its own end first. Robot / body / knocked-off parts unchanged.</summary>
         public static float ChipStayMin = 8f, ChipStayMax = 12f, ChipSinkTime = 1.5f, ChipSettleTime = 0.22f, ChipLift = 0.02f;
         public static int ChipsRested { get; private set; }
         public static int ChipsSunk { get; private set; }

@@ -119,7 +119,7 @@ namespace OpenZ
 
         // Unity has already applied the preceding scale to this frame's
         // delta and fixed steps. Restore it before the UI can store a paused
-                                                                   
+
         internal static void RestoreOrbitStep()
         {
             if (inst && inst.deathWritten>0f) inst.GiveClockBack();
@@ -205,7 +205,7 @@ namespace OpenZ
             float top=Mathf.Max(deathStartPitch,deathClimb);
             if(top<=deathStartPitch) return baseline;
             float rise=EaseShot(0f,deathLiftAt,t);
-                                                                       
+
             float high=Mathf.Lerp(deathStartPitch,top,rise);
             high=Mathf.Lerp(high,deathEndPitch,Rail(Mathf.Max(deathLiftAt,.62f),OrbitDuration,t));
             return Mathf.Max(high,baseline);

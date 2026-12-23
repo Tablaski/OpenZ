@@ -3,30 +3,30 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                   
-                                                                                        
-                                                                                                                                               
-                                                                                                                                      
-                                                                                                                                             
-                                                                          
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                                    
-                                                                                                                                               
-                                                                                                                                       
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                          
-                  
+
+    /// <summary>
+    /// OpenZ deviation DV132 "out of the carrier first" (on top of DV118, the shuttle, and DV15, the APC's passengers). The rules let a squad
+    /// out of the shuttle or an APC in one tick and stand each robot on its spot at once (the shuttle: its back slot behind the ramp; the APC:
+    /// Zod's eject spot); the view then walks each figure out to its robot: up from the bench, along the aisle, through the doorway, down the
+    /// ramp and on to its spot (the shuttle: ZWorld.ShuttleRampOutSec to the ramp foot at the rules' moment, then the walk to the slot; the APC:
+    /// the rear ramp drops, the file leaves 0.55 s apart, a 3.2 s walk each). Before this rule each robot fought from its spot at once (shots,
+    /// rockets, grenades, walking off, being shot at), and the view squeezed the rest of the walk into 0.2 s the moment its robot fired, was
+    /// shot at or moved: under fire the figures jumped from the bay to their spots. Now each robot so let out is GETTING OUT until
+    /// <see cref="ExitOutAt"/> (sim seconds), the moment its figure stands on its spot:
+    ///  * the shuttle: the moment the rules give it to step off the ramp foot (ShuttleFootTimes) + the walk from the foot (slot 0) to its back
+    ///    slot at <see cref="ZWorld.ExitWalkMps"/> (at least <see cref="ZWorld.ExitWalkMinSec"/>) + <see cref="ZWorld.ExitHandSec"/>;
+    ///  * the APC: <see cref="ZWorld.ApcExitOpenSec"/> (the ramp drops) + <see cref="ZWorld.ApcExitGapSec"/> per robot before it in the file
+    ///    + <see cref="ZWorld.ApcExitWalkSec"/> (its walk) + ExitHandSec.
+    /// While it is getting out it takes no step and fires nothing (no shot, rocket, grenade or zap; it engages nobody); its orders, also an
+    /// order the player gives meanwhile, wait and start from its spot at that moment (a fresh start of the same waypoint, as after a stun, so
+    /// the waiting never counts as stuck); and no enemy can pick it as a target (it is still in the bay or on the ramp; DV171's driver on the
+    /// hull is the one exception, below). A blast landing next to it still hurts it (splash goes by area). Zod's own crew exits (EJECT from a
+    /// gun; from an APC while DV15 is off) are unchanged: those robots act at once, as in Zod. 1.4 DV171 (EXIT DRIVER, Sim/ZObject.VehicleExit.cs):
+    /// the driver let out of a light, medium or heavy tank or the mech is held too, for his vehicle's fixed jump-off time (to the touch of his
+    /// feet, vehicle_exit_jump; ZObject.DriverOutHoldTicks), and free at once when that hull is destroyed; he is a target all the same
+    /// Deterministic: sim time and the rules' foot schedule only, no rand() draw. Switch: <see cref="ZWorld.ExitWalkHoldOn"/> (on; off = as
+    /// before, the robots fight at once). Matters only while DV118 makes shuttles, DV15 gives APCs passengers or DV171 lets a driver out.
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV132: the sim time this robot's figure stands on its spot after leaving the shuttle or an APC (-1 = it is not getting out).</summary>
@@ -47,7 +47,7 @@ namespace OpenZ.Sim
             StopMove(); IsRunning = false; fortRush = false;
             LastAttackPlayerGiven = false;
             var s = PS;
-            s.wait = ZPathWait.None; s.heldTicks = 0; s.lastProgress = time; s.stillX = double.NaN;                                                              
+            s.wait = ZPathWait.None; s.heldTicks = 0; s.lastProgress = time; s.stillX = double.NaN;   // standing in the bay is no "stuck" and no frozen watchdog
             if (AttackObject != null) Disengage();                                                    // a target given meanwhile (a squad help call): taken up once it is out
             ExitHeldTicks++; ZWorld.ExitHeldTicksAll++;
             return true;
@@ -72,8 +72,8 @@ namespace OpenZ.Sim
         /// <summary>DV132, the shuttle: the walk from the ramp foot to the back slot (the view's walking pace, BoardingView.runSpeed, m/s), its
         /// shortest time (s, BoardingView's last-key minimum) and the hand-over after it (s).</summary>
         public const double ExitWalkMps = 3.2, ExitWalkMinSec = 0.15, ExitHandSec = 0.1;
-                                                                                                                                              
-                                                                                                                                                      
+        /// <summary>DV132, the APC (the view's rear-door exit, View/ApcRearDoor.cs + BoardingView.BuildApcExit): the ramp drops and the first
+        /// one stands up (ApcRearDoor.OpenTime 0.55 + 0.1 s), the file 0.55 s apart (BoardingView.ApcGap), each walk 3.2 s (ApcExitBudget).</summary>
         public const double ApcExitOpenSec = 0.65, ApcExitGapSec = 0.55, ApcExitWalkSec = 3.2;
         /// <summary>DV132 statistics (checks, all worlds): robots given a getting-out time, robots that came out, ticks held.</summary>
         public static int ExitWalksSet, ExitWalksOut, ExitHeldTicksAll;

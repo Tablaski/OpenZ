@@ -4,18 +4,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                        
-                                                                                                                                                          
-                                                                                                                                                       
-                                                                                                                                                 
-                                                                                                                                                           
-                                                                                                                                                            
-                                                                                                                                                    
-                                                                                                                                                        
-                                                                                                                                                             
-                                         
-                  
+
+    /// <summary>
+    /// While the player's side owns at least one STANDING radar (a radar building of his team, not a ruin: the radar circle's
+    /// own test, View/OzFogOfWar.Radar.cs) the line-of-sight fog (View/OzFogOfWar.Los.cs) is off for the whole map: every explored cell counts as seen
+    /// (no darkening, no grey veil, no scan lines; the enemy robots and vehicles there shown with their bars, dots and lamps). It fades out over
+    /// <see cref="OzFowRadarLift.Seconds"/> when a radar is captured or rebuilt and back in over the same time, the same easing, when the last one is lost
+    /// or ruined (<see cref="OzFowRadarLift"/>). The seen-now map keeps running underneath, so the fog comes back exactly as the units see then. Untouched:
+    /// the cloud over ground never explored, the radar's own 48 m reveal circle, the rules, the computer. Hooks in View/OzFogOfWar.Los.cs: LosStart
+    /// (<see cref="LosLiftStart"/>), LosStep (<see cref="LosLiftStep"/>), LosDecide (<see cref="LosLifted"/>), LosMaterial (<see cref="LosLiftLook"/>),
+    /// LosCostText (<see cref="LosLiftText"/>). No shader change: the material's numbers carry it (x = the light kept -> 1, w = the scan lines -> 0, z = the
+    /// block skipped when fully lifted).
+    /// </summary>
     public sealed partial class OzFogOfWar
     {
         readonly OzFowRadarLift lift = new OzFowRadarLift();
@@ -36,7 +36,7 @@ namespace OpenZ
             for (int i = 0; i < list.Count; i++)
             {
                 var o = list[i];
-                if (o != null && o.Kind == ZKind.Building && o.Type == "radar" && o.Owner == player && !o.Destroyed && o.KillAt < 0) return true;
+                if (o != null && o.ProvidesRadarTo(player)) return true;
             }
             return false;
         }

@@ -5,29 +5,29 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                             
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                    
-                                                                 
-                  
+
+
+    /// <summary>
+    /// who is aboard rides on the ship's own name chip, the one label over
+    /// the health bar every unit has (Draw): "SHUTTLE ★ | (face) ×3", the same chip, font, height and gap to the bar as every other unit's.
+    ///  * The tail: a thin divider, the round face of who is aboard (<see cref="OzRoundFace"/>: the passengers' type in the team's colours,
+    ///    a hero his own; Brad and Alan both, the second overlapping the first) and the count in the chip's own font; who is aboard = who gets
+    ///    out on EXIT (<see cref="OzShuttleHud.Who"/>: the passengers, a hero pilot; a pilot who stays in is never counted).
+    ///  * When: with the pointer on the ship (the name chip's own rule) and, with someone aboard, while it is selected too. Nobody aboard:
+    ///    the plain name chip on mouse-over only, as any unit. Nothing else is drawn round the bar (round 2's tag under it is gone).
+    ///  * The chip grows to fit its words and faces (measured at their own size, never cut). Laid out again only when who is aboard
+    ///    changes: no new object or string per frame. View only.
+    /// </summary>
     public partial class OpenZUnitOverlay
     {
         /// <summary>The tail's divider gap, face size, the second face's step and the gap before the count (canvas units, like the chip).</summary>
         public static float AboardDivGap = 6f, AboardFace = 14f, AboardFaceStep = 9f, AboardCountGap = 4f;
-                                                                                                                                                     
+        /// <summary>Proof: this frame's name chips with a tail, by ship id: the count text and the faces ("grunt", "hero:brad+hero:alan").</summary>
         public static readonly Dictionary<int, string> AboardTexts = new Dictionary<int, string>(), AboardFaces = new Dictionary<int, string>();
         static readonly string[] times = new string[16];
         static string Times(int n) => n >= 0 && n < times.Length ? (times[n] ??= "×" + n) : "×" + n;
 
-                                                                                                     
+        /// <summary>LateUpdate, before the marks are drawn: the proof's lists start empty.</summary>
         void AboardBegin() { if (AboardTexts.Count > 0) AboardTexts.Clear(); if (AboardFaces.Count > 0) AboardFaces.Clear(); }
 
         /// <summary>Draw: does this unit's name chip show, and does it carry who is aboard (a shuttle with someone aboard, pointed at or

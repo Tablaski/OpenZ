@@ -13,7 +13,7 @@ namespace OpenZ
     {
         public float minRps = 0.6f, maxRps = 2.2f, headYaw = 8f, gustPeriod = 9f;
         public float strokeTurns = 3f, strokeLen = 0.35f;
-                                                                                                                                 
+
         // as a blur / a still wheel (the blades strobing at 60 fps); a real wind pump turns slowly: 10-15 rpm with small gusts,
         // the pump rod strokes once per turn, the tail vane swings with the wind. New fields, so the serialized prefab values
         // (0.6 / 2.2 rev/s, 3 turns per stroke) do not win: Start overrides the old ones with these.
@@ -38,8 +38,8 @@ namespace OpenZ
                     if (d.sqrMagnitude > 1e-6f) axisLocal = d.normalized;
                 }
             }
-                                                                                                                                
-                                                                                                                                
+            // review fix (round 2): HEAD_ / BOB_ sit under the FBX root (-90 deg X, Blender Z-up parent space), so the world up
+            // is converted into each parent's space, as BaseProp does; parent-space Vector3.up would be a horizontal axis there
             if (head) { headRest = head.localRotation; if (head.parent) { var u = head.parent.InverseTransformDirection(Vector3.up); if (u.sqrMagnitude > 1e-6f) headUp = u.normalized; } }
             if (bob) { bobRest = bob.localPosition; if (bob.parent) { var u = bob.parent.InverseTransformDirection(Vector3.up); if (u.sqrMagnitude > 1e-6f) bobUp = u.normalized; } }
             seed = Random.Range(0f, 100f);

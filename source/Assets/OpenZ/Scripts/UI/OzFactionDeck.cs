@@ -2,30 +2,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                             
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                          
-                                                   
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                         
-                  
+    /// <summary>
+    /// k75a3 (1.2 owner items 101 / 102): the faction screen's VS sign, its live poster prints and the DOSSIER cards. This class holds
+    /// the words, the layout and the pure motion rules (counted headless by Editor/OzV12FactionDeckCheck.cs); UI/OpenZMainMenu.FactionDeck.cs
+    /// draws them, View/OzFactionDeckAssets.cs loads their pictures, fonts and motion maps only while the faction screen shows.
+    ///  * Layout : the two posters stand <see cref="Spread"/> from the middle (the owner's
+    ///    picture measured: 394 u), the VS sign in the middle between them, each DOSSIER card on its poster's outer side. The whole group
+    ///    scales down together on a canvas narrower than it (16:10, 4:3, 5:4), so nothing overlaps anywhere.
+    ///  * The VS sign (item 101: "this exact vs sign ... cut it out nicely ... slightly animate it smoothen pulsing and some light
+    ///    animation in loop going through it"): his sign cut out of his picture (Resources/OpenZ/Faction/Vs, premultiplied: no halo, no
+    ///    backdrop), a slow eased pulse (scale 1.00 .. 1.04 and its glow, 2.5 s) and a soft light band passing through the letters
+    ///    (every 3.6 s, masked to the sign). <see cref="VsSign"/> picks the sign: the grunge one of his item 101 picture (the default) or
+    ///    the glowing one of his item 102 picture.
+    ///  * The live prints : while the pointer (or the keys' / pad's focus) is
+    ///    on a poster, its print comes alive, easing in and out: Zod's sunburst rays turn slowly and his star breathes; EvilZod's rays fan,
+    ///    his banners wave, his jets drift and his robot army's eyes glow; a soft light passes over the paper. Each motion is weighted by
+    ///    the poster's motion map (Faction/Layers/&lt;poster&gt;_motion: 0 = never moves), so the frame and the rest of the print stay put.
+    ///  * The DOSSIER cards (item 102, his card design and his words): on hover / focus the card of that poster slides out from behind it
+    ///    with a small tilt that settles, its rows appear one after another, a paper sound; on leave it slides back; never both at once.
+    /// </summary>
     public static class OzFactionDeck
     {
-                                                                                                                     
+
         public const string DossierWord = "DOSSIER //";
-                                                                                                                                             
+        /// <summary>Each row: the label (typewriter) and its value (bold), as the owner wrote them: "&lt;label&gt; &lt;value&gt;".</summary>
         public static readonly string[][] Label =
         {
             new[] { "Grumpiness:", "Rocket Fuel Tolerance:", "Patience:", "Mood Forecast:", "Tolerance for nonsense -" },
@@ -36,7 +36,7 @@ namespace OpenZ
             new[] { "100%", "Legendary", "2%", "Stormy", "none" },
             new[] { "World Hostile Takeover", "Not an option", "Critical", "100%", "Peak" },
         };
-                                                                                     
+        /// <summary>The owner's line of a row, plain ("Grumpiness: 100%").</summary>
         public static string Line(int side, int row) => Label[S(side)][row] + " " + Value[S(side)][row];
         /// <summary>The row as the card draws it: the value in bold; on two lines (label, then value) when one line is wider than the
         /// row's text width (the mock-up's long rows wrap this way).</summary>
@@ -54,15 +54,15 @@ namespace OpenZ
         public static readonly string[] CardTex = { Folder + "Dossier/dossier_zod", Folder + "Dossier/dossier_evil" };
         public const string IconTex = Folder + "Dossier/dossier_icons";
         public static readonly string[] MotionTex = { Folder + "Layers/zod_motion", Folder + "Layers/evil_motion" };
-                                                                                                                                           
-                                                                                                                                               
+        /// <summary>k75a4: the rows and "DOSSIER //" in Courier Prime (a slab-serif typewriter as the owner's mock-up; regular, the values
+        /// </summary>
         public const string FontHeading = Folder + "Fonts/Staatliches-Regular", FontBody = Folder + "Fonts/CourierPrime-Regular", FontBold = Folder + "Fonts/CourierPrime-Bold";
         public const string SoundIn = "ui_dossier_in", SoundOut = "ui_dossier_out";
 
         // ---------------------------------------------------------------- the VS sign
         public const int VsGrunge = 0, VsGlow = 1;
-                                                                                                                                        
-                                                                                
+        /// <summary>Which sign shows: VsGrunge (the red / blue painted VS of the owner's item 101 picture, his "this exact vs sign") or
+        /// VsGlow (the glowing lightning VS of his item 102 picture).</summary>
         public static int VsSign = VsGrunge;
         public static readonly string[] VsTex = { Folder + "Vs/vs_grunge", Folder + "Vs/vs_glow" };
         public static readonly string[] VsHaloTex = { Folder + "Vs/vs_grunge_halo", Folder + "Vs/vs_glow_halo" };
@@ -96,10 +96,10 @@ namespace OpenZ
         }
 
         // ---------------------------------------------------------------- the layout (canvas units, 1080 u tall; group-local = canvas when the scale is 1)
-                                                                                                                                             
-                                                                                                    
-                                                                                                                                           
-                                                                                                                                                
+        /// <summary>The posters' middles stand Spread u left and right of the middle (k75a: 277; the owner's item 101 picture: 394, his item
+        /// 102 picture: 355, with the cards beside them). The DOSSIER card's paper is CardW u wide,
+        /// tucked CardTuck u behind its poster's outer edge (it comes out from there), its top CardTop u under the posters' top. The group
+        /// keeps Margin u from the screen's sides; narrower canvases scale the whole group about the middle of the posters' top edge.</summary>
         public const float Spread = 390f, CardW = 330f, CardTuck = 8f, CardTop = 46f, Margin = 16f;
         /// <summary>The card pictures (px) and the card's paper inside them (px: left, top, right, bottom): the clip, the ring and the torn
         /// corners stand out round the paper. The paper is drawn CardW u wide.</summary>
@@ -152,9 +152,9 @@ namespace OpenZ
         }
 
         // ---------------------------------------------------------------- the card (paper-relative: x / w of the paper, y / h of the paper)
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                                            
+        /// <summary>The card's words and lines on its paper, measured on the owner's mock-up card: "DOSSIER //" (the typewriter's bold) and
+        /// the general's name (the condensed capitals) at the top left (the badge is the picture's, top right), the rule under them, then the
+        /// five rows (icon, typewriter words, the value bold) with thin dotted lines between them (a dot every RowDot u). Sizes are canvas units.</summary>
         public const float DossierX = 0.10f, DossierY = 0.108f, DossierSize = 22f, HeadingSize = 43f, HeadingRight = 0.92f;                  // k75a4: DossierSize 22 (Courier Prime Bold: his mock-up's 138 u wide word)
         /// <summary>The general's name's cap top, per card: EvilZod's longer name runs under his badge, so it starts a little lower (clear of it).</summary>
         public static readonly float[] HeadingY = { 0.158f, 0.186f };
@@ -162,8 +162,8 @@ namespace OpenZ
         /// <summary>The fonts' cap heights (share of the size: the fonts' own numbers), so a label stands by its cap top.</summary>
         public const float CapHeading = 0.696f, CapBody = 0.58f;                                              // k75a4: CapBody of Courier Prime (0.5796)
         public const float RuleY = 0.262f, RuleX0 = 0.095f, RuleX1 = 0.915f, RuleH = 2.5f;
-                                                                                                                                     
-                                                                                                                                          
+        /// <summary>The rows' words from RowTextX to RowTextRight of the paper (245.85 u: "Treachery Potential: Peak", 25 letters of
+        /// Courier Prime's 0.5996 em at 16.25 u = 243.6 u, stays on one line; the longer rows still take two lines, as before).</summary>
         public const float RowsY = 0.292f, RowIconX = 0.135f, RowIconSize = 31f, RowTextX = 0.215f, RowTextRight = 0.96f, RowTextSize = 16.25f;
         public const float RowPad = 10f, RowMinH = 52f, RowLineX0 = 0.10f, RowLineX1 = 0.905f, RowLineH = 1.1f, RowDot = 4f;
         public static readonly Color32 DossierInk = new Color32(52, 48, 44, 255), RowInk = new Color32(38, 35, 31, 255), RowLineInk = new Color32(92, 82, 70, 75);
@@ -171,11 +171,11 @@ namespace OpenZ
         public static Color32 Ink(int side) => OzFaction.GeneralInk[S(side)];
 
         // ---------------------------------------------------------------- the card's animation
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                   
-                                                                                                                                 
+        /// <summary>In: the card slides out from behind its poster over CardIn s (an ease-out with a small overshoot) with a tilt of
+        /// TiltIn deg that settles to its rest tilt (a damped swing: TiltHz, TiltDecay s); its heading appears at HeadAt s, the rows one
+        /// after another from RowAt s, RowStagger s apart, each over RowFade s (and RowSlide u from the left). Out: back behind the poster
+        /// over CardOut s (an ease-in), the rows fading first. The rest tilt as in the owner's picture (Zod's card turned a little
+        /// anticlockwise, EvilZod's clockwise; deg, + = anticlockwise). CALM MODE: a plain fade of CalmFade s at rest.</summary>
         public const float CardIn = 0.42f, CardOut = 0.22f, Overshoot = 1.25f, TiltIn = 7f, TiltHz = 2.1f, TiltDecay = 0.13f;
         public const float HeadAt = 0.12f, RowAt = 0.20f, RowStagger = 0.055f, RowFade = 0.16f, RowSlide = 10f, CalmFade = 0.12f;
         public static readonly float[] RestTilt = { 1.6f, -1.15f };
@@ -218,9 +218,9 @@ namespace OpenZ
         /// <summary>The cards' states (pure, for the menu and the check): Hidden, In (coming out), Shown, Out (going back).</summary>
         public enum CardState { Hidden, In, Shown, Out }
 
-                                                                                                                                   
-                                                                                                                                              
-                                                                                      
+        /// <summary>One frame of a card's state machine: want = its poster is the one in focus; otherShown = the other card is not
+        /// Hidden. A card starts out only when the other one is fully back (never both at once); it turns back at once when the focus leaves.
+        /// Returns the new state; started / turned say which sound to play.</summary>
         public static CardState Step(CardState s, bool want, bool otherShown, float since, out bool started, out bool turned)
         {
             started = turned = false;
@@ -233,7 +233,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                            
+        /// <summary>The live weight's ease (s, a critically damped step as the mood's) and the light over the paper: a soft band
         /// <summary>The live weight's ease (s, a critically damped step as the mood's) and the light over the paper: a soft band
         /// (PaperSweepWidth of the poster's diagonal) crossing the print in PaperSweepTime s every PaperSweepPeriod s, brightening the
         /// paper by up to PaperSweepStrength (the ink a third of that).</summary>

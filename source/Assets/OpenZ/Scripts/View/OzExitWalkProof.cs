@@ -7,24 +7,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                               
-                                                                                                                                               
-                                                                                                                                  
-                                                                                                                                           
-                                                                                                                               
-                                                                         
-                                                                       
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                       
-                                                                                                                                
-                                                                                                                                          
-                  
+
+    /// <summary>
+    /// carrier UNDER FIRE, their drawn place every frame, on level 16 in Play (menu OpenZ/V1.1/Boarding: K441 Exit Walk Proof,
+    /// Editor/OzExitWalkMenu.cs). Set-up: the CPU teams removed, morning (day clock 0.10, held). In every stage a blue grunt squad of 3 stands
+    /// about 10 m to the side of where the robots will stand and is ordered onto that spot (it shoots whatever it meets). Stages:
+    ///  B  BEFORE (both K441 switches off: BoardingView.ExitWalkKeepOn, ZWorld.ExitWalkHoldOn): a red grunt squad of 4 boards the shuttle,
+    ///     it flies to a free spot, EXIT on the touchdown frame (the game's own PlayerInput.EjectUnit): the old jump measured;
+    ///  S  AFTER (both on): the same with a fresh squad at another spot;
+    ///  A  an APC beside it (a red grunt squad of 3), EXIT under fire;
+    ///  G  Zod's own crew exit: a red gatling gun's gunner EJECTed under fire (the rules let him fire at once: his drawn shots wait).
+    /// Every frame, for each robot let out: its drawn place (its exit figure while it walks, then its own model) and the step between two
+    /// frames (flat), the pace (the step over the frame's game time); the hand-over (the gap and the turn between the figure and the model
+    /// when the model takes over: BoardingView's own measure); the rules' shots by and at it (World.Events in Update) while its figure walks.
+    /// Counted PASS / FAIL lines, a CSV trace per stage (frame, times, robot, state, place, step) and full-screen pictures from the normal RTS
+    /// camera. Output: <see cref="Folder"/> (the work tree's records, milestones/exit_walk_k441, found upward at run time). Test only.
+    /// K441b: each stage's log also names the shuttle walks from the ramp foot that the view planned again on the ship as drawn
+    /// (BoardingView.ExitWalkReplan: the metres, the legs, the time at rule DV132's pace, and the time it had been keyed at the let-out).
+    /// </summary>
     [DefaultExecutionOrder(75)]
     public sealed class OzExitWalkProof : MonoBehaviour
     {

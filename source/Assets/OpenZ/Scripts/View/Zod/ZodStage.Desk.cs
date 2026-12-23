@@ -1,12 +1,12 @@
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                
-                                                                                                             
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                            
-                                                                                                             
-                                                                                                                                     
+
+// OpenZ (GPL-3.0)
+//  - the red cap is a rounded lathe cap with a bold white NUKE stencil on its top (four block letters, readable in the insert),
+//    sunk in three layered black rubber bezel rings over a yellow / black hazard plate (like the reference);
+//  - the console is a control desk: a bevelled gunmetal housing with an inset top plate, panel seams and screws, a hazard strip
+//    along the front, three small round push buttons (white / yellow), three toggle switches (one hinged red safety cover flipped
+//    open = armed, one closed), a tilted instrument riser with a backlit gauge (the needle swings over on the hit) and four
+//    small indicator lamps (one blinks red; CALM SCREEN = steady), cables out of the back down to the floor.
+// The cap keeps its size, rest height (CapTop) and travel, so the hammer fist lands exactly as before. DeskV2 = false = the old box.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -95,8 +95,8 @@ namespace OpenZ
             return m;
         }
 
-                                                                                                                                       
-                                                                                                        
+        /// <summary>Builds the desk, the bezel and the NUKE cap under buttonRoot (buttonRoot frame: +Z toward the camera, +X his right
+        /// = screen left, y 0 = the old console top + 3 cm); sets buttonCap to the cap group.</summary>
         readonly System.Collections.Generic.List<Renderer> bezelRs = new System.Collections.Generic.List<Renderer>();
         public int LidCount { get; private set; }
         void BuildDesk(Material gm, Material dark)
@@ -159,8 +159,8 @@ namespace OpenZ
                 var hinge = new GameObject("CoverHinge") { layer = Layer };
                 hinge.transform.SetParent(buttonRoot, false); hinge.transform.localPosition = p + new Vector3(0f, -0.021f, -0.019f);
                 hinge.transform.localRotation = Quaternion.Euler(i == 0 ? -100f : 0f, 0f, 0f);
-                                                                                                                                            
-                                                                                                                                          
+                // back and the bottom) with a finger tab, swinging on the hinge pin: open over the armed toggle, closed over the last one
+
                 var ht = hinge.transform; const float lw = 0.0016f;
                 RBox("LidTop", ht, new Vector3(0f, 0.034f - lw * 0.5f, 0.020f), new Vector3(0.028f, lw, 0.040f), 0.0006f, coverM);
                 RBox("LidSideL", ht, new Vector3(-0.014f + lw * 0.5f, 0.017f, 0.020f), new Vector3(lw, 0.034f, 0.040f), 0.0006f, coverM);

@@ -4,35 +4,35 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                           
-                                                                           
-                                                                                                              
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                                 
-                                                               
-                            
-                                                                                                                               
-                                                                                                                          
-                                                                                                                          
-                                                                                                                              
-                                                                                                                               
-                                            
-                                                                                                                                 
-                                                                                                                                
-                                                                                                                            
-                                                                                                                             
-                                                                                                              
-                                                                                                                               
-                                                                                                                             
-                                                                                                                             
-                                                                                                            
-                                                          
-               
-                                                                                                                                
-                  
+
+    /// <summary>
+    /// Beside the two robots' shuttle of level 16).
+    /// THE LAMP IS THE GAME'S OWN SEARCHLIGHT: the drum and the yoke of the searchlights on the fort's towers
+    /// (NightMeshes.SearchDrum, NightMeshes.SearchYoke, the gunmetal NightMeshes.Housing), their dark glass, lens glow, halo, beam
+    /// cone (NightMeshes.Cone with the OpenZ/NightBeam material) and ground pool (NightMeshes.Cube with OpenZ/NightPool), put on
+    /// the stand's pedestal (<see cref="headMount"/>) at the start of Play at <see cref="headScale"/> times their size, lit with
+    /// the night lights' own numbers (lens x 7, halo, beam and pool gains read from NightLights). The stand is the kit's trailer
+    /// model (the game has wall brackets and roof posts only).
+    /// <list type="bullet">
+    /// <item>ON AT DUSK, OFF AT DAWN on the day clock, as the level's lamp posts are (<see cref="onAt"/>, <see cref="offAt"/>:
+    /// the lamps switch on between 0.335 and 0.357 from west to east and off from 0.893); off, the drum looks down as the
+    /// fort's do. The switch-on is the game's own sound of a searchlight coming on (<see cref="onEvent"/>, quiet).</item>
+    /// <item>THE BEAM SWEEPS SLOWLY across what it watches (<see cref="aimAt"/>: the ship) and the ground before it: the yoke
+    /// turns <see cref="sweep"/> degrees to each side of it once every <see cref="period"/> s of the game clock, the drum nods
+    /// a little (<see cref="nod"/>).</item>
+    /// <item>NO REAL LIGHT BEYOND THE NIGHT BUDGET: it owns one unshadowed spot light that it offers to the night lights' budget
+    /// (NightBudgetShare, as the base props, the harbour lights and the alarm beacons do): the budget ranks it with every lamp,
+    /// flood and searchlight of the level and grants it a real light only inside its own count (NightLights.maxRealLights);
+    /// not granted, it is drawn as every unbudgeted night light is: lens, halo, beam cone and the ground pool picture, which
+    /// drapes over the grass and over the ship's lower hull. The two cross-fade (the budget's 0.35 s).</item>
+    /// <item>A SMALL PROP OF ITS OWN, DESTRUCTIBLE AS THE LEVEL'S LAMP POSTS ARE (view only: no map item, no closed tile): the
+    /// detail on the same object (DetailProp, explosives only) breaks it when a blast reaches it; a vehicle that drives into
+    /// it knocks it down; and <see cref="BreakWith"/> lets its ship take it along. Broken: light, beam and pool off at once,
+    /// the head flies (the detail's loose part), the burnt stand is left (RUIN_Stand). Robots step round it
+    /// (UnitView.Obstacles, as round a lamp post).</item>
+    /// </list>
+    /// View only. Play check: On, Level, Out, YawOff, PitchNow, AxisOffTarget, RealShare, Broken, SwitchOns, Light, Beam, Pool.
+    /// </summary>
     [RequireComponent(typeof(DetailProp))]
     [DefaultExecutionOrder(60)]
     public sealed class OzFieldSearchlight : MonoBehaviour
@@ -61,7 +61,7 @@ namespace OpenZ
         [Tooltip("a moving vehicle whose middle comes this near knocks it down (m)")] public float knockRadius = 1.3f;
         [Tooltip("robots step round a disc of this radius (m)")] public float obstacleRadius = 0.7f;
 
-                                                                                        
+        /// <summary>The day clock says it should burn (and it is not broken).</summary>
         public bool On { get; private set; }
         /// <summary>The switch level (0 to 1) and the light it gives out (with the faint lamp flicker).</summary>
         public float Level { get; private set; }

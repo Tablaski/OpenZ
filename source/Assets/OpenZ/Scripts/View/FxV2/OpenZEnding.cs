@@ -6,76 +6,77 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                                 
-                                     
-                            
-                                                                                                                                 
-                                                                                                                               
-                                                                   
-                                                                                                                                 
-                                                                                                                                
-                                                                                                                               
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                                 
-                                                                                    
-                                                                                                                                   
-                                                                                                  
-                                                                                                                                   
-                                              
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                 
-                                                                               
-               
-                  
+    /// <summary>
+    /// sim eliminates a team (its fort died) to the end screen. The sim stays 1:1 (Zod kills the whole team in the fort's tick);
+    /// only what is SHOWN is staged.
+    /// <list type="number">
+    /// <item><b>Camera</b>: glides (eased, GlideSeconds) to the LOSING fort and frames it at FortZoom while the bomber comes in;
+    /// after the death wave it pushes in slowly until the end screen. RtsCamera.follow on a moving target, released at the end
+    /// screen (or when the gate battery drives the camera).</item>
+    /// <item><b>Death wave</b>: every Death event of the eliminated team in that tick (all robots, vehicles, cannons, buildings,
+    /// the fort itself excluded) is taken out of ZWorld.Events before any reader sees it (Update order -49, right after ZGame's
+    /// tick; LateUpdate -49 catches coroutine kills) and held. The doomed robots panic: most run away from the fort (run clip,
+    /// facing the run, only over ground / road / shallow water, never into a building or rock footprint), the rest slump; vehicles
+    /// and cannons stand. When the nuke lands (OpenZNukeStrike.Impacted), each one dies as the shock ring passes it (NukeFx ring
+    /// 4 -> 95 m in 1.8 s, then 35 m/s): robots thrown away from the bomb (ragdoll / blast arc), then the held event is put back
+    /// into ZWorld.Events so CombatView, AudioDirector, the HUD stats and the end screen handle it as a normal death. At most
+    /// MaxDeathsPerFrame per frame (a building counts 3): no death storm in one frame. The turret-debris missiles of wave-killed
+    /// vehicles and cannons are held until their turret has had time to fly.</item>
+    /// <item><b>Quiet</b>: from the fort's fall only the nuke lines pass (AudioDirector's voice gate via OpenZVictory.MutesVoice);
+    /// OpenZVictory then plays its lines strictly one after another once the wave is over.</item>
+    /// <item><b>Fort gun</b>: FortGunView keeps its gun on the fort until the bomb lands (HoldFortToss), so the gun flies with the
+    /// blast instead of 3 s before it.</item>
+    /// <item><b>Prewarm</b> (the 0.8 s hitch): at level load the strike's plane, bomb and FX library are loaded, every building's
+    /// fracture set, palette, debris materials, ruin and big parts are prepared (BuildingBreaker.Prepare, one building per frame),
+    /// the strike / nuke / debris materials are drawn once at sub-pixel size (shader + pipeline-state warm-up, shadow and motion
+    /// vector passes included) and the strike's audio clips are loaded.</item>
+    /// </list>
+    /// </summary>
+
     [DefaultExecutionOrder(-49)]
     public sealed class OpenZEnding : MonoBehaviour
     {
         public static OpenZEnding I { get; private set; }
         public static bool Enabled = true, AutoCreate = true, PrewarmOnLoad = true, DriveCamera = true, DeathWave = true, Flee = true;
         public static float GlideSeconds = 1.8f, FortZoom = 78f, PushInZoom = 62f, PushInSeconds = 10f, CamNorth = 9f;
-                                                                                                                                              
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                            
-                                                                    
+
+        /// <summary>
+        /// From the nuke's impact the view turns OrbitDegrees round the fort over OrbitSeconds (smootherstep), the fort kept where
+        /// the glide framed it. The turn goes the way whose end frame shows less ground outside the map (OrbitSign: the four frame corners
+        /// on the ground, at FortZoom); the camera stays 62-78 m up (the push-in), far above every cliff top. Released (end screen, the
+        /// player pans), the view eases back to north-up.</summary>
         public static bool Orbit = true;
-        public static float OrbitDegrees = 40f, OrbitSeconds = 10.5f;                                                                                                
-                                                                                                                     
+        public static float OrbitDegrees = 40f, OrbitSeconds = 10.5f;
+        /// <summary>Last orbit (Play proof): its sign and the off-map metres of both candidate end frames.</summary>
         public static string OrbitInfo = "";
         public static float WaveOuterSpeed = 35f, WaveMax = 4.5f, WaveSafety = 8f, NoStrikeAfter = 0.6f;
         public static int MaxDeathsPerFrame = 5, BuildingCost = 3;
         public static float FleeShare = 0.72f, FleeSpeedMin = 2.6f, FleeSpeedMax = 3.7f;
 
-                                                                                                                        
-                                                                                                                                      
+        // ------------------------------------------------------------------------------------------------ public state
+        /// <summary>UnitView (endings_v1 patch): this unit is dead in the sim but waits for the nuke's wave: keep it drawn.</summary>
         public static bool Holds(int id) => I && I.doomedIds.Contains(id);
-                                                                                           
+        /// <summary>From the fort's fall until the last held death was released.</summary>
         public static bool WaveRunning => I && I.running && I.doomed.Count > 0;
-                                                                              
+        /// <summary>Game time of the last wave death (-100 before).</summary>
         public static float WaveEndTime => I ? I.waveEnd : -100f;
-                                                                                                                   
+        /// <summary>Real seconds since the fort fell (pause excluded, slow motion counted as real time).</summary>
         public static float RealSinceFall => I && I.running ? I.realSinceFall : 0f;
+        bool individualDefeat;
         public static bool Running => I && I.running;
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                              
+        /// <summary>
+        /// sequence starts (TeamEliminated) until this scene is left; Replay / a new level / the menu load a new scene with a fresh
+        /// OpenZEnding (running = false), so the lock lifts by itself. RtsCamera reads it. Test batteries (GateBattery) are exempt.</summary>
         public static bool LockCamera = true;
         public static bool LocksCamera => LockCamera && Enabled && I && I.running && !GateBattery.Running;
-                                                                                                              
-        public static bool HoldFortToss => Enabled && I && I.running && !I.impacted && OpenZNukeStrike.Enabled && I.realSinceFall < 12f + OpenZNukeStrike.HoldSeconds;                                                                
-                                                                                                                                          
+        /// <summary>FortGunView (endings_v1 patch): the gun stays on the fort until the bomb lands.</summary>
+        public static bool HoldFortToss => Enabled && I && I.running && !I.impacted && OpenZNukeStrike.Enabled && I.realSinceFall < 12f + OpenZNukeStrike.HoldSeconds;                      // voice_lines_v3: + the nuke intro's hold
+        /// <summary>OpenZVictory.MutesVoice (endings_v1 patch): from the fort's fall only the nuke / fort-lost lines may start.</summary>
         public static bool QuietVoices(string id) => Enabled && I && I.running && !(id != null && (id.Contains("nuke") || id == "ann_fort_lost"));
-                                                                                                                                        
+        /// <summary>OpenZVictory.Release: the end screen is up: the camera is the player's again, held deaths finish quickly.</summary>
         public static void OnEndScreen() { if (I) I.EndScreen(); }
 
-                                                                                                                     
+        // ------------------------------------------------------------------------------------------------ internals
         sealed class Doomed
         {
             public ZEvent e; public ZObject o; public UnitView v; public Animator anim; public float dist0, jitter;
@@ -92,13 +93,13 @@ namespace OpenZ
         readonly List<ZEvent> heldDebris = new List<ZEvent>();
         readonly List<RectInt> blockRects = new List<RectInt>();
         int scannedUpTo, scanFrame = -1;
-        float worstMs, worstAt, impactReal = -1f; bool worstLogged;                                                                 
-                                                                                                                                      
-                                                                                                                                     
+        float worstMs, worstAt, impactReal = -1f; bool worstLogged;                                  // hitch meter (README: verify)
+        // ending profile (log only): one line a second for the first ProfileSeconds after the fort fell, so a slow ending can be read
+        // from the player log: frame times, fixed updates and rule ticks per frame with the time they took, moving bodies, particles
         const float ProfileSeconds = 30f;
         long probeFixedStamp; double probeFixedMs, probeRuleMs, probeCpuMs, probeGpuMs; int probeFixed, probeFrames, probeTicks, probeTimed;
         float probeWorst, probeSum, probeNextLine = 1f; readonly FrameTiming[] probeTimings = new FrameTiming[1];
-                 
+        // camera
         RtsCamera cam; Transform camTarget, camPrevFollow; Vector3 camFrom, camTo; float glide; bool camActive;
         float watchGate = -1f;
         float orbitT = -1f, orbitSign = 1f; Vector3 orbitCentre;
@@ -124,17 +125,17 @@ namespace OpenZ
         void OnDisable() { OpenZNukeStrike.Impacted -= OnImpact; ReleaseCamera(); }
         void OnDestroy() { if (I == this) I = null; if (camTarget) Destroy(camTarget.gameObject); }
 
-        void Start() { if (PrewarmOnLoad) OzStartAhead.Run(this, Prewarm(), "the ending's prewarm"); }                                                                                                                                    
+        void Start() { if (PrewarmOnLoad) OzStartAhead.Run(this, Prewarm(), "the ending's prewarm"); }   // a blue start of level 16: before the first picture, its warm render's frames as before (OzStartAhead.cs, owner items 86 / 142)
 
-                                                                                                                 
+        // ================================================================================================ frame
         void Update()
         {
             if (!game) game = ZGame.I;
             if (!Enabled || game == null || game.World == null) return;
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                           
-                                               
+
+            // fixed step (Time.captureFramerate) the unscaled time is the PC's wall clock, 2-4x the take's own time (every frame is written),
+            // so HoldFortToss's limit (12 s + the intro's hold) ran out before the bomb landed and the fort gun flew in the recording; the
+            // take's step is the viewer's time
             if (running && Time.timeScale > 0f) realSinceFall += Time.captureFramerate > 0 ? 1f / Time.captureFramerate : Time.unscaledDeltaTime;
             if (running && realSinceFall > 0f && realSinceFall < 20f && Time.unscaledDeltaTime * 1000f > worstMs) { worstMs = Time.unscaledDeltaTime * 1000f; worstAt = realSinceFall; }
             if (running && !worstLogged && realSinceFall >= 12f) { worstLogged = true; LogWorst(); }
@@ -142,31 +143,41 @@ namespace OpenZ
             Scan(true);
             if (!running) return;
             if (!impacted && waveT0 < 0f)
-            {                                                                              
+            {   // no strike (off, or it never began): the wave starts from the fort itself
                 bool noStrike = Time.time - startTime > NoStrikeAfter && !OpenZNukeStrike.Active && OpenZNukeStrike.LastImpactTime < startTime;
-                if (noStrike || Time.time - startTime > WaveSafety + OpenZNukeStrike.HoldSeconds) StartWave(fortCentre);                                             
+                if (noStrike || Time.time - startTime > WaveSafety + OpenZNukeStrike.HoldSeconds) StartWave(fortCentre);   // voice_lines_v3: + the nuke intro's hold
             }
             float dt = Time.deltaTime;
             if (Flee && dt > 0f) StepFlee(dt);
             if (waveT0 >= 0f || flushing) ReleaseDue();
             ReleaseDebris();
-            scannedUpTo = game.World.Events.Count;                                                                                           
+            scannedUpTo = game.World.Events.Count;                                                // our re-injected events are never re-held
+            if (individualDefeat && waveEnd >= 0f && Time.time - waveEnd >= 1f)
+            {
+                EndScreen();
+                running = false;
+                individualDefeat = false;
+                ReleaseDebris();
+                releasedIds.Clear();
+                releasedAt.Clear();
+            }
             StepCamera();
         }
 
         void LateUpdate()
         {
+            if (game && game.Replay) return;
             if (!Enabled || game == null || game.World == null) return;
-            Scan(false);                                                                                                                
+            Scan(false);                                                                          // kills made by coroutines this frame
         }
 
-                                                                                                                              
+        // ================================================================================================ event interception
         void Scan(bool fromUpdate)
         {
             var ev = game.World.Events;
             if (!lookedCv) { lookedCv = true; combatView = FindFirstObjectByType<CombatView>(); }
             int from;
-            if (fromUpdate) from = combatView && combatView.enabled ? 0 : (ev.Count < scannedUpTo ? 0 : scannedUpTo);                                            
+            if (fromUpdate) from = combatView && combatView.enabled ? 0 : (ev.Count < scannedUpTo ? 0 : scannedUpTo);   // CombatView clears the list every frame
             else from = scanFrame == Time.frameCount ? Mathf.Min(scannedUpTo, ev.Count) : 0;
             List<int> remove = null;
             for (int i = from; i < ev.Count; i++)
@@ -175,7 +186,22 @@ namespace OpenZ
                 if (e.type == ZEventType.TeamEliminated)
                 {
                     var team = (Team)(int)e.value;
-                    if (!running && team != Team.Neutral) Begin(team, e);
+                    bool finalFort = game.World.HasIndividualDefeatSequence && e.flag;
+                    if (finalFort && (!running || individualDefeat))
+                    {
+                        if (running)
+                        {
+                            EndScreen();
+                            while (doomed.Count > 0) ReleaseDue();
+                            ReleaseDebris();
+                        }
+                        Multiplayer.DuelRuntime.I?.ReleaseGhostCameraForEnding();
+                        Begin(team, e, false);
+                    }
+                    else if (!running && team != Team.Neutral && (!game.World.HasIndividualDefeatSequence ||
+                        (!game.World.GameOver && !e.flag2 && (team == game.player ||
+                            game.World.SkirmishAllForOne && game.World.AreAllied(team, game.player)))))
+                        Begin(team, e, game.World.HasIndividualDefeatSequence);
                     continue;
                 }
                 if (!running || !DeathWave) continue;
@@ -187,7 +213,7 @@ namespace OpenZ
                     Hold(e, o); (remove ??= new List<int>()).Add(i);
                 }
                 else if (e.type == ZEventType.MissileExploded && e.flag2 && (doomedIds.Contains(e.objId) || (releasedAt.TryGetValue(e.objId, out var ra) && Time.time - ra < 3f)))
-                {                                                                                                                       
+                {   // a wave-killed vehicle / cannon's turret debris (sim: 3-4 s / 7-10 s after the death): lands after its turret flew
                     heldDebris.Add(e); (remove ??= new List<int>()).Add(i);
                 }
             }
@@ -202,15 +228,16 @@ namespace OpenZ
             doomed.Add(d); doomedIds.Add(o.Id);
         }
 
-        void Begin(Team team, ZEvent e)
+        void Begin(Team team, ZEvent e, bool localDefeat)
         {
+            individualDefeat = localDefeat;
             running = true; loser = team; impacted = false; flushing = false; endScreen = false;
             startTime = Time.time; realSinceFall = 0f; waveT0 = -1f; waveEnd = -100f;
             worstMs = Time.unscaledDeltaTime * 1000f; worstAt = 0f; worstLogged = false; impactReal = -1f;
             ZRuleProf.Ending.Mark(); probeNextLine = 1f; probeFixedStamp = 0; probeFrames = 0; probeSum = 0f; probeWorst = 0f; probeFixed = 0; probeFixedMs = 0; probeTicks = 0; probeRuleMs = 0; probeCpuMs = 0; probeGpuMs = 0; probeTimed = 0;
             var c = ZGame.PxToWorld(e.x, e.y); c.y = game.GroundY(c.x, c.z); fortCentre = c;
             var fort = game.World.GetAny(e.objId); if (fort != null) { fortCentre = game.CenterWorld(fort); }
-                                                                                
+            // footprints the fleeing robots never run into: buildings and rocks
             blockRects.Clear();
             foreach (var o in game.World.Objects)
                 if (o.Kind == ZKind.Building || (o.Kind == ZKind.MapItem && o.Type == "rock" && !o.Destroyed))
@@ -221,7 +248,7 @@ namespace OpenZ
 
         void OnImpact(Vector3 at, bool ours)
         {
-            if (!running || impacted) return;
+            if (!running || impacted || (individualDefeat && !ours)) return;
             impacted = true; impactReal = realSinceFall;
             if (waveT0 < 0f) StartWave(at);
         }
@@ -243,7 +270,7 @@ namespace OpenZ
             return game.CenterWorld(d.o);
         }
 
-                                                                                                                                        
+        /// <summary>Seconds after the impact at which the shock ring passes `dist` (NukeFx ring: 4 + 91 (1 - (1 - t/1.8)^3)).</summary>
         public static float Delay(float dist)
         {
             if (dist <= 4f) return 0.02f + dist * 0.005f;
@@ -279,12 +306,12 @@ namespace OpenZ
             {
                 var anim = d.v.GetComponentInChildren<Animator>(); if (anim) anim.speed = 1f;
                 var p = d.v.transform.position;
-                var blast = origin + Random.insideUnitSphere * 0.8f; blast.y = p.y - 2.5f;                                               
+                var blast = origin + Random.insideUnitSphere * 0.8f; blast.y = p.y - 2.5f;       // thrown out and up, away from the bomb
                 d.v.Die(false, true, blast);
             }
-            else if ((d.o.Kind == ZKind.Vehicle || d.o.Kind == ZKind.Cannon) && !d.o.IsShuttle && d.v && d.v.isActiveAndEnabled && !d.v.Dying)                                                                                                              
-                d.v.Die(false, true, d.v.transform.position);                                                                                                        
-            var e = d.e; e.flag = false; e.flag2 = true;                                                                                              
+            else if ((d.o.Kind == ZKind.Vehicle || d.o.Kind == ZKind.Cannon) && !d.o.IsShuttle && d.v && d.v.isActiveAndEnabled && !d.v.Dying)
+                d.v.Die(false, true, d.v.transform.position);                                    // = CombatView's own call (idempotent), even if the event were lost
+            var e = d.e; e.flag = false; e.flag2 = true;                                          // a blast death (CombatView / LegacyMatch / sounds)
             game.World.Events.Add(e);
         }
 
@@ -303,10 +330,10 @@ namespace OpenZ
         {
             endScreen = true;
             ReleaseCamera();
-            if (doomed.Count > 0 || heldDebris.Count > 0) flushing = true;                                                              
+            if (doomed.Count > 0 || heldDebris.Count > 0) flushing = true;                           // skipped mid-wave: finish quickly
         }
 
-                                                                                                                                
+        // ================================================================================================ losers flee or slump
         void StepFlee(float dt)
         {
             float since = Time.time - startTime;
@@ -320,7 +347,7 @@ namespace OpenZ
                 if (d.slump || d.blocked || since - d.start > d.runFor)
                 {
                     if (!d.slumped) { d.slumped = true; d.slumpAt = Time.time; Play(anim, d, "landing", "idle", 0.25f, 0.45f); }
-                    else if (anim && Time.time - d.slumpAt > 0.5f && anim.speed > 0.06f) anim.speed = 0.04f;                             
+                    else if (anim && Time.time - d.slumpAt > 0.5f && anim.speed > 0.06f) anim.speed = 0.04f;   // holds a cowering crouch
                     continue;
                 }
                 if (!d.fleeing) { d.fleeing = true; Play(anim, d, "run_forward", "walking", 0.15f, 1.15f); if (anim && anim.layerCount > 1) anim.SetLayerWeight(1, 0f); }
@@ -346,7 +373,7 @@ namespace OpenZ
             if (away.sqrMagnitude < 0.25f) away = new Vector3(Mathf.Cos(h1 * 6.283f), 0f, Mathf.Sin(h1 * 6.283f));
             d.dir = Quaternion.Euler(0f, (h2 - 0.5f) * 60f, 0f) * away.normalized;
             d.speed = Mathf.Lerp(FleeSpeedMin, FleeSpeedMax, h3);
-            d.start = 0.15f + 0.75f * h2;                                                                                             
+            d.start = 0.15f + 0.75f * h2;                                                          // reaction time: never all at once
             d.runFor = 1.8f + 2.4f * h1;
             d.slump = h3 > FleeShare;
             var px = ZGame.WorldToPx(tr.position);
@@ -375,8 +402,8 @@ namespace OpenZ
 
         static bool Has(Animator a, string s) => a.HasState(0, Animator.StringToHash(s)) || a.HasState(0, Animator.StringToHash("Base Layer." + s));
 
-                                                                                                                  
-                                                                                         
+        // ================================================================================================ camera
+
         static int nextRun = (System.Environment.TickCount & int.MaxValue) % 3;
         int run, direction;
         float mast, bearing;
@@ -393,8 +420,8 @@ namespace OpenZ
             run = nextRun;
             nextRun = (run+1)%3;
             blastLens = cam.GetComponent<Camera>();
-                                                                        
-                                                                           
+
+
             Vector2 size = new Vector2(cam.mapSizeMeters.x,cam.mapSizeMeters.y);
             float best = float.MaxValue;
             for (int n=-10;n<=10;n++)
@@ -436,8 +463,8 @@ namespace OpenZ
             if (age<=-2.28f || age>=7.32f) return;
             float t=impacted ? realSinceFall-impactReal : -eta;
             bool reverse=run==1, plunge=run==2;
-                                                                          
-                                                                            
+
+
             float approach=EaseShot((t+2.28f)/(plunge?4.12f:reverse?3.04f:3.58f));
             float departure=EaseShot((age-(plunge?3.24f:reverse?4.02f:3.7f))/(plunge?4.08f:reverse?3.30f:3.62f));
             float blend=approach*(1f-departure);
@@ -451,8 +478,8 @@ namespace OpenZ
             float rise=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(2.4f,6.55f,age));
             if (plunge)
             {
-                                                                       
-                                                             
+
+
                 arc=-63f+121f*EaseShot((t+.10f)/6.92f);
                 bank=3.1f-6.1f*EaseShot((t-.05f)/3.7f);
                 low=8.1f+21f*rise;
@@ -460,8 +487,8 @@ namespace OpenZ
             }
             else if (reverse)
             {
-                                                                       
-                                                                            
+
+
                 arc=-48f+91f*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(-1.35f,6.85f,t));
                 bank=-2.3f+3.2f*EaseShot((t-.15f)/3.2f);
                 low=8.65f+7.15f*rise;
@@ -469,15 +496,15 @@ namespace OpenZ
             }
             else
             {
-                                                                        
-                                                                        
+
+
                 arc=-48f+94f*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(-.54f,5.63f,t));
                 bank=2.2f-3.6f*EaseShot((t+.5f)/3.54f);
                 low=9.9f-2.5f*crown+14f*rise;
                 width=12.15f+3.24f*crown+2.9f*rise;
             }
-                                                                                
-                                                                           
+
+
             float yaw=yaw0+(Mathf.DeltaAngle(yaw0,bearing)+direction*arc)*blend;
             float roll=bank*direction*blend*(1f-EaseShot((age-2.3f)/2.45f));
             float aim=4.2f+7.3f*crown+3.75f*Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(3.55f,5.47f,age));
@@ -503,16 +530,14 @@ namespace OpenZ
             if (!camTarget) camTarget = new GameObject("OpenZ_EndingCamTarget").transform;
             camPrevFollow = cam.follow;
             camFrom = new Vector3(cam.focus.x, 0f, cam.focus.z);
-            camTo = new Vector3(fortCentre.x, 0f, fortCentre.z + CamNorth);                                                                                 
+            camTo = new Vector3(fortCentre.x, 0f, fortCentre.z + CamNorth);                            // the fort sits low in the frame, the mushroom above
             camTarget.position = camFrom; cam.follow = camTarget;
             cam.ZoomTo(FortZoom);
             glide = 0f; camActive = true; orbitT = -1f;
             if (Orbit) PlanBlastView();
         }
 
-                                                                             
-                                                                           
-                                                                        
+
         internal static float CameraStep => Time.captureDeltaTime>0f
             ? Time.captureDeltaTime : Time.unscaledDeltaTime;
 
@@ -520,15 +545,15 @@ namespace OpenZ
         {
             if (!camActive || !cam || !camTarget) return;
             if (GateBattery.Running || endScreen) { ReleaseCamera(); return; }
-            if (orbitT >= 0f && cam.follow != camTarget) { ReleaseCamera(); return; }                                                                   
+            if (orbitT >= 0f && cam.follow != camTarget) { ReleaseCamera(); return; }                // the player panned away: the view is theirs again
             if (Time.timeScale > 0f) glide += CameraStep;
             float k = Mathf.Clamp01(glide / Mathf.Max(0.1f, GlideSeconds));
-            float e = k * k * k * (k * (k * 6f - 15f) + 10f);                                                                         
+            float e = k * k * k * (k * (k * 6f - 15f) + 10f);                                        // smootherstep: eases in and out
             camTarget.position = Vector3.Lerp(camFrom, camTo, e);
             if (Orbit && orbitT < 0f && waveT0 >= 0f && k >= 1f)
-            {                                                                                           
+            {
                 orbitT = 0f; watchGate = -1f;
-                orbitCentre = new Vector3(cam.focus.x, 0f, cam.focus.z - CamNorth);                                                                   
+                orbitCentre = new Vector3(cam.focus.x, 0f, cam.focus.z - CamNorth);                    // the fort as framed (the clamp's offset kept)
                 orbitSign = OrbitSign(orbitCentre);
                 if (blastLens && Mathf.Abs(bearing)<60f) orbitSign=direction;
                 cam.yawHeld = true; cam.unclamped = true;
@@ -537,7 +562,7 @@ namespace OpenZ
             {
                 if (Time.timeScale > 0f) orbitT += CameraStep;
                 float u = Mathf.Clamp01(orbitT / Mathf.Max(1f, OrbitSeconds));
-                float eo = u * u * u * (u * (u * 6f - 15f) + 10f);                                                                      
+                float eo = u * u * u * (u * (u * 6f - 15f) + 10f);                                     // smootherstep: eased in and out
                 float yaw = orbitSign * OrbitDegrees * eo;
                 cam.yaw = yaw;
                 float age=impacted?Time.time-OpenZNukeStrike.LastImpactTime:0;
@@ -563,14 +588,14 @@ namespace OpenZ
                 camTarget.position = orbitCentre + Quaternion.Euler(0f, yaw, 0f) * new Vector3(0f, 0f, CamNorth-descent);
             }
             if (waveEnd > 0f)
-            {                                                                    
+            {   // the aftermath: a slow push-in on the ruin while the lines play
                 float p = Mathf.Clamp01((Time.time - waveEnd) / Mathf.Max(0.5f, PushInSeconds));
                 cam.ZoomTo(Mathf.Lerp(FortZoom, PushInZoom, p * p * (3f - 2f * p)));
             }
         }
 
-                                                                                                                                              
-                                        
+        /// <summary>
+        /// the map rectangle.</summary>
         float OrbitSign(Vector3 centre)
         {
             var c = cam ? cam.GetComponent<Camera>() : null;
@@ -602,13 +627,13 @@ namespace OpenZ
 
         void ReleaseCamera()
         {
-            if (cam) { cam.yawHeld = false; }                                                                                                                          
+            if (cam && camActive) { cam.yawHeld = false; cam.unclamped = false; }
             if (!camActive) return;
             camActive = false;
             if (cam && cam.follow == camTarget) cam.follow = camPrevFollow;
         }
 
-                                                                                                                                          
+        // ================================================================================================ prewarm (the fort-death hitch)
         static readonly string[] WarmClips =
         {
             "v3-aircraft-engine-a", "legacy-nuclear-launch", "demo-flyby-whoosh", "v3-bomb-release-a", "nuke-descent-20260909",
@@ -622,13 +647,13 @@ namespace OpenZ
             yield return null; yield return null;
             while (game == null || game.World == null) { if (!game) game = ZGame.I; yield return null; }
             float t0 = Time.realtimeSinceStartup; int buildings = 0;
-                                                                                                                                           
+            // 1) the strike's and the nuke's assets (Resources.Load in the fort's death frame loaded the plane + bomb models and textures)
             var plane = Resources.Load<GameObject>("OpenZ/FX/airstrike_plane");
             var bomb = Resources.Load<GameObject>("OpenZ/FX/legacy_nuke");
             Resources.Load<GameObject>("OpenZ/FX/combat_fx");
             var nukeShader = Shader.Find("OpenZ/Nuke"); var addShader = Shader.Find("OpenZ/FxAdditive");
             yield return null;
-                                                                                                                     
+            // 2) every building: fracture set, palette read-back, debris materials, ruin + big parts (one per frame)
             foreach (var kv in new List<KeyValuePair<int, GameObject>>(game.StaticViews))
             {
                 if (!kv.Value || game.World == null) continue;
@@ -637,10 +662,10 @@ namespace OpenZ
                 var br = BuildingBreaker.For(kv.Value, o);
                 if (!br.IsPrepared) { br.Prepare(); buildings++; yield return null; }
             }
-                                                           
+            // 3) audio data of the strike / collapse clips
             var ca = CombatAudio.I;
             if (ca) foreach (var n in WarmClips) { var c = ca.Clip(n); if (c && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData(); }
-                                                                                                                                     
+            // 4) draw everything once, sub-pixel, in front of the camera (shader variants + pipeline states, shadow + motion passes)
             yield return WarmRender(plane, bomb, nukeShader, addShader);
             Debug.Log($"[OpenZ] ending prewarm: {buildings} building debris sets, strike assets, warm render, {WarmClips.Length} clips in {(Time.realtimeSinceStartup - t0) * 1000f:F0} ms (spread over frames)");
         }
@@ -673,7 +698,7 @@ namespace OpenZ
             for (int f = 0; f < 4; f++)
             {
                 if (!c) break;
-                                                                                                                                   
+                // 1e-5 scale, 0.6 m past the near plane: a few hundredths of a pixel, still submitted (and moving: motion vectors)
                 root.SetPositionAndRotation(c.transform.position + c.transform.forward * (c.nearClipPlane + 0.6f) + c.transform.right * (f * 1e-4f), c.transform.rotation);
                 root.localScale = Vector3.one * 1e-5f;
                 yield return null;
@@ -684,21 +709,21 @@ namespace OpenZ
 
         void LogWorst() => Debug.Log($"[OpenZ] ending hitch meter: worst frame {worstMs:F0} ms at +{worstAt:F2} s after the fort fell (impact at +{impactReal:F2} s)");
 
-                                                                                                                                     
+        // ================================================================================================ ending profile (log only)
         void FixedUpdate()
         {
             if (!running || realSinceFall >= ProfileSeconds) return;
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            if (probeFixedStamp != 0) probeFixedMs += (now - probeFixedStamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;                                                    
+            if (probeFixedStamp != 0) probeFixedMs += (now - probeFixedStamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;   // one whole fixed update: scripts + physics step
             probeFixedStamp = now; probeFixed++;
         }
 
-                                                                                                                                                          
+        /// <summary>Once a frame while the ending runs (after ZGame's rule ticks of the frame): adds the frame up and writes one line a second.</summary>
         void StepProfile()
         {
             if (realSinceFall >= ProfileSeconds + 1f) return;
             if (probeFixedStamp != 0)
-            {                                                                                                         
+            {   // the last fixed update of the frame ends where this Update begins; ZGame's rule ticks ran in between
                 double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - probeFixedStamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency - ZGame.RuleMsLastFrame;
                 if (ms > 0) probeFixedMs += ms;
                 probeFixedStamp = 0;
@@ -720,7 +745,7 @@ namespace OpenZ
             probeNextLine += 1f; probeFrames = 0; probeSum = 0f; probeWorst = 0f; probeFixed = 0; probeFixedMs = 0; probeTicks = 0; probeRuleMs = 0; probeCpuMs = 0; probeGpuMs = 0; probeTimed = 0;
         }
 
-                                                                                
+        /// <summary>an editor script: OpenZ.OpenZEnding.Status()</summary>
         public static string Status()
         {
             if (!I) return "OpenZEnding: none";

@@ -4,33 +4,33 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                      
-                                                                                                                                             
-                             
-                            
-                                                                                                                        
-                                                                                                                                            
-                                            
-                                                                                                                                         
-                                                                                                                            
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                              
-               
-                                                                                                                               
-                                                                                                                                          
-                                                                                                                                        
-                                                         
-                  
+    /// <summary>
+    /// The playable shuttle's own sun / moon shadow (rule DV118, K256g, view only): none while it flies (in the air its landing mark,
+    /// OzShuttleShadow, shows where it can come down; two shadows read silly), eased in when it lands and out when it takes off, crossed
+    /// with the mark: the ship's ground share k (OzPlayableShuttle.Touches.cs: 0 in the air .. 1 standing, eased over
+    /// <see cref="OzPlayableShuttle.GroundFadeSec"/>, smoothstepped) gives this shadow k and the mark 1 - k, so the two never add up to more
+    /// than one full shadow.
+    /// <list type="bullet">
+    /// <item>Standing (k = 1): the ship's renderers cast as they always did (their own modes, put back exactly).</item>
+    /// <item>In the air (k = 0): every renderer of the ship that casts a shadow casts none (ShadowCastingMode.Off); the ship still receives
+    /// shadows and lights as before.</item>
+    /// <item>Between (the 0.5 s of a touchdown or a take-off): the renderers cast none, and the same meshes are drawn once more into the
+    /// shadow maps only (Graphics.DrawMesh, ShadowCastingMode.ShadowsOnly) with OpenZ/ShadowFadeCaster (Resources/OpenZ/FX/
+    /// M_OzShadowFadeCaster): a shadow-caster-only shader that keeps k of the shadow map's texels in a fixed 4 x 4 ordered pattern (the soft
+    /// shadow filter reads it as a shadow k strong) and the ship's own caster bias (TeamLit's ShadowCaster pass), so at k = 1 it is the
+    /// ship's own shadow texel for texel and the hand-back is seamless. URP has no per-object shadow strength: this dithered caster is
+    /// the smooth way. Without the shader (not in the build) the shadow switches at the middle of the cross-fade (k 0.5), logged once.</item>
+    /// </list>
+    /// Renderers are read from the ship once (and again at each take-off: parts added since are taken in with their own mode).
+    /// K256g2: at a kill in the air the pieces' renderers are taken in as well (<see cref="Adopt"/>: they start without a shadow and come
+    /// in with the same dithered caster, OzShuttleShadowHandOver), and the ship's own casting parts are shared with its self-shadow map
+    /// (<see cref="CasterParts"/>, OzShuttleSelfShadow).
+    /// </summary>
     public sealed class OzShuttleRealShadow
     {
         public const string MaterialPath = "OpenZ/FX/M_OzShadowFadeCaster";
-                                                                                                                                     
-                                                                                     
+        /// <summary>Proof counters (every ship): frames drawn with the dithered caster, meshes drawn so, switches off / back on, the
+        /// renderers taken over (last ship), times the shader was missing.</summary>
         public static int FadeFrames, FadeDraws, SwitchesOff, SwitchesOn, Missing, PartsLast;
         /// <summary>The dithered caster in between (false: one switch at the middle of the cross-fade instead, as without the shader).</summary>
         public static bool UseDither = true;
@@ -50,7 +50,7 @@ namespace OpenZ
         public int Casters => casters.Count;
         /// <summary>K256g2: the casting parts (renderer, mesh filter): the ship's own and the adopted pieces'.</summary>
         public IReadOnlyList<(MeshRenderer r, MeshFilter f)> CasterParts => casters;
-                                                                           
+        /// <summary>K256g2, proof: pieces taken in (every ship).</summary>
         public static int Adopted;
 
         /// <summary>K256g2: the renderers under `holder` (a break-up's pieces) cast through this cross-fade from now on: off while it is

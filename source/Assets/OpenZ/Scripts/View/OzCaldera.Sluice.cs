@@ -34,9 +34,9 @@ namespace OpenZ
                     if(l>2)Pebble(cliff,foot+dir*.56f*scale,R(.544f,.79f)*scale,R(1.04f,2.04f)*scale,Tint(tone,R(.56f,1.21f)));
                 }
             }
-                                                                             
-                                                                       
-                                                                                          
+
+
+
             float Descend(float a,float b,float at)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,at));
             float Ht(float t,float v)
             {

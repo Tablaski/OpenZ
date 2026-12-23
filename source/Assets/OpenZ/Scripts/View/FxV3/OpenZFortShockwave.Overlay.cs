@@ -1,20 +1,20 @@
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                
-                                                                                                                                          
-                                                                                                                                           
-                                                                            
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                    
-                                                                                                                                       
-                                                                                                                                          
-                                                           
-                                                               
+// OpenZ (GPL-3.0)
+// 45 "shockwave from nuke - it's sides too ringish.. needs more motion/blur transparency etc so its not looking like exact ring but more
+//    subtle": the edge more transparent, a little noise, not a hard circle (his idea picture: a soft glowing ring with radial streaks).
+// 46 "sometimes the wave goes over the mountains and breaks ... draw it on top as a render, do not bend it over the mountains".
+// Before: the bright front and the orange trail were two meshes of rows laid ON the ground along the ground (item 215, Surface.cs). Where
+// the front crossed a ridge it climbed, fell behind and was lifted along the slope, so on screen the ring folded into kinks; each band had
+// a zero row just inside and just outside it, so its edges were hard lines.
+// Now (OverlayRing on): one FLAT annulus at the blast's floor (centre.y + OverlayLift), drawn with OpenZ/ShockOverlay with ZTest Always:
+// no hill, cliff or ruin cuts it or folds it, so it stays one smooth curve over every mountain, and it lies right on flat ground. The
+// look is in the shader (OzShockOverlay.shader): a soft core broken up along the ring, a warm trail with radial streaks that ride outward
+// with the front, short streaks ahead, a little noise on the edge, a slight smooth wobble. Its radius is RadiusAt (the clock of the shove,
+// the deaths, the dust and the boom); its brightness fades with the radius as the old ring's did (k^1.3 front, k^2.2 trail, the same
+// fade-in); per direction it fades where the level's ground ends (Level 16's apron), as the old ring stopped there.
+// Untouched: the refraction wall, the ground shimmer, the area shimmer, the dust wall, the shove, the jolts, the trees, the sound, the
+// shake, the timing, the damage. SurfaceRing still lays those over the ground. OverlayRing false before the blast = the ring of item 215,
+// as before (the before / after frames, and the way back).
+// Play check: return OpenZ.OpenZFortShockwave.OverlayStatus();
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -45,8 +45,8 @@ namespace OpenZ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetOverlay() { OverlayWaves = 0; OverlayFadedShare = 0f; }
 
-                                                                                                                                    
-                                                                                  
+        /// <summary>Build: the overlay's material, mesh and renderer; the old ring's two renderers are switched off while it draws.
+        /// No shader (or not supported here) = the old ring, as before.</summary>
         void OverlayBuild()
         {
             overlayOn = false;
@@ -126,7 +126,7 @@ namespace OpenZ
                 oC[OverlaySeg * 2].a = oC[0].a; oC[OverlaySeg * 2 + 1].a = oC[1].a;
                 oMesh.colors = oC;
                 OverlayFadedShare = nFaded / (float)OverlaySeg;
-                SurfaceShownShare = shown / (float)OverlaySeg;                                                                                             
+                SurfaceShownShare = shown / (float)OverlaySeg;                                        // the checks' "share of the front drawn" (OzKSCheck)
                 if (up > SurfaceUpMost) SurfaceUpMost = up;
             }
             float fadeIn = Mathf.Clamp01(age / 0.06f);

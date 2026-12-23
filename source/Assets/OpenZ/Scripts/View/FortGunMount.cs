@@ -32,8 +32,8 @@ namespace OpenZ
         /// of the wreck model, anchors found (of 6), whether the break sound and the fire loop were accepted by the audio director.</summary>
         public static int Built, Removed, LastCut, LastTriangles, LastAnchors;
         public static bool LastCrackSound, LastFireLoop;
-                                                                                                                                         
-                                                                                                           
+        /// <summary>Cost of the last mount, real milliseconds: what Build took, and the longest frame of the CostWindow seconds after it
+        /// (the frame of the break itself is in it). Logged once per mount when the window ends.</summary>
         public static float LastBuildMs, LastLongestFrameMs;
         public const float CostWindow = 3f;
         /// <summary>Forts made ready ahead of time by Prewarm, and what the last of them took (real milliseconds).</summary>
@@ -67,7 +67,87 @@ namespace OpenZ
                             EmissionNightId = Shader.PropertyToID("_EmissionNight"), UseNormalId = Shader.PropertyToID("_UseNormalMap"),
                             UseMaskId = Shader.PropertyToID("_UseMaskMap"), TeamModeId = Shader.PropertyToID("_TeamMode");
 
-                                                                                                                                              
+        static Mesh sealedHatch;
+        static Material hatchMaterial;
+        const string SealedHatchName = "Sealed mortar hatch";
+
+        internal static void Seal(Transform fortView)
+        {
+            var roof = FindDeep(fortView, "FortBase");
+            if (!roof || roof.Find(SealedHatchName) || !roof.TryGetComponent<MeshRenderer>(out var roofRenderer) ||
+                !roofRenderer.sharedMaterial) return;
+
+            if (!sealedHatch) sealedHatch = MakeHatch();
+            if (!hatchMaterial)
+            {
+                hatchMaterial = new Material(roofRenderer.sharedMaterial.shader) { name = SealedHatchName };
+                hatchMaterial.SetFloat("_UseVertexColor", 1f);
+                hatchMaterial.SetFloat("_VertexColorSRGB", 1f);
+                hatchMaterial.SetFloat("_NightClass", 2f);
+                hatchMaterial.SetFloat("_Smoothness", 0.26f);
+            }
+
+            var hatch = new GameObject(SealedHatchName) { layer = roof.gameObject.layer };
+            hatch.transform.SetParent(roof, false);
+            hatch.transform.localPosition = Pivot;
+            hatch.AddComponent<MeshFilter>().sharedMesh = sealedHatch;
+            hatch.AddComponent<MeshRenderer>().sharedMaterial = hatchMaterial;
+        }
+
+        static Mesh MakeHatch()
+        {
+            var vertices = new List<Vector3>();
+            var colors = new List<Color32>();
+            var triangles = new List<int>();
+            Color32 rim = new Color32(77, 75, 66, 255);
+            Color32 seam = new Color32(44, 44, 40, 255);
+            Color32 plate = new Color32(113, 109, 94, 255);
+            Color32 bolt = new Color32(145, 137, 116, 255);
+
+            AddPlate(Vector3.zero, 48, 0.195f, 0.181f, -0.015f, 0.008f, rim);
+            AddPlate(Vector3.zero, 48, 0.171f, 0.166f, 0.008f, 0.015f, seam);
+            AddPlate(Vector3.zero, 48, 0.159f, 0.150f, 0.015f, 0.024f, plate);
+            for (int i = 0; i < 12; i++)
+            {
+                float angle = i * (2f * Mathf.PI / 12);
+                var center = 0.173f * new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                AddPlate(center, 6, 0.0065f, 0.0048f, 0.008f, 0.016f, bolt);
+            }
+
+            var mesh = new Mesh { name = SealedHatchName };
+            mesh.SetVertices(vertices);
+            mesh.SetColors(colors);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            return mesh;
+
+            void AddPlate(Vector3 center, int sides, float outerRadius, float topRadius, float bottom, float top, Color32 color)
+            {
+                int start = vertices.Count;
+                for (int i = 0; i < sides; i++)
+                {
+                    float angle = i * (2f * Mathf.PI / sides);
+                    var radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                    vertices.Add(center + outerRadius * radial + bottom * Vector3.up);
+                    vertices.Add(center + topRadius * radial + top * Vector3.up);
+                    colors.Add(color);
+                    colors.Add(color);
+                }
+                int cap = vertices.Count;
+                vertices.Add(center + top * Vector3.up);
+                colors.Add(color);
+                for (int i = 0; i < sides; i++)
+                {
+                    int a = start + i * 2;
+                    int b = start + ((i + 1) % sides) * 2;
+                    triangles.Add(a); triangles.Add(a + 1); triangles.Add(b);
+                    triangles.Add(b); triangles.Add(a + 1); triangles.Add(b + 1);
+                    triangles.Add(cap); triangles.Add(b + 1); triangles.Add(a + 1);
+                }
+            }
+        }
+
+        /// <summary>Builds the wrecked mount of this fort's cannon. fortView = the fort's view object (FortBase is found under it).</summary>
         public static FortGunMount Build(ZObject fort, Transform fortView)
         {
             if (fort == null || !fortView) return null;

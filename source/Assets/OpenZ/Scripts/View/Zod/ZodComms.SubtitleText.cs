@@ -3,7 +3,7 @@ namespace OpenZ
 {
     public sealed partial class ZodComms
     {
-                                                                                                                     
+        /// <summary>Checks: the words the window's subtitle place shows now ("" when the layout has none).</summary>
         public string SubtitleText => subBody != null ? subBody.text : "";
     }
 }

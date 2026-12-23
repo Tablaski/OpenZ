@@ -6,46 +6,48 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                        
-                                                                                     
-                  
+
+    /// <summary>
+    /// order, then the two neutral extras), their names, and everything that changes the field, through the same Sim calls as the testing
+    /// panel P (UI/OzCheatSpawner.cs Spawn): CreateRobotGroup with the world's own squad size (the set in use, P3), CreateObject for vehicles
+    /// and guns (an owned one gets its grunt driver, a NEUTRAL one is empty), the shuttle as the testing panel drops it (SpawnShuttle +
+    /// OzPlayableShuttle.SpawnView), the hero squad (CreateHeroSquad + OzHeroSquadView), the neutral FLAG (the game's capture flag, its
+    /// view added at run time: View/FlagView.Runtime.cs) and the holo OBSTACLE (Sim/ZWorld.Playground.cs PlaceObstacle + the hologram,
+    /// View/OzUeObstacleView.cs). Spots: the testing panel's FreeTile spiral. Removal never kills: ZWorld.RemoveNow + the views destroyed.
+    /// Drops never show a toast: the caller shows UeDrop.why (P4 placing); the drop sound is the testing panel's (OzSoundV3.CheatDrop +
+    /// ui_confirm), a refused drop ui_error, a removal or a cleared field ui_cancel.
+    /// </summary>
     public static partial class OzUePlayground
     {
+        public const string Heavy1996 = Multiplayer.DuelUnitRoster.Heavy1996;
+        public const string ClassicLauncher = Multiplayer.DuelUnitRoster.MissileLauncher1996;
         public const string Heroes = "heroes", Flag = "flag", Obstacle = "obstacle";
         /// <summary>The GRENADES extra: the game's own grenade crate map item (its Sim type and its view Z_grenades).</summary>
         public const string Grenades = "grenades";
-                                                                                                                                                               
+        /// <summary>1.3 item 2: the NUKE extra: the levels' ending bomber drops the nuke on the chosen spot (View/OzUeNuke.cs); no object is placed.</summary>
         public const string Nuke = "nuke";
         public static string Shuttle => ZWorld.ShuttleType;
-                                                                                                                  
+        /// <summary>The game's own build-menu order (ZSettings lists), DECISION D8 of the architecture.</summary>
         public static readonly string[] Robots = { "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot" };
-        public static readonly string[] Vehicles = { "jeep", ZHovercraft.Type, "light", OzLightTank.TileV2, "medium", ZMTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   /* 1.5 DV180 / DV181: Unit editor only */ "missile_launcher", "crane" };   // DV145 the medium tank (Sim/ZMTank.cs)
+        public static readonly string[] Vehicles = { "jeep", "light", "medium", ZMTank.Type, ZFlameTank.Type, "heavy", Heavy1996, OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   /* 1.5 DV180 / DV181: Unit editor only */ "missile_launcher", ClassicLauncher, "crane" };   // DV145 the medium tank (Sim/ZMTank.cs)
         public static readonly string[] Guns = { "gatling", "gun", "howitzer", "missile_cannon" };
         public static readonly string[] Special = { Heroes, ZGeneralBike.Type, ZEvilZod.Type, ZWorld.ShuttleType };   // DV161: EvilZod between the heroes and the shuttle (Sim/ZEvilZod.cs)
-        public static readonly string[] Extras = { Flag, Obstacle, Grenades, Nuke, PlatformMid, PlatformHigh, Box };                                                                                                                                                                                 
+        public static readonly string[] Extras = { Flag, Obstacle, Grenades, Nuke, PlatformMid, PlatformHigh, Box };
         /// <summary>The 22 units in game order (robots, vehicles, guns, heroes, EvilZod, shuttle).</summary>
-        public static readonly string[] Units = { "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", "jeep", ZHovercraft.Type, "light", "medium", ZMTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   /* 1.5 DV180 / DV181 */   // DV145 the medium tank (Sim/ZMTank.cs)
-                                                  "missile_launcher", "crane", "gatling", "gun", "howitzer", "missile_cannon", Heroes, ZGeneralBike.Type, ZEvilZod.Type, ZWorld.ShuttleType };
+        public static readonly string[] Units = { "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", "jeep", "light", "medium", ZMTank.Type, ZFlameTank.Type, "heavy", Heavy1996, OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   /* 1.5 DV180 / DV181 */   // DV145 the medium tank (Sim/ZMTank.cs)
+                                                  "missile_launcher", ClassicLauncher, "crane", "gatling", "gun", "howitzer", "missile_cannon", Heroes, ZEvilZod.Type, ZWorld.ShuttleType };
         public const int ObstacleTiles = 3, ObstacleHp = 10000;
         public const float ObstacleHeightM = 3f;
 
         /// <summary>Every leader / object a drop or a load made.</summary>
         public static event Action<ZObject> Spawned;
-                                                                                                                                                   
+        /// <summary>Once a frame at most (raised in OzUeField.LateUpdate): drop, removal, clear, capture, climb-in, death, owner change.</summary>
         public static event Action FieldChanged;
 
         static readonly HashSet<int> obstacleIds = new HashSet<int>();
         static readonly Dictionary<int, int> flagTakes = new Dictionary<int, int>();
         static bool dirty;
-                                                                                                                                    
+        /// <summary>Proof counters: drops, groups made, refused drops, removals (objects), cleared fields, sample fights.</summary>
         public static int Drops, GroupsMade, Refused, Removed, Cleared, Samples;
 
         static OzUnitEditor Ed => OzUnitEditor.I;
@@ -54,6 +56,8 @@ namespace OpenZ
         static PlayerInput In => OzUnitEditor.I ? OzUnitEditor.I.Input : null;
 
         // ------------------------------------------------------------------------------------------------ palette
+        internal static string GameUnitType(string id) => id == ClassicLauncher ? OzMlrs.Type : id == Heavy1996 ? "heavy" : id;
+
         public static UeKind KindOf(string id)
         {
             if (string.IsNullOrEmpty(id)) return UeKind.None;
@@ -69,18 +73,18 @@ namespace OpenZ
             if (IsPlatformId(id)) return UeKind.Platform;
             return UeKind.None;
         }
-                                                                                                                                    
+        /// <summary></summary>
         public static bool CanBeNeutral(string id) { var k = KindOf(id); return (k == UeKind.Vehicle && id!=ZGeneralBike.Type) || k == UeKind.Gun; }
         /// <summary>The flag and the obstacle are always neutral.</summary>
         public static bool AlwaysNeutral(string id) { var k = KindOf(id); return k == UeKind.Flag || k == UeKind.Obstacle || k == UeKind.Grenades || k == UeKind.Nuke || k == UeKind.Platform; }
         /// <summary>Not in the 1996 Z: the Electrobot, the heroes, the shuttle.</summary>
-        public static bool OpenZOnly(string id) => id == ZGeneralBike.Type || id == ZHovercraft.Type || id == ZElectro.Type || id == ZEvilZod.Type || id == Heroes || id == ZWorld.ShuttleType || id == ZMTank.Type || OzBigTanks.Is(id);   // 1.5 DV180 / DV181   // DV145: the medium tank is OpenZ only too
-                                                                                                                                           
-                                                     
+        public static bool OpenZOnly(string id) => id == ZElectro.Type || id == ZEvilZod.Type || id == Heroes || id == ZWorld.ShuttleType || id == ZMTank.Type || id == ZFlameTank.Type || OzBigTanks.Is(id);   // 1.5 DV180 / DV181   // DV145: the medium tank is OpenZ only too
+        /// <summary>
+        /// Neutral = a unit of every side.</summary>
         public static Team TeamOnly(string id) => id == ZEvilZod.Type ? Team.Blue : id == Heroes || id==ZGeneralBike.Type ? Team.Red : Team.Neutral;
-                                                                                                                                              
-                                                                                                                                            
-                                                                             
+
+        /// <summary>Rows 79 / 80: the dock offers this unit under the team button <paramref name="team"/>: a one-side hero only under his own
+        /// red's only, so neither is offered under NEUTRAL either.</summary>
         public static bool ForTeam(string id, Team team) { var s = TeamOnly(id); return s == Team.Neutral || team == s; }
         /// <summary>Offered in the playground now: false while the game's rules switch the unit off (the original Z rules), why = the
         /// tooltip line.</summary>
@@ -94,6 +98,7 @@ namespace OpenZ
         /// <summary>GRUNT .. HOWITZ., MISSILE, HEROES, SHUTTLE, FLAG, OBSTACLE (UnitInfo.Short).</summary>
         public static string ShortName(string id)
         {
+            if (id == ZFlameTank.Type) return "PYRO TANK";
             switch (KindOf(id))
             {
                 case UeKind.Hero: return "HEROES";
@@ -110,6 +115,7 @@ namespace OpenZ
         /// <summary>UnitInfo.Name (GRUNT, LIGHT TANK, MECH, HEAVY TANK, MLRS, MISSILE CANNON ...), ALAN & BRAD, SHUTTLE, FLAG, OBSTACLE.</summary>
         public static string FullName(string id)
         {
+            if (id == ZFlameTank.Type) return "PYRO TANK";
             switch (KindOf(id))
             {
                 case UeKind.Hero: { var k = ZHeroSquads.Get(ZHeroSquads.AlanBrad); return k != null ? k.Name : "ALAN & BRAD"; }
@@ -123,7 +129,7 @@ namespace OpenZ
             }
             return id == OzLightTank.TileV2 ? "LIGHT TANK V2" : id == OzLightTank.Type || id == OzLightTank.TileV3 ? "LIGHT TANK V3" : UnitInfo.Name(id);
         }
-                                                                                                                               
+        /// <summary>Robot squad, Vehicle, Gun, Hero squad, Transport, Capture flag, Holo obstacle (spec E084, E110).</summary>
         public static string ClassWord(string id)
         {
             switch (KindOf(id))
@@ -147,7 +153,7 @@ namespace OpenZ
             var k = KindOf(id);
             if (k == UeKind.Hero) { var h = ZHeroSquads.Get(ZHeroSquads.AlanBrad); return h != null ? h.Members.Length : 2; }
             if (k != UeKind.Robot) return 1;
-            var u = W != null ? W.S.Unit(id) : null;
+            var u = W != null ? W.S.Unit(GameUnitType(id)) : null;
             return u != null ? Mathf.Max(1, u.group_amount) : 1;
         }
         /// <summary>The sim footprint side in metres: robot 2, vehicle / gun 4, shuttle 6, flag 2, obstacle 6.</summary>
@@ -163,11 +169,11 @@ namespace OpenZ
             return 2f;
         }
 
-                                                                                                                                 
+        // ------------------------------------------------------------------------------------------------ formations (spec 9.3)
         static readonly Vector2[] G1 = { new Vector2(0f, 0f) };
         static readonly Vector2[] G3 = { new Vector2(-1f, 0f), new Vector2(0f, 0f), new Vector2(1f, 0f) };
         static readonly Vector2[] G5 = { new Vector2(-1f, 0.5f), new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-0.5f, -0.5f), new Vector2(0.5f, -0.5f) };
-        static readonly Vector2[] G10 = RowBlock(5, 2), G20 = RowBlock(5, 4);                                                                                              
+        static readonly Vector2[] G10 = RowBlock(5, 2), G20 = RowBlock(5, 4);
         /// <summary>A block of rows (the first row furthest up the view), centred on the drop point, one gap apart.</summary>
         static Vector2[] RowBlock(int across, int rows)
         {
@@ -190,7 +196,7 @@ namespace OpenZ
             var rot = Quaternion.Euler(0f, yawDeg, 0f); Vector3 right = rot * Vector3.right, fwd = rot * Vector3.forward;
             var list = new List<Vector3>(offs.Length);
             if (g >= 10)
-            {                                                                                                                                         
+            {   // 1.4 (the lead's X20 frame, 5 Nov: gaps 6 / 8 m alternating): every unit lands on whole 2 m tiles (FootTile), and a 7 m / 5 m gap is
                 // 3.5 / 2.5 tiles, rounded unit by unit. Now the step along a row is rounded ONCE to whole tiles (never under the old gap), the step
                 // between rows is it turned a quarter, and the first unit sits on a tile corner: every unit snaps the same way, at any camera turn.
                 float step = BlockGapM(id); Vector3 sR;
@@ -265,10 +271,10 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                                       
-                                                                                                                                                     
-                                                                                                                                                  
-                                                                                  
+        /// <summary>The testing panel's spiral (OzCheatSpawner.FreeTile, radius 6) with one more rule: no other flag on a flag's tile.
+        /// deck or lands inside a wall; a gun stands on the deck only (it is drawn flat, a slope would bury one side); a standing gun's tiles are
+        /// taken, so a drop onto a gun stands beside it, not inside it.</summary>
+
         static bool FreeSpot(ZWorld w, string id, Vector3 at, int cx, int cy, int foot, bool robot, bool flag, out int tx, out int ty)
         {
             if(id==ZHovercraft.Type) w.Path.HoverEnable(w);
@@ -332,7 +338,7 @@ namespace OpenZ
                 {
                     var t = FootTile(w, p, 1);
                     if (OnAnObstacle(w, t.x, t.y, 1)) return Spot.OnObstacle;
-                                                                                                                                                                                 
+
                     return FreeSpot(w, id, p, t.x, t.y, 1, true, true, out _, out _) ? Spot.Ok : Spot.NoRoom;
                 }
                 case UeKind.Grenades:
@@ -356,7 +362,7 @@ namespace OpenZ
             return Spot.NoWorld;
         }
 
-                                                                                                                                                  
+        /// <summary>The drop preview's validity: every group of the formation has a place (why = the toast words of spec 9.3 when not).</summary>
         public static bool CanDrop(string id, Team team, Vector3 centre, int count, out string why)
         {
             why = null;
@@ -384,8 +390,8 @@ namespace OpenZ
             var g = G; var w = W;
             Drops++;
             if (id == ZGeneralBike.Type) {team=Team.Red; amount=1;}
-            if (id == ZEvilZod.Type) { team = Team.Blue; amount = 1; }                                                                                                                                       
-            if (id == Heroes && team == Team.Blue) team = Team.Red;                                                                                                                                                     
+            if (id == ZEvilZod.Type) { team = Team.Blue; amount = 1; }                                        // DV161: a robot of the blue team, one of him, whatever the team button says (Sim/ZEvilZod.cs)
+            if (id == Heroes && team == Team.Blue) team = Team.Red;
             if (g == null || w == null) { d.why = Words(Spot.NoWorld); Refused++; if (sound) AudioDirector.UI("ui_error"); return d; }
             if (AlwaysNeutral(id)) team = Team.Neutral;
             var rule = TeamRule(id, team);
@@ -444,8 +450,12 @@ namespace OpenZ
                     var t = FootTile(w, p, 2);
                     if (team == Team.Neutral && OnAnObstacle(w, t.x, t.y, 2)) { why = Spot.OnObstacle; return null; }
                     if (!FreeSpot(w, id, p, t.x, t.y, 2, false, false, out int tx, out int ty)) { why = Spot.NoRoom; return null; }
-                    var o = w.CreateObject(KindOf(id) == UeKind.Gun ? "cannon" : "vehicle", OzLightTank.SimKey(id), tx * 16, ty * 16, team);
-                    if (id == OzLightTank.TileV2 || id == OzLightTank.TileV3) OzV2Units.PinTile(o, id);   // owned: its grunt driver inside; NEUTRAL: empty
+                    var o = w.CreateObject(KindOf(id) == UeKind.Gun ? "cannon" : "vehicle", GameUnitType(id), tx * 16, ty * 16, team);   // owned: its grunt driver inside; NEUTRAL: empty
+                    if (o != null)
+                    {
+                        o.EditorClassicMissileLauncher = id == ClassicLauncher;
+                        o.EditorHeavy1996 = id == Heavy1996;
+                    }
                     g.SpawnUnitView(o);
                     return o;
                 }
@@ -516,7 +526,7 @@ namespace OpenZ
             return n;
         }
 
-                                                                                                                                                                        
+        /// <summary>Delete: the picked units, else the inspected flag / obstacle / empty hardware / grenade crate; toast "N UNITS REMOVED" for more than one.</summary>
         public static int RemovePicked()
         {
             var input = In; int units = 0, n = 0;
@@ -576,8 +586,8 @@ namespace OpenZ
             if (v) { v.gameObject.SetActive(false); UnityEngine.Object.Destroy(v.gameObject); }       // 1.3 item 9: gone from the frame at once (Destroy waits for the frame's end; CLEAR FIELD counts what is still drawn)
         }
 
-                                                                                                                                           
-                                                                                                                                                  
+        /// <summary>CLEAR FIELD (E024): every unit, flag and obstacle off the field, the burning ground, rubble and scorch marks gone, the
+        /// </summary>
         public static int ClearField()
         {
             var g = G; var w = W;
@@ -652,9 +662,9 @@ namespace OpenZ
             });
             ClearStep("crates", () => OzUeCrateViews.Sweep(g, w));                                          // the views of crates collected or blown up (hidden, as in a level)
             ClearStep("debris", () => SweepDebris());
-            ClearStep("structure rubble", () => OzUeStructureBreak.ClearAll());                                                                                                                                                                                                                                             
+            ClearStep("structure rubble", () => OzUeStructureBreak.ClearAll());
             var input = In; if (input) input.Selection.Clear();
-            ClearLeft = CountLeftAfterClear(w);                                                                                                                             
+            ClearLeft = CountLeftAfterClear(w);                                                              // 1.3 item 9: what is still drawn of units and wrecks (want 0)
             if (ClearLeft > 0) Debug.LogWarning($"{OzUnitEditor.Tag} CLEAR FIELD: {ClearLeft} unit or wreck view(s) still drawn");
             return n;
         }
@@ -667,8 +677,8 @@ namespace OpenZ
             catch (System.Exception e) { ClearErrors++; Debug.LogError($"{OzUnitEditor.Tag} CLEAR FIELD ({what}): {e.Message}"); }
         }
 
-                                                                                                                                         
-                                                                
+        /// <summary>1.3 item 9 check: unit and wreck views still drawn after the last CLEAR FIELD (want 0); passes that failed and stray
+        /// views hidden (all clears of this session).</summary>
         public static int ClearLeft, ClearErrors, ClearStrayViews;
 
         /// <summary>1.3 item 9: every unit view still drawn whose unit is gone from the rules or is dead (a wreck) is hidden as the other
@@ -683,8 +693,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                         
-                                                                           
+        /// <summary>1.3 item 9: what is still drawn of units and wrecks: unit views of gone or dead units, wreck pieces, rolling wheels,
+        /// shuttle pieces (the check wants 0 after CLEAR FIELD).</summary>
         public static int CountLeftAfterClear(ZWorld w)
         {
             int n = 0;
@@ -696,14 +706,14 @@ namespace OpenZ
             return n;
         }
 
-                                                                                                                                
+        /// <summary>Run 11 check: loose pieces CLEAR FIELD took (all clears of this session) and the chunks it ended.</summary>
         public static int DebrisSwept, ChunksSwept;
 
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                     
+        /// <summary>
+        /// are no field objects and so stayed after CLEAR FIELD: every wreck piece (WreckPieces: break-apart plates, torn track lengths,
+        /// wheels, hatches, barrels, the mech's lost hand gun, the gun's plates), every shuttle piece, every other physics piece on the debris
+        /// layer that is no part of a unit's view (rolling wheels, chunks), and every rubble / falling chunk of the effects (FxManager). Gone at
+        /// once. The editor's floor and grid, the unit views and the field's own objects are not touched. Playground only.</summary>
         static int SweepDebris()
         {
             var gone = new HashSet<GameObject>();
@@ -724,13 +734,13 @@ namespace OpenZ
             return gone.Count;
         }
 
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                       
-                                                            
+        // ------------------------------------------------------------------------------------------------ sample fight (spec E025)
+        /// <summary>SAMPLE FIGHT: round the free field's centre, left and right of the (turned) view, rows 6.5 m apart along its depth:
+        /// blue grunt, psycho, light tank, gatling, sniper, jeep at -(6 + 3 (i mod 2)) m (the gatling 5 m further back), red grunt, tough,
+        /// mech, pyro, howitzer, laser at +(6 + 3 ((i + 1) mod 2)) m (the howitzer 8 m further back), 1.5 m up the view from the blue row
+        /// (UI/OzUePlan.cs). On free ground only (never over units, flags or obstacles), at most OzUeCap.SampleFightsMax on the field at
+        /// once and within the unit cap (View/OzUePlayground.Cap.cs). One drop sound for the whole fight. Returns the groups made (0 =
+        /// refused, with its toast and ui_error).</summary>
         public static int SampleFight() => SampleFightFree();
 
         /// <summary>The floor point under the middle of the free field (the view centre the camera keeps), else the camera's focus.</summary>
@@ -765,7 +775,7 @@ namespace OpenZ
                 {
                     case UeKind.Robot: if (o.Kind == ZKind.Robot && o.Type == id && !o.IsHero) n++; break;
                     case UeKind.Hero: if (o.IsHero) n++; break;
-                    case UeKind.Vehicle: case UeKind.Gun: if (o.IsUnit && o.Type == id) n++; break;
+                    case UeKind.Vehicle: case UeKind.Gun: if (o.IsUnit && IdOf(o) == id) n++; break;
                     case UeKind.Shuttle: if (o.IsShuttle) n++; break;
                     case UeKind.Flag: if (IsFlag(o)) n++; break;
                     case UeKind.Obstacle: if (IsObstacle(o) && IsBox(o) == (id == Box)) n++; break;   // 1.5 ue_boxes: boxes and obstacles counted apart
@@ -776,7 +786,7 @@ namespace OpenZ
             return n;
         }
 
-                                                                                                                   
+        /// <summary>The palette id of a field object (a hero member = "heroes"), null for anything else.</summary>
         public static string IdOf(ZObject o)
         {
             if (o == null) return null;
@@ -786,6 +796,8 @@ namespace OpenZ
             if (IsObstacle(o)) return IsBox(o) ? Box : Obstacle;                                          // 1.5 ue_boxes
             if (IsCrate(o)) return Grenades;
             if (IsPlatform(o)) return PlatformIdOf(o);
+            if (o.UsesHeavy1996) return Heavy1996;
+            if (o.UsesClassicMissileLauncher) return ClassicLauncher;
             return Array.IndexOf(Units, o.Type) >= 0 ? o.Type : null;
         }
 
@@ -823,7 +835,7 @@ namespace OpenZ
             return any;
         }
 
-                                                                                             
+        /// <summary>How many times the flag changed its owner since it was placed.</summary>
         public static int FlagTakes(ZObject flag) => flag != null && flagTakes.TryGetValue(flag.Id, out int n) ? n : 0;
 
         internal static void NoteFlagTaken(int flagId) { flagTakes.TryGetValue(flagId, out int n); flagTakes[flagId] = n + 1; }
@@ -854,19 +866,19 @@ namespace OpenZ
         }
         static double R2(double v) => Math.Round(v, 2);
 
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                          
+        /// <summary>The "field" block of a saved file (ARCHITECTURE 5.7): {"items": [{"id", "team", "x", "z", "hp": [0..1 per member]}],
+        /// "flags": [{"x", "z", "owner"}], "obstacles": [{"tx", "ty", "hp"}]}; positions in metres (x east, z the world's z), as a tree of
+        /// Dictionary&lt;string, object&gt; / List&lt;object&gt; / double / string / bool only.</summary>
         public static object FieldToTree()
         {
             var items = new List<object>(); var flags = new List<object>(); var obst = new List<object>(); var crates = new List<object>(); var plats = new List<object>();
             foreach (var o in Placed())
             {
                 var c = ZGame.PxToWorld(o.CenterX, o.CenterY);
-                if (IsCrate(o)) { crates.Add(new Dictionary<string, object> { ["x"] = R2(c.x), ["z"] = R2(c.z), ["grenades"] = (double)o.Grenades }); continue; }                                        
+                if (IsCrate(o)) { crates.Add(new Dictionary<string, object> { ["x"] = R2(c.x), ["z"] = R2(c.z), ["grenades"] = (double)o.Grenades }); continue; }   // "crates": [{"x", "z", "grenades"}]
                 if (IsFlag(o)) { flags.Add(new Dictionary<string, object> { ["x"] = R2(c.x), ["z"] = R2(c.z), ["owner"] = TeamKey(o.Owner) }); continue; }
-                if (IsPlatform(o)) { plats.Add(PlatformToTree(o)); continue; }                                                                                     
-                if (IsBox(o)) continue;                                                                                                                       
+                if (IsPlatform(o)) { plats.Add(PlatformToTree(o)); continue; }                               // 1.3: "platforms": [{"id", "tx", "ty", "dir", "hp"}]
+                if (IsBox(o)) continue;                                                                       // 1.5 ue_boxes: the "boxes" block (BoxesToTree)
                 if (IsObstacle(o)) { obst.Add(new Dictionary<string, object> { ["tx"] = (double)(o.LocX >> 4), ["ty"] = (double)(o.LocY >> 4), ["hp"] = (double)o.Health }); continue; }
                 var id = IdOf(o); if (id == null) continue;
                 var hp = new List<object> { R2(Frac(o)) };
@@ -875,7 +887,7 @@ namespace OpenZ
             }
             var tree = new Dictionary<string, object> { ["items"] = items, ["flags"] = flags, ["obstacles"] = obst, ["crates"] = crates };
             if (plats.Count > 0) tree["platforms"] = plats;
-            BoxesToTree(tree);                                                                                                                                                                 
+            BoxesToTree(tree);
             return tree;
         }
 
@@ -887,9 +899,9 @@ namespace OpenZ
             v = x; return true;
         }
 
-                                                                                                                                           
-                                                                                                                                                            
-                                                                                                                       
+        /// <summary>Rebuilds the field from a saved "field" block: the field is cleared first, then every known obstacle, flag and item is
+        /// placed, in that order (positions clamped inside the map, hit points clamped 1 .. max, squads with the saved number of members). Unknown keys and
+        /// broken entries are skipped. Returns the objects made; error = null, or why nothing could be read.</summary>
         public static int FieldFromTree(object tree, out string error)
         {
             error = null;
@@ -968,14 +980,14 @@ namespace OpenZ
         internal static int SelfCheck(StringBuilder log)
         {
             int f = 0;
-            f += OzUnitEditor.Line(log, Same(Robots, ZSettings.Robots) && Same(Array.FindAll(Vehicles, v => !OzBigTanks.Is(v) && v != ZHovercraft.Type) /* 1.5 DV180 / DV181: not in the build lists */, ZSettings.Vehicles) && Same(Guns, ZBuildLists.Cannons),
+            f += OzUnitEditor.Line(log, Same(Robots, ZSettings.Robots) && Same(Array.FindAll(Vehicles, v => v != ClassicLauncher && v != Heavy1996 && !OzBigTanks.Is(v)) /* 1.5 DV180 / DV181: not in the build lists */, ZSettings.Vehicles) && Same(Guns, ZBuildLists.Cannons),
                                    "palette order = the game's build lists (ZSettings.Robots, ZSettings.Vehicles, ZBuildLists.Cannons)");
             f += OzUnitEditor.Line(log, Units.Length == 26 && new HashSet<string>(Units).Count == 26, $"26 distinct units in the palette ({Units.Length})");   // DV145: + the medium tank
             var st = Resources.Load<TextAsset>("OpenZ/default_settings");
             var s = st ? ZSettings.Parse(st.text) : null;
             int rows = 0; var missing = new List<string>();
-            if (s != null) foreach (var id in Units) { var k = KindOf(id); if (k == UeKind.Hero || k == UeKind.Shuttle) continue; if (s.Unit(id) != null) rows++; else missing.Add(id); }
-            f += OzUnitEditor.Line(log, s != null && missing.Count == 0, $"every robot / vehicle / gun has a row in a fresh parse of the game's settings ({rows} of {Units.Length-2}{(missing.Count > 0 ? ", missing " + string.Join(" ", missing) : "")})");
+            if (s != null) foreach (var id in Units) { var k = KindOf(id); if (k == UeKind.Hero || k == UeKind.Shuttle) continue; if (s.Unit(GameUnitType(id)) != null) rows++; else missing.Add(id); }
+            f += OzUnitEditor.Line(log, s != null && missing.Count == 0, $"every robot / vehicle / gun has a row in a fresh parse of the game's settings ({rows} of 18{(missing.Count > 0 ? ", missing " + string.Join(" ", missing) : "")})");
             bool names = FullName("light") == "LIGHT TANK" && FullName("medium") == "MECH" && FullName("missile_launcher") == "MLRS" && FullName(Heroes) == "ALAN & BRAD"
                          && ShortName("electrobot") == "ELECTRO" && ShortName("howitzer") == "HOWITZ." && ShortName(Flag) == "FLAG" && FullName(Obstacle) == "OBSTACLE";
             f += OzUnitEditor.Line(log, names, "names: LIGHT TANK, MECH, MLRS, ALAN & BRAD, ELECTRO, HOWITZ., FLAG, OBSTACLE");
@@ -998,7 +1010,7 @@ namespace OpenZ
                     bool line = Mathf.Abs(Vector3.Dot((f3[2] - f3[0]).normalized, across)) > 0.999f && Mathf.Abs(Vector3.Distance(f3[0], f3[1]) - gap) < 0.01f;
                     f += OzUnitEditor.Line(log, f1.Count == 1 && f3.Count == 3 && f5.Count == 5 && line && min >= gap * 0.999f,
                                            $"formation {id} at a {yaw:0} deg turn: x1 1, x3 a line of 3 across the view {gap:0} m apart, x5 3 + 2 (closest {min:0.00} m)");
-                    var f10 = Formation(id, 10, Vector3.zero, yaw); var f20 = Formation(id, 20, Vector3.zero, yaw);                                  
+                    var f10 = Formation(id, 10, Vector3.zero, yaw); var f20 = Formation(id, 20, Vector3.zero, yaw);
                     float min20 = float.MaxValue; for (int i = 0; i < f20.Count; i++) for (int j = i + 1; j < f20.Count; j++) min20 = Mathf.Min(min20, Vector3.Distance(f20[i], f20[j]));
                     float bgap = BlockGapM(id);                                                                 // 1.4: x10 / x20 step in whole 2 m tiles
                     f += OzUnitEditor.Line(log, f10.Count == 10 && f20.Count == 20 && min20 >= bgap * 0.999f && min20 <= bgap * 1.001f,

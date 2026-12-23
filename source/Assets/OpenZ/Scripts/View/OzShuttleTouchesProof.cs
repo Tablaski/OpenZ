@@ -9,25 +9,25 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                        
-                      
-                                                                                                                        
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                      
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                  
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                         
-                                                                                                   
-                                                                                                                                      
-                  
+
+    /// <summary>
+    /// K256g Play proof: the shuttle's touches (rule DV118; owner items 334 + 336), on level 16 in Play (menu OpenZ/V1.1/Shuttle: K256g
+    /// Touches Proof, Editor/OzShuttleTouchesMenu.cs). Counted PASS / FAIL lines and full-screen pictures from the normal RTS camera (70 m, and
+    /// close for the springs), uncropped. Set-up: the CPU teams removed, morning (day clock 0.10, held), 60 fps. The game's pointer is moved
+    /// and its right button pressed by queued input events inside the game only (as the testing panel's own self-test does): no desktop
+    /// input. Stages:
+    ///  T0 the Options row SHUTTLE ORDERS: its tip, its tab (ADVANCED), its default (LANDABLE SPOTS ONLY), both values;
+    ///  T1 a take-off: the ship's own shadow eases out and the landing mark in (0.5 s), no own shadow from 2.5 m up, never both full;
+    ///     the cruise: the mark's frame-to-frame jitter in px at the camera (the ship's own for comparison), its strength (faint, fainter
+    ///     fast); the right button held over the water: the mark turns red; let go: no order (the blip), it flies on;
+    ///  T2 a normal landing at 70 m and one close: the legs' springs (the dip, the rebound, the spread, settled, the pads on the ground, the
+    ///     creak), the ship's own shadow eases in while the mark eases out; pictures at the touchdown, the deepest dip, the rebound's top and
+    ///  T3 landed and selected: the cursor over water, over rocks (NO) and over free ground (move); a right-click on the water: no order,
+    ///     the blip; a mixed group (the ship + a grunt squad) at a place only the ship cannot land: the squad goes, the ship stays; ANYWHERE:
+    ///     the move cursor over the water and the click flies it there (it hovers); the option put back;
+    ///  T4 a crash landing (the rules' proof switch): the light spring the moment it stands level.
+    /// Output: <see cref="Folder"/> (the work tree's records, milestones/shuttle_touches_proof, found upward at run time). Test only.
+    /// </summary>
     public sealed class OzShuttleTouchesProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -84,8 +84,8 @@ namespace OpenZ
         Vector2 ScreenAt(int x, int y) { var c = CamNow; var w = Wp(x, y); w.y = g.GroundY(w.x, w.z); var sp = c ? c.WorldToScreenPoint(w) : Vector3.zero; return new Vector2(sp.x, sp.y); }
         bool OnScreen(Vector2 p) => p.x > UnityEngine.Screen.width * 0.15f && p.x < UnityEngine.Screen.width * 0.85f && p.y > UnityEngine.Screen.height * 0.22f && p.y < UnityEngine.Screen.height * 0.85f;
 
-                                                                                    
-                                                                                                                                                   
+        // ------------------------------------------------------------------ places
+        /// <summary>A tile middle where the ship can never land for `why` (or can land: why ""), between minR and maxR px from (cx, cy).</summary>
         int[] Place(string why, int cx, int cy, int minR, int maxR, System.Func<int, int, bool> also = null)
         {
             long best = long.MaxValue; int[] r = null; int e = ZWorld.ShuttleEdgeTiles;
@@ -262,8 +262,8 @@ namespace OpenZ
                 Shot($"t3_cursor_over_{name.Replace(' ', '_')}_h70");
                 Check($"T3 the cursor over {name} at {at[0]},{at[1]}: {want} (got {cur})", cur == want);
             }
-                                                                                                                                                
-                                                                  
+            // review: over a flag the game's cursor is GRAB for any selection that can move; the shuttle never takes a flag and its click there
+            // is refused: with only the shuttle selected it is NO
             ZObject flagT = null; long flagD = long.MaxValue;
             foreach (var o in W.Objects)
             {

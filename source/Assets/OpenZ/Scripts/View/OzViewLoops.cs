@@ -1,7 +1,7 @@
-                                                                                                                                
-                                                                                                                                        
-                                                                                
-                                                                          
+
+
+
+
 using System;
 using UnityEngine;
 
@@ -15,12 +15,12 @@ namespace OpenZ
         public static bool SetPosRot = true;
         /// <summary>OpenZMinimap: the unit dots walk ZWorld.UnitObjects (the units of Objects, same order) instead of every object.</summary>
         public static bool MinimapUnits = true;
-                                                                                                                                         
-                                                                                       
-                                                                                                        
+
+
+
         public static bool SepGrid = true;
         public static int SepGridMin = 32;
-                                                                                           
+
         public static int SepGridFrames;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

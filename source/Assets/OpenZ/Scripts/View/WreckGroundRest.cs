@@ -2,23 +2,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                        
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                              
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                      
-                                                                                               
-                  
+    /// <summary>
+    /// 1.3 item 9 (a jeep stuck in the ground in the Unit editor, a dead APC or crane stuck in the ground in a level): no vehicle wreck
+    /// is left lying in the ground. View only; the rules are untouched.
+    /// <para>What put them there (read in the project): the flipped light-vehicle wreck (DV17: jeep, APC and crane, one in three) is a
+    /// real physics body. WreckContact froze it once it slept OR after 6 s, wherever it was then, and nothing ever looked at it again:
+    /// the settle guard (DebrisAudit) skips bodies of a unit view and only lifts pieces frozen in the AIR, and the sink gate keeps a
+    /// wreck that is on camera where it lies (1.2 item 154). A hull that the crash pushed into the ground, or that went through the
+    /// ground collider (the Unit editor's ground is a box only 1 m deep: a body more than half a metre into it is pushed out at the
+    /// BOTTOM; a level's ground is a mesh surface, which a body can also pass), was frozen half under the ground and stayed there.
+    /// The torn-off plates, wheels and other wreck pieces (WreckPieces) had the same gap in the guard.</para>
+    /// <para>The fix: (1) <see cref="Lift"/>, at the flipped hull's freeze: its hull box's lowest corner is put on the ground under it
+    /// (only when it is more than <see cref="SinkTolM"/> in; over water the water rule's own rest is kept); (2) <see cref="LiftPiece"/>,
+    /// the settle guard's other half: a vehicle wreck piece at rest with more than half of it and more than <see cref="PieceMinM"/> in the
+    /// ground is lifted to lie on it (a piece sinking away at the end of its life is left alone); (3) <see cref="DeepenPlaygroundGround"/>:
+    /// the Unit editor's ground box is made <see cref="PlaygroundDepthM"/> deep, its top kept at 0 (the ground the units stand on and
+    /// every ground ray are the same). Switch: <see cref="Enabled"/> (off = as before).</para>
+    /// </summary>
     public static class WreckGroundRest
     {
         public static bool Enabled = true;
@@ -32,7 +32,7 @@ namespace OpenZ
         /// <summary>The Unit editor's ground box depth (m).</summary>
         public static float PlaygroundDepthM = 12f;
 
-                                                                                                                                                   
+        /// <summary>Proof counters: hulls lifted at their freeze, the deepest one (m), pieces lifted, the playground ground made deeper.</summary>
         public static int HullsLifted, PiecesLifted, GroundDeepened;
         public static float DeepestHullM;
 

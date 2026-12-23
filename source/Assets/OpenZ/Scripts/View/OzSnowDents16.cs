@@ -1,18 +1,18 @@
-                                                                                                                                    
-                                                                                                                                           
-                                                  
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                    
-                                                                                                                                          
-                
-                                                                                                              
-                                                                                                                                       
-                                                                                                                                             
-                                                                                                 
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                    
+
+
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit snow16_plates (30 Nov 2026). View only: no rule reads this file.
+// CAUSE (read in the code, see the kit's README): every blast on level 10's snow left TWO perfectly round marks, the same picture each time:
+//  1. OzL10Dents (OzL10LifeR3.cs), drawn 55-70 s: an opaque snow-white disc whose normal map is "a bowl with a raised lit rim"; a new disc
+//     that overlapped a living one was not drawn, so a volley packed the discs side by side like plates on a table;
+//  2. the trail picture's Dent stamp (OzL10Life.DentStamp, OzL10Trails.Dent), for the whole match: a round bowl 0.30 m deep with a thrown
+//     rim ring.
+// THE CURE (switch Natural; false = both marks exactly as before, so old and new can be compared in one run):
+//  1. the trail picture gets one of four stamps made here: a shallow hollow (about 0.10 to 0.16 m) with a wavy, lopsided outline, soft
+//     sides, a lumpy floor, no rim ring, a few thrown clods beside it; OzL10Trails.DentNatural turns it, stretches it and sizes it at random
+//     per blast, and neighbours merge in the picture (min blend) into one patch of churned snow;
+//  2. the 55-70 s mark is no disc any more: a soft, ragged patch that only DARKENS the snow under it a little (multiply blend, shader
+//     Hidden/OpenZ/L10SnowMark), like freshly thrown snow in its own shade. It cannot be brighter than the ground, so it has no lit rim by
+//     day and no glow at night; marks may overlap and merge (only a blast right on top of a living mark adds none).
 using UnityEngine;
 
 namespace OpenZ
@@ -22,11 +22,11 @@ namespace OpenZ
         /// <summary>The one switch of kit snow16_plates. true = natural disturbed snow; false = the round bowl with its rim and the lit disc.</summary>
         public static bool Natural = true;
         public const int Variants = 4;
-                                                                                                                                             
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                                           
-                                                                                                                            
+        /// <summary>Knobs (change, then call Rebuild()): the hollow's depth (m; each variant 0.75 to 1.25 of it), the clods' height (m), how
+        /// ragged the outline is (0 = round), the dark of the 55-70 s mark (0 = none, 1 = MarkTint at its middle), the share of its reach that is
+        /// fully dark (MarkCore) and its colour (multiplies the snow under it). Editor look 30 Nov (noon, HIGH): 0.13 m and tint 0.80 0.85 0.94
+        /// were not visible on the bright snow; second look: reach 0.62 with tongues 0.30 read as small blue stars 2 m apart, so MarkReach 0.85 (the patch
+        /// as wide as the old disc, neighbours touch and merge), MarkRays 0.12 (short tongues) and a greyer tint.</summary>
         public static float Depth = 0.18f, Clod = 0.035f, Outline = 1f, MarkDark = 1f, MarkCore = 0.45f, MarkReach = 0.85f, MarkRays = 0.12f;
         public static Color MarkTint = new Color(0.70f, 0.76f, 0.85f, 1f);
         /// <summary>Per blast, at random: the size (share either way), the stretch along / across (share either way).</summary>
@@ -143,8 +143,8 @@ namespace OpenZ
             return t;
         }
 
-                                                                                                                                          
-                                                                                                                        
+        /// <summary>The mark's material (multiply blend; kept in builds by the material file in Resources). null = the shader is missing:
+        /// OzL10Dents then draws no 55-70 s mark on the natural path (the hollow in the trail picture stays).</summary>
         public static Material MarkMaterial()
         {
             if (markMat || markTried) return markMat;

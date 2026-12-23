@@ -2,15 +2,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                      
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                                 
-                                                                                 
-                  
+
+    /// <summary>
+    /// Every time a fort's top mega cannon dies and is thrown (shot off while its fort stands, or with
+    /// its dying fort), a big explosion goes off at the cannon in that moment, once (StartToss runs once per cannon):
+    /// fireball and smoke (the building blast), a second fire burst, a metal debris breakup with its rain sound, dust, a short exposure
+    /// flash, a camera shake when it is on screen (OzShakeGate) and a big sound (the fort booms + the large blast). Every fort, red and
+    /// blue, on every level: it hangs on FortGunView.StartToss, which every fort's top cannon runs when it is shot off or its fort is destroyed.
+    /// MegaBlastOn = false: the old toss (one 2.4 explosion and the toss sound).
+    /// </summary>
     public partial class FortGunView
     {
         public static bool MegaBlastOn = true;

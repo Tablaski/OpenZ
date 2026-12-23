@@ -7,30 +7,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                            
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                        
-                                
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                           
-                                   
-                  
+    /// <summary>
+    /// The K256d Play proof of the shuttle's night lights (acceptance line 21), on level 16 in Play (menu OpenZ/V1.1/Shuttle: K256d Night
+    /// Lights Proof, Editor/OzShuttleNightMenu.cs). Counted PASS / FAIL lines, the sound log, full-screen pictures from the normal RTS
+    /// camera at the standard zoom (70 m), uncropped; extra close pictures are named *_extra_close and are never the proof. Set-up: the CPU
+    /// teams removed, the day clock held by the proof (put back at the end), the camera following the ship.
+    /// N1 by day: a flight to a place it cannot land (it hovers there): no night light burns. N2 dusk: the clock runs from day into the
+    /// night while it hovers: the lights come up with the level's night share, smoothly. N3 at night, hovering: the nose searchlight
+    /// sweeps; two enemies come: it takes the nearer, turns alarming (narrow, red-amber, the slow pulse, the beep); the nearer destroyed:
+    /// it lets go and takes the other; that one destroyed: back to the calm white sweep. N4 CALM MODE: a third enemy: the alarm's colour
+    /// without any pulse. N5 LOW: the lights offered as real lights (4 -> 2) and no shadow candidate; back. N6 dawn: the clock runs into
+    /// the day: the lights go down with it; the night again. N7 the landing: the landing lights on the landing point while it flies in
+    /// and comes down, out after the touchdown. N8 boarding at night: the ramp light while the squad walks in. N9 a flight past an enemy:
+    /// the landing lights low at the take-off, off at cruise height, the lock in flight, let go once out of reach, the landing. N10
+    /// unloading at night: the ramp light. N11 a shuttle dropped from the testing panel (its spawn path) at night, flown a hop: its own
+    /// night lights. Test only.
+    /// K256e (FIX_LIST M14 / M15 / S7): every "h70" picture is grabbed before the camera moves (a picture is taken at the END of its frame;
+    /// round 2 moved the camera to the close height in the same frame, so 21_04 / 21_11 / 21_12 were the close view) and checked against
+    /// its close twin (a mean difference of at least 15 / 255); the locked enemy in the middle of the screen for 21_04 / 21_05 / 21_07 /
+    /// 21_14; the night stages hover over landable open ground (an own robot stood on the pad when it arrived, then left: a plain move order
+    /// hovers on until the next order); the dropped ship's picture over open ground (no hut under it), the camera on it before its order;
+    /// the dusk measured per second (at most 0.6 a second, at least 1.75 s from 5 % to 95 %); the landing lights held 2 s after the lift-off;
+    /// two distinct landing cones (their spots at least 3 m apart); the whole take's sound log (no line cap) with its table per action; no
+    /// two pictures the same file.
+    /// </summary>
     public sealed class OzShuttleNightProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -69,7 +69,7 @@ namespace OpenZ
         }
 
         void OnDestroy()
-        {                                                                              
+        {   // everything the proof changed goes back, even when it is stopped half way
             OzShuttleNightLights.ProofPreset = -1;
             if (OzMotion.Reduced != calm0) OzMotion.Reduced = calm0;
             if (dn) { dn.timeOfDay = clock0; dn.Apply(clock0); dn.running = running0; }
@@ -87,8 +87,8 @@ namespace OpenZ
         IEnumerator WaitFor(System.Func<bool> c, float max) { float t = 0f; while (t < max && !c()) { t += Time.deltaTime; yield return null; } }
         IEnumerator Wait(float s0) { float t = 0f; while (t < s0) { t += Time.deltaTime; yield return null; } }
         IEnumerator Close(string name)
-        {                                                                                                                               
-                                                                                                                                   
+        {   // an extra close picture (never the proof), then back to the standard zoom. K256e: the h70 picture of this frame is grabbed
+            // first (the end of its frame), only then the camera moves; the pair is checked to differ (the h70 one really at 70 m)
             if (!rts) yield break;
             yield return OzProofPictures.AfterGrab();
             rts.SetHeightImmediate(30f); yield return null; yield return null; Shot(name + "_extra_close");
@@ -107,7 +107,7 @@ namespace OpenZ
             Shot(name); yield return OzProofPictures.AfterGrab(); look = null;
         }
         Vector3 PosOf(ZObject o) { var v = o != null && g.Views.TryGetValue(o.Id, out var uv) ? uv : null; return v ? v.transform.position : (o != null ? ZGame.PxToWorld(o.CenterX, o.CenterY) : Vector3.zero); }
-                                                                                                                
+        /// <summary>K256e: nothing standing (a hut, a rock, a building) within m of a map point (px).</summary>
         bool OpenAround(int x, int y, float m)
         {
             var c = ZGame.PxToWorld(x, y);
@@ -124,7 +124,7 @@ namespace OpenZ
         static int Played(float t0, string key) { int n = 0; foreach (var e in OzSoundLog.Since(t0)) if (e.key == key && e.outcome != null && (e.outcome.StartsWith("PLAY") || e.outcome.StartsWith("LOOP"))) n++; return n; }
         void SetClock(float t) { if (dn) { dn.timeOfDay = t; dn.Apply(t); } }
 
-                                                                                                            
+        // ------------------------------------------------------------------ helpers (as the K256b proof's)
         bool Move(int x, int y) => W.SendWaypoints(me, s, new[] { new ZWaypoint { mode = WpMode.Move, x = x, y = y, playerGiven = true } });
         bool Enter(ZObject sq) => sq != null && W.SendWaypoints(me, sq, new[] { new ZWaypoint { mode = WpMode.Enter, refId = s.Id, x = s.CenterX, y = s.CenterY, playerGiven = true } });
         ZObject Squad(string type, int tx, int ty, Team t, int amount = -1)
@@ -134,8 +134,8 @@ namespace OpenZ
             g.SpawnUnitView(o); foreach (var m in o.Minions) g.SpawnUnitView(m);
             return o;
         }
-                                                                                                                                       
-                                                                         
+        /// <summary>A blue robot this far (m) from the ship's ground point at this angle from its heading: it never fires and is never
+        /// shot dead by anyone (the proof destroys it itself).</summary>
         ZObject Enemy(float distM, float offDeg)
         {
             double a = (s.ShuttleHeadingDeg + offDeg) * System.Math.PI / 180.0;

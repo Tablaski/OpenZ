@@ -2,47 +2,47 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                                                           
-                                                                                                                                                   
-                                                                                                        
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                           
-                            
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                              
-                                                               
-                                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                                    
-               
-                                                                                                                                                    
-                                                                                                                                                     
-                                                                                                                                                  
-                                                                                                                                             
-                    
-                  
+
+    /// <summary>
+    /// blue fort's tower with a missile cannon on it; the medium tank does not fire at it, drives on, then fires at the sniper on the fort's roof,
+    /// which is farther; "he must shoot tower turrets if in range, not ignore them and get destroyed").
+    /// <para>Cause (counted, kit README): the medium tank's gun reaches 120 px (the light tank's gun), the tower's missile cannon 144 px and,
+    /// standing on the tower, 158 px (DV162 high ground). Driving past at 130-160 px the tank is inside the gun's reach and outside its own:
+    /// it cannot hit the gun from where it is. Its order was an attack-move, but on the player's order the calm-move rule (b49,
+    /// ZObject.CalmMayFight) lets a unit pick only an enemy it can hit from its way, so the gun, a short turn-in away, is never picked; the roof
+    /// defender, whose rule spot is the fort's edge and so nearer, is (within 120 px) and gets the shells. On a plain move a unit never turns
+    /// off its way at all (Zod), and a unit that already fires at something keeps it while it stays in range (Zod's CheckPassiveEngage).</para>
+    /// <para>The rule (every half second, on CheckPassiveEngage's beat): an enemy fort TOWER gun (<see cref="IsTowerGun"/>: missile cannon,
+    /// howitzer, gun or gatling on one of a fort's four tower spots) that is shooting at this unit, or at a unit of its side while this unit
+    /// stands in the gun's own reach, and that this unit can damage (CanAttackObject), comes first:</para>
+    /// <list type="bullet">
+    /// <item>a computer-controlled vehicle or robot that is idle, moving or on an automatic chase, or a human-controlled unit on an
+    /// explicit attack-move, gets an ATTACK waypoint on the gun in
+    /// front of that order (behind a sidestep in progress): Zod's attack planner with DV28 / DV23 takes it to the nearest spot in range with a
+    /// clear shot, it fires until the gun is destroyed (the calm-move rule does not end this attack when the gun is out of range: that is the
+    /// point), and then its order goes on where it was;</item>
+    /// <item>a human-controlled unit waiting or following a plain move, a unit holding position, stunned, on a SPRINT order or on an order of its own kind (enter, repair, pick up,
+    /// fort, factory exit, a named attack) does not turn: when the gun is in its reach it fires at it before any other target;</item>
+    /// <item>a gun it cannot reach a shot spot for is remembered like an unreachable goal (ZPathing.UnreachableMemory s), no ask every beat.</item>
+    /// </list>
+    /// <para>Not changed: ranges, damage, reloads, rolls, the guns' own choice, the fort's own gun and roof defender (not tower guns), ground guns,
+    /// any other target. Both sides, every level. Deterministic: sim time, object order (nearest gun by whole-pixel squared distance, ties the lower
+    /// id), no random draw. Switch <see cref="ZWorld.FortGunAnswerDeviation"/>: View/ZGame.cs turns it on at every start, off in 'Zod exact' (Zod
+    /// has no such rule); static default off, so headless worlds, the parity's Zod rows and every older counted check keep the rules as they
+    /// were.</para>
+    /// </summary>
     public partial class ZObject
     {
-                                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                               
+        /// <summary>
+        /// A weapon's range at an enemy fort TOWER gun (<see cref="IsTowerGun"/>) is
+        /// measured to the tower's body, a disc of <see cref="ZWorld.FortTowerBodyPx"/> round the gun's centre (the tower drum under the gun
+        /// reaches 3 m = 24 px out to the fort's outer wall: TowerMounts.PadLocal +-6.99 / -6.56 m in a 20 x 19.8 m fort), not to the gun's
+        /// centre (Zod: points_within_distance centre to centre, zobject.cpp:4760-4765), as DV26 measures a building's range to its walls.
+        /// Added in <see cref="HighRange"/>, so every reader of a range at one target gets it the same: WithinAttackRadius (when it fires),
+        /// ApproachPlan's "already in reach", the duel's bands, the sniper's and the Electrobot's steady rules, the CPU's "really fighting",
+        /// the second weapons (the mech's hand gun, the hatch driver, the crane rifle). Every attacker: vehicles, robots, guns. Not changed:
+        /// the tower gun's own range, damage, rolls, the walking plans' spots (they stop as soon as WithinAttackRadius says yes), the view's
+        /// rings. Whole pixels, no random draw. 0 when the switch is off, for a weaponless unit or any other target.</summary>
         internal int TowerBodyPad(int radius, ZObject t) =>
             ZWorld.FortGunAnswerDeviation && radius > 0 && t != null && t != this && t.IsTowerGun ? ZWorld.FortTowerBodyPx : 0;
 
@@ -78,9 +78,9 @@ namespace OpenZ.Sim
             return best;
         }
 
-                                                                                                                                                     
-                                                                                                                                                
-                                                                                                                                                       
+        /// <summary>
+        /// but an enemy fort tower gun's body is in its reach: it fires at that gun before any other target it picks itself (the roof defender,
+        /// units), no turn. Not over a target the player named, not by a walking robot that does not fire on the move (Zod). true = engaged.</summary>
         bool FortGunInReachFirst()
         {
             if (AttackObject != null && AttackObject.IsTowerGun && !AttackObject.Destroyed && WithinAttackRadius(AttackObject)) return false;   // already on one: Zod keeps it
@@ -110,7 +110,7 @@ namespace OpenZ.Sim
             {
                 case WpMode.Move: return !w.sprint;                                    // a move, a flag run; a sprint is the player's run
                 case WpMode.Agro: return true;                                         // an automatic chase of something else
-                case WpMode.Attack: return !w.playerGiven;                                                                                 
+                case WpMode.Attack: return !w.playerGiven;                             // an attack picked on the way, never a named target
                 default: return false;                                                 // enter, repair, pick up, fort, factory exit
             }
         }
@@ -128,7 +128,7 @@ namespace OpenZ.Sim
             int k = 0; while (k < Waypoints.Count && Waypoints[k].mode == WpMode.Dodge) k++;
             if (k < Waypoints.Count && Waypoints[k].mode == WpMode.Attack && World.Get(Waypoints[k].refId) is ZObject on && on.IsTowerGun && !on.Destroyed && on.KillAt < 0)
                 return true;                                                           // already on a fort tower gun (its own answer or an order)
-            if (engageOnly || !FortGunMayTurn(k)) return fire;
+            if (engageOnly || !FortGunMayTurn(k) || !CanAutomaticallyApproachTowerGun(g)) return fire;
             if (!reach && PathUnreachable(g)) return false;                            // no shot spot found lately
             Waypoints.Insert(k, new ZWaypoint { mode = WpMode.Attack, refId = g.Id, x = g.CenterX, y = g.CenterY });
             fgaGun = g.Id;
@@ -149,7 +149,7 @@ namespace OpenZ.Sim
         /// <summary>DV204 statistics (the counted check): answer waypoints given, guns engaged without a turn.</summary>
         public static int FortGunAnswers, FortGunEngages;
 
-                                                                                                                                               
+        /// <summary>The parity report and the older counted checks: no DV204 while this lives (a Play session leaves the switch on).</summary>
         public static IDisposable FortGunAnswerOff() => new FortGunAnswerHold();
         sealed class FortGunAnswerHold : IDisposable
         {

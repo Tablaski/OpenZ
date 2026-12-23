@@ -8,22 +8,22 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                                     
-                                                                                                                                              
-                                                                                                                                        
-                                                      
-                                                                                                                                           
-                                                                                                           
-                                                                                                                                                 
-                                                                                                                           
-                                                                                                                                           
-                                                                                                                                                  
-                                                                                                                       
-                                                                                                                                              
-                                                                                                                      
-                  
+    /// <summary>
+    /// 1.2 item 17 Play proof (UI/OpenZCursors.cs: a grenade crate a selected robot can pick up shows Z's hand-grab cursor "pickup"; a flag
+    /// keeps the flag-capture cursor "grab"), any level in Play (menu OpenZ/V1.2/Cursors: 17 Grenade Hand Cursor Proof, Editor/OzGrabCursorMenu.cs).
+    /// Set-up: the CPU teams removed, morning (day clock 0.10, held), the normal RTS camera at 70 m over a grenade crate (the level's own one
+    /// nearest our fort, else a new one beside it). The game's pointer is moved and clicked by queued input events inside the game only
+    /// (no desktop input). Counted PASS / FAIL lines:
+    ///  F  the new pictures load: the 4 HD frames (Kit/Cursors/HD/cur_pickup_256_*), the 12 hardware frames of 32 / 48 / 64 px (readable),
+    ///     the HD hardware cursor baked at this screen's size, the order mark (Kit/Cursors/mark_pickedup);
+    ///  A  a grunt squad selected, the pointer on the crate: the cursor "pickup", and the lock blip (ui_target_lock) plays as it did for "grab";
+    ///  B  the same squad, the pointer on a flag that is not ours: the cursor "grab" (the flag-capture cursor, unchanged);
+    ///  C  a Tough squad (it never picks up grenades) on the crate: not "pickup"; D  a grunt squad already holding grenades: not "pickup";
+    ///  E  a right-click on the crate with the grunt squad: a pick-up order to that crate, the order mark "pickedup" (drawn by OpenZUnitOverlay);
+    ///  G  a picture of the game's whole cursor row at its real size (OzSoftCursor.Gallery), the hand beside the flag.
+    /// The pictures are taken with the game's own software cursor drawn (PlayerPrefs oz_cursor_hw 0 for the run, put back at the end and when
+    /// Play stops), since a screen capture never holds the system's pointer. Output: <see cref="Folder"/>. Test only.
+    /// </summary>
     public sealed class OzGrabCursorProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -146,7 +146,7 @@ namespace OpenZ
             Check($"F3 the HD hardware cursor bakes at this screen's size ({OzKit.HardwareCursorSize} px): {baked} of 4 frames", baked == 4);
             Check($"F4 the order mark mark_pickedup loads: {(mark ? mark.rect.width + " px" : "missing")}", mark != null);
 
-                                                                                                                              
+            // ---- staging: a NEW grenade crate near our fort, at least 300 px from every robot (an idle robot within 220 px,
             // auto_grab_vehicle_distance, walks over and takes a crate by itself); the grunts that can pick it up stand 260 px off and
             // are held (PlayerHold: no self-started grab); the Tough squad and the grunts holding grenades never take one, they stand close
             var fort = W.Objects.FirstOrDefault(o => o.IsFort && o.Owner == me && !o.Destroyed);

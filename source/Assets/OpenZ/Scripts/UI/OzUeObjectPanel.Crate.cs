@@ -1,6 +1,6 @@
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                           
+// 1.2 item 73, UI/OzUeObjectPanel.cs: the STATS box's panel of a GRENADES crate picked on the field, as the flag's and the obstacle's. Head
+// (back, the crate's picture, GRENADE CRATE, "Grenade crate, always neutral", the live line: its grenades and its HP with the bar), REMOVE
+// (Delete); what it does in three plain lines; four rows (grenades, health, who takes it, who never does).
 using OpenZ.Sim;
 using UnityEngine;
 
@@ -14,7 +14,7 @@ namespace OpenZ
             "Toughs and electrobots never take grenades, nor a squad that still has some.",
             "Shots and blasts can blow it up: its grenades fly out and burst around it.",
         };
-                                                                                                                   
+        /// <summary>Checks: crate panels set up, the live line shown last ("20 grenades, 300 / 300 HP").</summary>
         internal static int CrateSetups;
         internal static string LastCrateLive;
 

@@ -6,25 +6,25 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                    
-                                                                                                                                    
-                                                                                                                               
-                                                                             
-       
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                    
-                  
-                  
+
+
+    /// <summary>
+    /// Zod's building timer (zbuilding.cpp:516-542, brobot.cpp:166-169 / 320-340) and Zod's level numeral
+    /// (level_img, brobot.cpp:377-380, bvehicle.cpp:381) as ONE object, the design panel's "dog tag": a raised medallion whose rim IS
+    /// the progress ring, the unit's own production-card art cut into its face, fused to a chamfered gunmetal plate with two rows: the
+    /// time in a recessed glass well (the mission clock's), and under it "TECH [n]", the production window's word with the level
+    /// numeral in a socket (n = BuildLevel + 1 = the window's lit TECH pips). A cue flag on the plate's top edge says PAUSED / PLACE
+    /// while the time keeps running (Zod shows the time whenever the building is not in SELECT, bfort.cpp:191-194).
+    /// One silhouette, one keyline, one bevel, one shadow; the kit's live tab on the top edge; the owner stripe at the plate's end;
+    /// a pointer notch at the building. Factories without a badge (neutral, idle enemy, destroyed) keep their level as a small
+    /// "TECH [n]" tag (OzLevelTag), as Zod draws level_img on every factory.
+    ///
+    /// Art: Resources/OpenZ/ProductionBadge/x1..x4 (tools/bake_badge.py, from the Tag* numbers in OzLayout), one tier per texture
+    /// px per canvas u; the badge takes the smallest tier at or above its on-screen scale, so sprites are 1:1 at 1920x1080 UI 100 %
+    /// and at 2560x1600 UI 135 % and never magnified. Positions are whole u from the medallion centre (whole pixels at k 1 and 2).
+    /// Everything here is view-only: it reads the Sim (ZObject production fields, the Sim's UnitBuilt / CannonStored events), never
+    /// writes it.
+    /// </summary>
     public static class OzBadgeArt
     {
         public const string Root = "OpenZ/ProductionBadge/x";
@@ -32,8 +32,8 @@ namespace OpenZ
         static readonly Dictionary<string, Sprite>[] cache = { null, new Dictionary<string, Sprite>(), new Dictionary<string, Sprite>(), new Dictionary<string, Sprite>(), new Dictionary<string, Sprite>() };
         static bool warnedSize, warnedMissing; static int available = -1;
 
-                                                                                                                                          
-                                                                                                           
+        /// <summary>Smallest tier at or above k px per u (1..4): never magnified; exactly 1:1 at the defaults (1080p 100 %, 1600p 135 %),
+        /// otherwise minified by 1.1 - 1.8x (bilinear, no mips: the rule asked for UI textures).</summary>
         public static int Tier(float k) => Mathf.Clamp(Mathf.CeilToInt(k - 0.05f), 1, MaxTier);
 
         /// <summary>Is the badge art imported (checked once)? Without it the badge falls back to a flat plate with plain text and never
@@ -110,24 +110,34 @@ namespace OpenZ
             return Vector2.zero;
         }
 
-                                                                                                                                         
-                                                                                                                                             
-                                                                    
+        /// <summary>The unit's face: robots = the BS-01 portrait (team), vehicles / cannons = the production-card icon (the card art the
+        /// player picked) in the team's shown paint (1.2 item 66: face_&lt;unit&gt;_blue beside face_&lt;unit&gt;_red; a type without a blue
+        /// face keeps the red one); else the class glyph.</summary>
         public static string FaceFor(string unit, Team team)
         {
             if (string.IsNullOrEmpty(unit)) return "face_glyph_robot";
             bool art = OpenZUnitOverlay.TimerPortrait > 0f;
-            bool revised = art && UnitArt.RevisedPortrait(unit);
-            var key = (unit, TeamColors.Shown(team), art, revised);                                             // swap-safe cache key
+            string variant = null;
+            if (art)
+            {
+                if (unit == ZFlameTank.Type) variant = "pyro_tank";
+                else if (UnitArt.Heavy1996(unit)) variant = "heavy_1996";
+                else if (UnitArt.ClassicLauncher(unit)) variant = "mslr_1996";
+            }
+            var key = (unit, TeamColors.Shown(team), art, variant);
             if (faceCache.TryGetValue(key, out var f)) return f;                                      // no per-frame string building
-            string id = revised ? unit + "_v3" : OzV2Units.FaceUnit(OzHeavyTank.FaceUnit(unit));
-            string k = !art ? null : "face_" + id + "_" + TeamName(team);   // 1.2 item 66: vehicles and cannons in the team's paint too; 1.2 item 117: face_heavy_v2_* while v2 is drawn; 1.2 v2 units: face_light_v2_*
+            if (variant != null)
+            {
+                string special = "face_" + variant + "_" + TeamColors.PortraitKey(team);
+                if (Get(1, special) != null || Get(2, special) != null) return faceCache[key] = special;
+            }
+            string k = !art ? null : "face_" + OzV2Units.FaceUnit(OzHeavyTank.FaceUnit(unit)) + "_" + TeamName(team);   // 1.2 item 66: vehicles and cannons in the team's paint too; 1.2 item 117: face_heavy_v2_* while v2 is drawn; 1.2 v2 units: face_light_v2_*
             if (k != null && !ZBuildLists.IsRobot(unit) && Get(1, k) == null && Get(2, k) == null) k = "face_" + unit + "_red";   // no blue face of this type: the red one
             f = k != null && (Get(1, k) != null || Get(2, k) != null) ? k : "face_glyph_" + UnitInfo.ClassGlyph(unit);
             faceCache[key] = f;
             return f;
         }
-        static readonly Dictionary<(string, Team, bool, bool), string> faceCache = new Dictionary<(string, Team, bool, bool), string>();
+        static readonly Dictionary<(string, Team, bool, string), string> faceCache = new Dictionary<(string, Team, bool, string), string>();
         public const string EmblemRed = "face_emblem_red", EmblemBlue = "face_emblem_blue", IdleFort = "face_glyph_fort", IdleFactory = "face_glyph_factory";
         public static string Emblem(Team t) => TeamColors.Shown(t) == Team.Blue ? EmblemBlue : EmblemRed;
 
@@ -141,8 +151,8 @@ namespace OpenZ
         }
     }
 
-                                                                                                                           
-                                                                                                                 
+    /// <summary>What one badge shows this frame. OzBadgeState builds it from the Sim (read only) and the animation clocks;
+    /// OzProductionBadge draws it. tools/compose_badge.py composites the same fields for the previews.</summary>
     public struct OzBadgeView
     {
         public float plateW, scale, alpha, compact;
@@ -231,7 +241,7 @@ namespace OpenZ
             wordClip = Hud.Node("WordClip", Rt); wordClip.Fill(); wordMask = wordClip.gameObject.AddComponent<RectMask2D>();
             digits = Hud.Label(digitsClip, "Digits", "", OzLayout.TagDigits, Color.white, 0f, OzStyle.Underlay);
             word = Hud.Label(wordClip, "Word", "", OzLayout.TagWord, Color.white, 0.06f, OzStyle.Underlay);
-            OzBadgeText.Apply(digits); OzBadgeText.Apply(word);                                                                                         
+            OzBadgeText.Apply(digits); OzBadgeText.Apply(word);
             if (digits.graphic is TextMeshProUGUI td) td.enableVertexGradient = true;
             if (word.graphic is TextMeshProUGUI tw) tw.enableVertexGradient = false;
             wipeLine = Hud.Img(Rt, "WipeLine", OzUi.AmberHi);
@@ -281,8 +291,11 @@ namespace OpenZ
         /// <summary>Set the texts (only when they change) and return the plate width their content needs (u, >= TagPlateW).</summary>
         public float Measure(ref OzBadgeView v)
         {
+            bool wordChanged = v.word != wordSet || !Mathf.Approximately(v.wordTrack, wordTrackSet);
+            // Preserve active text layout for both TMP and legacy fonts on cache misses.
+            if (v.digits != digitsSet || wordChanged || v.flag != flagSet) SetActive(true);
             if (v.digits != digitsSet) { digitsSet = v.digits; digits.Set(v.digits ?? ""); digW = string.IsNullOrEmpty(v.digits) ? 0f : NominalWidth(digits); }
-            if (v.word != wordSet || !Mathf.Approximately(v.wordTrack, wordTrackSet))
+            if (wordChanged)
             {
                 wordSet = v.word; wordTrackSet = v.wordTrack; word.Tracking = v.wordTrack; word.Set(v.word ?? "");
                 wordW = string.IsNullOrEmpty(v.word) ? 0f : NominalWidth(word);
@@ -409,7 +422,7 @@ namespace OpenZ
             }
             float x0 = c0 + 1f, x1 = c1 - 1f, edge = v.wipe >= 0f ? Mathf.Lerp(x0, x1, v.wipe) : -1f;
             // RectMask2D applies its padding in canvas space (Clipping.FindCullAndClipWorldRect), so it is scaled by the badge's own
-                                                                                                                                
+
             float ps = v.scale * s;
             var dp = Pad(x0, edge >= 0f ? edge : x1, wy0, wy1) * ps; if (dp != dPadSet) { dPadSet = dp; digitsMask.padding = dp; }
             var wp = Pad(edge >= 0f ? edge : x0, x1, wy0, wy1) * ps; if (wp != wPadSet) { wPadSet = wp; wordMask.padding = wp; }
@@ -442,10 +455,10 @@ namespace OpenZ
         }
     }
 
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                  
-                                                                 
+    /// <summary>A factory's level without a badge: Zod draws level_img on every robot and vehicle factory whatever its owner or state
+    /// (brobot.cpp:377-380, bvehicle.cpp:381), so a neutral factory you might capture, an idle enemy factory and a ruin keep their
+    /// level as a small "TECH [n]" tag with a pointer (at the overview: the socket only). Forts carry none (Zod draws no level on
+    /// forts; a producing fort shows it on its badge).</summary>
     public sealed class OzLevelTag
     {
         public readonly RectTransform Rt;
@@ -478,7 +491,7 @@ namespace OpenZ
             Place(body, compact ? OzLayout.TagLevelTagCBox : OzLayout.TagLevelTagBox);
             var lb = OzLayout.TagLvlBox;
             Place(num, compact ? new OzRect(-lb.w * 0.5f, lb.y, lb.w, lb.h) : lb);
-            Place(stripe, new OzRect(OzLayout.TagLevelTag.x + 4f, OzLayout.TagLevelTag.y, 18f, OzLayout.TagStripeW));                                            
+            Place(stripe, new OzRect(OzLayout.TagLevelTag.x + 4f, OzLayout.TagLevelTag.y, 18f, OzLayout.TagStripeW));   // the owner cue as a tab on the top edge
         }
 
         public void SetActive(bool on) { if (Rt.gameObject.activeSelf != on) Rt.gameObject.SetActive(on); }
@@ -505,22 +518,22 @@ namespace OpenZ
         }
     }
 
-                                                                                                                           
-                                                                                                                                
-                                                              
+    /// <summary>Proof captures only (OzProductionBadgeProof): show a state on the real buildings without touching the Sim.
+    /// Place = a stored cannon while production goes on (the PLACE flag over the running time); PlaceIdle = a stored cannon and
+    /// nothing in production (the well says PLACE).</summary>
     public enum OzBadgeForce { None, Ready, Paused, Place, PlaceIdle, Idle }
 
-                 
-                                                                                                                                 
-                                                                                                                          
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                 
-                  
+    /// <summary>
+    /// The per-building side of the badge: what the Sim says (read only) and the animation clocks. Lives as long as the building
+    /// shows a badge (plus the 100 ms exit fade), whether or not it is on screen, so scrolling never replays an entrance.
+    /// Unit ready = the Sim's own UnitBuilt / CannonStored event for this building (ZWorld.Rules.cs BuildingCreateUnit: emitted exactly
+    /// when a unit leaves the door or a cannon is stored; nothing for a cannon discarded because the zone is full, a creation point
+    /// that failed, a STOP or a switch). The old BFinal heuristic is kept only as a fallback for a world without the event feed.
+    /// </summary>
     public sealed class OzBadgeState
     {
-                                                                                                                                  
-                                                        
+        /// <summary>View-only state override for the proof captures (None in play). ForceReadyT = seconds into the READY timeline
+        /// (negative = loop it in real time).</summary>
         public static OzBadgeForce Force = OzBadgeForce.None;
         public static float ForceReadyT = 0.15f;
         /// <summary>Unit ready from the Sim's events (true in the game); false = the BFinal heuristic (a world without events).</summary>
@@ -546,7 +559,7 @@ namespace OpenZ
 
         public bool Alive(float now) => Want || now - ExitAt < OzMotion.Dur(Exit, true);
 
-                                                                                                                                        
+        /// <summary>Does this producer show a badge: building, a stored cannon to place (own), or idle with the idle toggles.</summary>
         public static bool Wants(ZObject b, bool own)
         {
             if (b.Owner == Team.Neutral || b.Destroyed) return false;
@@ -593,8 +606,8 @@ namespace OpenZ
         static float Env(float t, float d) => d <= 0f ? (t >= 0f ? 1f : 0f) : Mathf.Clamp01(t / d);
         static float InOutCubic(float t) => t < 0.5f ? 4f * t * t * t : 1f - Mathf.Pow(-2f * t + 2f, 3f) * 0.5f;
 
-                                                                                                                                       
-                                                                                            
+        /// <summary>Build this frame's view (everything but the plate width, see Plate()). compact = the camera is high enough for the
+        /// compact form (enemy badges at the overview, OpenZUnitOverlay decides).</summary>
         public void Build(ZObject b, bool own, bool paused, bool compact, float now, float dt)
         {
             var v = new OzBadgeView();
@@ -636,7 +649,7 @@ namespace OpenZ
             int secs = producing ? Mathf.CeilToInt((float)System.Math.Max(0, b.ProductionTimeLeft)) : -1;
             if (secs != shownSecs) { shownSecs = secs; digits = secs >= 0 ? OzText.Tab(UnitInfo.Mmss(secs)) : ""; }
 
-                                                                         
+            // ---- base look: owner colours, the level, the owner stripe
             v.scale = 1f; v.alpha = 1f; v.cap = true; v.fillAlpha = 1f; v.digAlpha = 1f; v.digScale = 1f; v.wordScale = 1f; v.wordTrack = 0.06f; v.wipe = -1f;
             v.level = ZBuildLists.DisplayTech(b); v.levelCol = own ? 0 : 1;           // TECH I..VI = BuildLevel + 1, a fort TECH VII (task_electrobot_tech7)
             v.glowTint = OzUi.Go; v.notch = Color.clear; v.stripe = OzUi.Mark(team); v.flagAlpha = 1f;
@@ -655,9 +668,9 @@ namespace OpenZ
                 v.word = "PLACE"; v.wordCol = OzUi.Signal; v.wordAlpha = blink ? 0.38f : 1f; v.wordTrack = 0.08f;
             }
             else
-            {                                                                                                                         
+            {
                 if (paused)
-                {                                                                                                                                 
+                {   // the owner's 70-unit limit (zbuilding.cpp:77-83 GetBuildState): SIGNAL ring pulsing at 1 Hz, hazard in the unfilled channel,
                     // SIGNAL time (the window's curTime rule), the PAUSED flag blinking like the window's chip
                     v.fillKey = "signal"; v.fillAlpha = reduced ? 1f : 0.775f + 0.225f * Mathf.Cos(now * Mathf.PI * 2f);
                     v.hazard = Mathf.Clamp01(1f - prog); v.cap = false; v.tab = OzUi.Signal;

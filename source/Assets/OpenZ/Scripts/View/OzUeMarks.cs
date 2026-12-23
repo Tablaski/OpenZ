@@ -5,24 +5,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                        
-                                                                                                            
-                                                                                                                                    
-                                                                     
-                                                                                                                               
-                                                                                                                                        
-                                                           
-                                                                                                                                            
-                                                                       
-                                                                                                                                        
-                                                                                       
-                                                                                                                                         
-                                     
-                                                                                                                                      
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor, View/OzUnitEditor.cs): the editor's world marks on the field (DESIGN_SPEC E206, E208-E212), on
+    /// top of the game's own marks (selection brackets in the team colour, health bars, the hover chip, order lines and markers):
+    ///  E206 the dashed weapon range ring (6 / 5, 1 u) of the hovered unit (team ring 45 %) and of the picked one (75 %), its metres at
+    ///       the far top of the ring, a solid INK 30 % blast ring for explosive weapons (blast over 0.6 m);
+    ///  E208 from the picked unit a faint dashed line (3 / 4) with a small cross to every enemy in its range that an obstacle hides
+    ///       (the Sim's own line test, ZWorld.EngageBarrierBetween);
+    ///  E209 the picked units' names (the first one with "522 / 1081 HP" and, after a middle dot, the stats it runs: "CUSTOM";
+    ///       heroes in AMBER_HI), and with the Background option "Name labels on every unit" one name over every squad and vehicle; the
+    ///       hovered unit keeps the game's own hover chip;
+    ///  E210 every flag's dashed 1.2 m ring (#CFCDBF; hovered / picked INK 1.5 u); hovered / picked its words in two lines, "FLAG  neutral"
+    ///       over "Robots take it by touch" (View/OzUeMarks.Words.cs);
+    ///  E211 the obstacle's outline when hovered / picked, its 40 x 3 u bar when hit, hovered or picked; its words only when hovered or
+    ///       picked, "OBSTACLE  5405 / 10000 HP" over "Ctrl + right-click attacks it";
+    ///  E212 every empty vehicle / gun's dashed ring (4 / 3), its 30 x 3 u bar; hovered / picked "EMPTY LIGHT TANK  3378 / 3378 HP" over
+    ///       "A robot can climb in".
+    /// The lists of what stands on the field are refreshed 4 times a second (and when the field changes), the lines of sight 5 times.
+    /// </summary>
     [DefaultExecutionOrder(880)]
     internal sealed partial class OzUeMarks : MonoBehaviour
     {
@@ -56,9 +56,9 @@ namespace OpenZ
                 if (Gone(f)) continue;
                 bool on = f == hover || (kind == UeInspect.Flag && insp == f);
                 Vector3 p = Pos(game, f);
-                Color fr = f.Owner == Team.Neutral ? RingNeutral : OzUeUi.Ring(f.Owner);                                                                                    
+                Color fr = f.Owner == Team.Neutral ? RingNeutral : OzUeUi.Ring(f.Owner);                       // a taken flag's ring in its owner's ring colour (prototype)
                 OzUeDraw.Ring(p, 1.2f, on ? (Color)OzUi.Ink : OzUi.A(fr, 0.9f), 4f, 3f, on ? 1.5f : 1f); FlagRings++;
-                if (on || all)                                                                                                                                                                       
+                if (on || all)                                                                               // two lines while pointed at or picked; its name alone with "Name labels on every unit"
                 {
                     Words(p + Vector3.up * 3.2f, FlagText(f.Owner, false), on ? OzUePlan.FlagHint : null, f.Owner == Team.Neutral ? NeutralText : OzUeUi.TeamText(f.Owner), OzUePlan.FlagWordsUp);
                     if (on) { FlagWords = 2; LastFlagTop = FlagText(f.Owner, false); }
@@ -74,7 +74,7 @@ namespace OpenZ
                 Vector3 top = p + Vector3.up * OzUePlayground.ObstacleHeightM;
                 bool hit = o.Health < o.MaxHealth;
                 if (on || hit) OzUeDraw.HealthBar(top, OzUePlan.ObstacleBarUp, 40f, OzUePlan.ObstacleBarH, Frac(o), BarColour(Frac(o)));
-                if (on || all)                                                                                                                                                                                                            
+                if (on || all)                                                                               // the words only while pointed at or picked (a hit one shows its bar alone); its name alone with "Name labels on every unit"
                 {
                     Words(top, on ? Text(o, "OBSTACLE  ", "", true) : "OBSTACLE", on ? OzUePlan.ObstacleHint : null, NeutralText, OzUePlan.ObstacleWordsUp);
                     if (on) { ObstacleWords = 2; LastObstacleTop = Text(o, "OBSTACLE  ", "", true); }
@@ -88,7 +88,7 @@ namespace OpenZ
                 float r = SizeM(OzUePlayground.IdOf(o)) * 0.5f;                                              // the prototype's ground ring (Look.ground: SIZE / 2)
                 OzUeDraw.Ring(p, r, on ? (Color)OzUi.Ink : OzUi.A(RingNeutral, 0.9f), 4f, 3f, on ? 1.5f : 1.2f); EmptyRings++;
                 if (on || o.Health < o.MaxHealth) OzUeDraw.HealthBar(p + Vector3.up * TopOf(o), 8f, 30f, 3f, Frac(o), BarColour(Frac(o)));
-                if (on || all)                                                                                                                                                                       
+                if (on || all)                                                                               // two lines while pointed at or picked; its name alone with "Name labels on every unit"
                 {
                     string name = EmptyName(OzUePlayground.IdOf(o));
                     Words(p + Vector3.up * TopOf(o), on ? Text(o, name + "  ", "", true) : name, on ? OzUePlan.EmptyHint : null, NeutralText, OzUePlan.EmptyWordsUp);
@@ -127,7 +127,7 @@ namespace OpenZ
         {
             string id = OzUePlayground.IdOf(u);
             string name = OzUePlayground.FullName(id);
-            string text = hp ? Text(u, name + "  ", OzUeSets.LabelTag(id), false) : name;                                                                                           
+            string text = hp ? Text(u, name + "  ", OzUeSets.LabelTag(id), false) : name;                   // the picked one: its HP and the stats it runs (View/OzUeSets.Reset.cs)
             if (hp) LastUnitLabel = text;
             Color c = id == OzUePlayground.Heroes ? (Color)OzUi.AmberHi : OzUeUi.TeamText(u.Owner);
             OzUeDraw.Label(Pos(game, u) + Vector3.up * TopOf(u), text, c, 12f, 22f);                        // above the game's own bar and hover chip
@@ -189,7 +189,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                             
+        /// <summary>"hp / max HP" text, rebuilt only when the numbers or the owner changed (no strings per frame).</summary>
         string Text(ZObject o, string head, string tail, bool hp)
         {
             int h = Mathf.Max(0, o.Health), m = o.MaxHealth;
@@ -246,7 +246,7 @@ namespace OpenZ
             return 1.6f;
         }
 
-                                                                  
+        /// <summary>"EMPTY LIGHT TANK" (cached per id).</summary>
         static string EmptyName(string id)
         {
             if (id == null) return "EMPTY";
@@ -255,7 +255,7 @@ namespace OpenZ
         }
         static readonly Dictionary<string, string> emptyNames = new Dictionary<string, string>();
 
-                                                                                                       
+        /// <summary>"15 m", "16.5 m" (cached per tenth of a metre: no new string per frame).</summary>
         internal static string Metres(float m)
         {
             int k = Mathf.RoundToInt(m * 10f);
@@ -264,7 +264,7 @@ namespace OpenZ
         }
         static readonly Dictionary<int, string> metres = new Dictionary<int, string>();
 
-                                                                                                                                       
+        /// <summary>"FLAG  neutral" / "FLAG  red  -  robots take it by touch", the team word as the player sees it (cached).</summary>
         static string FlagText(Team owner, bool on)
         {
             var key = (owner, on, TeamColors.Swap);

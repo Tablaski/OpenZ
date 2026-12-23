@@ -21,7 +21,7 @@ namespace OpenZ.EditorTools
     ///    settings as the Windows release build, for this build only (restored afterwards);
     ///  * needs the editor's Linux build module (Linux Build Support, IL2CPP); this file only names the core build target, so it
     ///    also compiles in an editor without that module (the menu items then say the module is missing);
-    ///  * output: release\OpenZ_&lt;tag&gt;_linux_EXPERIMENTAL\OpenZ.x86_64 (+ OpenZ_Data, UnityPlayer.so), and NEXT to that folder
+    ///  * output: builds\experimental\OpenZ_&lt;tag&gt;_linux_EXPERIMENTAL\OpenZ.x86_64 (+ OpenZ_Data, UnityPlayer.so), and NEXT to that folder
     ///    the build record OpenZ_&lt;tag&gt;_linux_EXPERIMENTAL_BUILD_INFO.txt. The header of the built program is read back: it must
     ///    be a 64-bit x86-64 ELF file, else the build counts as not usable;
     ///  * 1.3 item 31 (GitHub issue 2): the graphics list Vulkan first, OpenGL Core second, for this build only (restored afterwards).
@@ -41,7 +41,7 @@ namespace OpenZ.EditorTools
         const string ProgramName = "OpenZ.x86_64";
         static readonly string[] RequiredScenes = { "Intro", "MainMenu", "L01_VirginSoldiers", "L02_Desert", "L03_DeathValley", "L04_DesertIslands", "L05_Volcanic", "L06_Volcanic", "L07_Volcanic", "L08_Volcanic", "L09_Arctic", "L10_TheWall", "L11_Arctic", "L12_Arctic", "L13_Jungle", "L14_Jungle", "L15_Jungle", "L16_Jungle", "L17_CarPark", "L18_BridgeGame", "L19_Mayhem", "L20_Z" };
 
-        static string JobRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "../../../.."));
+        static string JobRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "../.."));
         static bool ModuleSeen => BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, BuildTarget.StandaloneLinux64);
 
         [MenuItem("OpenZ/Linux experimental/1 Switch the editor to Linux", false, 70)]
@@ -114,7 +114,7 @@ namespace OpenZ.EditorTools
             UnityEditor.SceneManagement.EditorSceneManager.SaveOpenScenes(); AssetDatabase.SaveAssets();
             DateTime now = DateTime.Now;
             string tag = OzVersion.Tag(now);
-            string relRoot = Path.Combine(JobRoot, "release");
+            string relRoot = Path.Combine(JobRoot, "builds", "experimental");
             string dir = Path.Combine(relRoot, "OpenZ_" + tag + FolderSuffix);
             string record = dir + "_BUILD_INFO.txt";
             Directory.CreateDirectory(relRoot);
@@ -127,14 +127,13 @@ namespace OpenZ.EditorTools
             }
             Directory.CreateDirectory(dir);
 
-            // ---- the player settings the Windows release build sets (the same values; they stay as that build leaves them)
-            PlayerPrefs.SetInt("oz_testmode", 0); PlayerPrefs.SetInt("oz_gate", 0); PlayerPrefs.Save();
             Debug.Log("[OpenZ Linux] " + OpenZBuild.IncludeRuntimeShaders());
-            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow; PlayerSettings.defaultIsNativeResolution = true; PlayerSettings.allowFullscreenSwitch = true;
-            PlayerSettings.defaultScreenWidth = 1920; PlayerSettings.defaultScreenHeight = 1080;
-            PlayerSettings.resizableWindow = true; PlayerSettings.runInBackground = true;
 
-            // ---- release settings, for this build only (restored in finally)
+            var oldFullScreenMode = PlayerSettings.fullScreenMode;
+            bool oldDefaultResolution = PlayerSettings.defaultIsNativeResolution;
+            bool oldFullscreenSwitch = PlayerSettings.allowFullscreenSwitch;
+            int oldWidth = PlayerSettings.defaultScreenWidth, oldHeight = PlayerSettings.defaultScreenHeight;
+            bool oldResizable = PlayerSettings.resizableWindow, oldBackground = PlayerSettings.runInBackground;
             string oldCompany = PlayerSettings.companyName, oldVersion = PlayerSettings.bundleVersion;
             bool oldAutoApi = PlayerSettings.GetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64);          // item 31
             var oldApis = PlayerSettings.GetGraphicsAPIs(BuildTarget.StandaloneLinux64);
@@ -156,15 +155,15 @@ namespace OpenZ.EditorTools
             BuildReport rep;
             try
             {
-                PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.IL2CPP);
-                PlayerSettings.SetIl2CppCompilerConfiguration(target, Il2CppCompilerConfiguration.Release);
-                PlayerSettings.SetManagedStrippingLevel(target, ManagedStrippingLevel.Minimal);
-                if (PlayerSettings.GetScriptingBackend(target) != ScriptingImplementation.IL2CPP ||
-                    PlayerSettings.GetIl2CppCompilerConfiguration(target) != Il2CppCompilerConfiguration.Release ||
-                    PlayerSettings.GetManagedStrippingLevel(target) != ManagedStrippingLevel.Minimal)
-                    throw new InvalidOperationException("Linux IL2CPP Release settings did not activate.");
+                PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+                PlayerSettings.defaultIsNativeResolution = true;
+                PlayerSettings.allowFullscreenSwitch = true;
+                PlayerSettings.defaultScreenWidth = 1920;
+                PlayerSettings.defaultScreenHeight = 1080;
+                PlayerSettings.resizableWindow = true;
+                PlayerSettings.runInBackground = true;
                 PlayerSettings.companyName = OpenZReleaseBuild.ReleaseCompany;
-                PlayerSettings.bundleVersion = tag;
+                PlayerSettings.bundleVersion = OzForkVersion.Number;
                 PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);                // item 31: Vulkan first, OpenGL Core as the fallback
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, new[] { GraphicsDeviceType.Vulkan, GraphicsDeviceType.OpenGLCore });
                 OpenZReleaseBuild.Building = true;         // the Windows build's own filter then leaves the editor bridge assembly out here too
@@ -174,9 +173,13 @@ namespace OpenZ.EditorTools
             finally
             {
                 OpenZReleaseBuild.Building = false;
-                PlayerSettings.SetScriptingBackend(target, oldBackend);
-                PlayerSettings.SetIl2CppCompilerConfiguration(target, oldConfig);
-                PlayerSettings.SetManagedStrippingLevel(target, oldStrip);
+                PlayerSettings.fullScreenMode = oldFullScreenMode;
+                PlayerSettings.defaultIsNativeResolution = oldDefaultResolution;
+                PlayerSettings.allowFullscreenSwitch = oldFullscreenSwitch;
+                PlayerSettings.defaultScreenWidth = oldWidth;
+                PlayerSettings.defaultScreenHeight = oldHeight;
+                PlayerSettings.resizableWindow = oldResizable;
+                PlayerSettings.runInBackground = oldBackground;
                 PlayerSettings.companyName = oldCompany;
                 PlayerSettings.bundleVersion = oldVersion;
                 PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64, oldApis);                        // item 31: as it was
@@ -221,7 +224,7 @@ namespace OpenZ.EditorTools
             info.AppendLine("usable: " + (usable ? "yes" : "NO"));
             info.AppendLine($"time: {now:yyyy-MM-dd HH:mm}  duration: {s.totalTime}");
             info.AppendLine($"errors: {s.totalErrors}, warnings: {s.totalWarnings}");
-            info.AppendLine($"options: {s.options} (non-development), define {OpenZReleaseBuild.Define}, company {OpenZReleaseBuild.ReleaseCompany}, bundleVersion {tag} (restored to '{oldCompany}' / '{oldVersion}')");
+            info.AppendLine($"options: {s.options} (non-development), define {OpenZReleaseBuild.Define}, company {OpenZReleaseBuild.ReleaseCompany}, bundleVersion {OzForkVersion.Number} (restored to '{oldCompany}' / '{oldVersion}')");
             info.AppendLine("scenes: " + string.Join(", ", scenes.Select(Path.GetFileNameWithoutExtension)));
             info.AppendLine($"target: {s.platform}");
             info.AppendLine("program header: " + elf);

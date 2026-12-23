@@ -2,19 +2,19 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                           
-                                                                                                 
-                                                                                                                                             
-                                                                
-                                                                                                                                              
-                                                                                                       
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                              
-                                                                                                                                       
-                                                                                                                                              
-                  
+
+
+    /// <summary>
+    /// (View/BoardingView.ExitWalk.cs) and the headless trace of the kit use the very same rule.
+    ///  * <see cref="OldSpeedMul"/>: the rule before K441 (BoardingView.StepGhost): once its robot fired, was shot at or moved, whatever was
+    ///    left of the walk played in catchUp (0.2 s): the jump.
+    ///  * <see cref="LastStep"/>: the last stretch, the walk on to the robot: the step that arrives on time, never faster than the chase pace
+    ///    (a robot that moved meanwhile is followed; the walk then ends a little later, on the robot).
+    ///  * <see cref="FaceBlend"/>: how much of its robot's facing the figure has taken near the end (smooth, 1 at the hand-over).
+    ///  * <see cref="LegSec"/>: one leg of the shuttle's walk from the ramp foot to the robot, timed at rule DV132's own pace
+    ///    (ZWorld.ExitWalkMps, the last leg at least ZWorld.ExitWalkMinSec), when the view plans that walk again on the ship as drawn;
+    ///  * <see cref="DueSpeedMul"/>: the speed factor that keeps a walk inside rule DV132's out moment (evenly faster, never slower, capped).
+    /// </summary>
     public static class OzExitWalkPace
     {
         /// <summary>The figure is on its robot (m, flat).</summary>

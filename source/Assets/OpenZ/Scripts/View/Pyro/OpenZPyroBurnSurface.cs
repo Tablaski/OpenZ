@@ -3,25 +3,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                        
-                                                                                                                                   
-                                                                                                                                  
-                                                                                         
-                            
-                                                                                                                                     
-                                                                                                                                 
-                               
-                                                                                                                                  
-                                                                                                                            
-                                                                                                                           
-               
-                                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                                  
-                  
+
+
+
+    /// <summary>
+    /// The burn-surface sampler of our earlier projects caches 96 real mesh triangles per model and anchors each lick
+    /// to the bone with the largest skin weight. OpenZ's unit meshes are imported without Read/Write (their vertices do not exist
+    /// on the CPU in a player build), so the same idea is done without reading vertices:
+    /// <list type="bullet">
+    /// <item>robots (skinned): the body bones (hips, spine, neck, head, arms, legs; fingers / toes / ends skipped, the trunk counted
+    /// twice) with a point on a small sphere around the bone, pushed out from the body's axis = an outward face normal; the lick
+    /// rides that bone;</item>
+    /// <item>vehicles, cannons, buildings, props (rigid): the model's box in its own space (union of its renderers), a point on a
+    /// face that is not the bottom; buildings keep up to four burn spots where the stream really hit (the lick stays within
+    /// 1.2 m of one, on that face) so a big building burns where it was hit, not all over; the lick rides the root.</item>
+    /// </list>
+    /// <para>critic round 2, things the stream touches: level decor meshes ARE readable (L02 / L17_environment.fbx isReadable 1, not
+    /// meshes weighted by their box surface area, a triangle centroid on a face the camera sees. A small prop (half size &lt;= 1.6 m)
+    /// </para>
+    /// </summary>
     public sealed class OpenZPyroBurnSurface
     {
         public Transform Root { get; private set; }
@@ -47,7 +47,7 @@ namespace OpenZ
         {
             if (!go) return null;
             var s = new OpenZPyroBurnSurface { Root = go.transform, Structure = structure };
-                                                                                                                                
+            // (BS01_Type_*.fbx: KitBone_Head / Hips / UpperChest / legs = 5 bones) are skinned too and could come first in the
             // (BS01_Type_*.fbx: KitBone_Head / Hips / UpperChest / legs = 5 bones) are skinned too and could come first in the
             // hierarchy, which would put every lick on 5 kit bones (no arms, a kit-sized body)
             SkinnedMeshRenderer smr = null; int most = 4;
@@ -88,13 +88,13 @@ namespace OpenZ
                 {
                     if (!r || !r.enabled || !r.gameObject.activeInHierarchy || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer || r is SpriteRenderer || r is BillboardRenderer) continue;
                     if (filter && NotBody(r)) continue;                                          // The shooter project's burn-surface-points.js: no muzzle / flame / helper / transparent parts (unless nothing else is left)
-                                                                                                                                           
+
                     // 45 degrees is ~1.4x too wide, and re-boxing its corners in the root's space doubled that again: licks floated up
                     // to a metre off the side of a vehicle that was not axis-aligned. Skinned parts keep the world AABB (their local
                     // bounds are in root-bone space).
                     Bounds lb; Matrix4x4 m;
-                                                                                                                               
-                                                                                 
+                    // critic round 2: a statically batched renderer (level decor) draws a combined world-space mesh; its local
+                    // bounds are not trustworthy there, its world AABB always is
                     if (r is SkinnedMeshRenderer || r.isPartOfStaticBatch) { lb = r.bounds; m = inv; loose = true; }
                     else { lb = r.localBounds; m = inv * r.localToWorldMatrix; }
                     for (int i = 0; i < 8; i++)
@@ -183,8 +183,8 @@ namespace OpenZ
             return !opaque;
         }
 
-                                                                                                                                      
-                                                               
+        /// <summary>A building / prop hit at world point `w`: remember the face spot (max 4, oldest replaced; a hit within 1.2 m of a
+        /// spot refreshes it). Only for rigid boxes.</summary>
         public void AddSpot(Vector3 w, float until)
         {
             if (Skinned || !Root) return;
@@ -198,8 +198,8 @@ namespace OpenZ
 
         public int SpotCount(float now) { int n = 0; foreach (var s in spots) if (s.until > now) n++; return n; }
 
-                                                                                                                                  
-                                                                                          
+        /// <summary>The freshest live burn spot of a building / prop (world point on its face and the face's outward normal): its
+        /// light, smoke and sound sit there, not in the middle of the building.</summary>
         public bool LatestSpot(float now, out Vector3 world, out Vector3 normal)
         {
             world = normal = Vector3.zero;
@@ -245,7 +245,7 @@ namespace OpenZ
             point = normal = Vector3.zero; anchor = null;
             if (!Root || !Root.gameObject.activeInHierarchy) return false;
             if (tris.Count > 0)
-            {                                                                                                                  
+            {
                 if (SampleTris(camPos, ground, now, out point, out normal, out anchor)) return true;
                 if (Whole) return false;                                                                 // The shooter project: no contact this time
             }
@@ -272,10 +272,10 @@ namespace OpenZ
                         int pick = Random.Range(0, live), q = -1; bool found = false;
                         foreach (var s in spots) { if (s.until <= now) continue; if (++q == pick) { lp = s.p; ln = s.n; found = true; break; } }
                         if (!found) continue;
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                                  
-                                                                  
+                        // critic round 2 (seen in the touch previews): the stream usually touches the face turned TO the Pyro, which is
+                        // often turned AWAY from the camera, and every lick there failed the view test: the thing burned invisibly.
+                        // only ever sit on faces the viewer sees)
+
                         var viewL = Root.InverseTransformDirection(camPos - Root.TransformPoint(lp));
                         if (viewL.sqrMagnitude > 1e-6f && Vector3.Dot(ln, viewL.normalized) < 0.08f && !WrapFace(viewL.normalized, ref lp, ref ln)) continue;
                         var t1 = Vector3.Cross(ln, Mathf.Abs(ln.y) > 0.9f ? Vector3.right : Vector3.up).normalized; var t2 = Vector3.Cross(ln, t1);

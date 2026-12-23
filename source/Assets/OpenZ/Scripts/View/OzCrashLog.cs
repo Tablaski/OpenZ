@@ -5,15 +5,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                               
-                                                                                                                               
-                                                                                                                              
-                                                                                                                                 
-                                                                                                                             
-                                                                                                                                
-                                                                                                                              
-                  
+    /// <summary>
+    /// Keeps the log of every session that ended in a crash or a forced close, so the cause can be read later.
+    /// Unity writes Player.log (this session) and Player-prev.log (the session before) and overwrites both at each start, so a
+    /// crash log is gone after two more starts. At each start this checks a marker file that is made at the start and removed
+    /// on a normal quit: if it is still there, the last session did not end normally, and its log (Player-prev.log) is copied to
+    /// CrashLogs/crash_DATE_TIME.log next to Player.log, together with the crash dump Unity made for it (when there is one).
+    /// The marker holds the process id of its game, so a second copy of the game started next to a running one leaves it alone.
+    /// The newest <see cref="Keep"/> crashes stay. Builds only (the editor keeps its own log); nothing is ever sent anywhere.
+    /// </summary>
     public static class OzCrashLog
     {
         public const int Keep = 10;

@@ -3,13 +3,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                     
-                  
+
+    /// <summary>
+    /// event played as a HELD voice: it starts at the clip's start, silent, its level is the event's own x the gain the caller sets each
+    /// frame (<see cref="HeldGain"/>), and it ends when the caller lets it go (<see cref="HeldStop"/>) or the clip is over. It uses the
+    /// loop voices' own fade (the crane's construction loop fades the same way), with the one-shot's screen rule (off screen = not played,
+    /// just off screen = 9 dB down, AudioDirector.Play). Logged in OzSoundLog like every loop start.
+    /// </summary>
     public partial class AudioDirector
     {
         /// <summary>Starts event `id` as the held voice `key` at `pos`. False = not played (no event, no clip, off screen).</summary>

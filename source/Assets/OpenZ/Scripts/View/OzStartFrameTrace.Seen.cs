@@ -1,4 +1,4 @@
-                                                                                                           
+// OpenZ (GPL-3.0)
 // Row 0 of a trace is the level's first frame: its picture is the first one shown. Row 1's frame length holds the loading itself (the
 // first frame after a level loads is counted from the loading screen's last frame) and the first frame's own work: none of it is seen
 // as a frame of the game. From row 2 on the rows are the frames after it (row 2 also holds the wait for the graphics card to show the

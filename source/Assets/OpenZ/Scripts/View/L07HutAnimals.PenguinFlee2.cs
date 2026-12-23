@@ -1,52 +1,52 @@
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                  
+// OpenZ (GPL-3.0)
+// View only: no
+// rule reads this file; level 7's hut animals never pass here (every hook asks PenCalmHere = Kind.Penguin first).
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                  
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                
-                                                                                                                                             
-                                                                                                                                           
-                                                                              
-                                                                     
-                                                                                                                                    
-                                                                                                                        
-                                                                                                                                           
-                                                                                                                
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                             
-                                                                                                                                         
-                                                                                          
-                                                                                                                                         
-                                                                       
-                                                                                                                                              
-                                                                                                                  
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                           
-                            
-                  
+    /// <summary>
+    /// Why the calm penguins (PenguinCalm + PenguinSimple) stood and ignored units, read in the code of exe 202h:
+    ///   1 A STOPPED UNIT WAS NO THREAT. RefreshUnits files a robot or vehicle that is not moving under "obs" only; ThreatNear reads moving
+    ///     units only. Worse, Walk refuses every point within 1.8 m of such a unit, so a penguin that a robot stopped beside could not take
+    ///     a single step (every way out started inside the 1.8 m): it stood there for as long as the robot did.
+    ///   2 THE WAY OUT ON A SHORE. StartRun tried 7 lines of 7 m within 90 deg of straight-away; at a shore with the unit coming from inland
+    ///     every one of them ends in the water (Walk / PenCalmDry), so it stood IDLE, and the Idle state is alerted again on the very next
+    ///     frame: look 0.8-1.4 s, fail, look again, for ever, without a step.
+    /// Cure (switch <see cref="PenFlee2"/>; off = exe 202h exactly):
+    ///   - any robot or vehicle of any side counts: moving within the old radii (fleeRobot 7 m / fleeVehicle 12 m), STANDING within
+    ///     <see cref="PenFlee2StillRobot"/> / <see cref="PenFlee2StillVehicle"/> (guns, as before, are only obstacles);
+    ///   - a penguin inside 1.8 m of a standing unit may step AWAY from it (never closer), and a calm penguin's wander or push-apart never
+    ///     leads it deeper into a standing unit's flee circle (so it does not walk straight back after a flee);
+    ///   - the way out is searched round the full circle: 0, +-30, +-60, +-90, +-120, +-150, 180 deg off straight-away, each at 5, 3.5 and
+    ///     2 m; first only on its own ground (within its colony's / igloo's roam), then as far as Walk allows (roam + 6 m). A way counts when
+    ///     it is dry and walkable all along (Walk), ends at least 1 m (0.4 x its length for short ones) farther from the nearest robot /
+    ///     vehicle / threat than the penguin stands now, never passes closer to a unit than the penguin is (and never within 1.5 m), and its
+    ///     end is free of other penguins (PenSepGoalFree, as every calm goal). Of the ways that count, the one whose end is farthest from the
+    ///     units plus PenFlee2OpenK (0.5 m) for each of 8 ways onward that stay walkable for 2.5 m wins (no dead end against the water);
+    ///     straight-away wins a tie. (Offline: first-found took the birds into the shore corner where the units then trapped them.)
+    ///   - no way at all: it stays alert (looking, no turn, no new call) 1.5-2.5 s and tries again from where the units are THEN (calm again
+    ///     when none is near any more), instead of the idle that was alerted again on the next frame. The look take is not restarted (it
+    ///     holds its last frame), so a cornered penguin does not snap its head every 2 s;
+    ///   - a hidden igloo penguin stays inside while a robot / vehicle stands by its door (standing radius + 2 m), so a parked unit does
+    ///     not start an out / alert / run home / out loop at the door.
+    /// KEPT as they are: the calm alert (looks 0.8-1.4 s, does not turn to the threat), turn on the spot then walk (PenFaceK), the walk pace,
+    /// PenSpacing (goal free, step stop, push-apart), the calm idle after a step away, igloo penguins going home.
+    /// Counters for the Unity lane (<see cref="PenFlee2Status"/>, also one log line a minute of game time on level 10) run with the switch
+    /// on or off, so the two can be compared: overlaps (pairs of penguins closer than 0.45 m, sampled every 0.5 s), turn-backs (a new walk
+    /// within 3 s of the last one that heads more than 120 deg the other way), stuck (a walk that moves under 0.1 m in 2 s), skates (a
+    /// moving frame with the body more than 60 deg off its way), ignores (a penguin standing within 3 m of a robot / vehicle for more than
+    /// 1.5 s at a stretch).
+    /// </summary>
     public sealed partial class L07HutAnimals
     {
         public static bool PenFlee2 = true;
         /// <summary>Alert radius (m) of a STANDING robot / vehicle. Not const, so the lane can try other values in Play (the moving radii are 7 / 12 m).</summary>
         public static float PenFlee2StillRobot = 4f, PenFlee2StillVehicle = 6f;
         public const float PenFlee2Pass = 1.5f;
-                                                                                                                                                        
-                                                                                                
+        /// <summary>Proof: ways out taken, of them wider than 90 deg off straight-away, of them off the penguin's own ground; searches that found none;
+        /// igloo penguins kept inside because a robot / vehicle stands by their door.</summary>
         public static int PenFlee2Runs, PenFlee2Wide, PenFlee2Out, PenFlee2Fails, PenFlee2HeldIn;
         static readonly float[] PenFlee2Len = { 5f, 3.5f, 2f };
         bool[] penFleeRetry;
@@ -70,8 +70,8 @@ namespace OpenZ
         /// <summary>Step: the nearest unit that alerts a calm penguin: moving within 7 / 12 m (ThreatNear), standing within 4 / 6 m.</summary>
         bool PenFlee2Near(Animal a, out Vector3 at)
         {
-                                                                                                                                           
-                                                                                                                                         
+            // a fresh alert test (Walk / Look / Idle, never the retry Alert): a retry left over from an Alert the penguin left another way
+            // (igloo bird sent home, proof calls) must not turn the next alert (a blast or shot) into a unit re-check that calms it down
             if (penFleeRetry != null && a.idx < penFleeRetry.Length) penFleeRetry[a.idx] = false;
             bool hit = ThreatNear(a.pos, out at);
             float best = hit ? Flat(at, a.pos) : float.MaxValue;
@@ -135,7 +135,7 @@ namespace OpenZ
         {
             if (penFleeRetry == null || penFleeRetry.Length != all.Count) penFleeRetry = new bool[all.Count];
             if (penFleeRetry[a.idx])
-            {                                                                                                                              
+            {   // a try again after "none found": the units have moved on; flee the nearest one now, or calm down if none is near any more
                 penFleeRetry[a.idx] = false;
                 if (!PenFlee2Near(a, out var th)) { PenCalmIdle(a, false); return; }
                 a.threat = th;
@@ -169,9 +169,9 @@ namespace OpenZ
                 if (pass == 1) PenFlee2Out++;
                 return;
             }
-            PenFlee2Fails++; penFleeRetry[a.idx] = true;                                                        
-                                                                                                                                      
-                                                                                                                                   
+            PenFlee2Fails++; penFleeRetry[a.idx] = true;   // stays looking (no turn, no call), then tries again
+            // already looking: keep the look take running (it plays once and holds its last frame), only the wait starts again; a new
+            // Set would put the take back to its first frame with a 0.18 s blend every 1.5-2.5 s (a head snap: his B2 "no jitter")
             if (a.st == St.Alert) { a.t = 0f; a.dur = Rf(a.rng, 1.5f, 2.5f); }
             else Set(a, St.Alert, Rf(a.rng, 1.5f, 2.5f));
         }

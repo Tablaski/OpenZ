@@ -1,26 +1,26 @@
-                                                                                                                                             
-                                                                                                                                             
-                                                                
-                                                                                    
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                          
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                           
-                                     
-                                                                                                     
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                               
-                                                              
-                                                                                                                                    
-                                                                                                 
+// OpenZ (GPL-3.0)
+// View only: it reads the level and writes two looks, never
+// the rules (nothing under Scripts/Sim reads or is read by it).
+//  Why level 10 showed no ripple although the same systems run there as on level 2:
+//  - ROBOTS. OpenZWading feeds every wading robot to OzWadeRipples (the soft collar, the small ripples, the footfall ripples and the faint V
+//    wake of every level), drawn in render queue 3004 (OzWadeWake.Mat). On level 10 a robot in open water is a cold swimmer: OzColdSwimView
+//    draws its ice crust round it (radius 0.45 .. 1.05 m, up to 55 % opaque, pale ice) in queue Transparent+5 = 3005, i.e. OVER the ripples,
+//    and the ripples reach at most about 0.65 m from the robot's middle: all of them lay under the crust.
+//  - EVERYTHING ELSE (the Bizon's wake stamps, the laps and blast stamps, the ripples the water shader draws round wading robots and dipping
+//    hulls) is the water's own SLOPE. On level 2 that slope shows because the clear river bends the bed seen through it (refraction) and its
+//    caustics; level 10's open water is drawn opaque from the line outward (OpenZWaterV4.shader, the l10 shore branch: A = 1), so nothing is
+//    seen through it and the slope only moves a small sky reflection (~2 %) and a little of the sun's light on the water: the ripples were
+//    there and could hardly be seen.
+//  What this kit does on level 10 only (every other level: nothing runs, the shader global stays 0):
+//  - the robots' ripple mesh gets its own copy of the wake material one queue after the crust (RobotQueue 3006), a little stronger
+//    (AlphaGain 1.2), a little brighter at night (NightLight 0.45 instead of 0.32) and its tint a share toward the dark water's own mid
+//    colour (TintToWater 0.45; check round): the same collar, ripples, footfall rings and V wake, the same rhythm, sized by the robot as
+//    everywhere; over the crust they read as darker wet ripples, over the open water as soft light ones (about level 2's strength);
+//  - the water shader shades the slope of the things in the water on level 10's open water (global _OzL10RippleShade): a crest turned away
+//    from the eye a little lighter, one turned toward it a little darker, in the water's own colour (no line, no ring outline); the lake's own
+//    small waves are not in it; never on the ice or the land.
+// Switch: OzL10WadeWake.On (default true; false = exactly as before, also live). Numbers below are public static (look hook 'set').
+// WRITTEN BY READING ONLY: not compiled, never run in the engine. Remove this line once it runs.
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -42,8 +42,8 @@ namespace OpenZ
         /// the cold crust. The tint goes this share toward the water's own mid colour (the small ripples and the V wake; the foam collar half
         /// of it): over the crust they read as darker wet ripples, on the open water about as soft as on level 2. 0 = the tint as everywhere. Live.</summary>
         public static float TintToWater = 0.45f;
-                                                                                                                                                   
-                                                                                                                                                  
+        /// <summary>The water's mid colour the tint goes toward: read once at the level start from level 10's water material (a WAT_ renderer with
+        /// the level 10 ice keyword); else this fallback (M_L10_IceWater's _MidColor on 6 Dec 2026). WaterRead = found on the material.</summary>
         public static Color WaterMid = new Color(0.137f, 0.271f, 0.380f, 1f);
         public static bool WaterRead;
 
@@ -74,11 +74,17 @@ namespace OpenZ
             SceneManager.sceneLoaded -= Loaded; SceneManager.sceneLoaded += Loaded;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void FirstScene()
+        {
+            if (!Level10) Loaded(SceneManager.GetActiveScene(), LoadSceneMode.Single);
+        }
+
         static void Loaded(Scene scene, LoadSceneMode mode)
         {
             if (mode != LoadSceneMode.Single) return;                                       // an additive part keeps the level's state
             var g = ZGame.I;
-            Level10 = g && g.gameObject.scene == scene && OzWinter.Is(g.level);             // the menu, a level without a game, any other level: off
+            Level10 = OzWinter.View(g) && g.gameObject.scene == scene;
             Apply();
             if (!Level10) return;
             if (!g.GetComponent<OzL10WadeWakeKeeper>()) g.gameObject.AddComponent<OzL10WadeWakeKeeper>();

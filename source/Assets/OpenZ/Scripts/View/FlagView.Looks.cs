@@ -5,39 +5,37 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                  
-                                                                                                     
-                            
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                           
-                                                                                                                             
-                                                                                                                                     
-                                                                          
-               
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                    
-                                                                                   
-                  
+
+
+    /// <summary>
+    /// Zone flags only (a fort's flag is never captured: unchanged).
+    /// <list type="bullet">
+    /// <item>Neutral, by day: the rings they have today (OzNeutralFlagWaves, and FlagBeacons where it runs), unchanged. At night (idea
+    /// 06): a pool of light, a soft round spot of cool light (3 m) round the pole that slowly breathes, drawn the way the street lamps'
+    /// pools are (OpenZ/FlagNightPool: the ground, kerbs and the robots at the flag are lit; no real light), and the grey cloth lit by it.</item>
+    /// <item>Owned (red or blue), at night (idea 05): the brass ball on the pole's top is a lamp that blinks in the team's colour like a
+    /// radio mast's warning light (a flash every 1.6 s, each flag in its own phase, a soft halo round it) and the cloth glows softly from
+    /// inside (OpenZ/FlagCloth, OpenZ/FlagMarks). By day: rings only on the human player's ENEMY flags, the capture beacon's look (a
+    /// breathing ring and a wave every 3.2 s) in the owner's colour, subtle (OpenZ/FlagMarks); the player's own flags get nothing.
+    /// Bot vs bot (both sides CPU, the demo: no human side): every owned flag gets its team's day ring, red and blue alike.</item>
+    /// <item>Day and night follow the clock: the flags' night (NightOf: up with the street lamps at dusk, down at dawn, smooth; NIGHT
+    /// &amp; RAIN off keeps the day clock = always the day look) goes to the shaders as one global (_OZFlagLook); every night look is
+    /// x night and every day ring x (1 - night): no pop at dusk or dawn. The neutral rings fade the same way (FlagBeacons,
+    /// OzNeutralFlagWaves read <see cref="NightLook"/>), and the beacon leaves the enemy's flags to their team rings.</item>
+    /// <item>Captures: the looks follow the cloth: they go out while the old cloth drops (0.3 s), the new owner's come in as the new
+    /// cloth rises (0.8 s); a colour never changes while it shows.</item>
+    /// </list>
+    /// Cost: one mesh for every flag's rings and halos (1 draw, off when nothing shows), one for the pools (2 draws, night only); the
+    /// lamp and the glow inside the flags' own material (each zone flag has its own small copy of the pole mesh: the lamp's colour and
+    /// phase live in it, the SRP Batcher keeps batching). No real lights, no per-frame allocations; meshes are written only while a
+    /// look fades and when a ring is draped again (one flag every 1.5 s: craters).
+    /// </summary>
     public partial class FlagView
     {
         [Header("Night and day looks - owner item 5b")]
         [Tooltip("Neutral flag at night: radius of its pool of light (m)")] public float poolRadius = 3f;
-        [Tooltip("Pool of light: the ground x (1 + gain) at its middle")] public float poolGain = 0.55f;                                                                             
-        [Tooltip("Red / blue flag at night: its glow on the ground, in the team's light colour (x the pool's strength)")] public float teamGlow = 0.8f;                                                                                       
+        [Tooltip("Pool of light: the ground x (1 + gain) at its middle")] public float poolGain = 0.55f;
+        [Tooltip("Red / blue flag at night: its glow on the ground, in the team's light colour (x the pool's strength)")] public float teamGlow = 0.8f;
         [Tooltip("Pool of light colour (sRGB): cool white")] public Color poolColor = new Color(0.80f, 0.88f, 1f, 1f);
         [Tooltip("Owned flag at night: HDR gain of the lamp on the pole's top")] public float lampGain = 7f;
         [Tooltip("The lamp's halo: gain and half size (m)")] public float haloGain = 2f, haloSize = 0.5f;
@@ -85,8 +83,8 @@ namespace OpenZ
         Vector3[] mkV, pv; Color32[] mkC, pc; Vector4[] mk1, p0;
         bool marksDirtyV, marksDirtyC, poolsDirtyV, poolsDirtyC;
 
-                                                                                                                                      
-                                                                          
+        /// <summary>Whose flags are "ours" for the day rings: the human player's team. Bot vs bot (both sides CPU) has no human side:
+        /// Neutral = every owned flag gets its team's day ring.</summary>
         Team Viewer => !game ? Team.Red : game.blueBot && game.redBot ? Team.Neutral : game.player;
 
         // ================================================================== build (FlagView.Start, after the flags)
@@ -103,7 +101,7 @@ namespace OpenZ
             {
                 if (f.fort) continue;
                 var L = new Look { f = f, foot = f.root.position, ballVerts = ballVerts };
-                L.ball = L.foot + Vector3.up * ballY; L.footY = L.foot.y;
+                L.ball = f.root.TransformPoint(Vector3.up * ballY); L.footY = L.foot.y;
                 var mf = f.poleR ? f.poleR.GetComponent<MeshFilter>() : null;
                 if (mf)
                 {   // its own copy of the pole: the lamp's colour and phase ride in its uv1 (no per-renderer properties)
@@ -254,7 +252,7 @@ namespace OpenZ
         {
             bool on = Looks && looks.Count > 0;
             nightLook = on ? NightOf(NightGrade.TimeOfDay) : 0f;
-            Shader.SetGlobalVector(FlagLookId, on ? new Vector4(nightLook, OzSnowMarks.Lamp(lampGain), clothGlow, clothLit) : Vector4.zero);   // 1.6 kit snow16_marks: FlagLampLow (off = lampGain as before)
+            Shader.SetGlobalVector(FlagLookId, on ? new Vector4(nightLook, OzSnowMarks.Lamp(lampGain), clothGlow, clothLit) : Vector4.zero);
             if (!on)
             {
                 if (marksR && marksR.enabled) marksR.enabled = false;
@@ -346,14 +344,14 @@ namespace OpenZ
 
         static float Smooth(float x) => x * x * (3f - 2f * x);
 
-                                                                                                                                        
-                                                                                                                                               
-        static Color RingColor(Team t) => OzSnowMarks.Ring(t == Team.Red ? TeamColors.DiscRed : t == Team.Blue ? TeamColors.DiscBlue : TeamColors.DiscEmpty);   // 1.6 kit snow16_marks: FlagRingDeep (off = the colour as before)
+        /// <summary>The enemy ring's colour: the team's ground-disc colour (TeamColors.DiscRed / DiscBlue, brighter than the paint so a
+        /// </summary>
+        static Color RingColor(Team t) => OzSnowMarks.Ring(TeamColors.Disc(t));
 
         static Color32 Col32(Color c, float a) =>
             new Color32((byte)(Mathf.Clamp01(c.r) * 255f + 0.5f), (byte)(Mathf.Clamp01(c.g) * 255f + 0.5f), (byte)(Mathf.Clamp01(c.b) * 255f + 0.5f), (byte)(Mathf.Clamp01(a) * 255f + 0.5f));
 
-                                                                                            
+        /// <summary>One-line state of the looks (tests, pictures, the build log).</summary>
         public string LooksDiagnostics()
         {
             int pooled = 0, ringed = 0, lit = 0, draped = 0;

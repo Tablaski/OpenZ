@@ -3,9 +3,9 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                                                                                           
-                                                                                                                                                                                                       
-                                                                                                                                                                                                
+
+    /// <summary>DV161 EvilZod in UnitView.Sync. In a burst the rules move him 3 px a tick with Dx and Dy at 0, so the speed cap of the drawn position would hold him back and the 6 m rule
+    /// it leaves the rules' point at the burst's own speed and eases out onto the landing spot, so he arrives after the rules do; ZEvilZod.PlantTicks holds the shot until he stands.</summary>
     public partial class UnitView
     {
         /// <summary>Sync, before the drawn position's spring: true = this frame's drawn point is p as it is.</summary>
@@ -56,7 +56,7 @@ namespace OpenZ
             yaw = Mathf.MoveTowardsAngle(yaw, Mathf.Atan2(dx, dz) * Mathf.Rad2Deg, 900f * dt);
         }
 
-                                                                                                                                                                                                                                                        
+        /// <summary></summary>
         bool EvilZodShock(Vector3 blast)
         {
             if (Obj == null || !Obj.IsEvilZod) return false;

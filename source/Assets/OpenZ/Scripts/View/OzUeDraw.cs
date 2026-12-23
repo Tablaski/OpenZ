@@ -138,7 +138,7 @@ namespace OpenZ
         internal static void Clear() { Pts.Clear(); Strokes.Clear(); Texts.Clear(); Bars.Clear(); }
     }
 
-                                                                                                                                            
+    /// <summary>Builds OzUeDraw's frame after everything moved (order 900, LateUpdate): the floor mesh and the label / bar pools.</summary>
     [DefaultExecutionOrder(900)]
     internal sealed class OzUeDrawDriver : MonoBehaviour
     {

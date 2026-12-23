@@ -7,18 +7,18 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                             
-                                                                                                                                  
-                                                                          
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                
-                                                                                                                                           
-                                                                                                               
-                                                                                                                                
-                  
+
+    /// <summary>
+    /// Import settings for Assets/OpenZ/Models/DetailsV2/PalmsV3 (as the DetailsV2 kit: no materials, preserve hierarchy, no axis
+    /// bake, unit scale; the atlases sRGB 1024 with mips), and the menus:
+    ///   OpenZ > Palms v3 > 1 Swap palm meshes : DV2_SD1_PalmA / PalmB keep their names and GUIDs (every placement keeps working);
+    ///       the old kit node (BODY_Trunk, LOOSE_Crown, RUIN_Stump, FRONT_) is replaced by the new FBX node (BODY_ intact palm,
+    ///       RUIN_Stump, FRONT_, inactive BREAK_ parts), with M_DV2_Palm{A,B}_v3 (TeamLit, a copy of M_DV2_Paint_L02 with the new
+    ///       atlas), and PalmFall on the root. Re-runnable: it works on whatever is in the prefabs at the time.
+    ///       OpenZ > Details v2 > Build and Place rebuilds the palm prefabs from the old kit, so it calls Swap again (L02) before placing.
+    ///   OpenZ > Palms v3 > 2 Check : PASS / FAIL per prefab (node, parts, material, texture, PalmFall, tris).
+    ///   OpenZ > Palms v3 > Play: break the palm nearest the view centre : in Play, breaks it from the camera side (view only).
+    /// </summary>
     public class OpenZPalmsV3 : AssetPostprocessor
     {
         public const string Folder = "Assets/OpenZ/Models/DetailsV2/PalmsV3/";
@@ -49,7 +49,7 @@ namespace OpenZ.EditorTools
             ti.maxTextureSize = 1024; ti.anisoLevel = 4; ti.wrapMode = TextureWrapMode.Clamp; ti.textureCompression = TextureImporterCompression.CompressedHQ;
         }
 
-                                                                                                                                                    
+        /// <summary>True when the palms_v3 FBX files are in the project (OpenZDetailsV2.BuildAndPlace swaps again after its kit rebuild).</summary>
         public static bool Ready() { return AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "PalmA_v3.fbx") != null; }
 
         [MenuItem("OpenZ/Palms v3/1 Swap palm meshes (DV2_SD1_PalmA, PalmB)")]
@@ -129,7 +129,7 @@ namespace OpenZ.EditorTools
             }
             if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
             if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
-            if (m.HasProperty("_UseVertexColor")) m.SetFloat("_UseVertexColor", 1f);                                       
+            if (m.HasProperty("_UseVertexColor")) m.SetFloat("_UseVertexColor", 1f);           // the "Col" AO, as the kits
             EditorUtility.SetDirty(m);
             return m;
         }

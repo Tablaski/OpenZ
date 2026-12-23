@@ -26,7 +26,7 @@ namespace OpenZ
         /// <summary>The leave question and its two confirms.</summary>
         internal OzUeLeave Ask { get; private set; }
         Vector2 lastCanvas; bool lastCompact;
-                                                                                            
+        /// <summary>Checks: MAIN MENU asked to leave; the editor left through it.</summary>
         public static int LeaveAsked, Left;
 
         void Awake()
@@ -38,7 +38,7 @@ namespace OpenZ
             gameObject.AddComponent<OzUeDrawDriver>();
         }
 
-                                                                              
+        /// <summary>Builds the shell on the editor's layers (once).</summary>
         public void Build(OzUnitEditor ed)
         {
             if (built || ed == null) return;

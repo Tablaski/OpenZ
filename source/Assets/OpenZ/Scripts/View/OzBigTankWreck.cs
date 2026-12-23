@@ -3,47 +3,47 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                         
-                            
-                                                                                                                      
-                                                                                                                                            
-                                                   
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                                                 
-                                                                         
-               
-                                                                                                                         
-                                                                                                                                               
-                                                                                                                                        
-                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                               
-                                     
-                                                                                                                                      
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                               
-                                                                             
-                  
+
+    /// <summary>
+    /// MODELLED wreck pieces. View only. The model carries the wreck set (an inactive OZ_WreckPieces node: 16-26 closed pieces that overlay the
+    /// hull and both tracks exactly, burnt inside, in the tank's own paint: hull plates, the side plates with the emblem, deck, belly, track
+    /// runs and loose links, sprockets and idlers, the Bizon's pipes and vent boxes, the Mammoth's ram).
+    /// <list type="bullet">
+    /// <item>Its turret flies up spinning first (the classic Z moment, UnitView.TossTurret as for every tank).</item>
+    /// <item>Every big tank breaks (never left whole): at its death (UnitView.BeginWreck: the break 0.05 s after, or at the end of its burn
+    /// when the cook-off draw picked that).</item>
+    /// <item>At the break (<see cref="Prepare"/>, UnitView.BreakApart, before WreckPieces.Break): the intact hull, side plates and links are
+    /// hidden, the wreck set is shown in their place, and the barrels (each *Recoil* subtree) are taken off the flying turret, so WreckPieces
+    /// makes a body of every piece (<see cref="OwnPiece"/>: each its own piece, never grouped by its parent) and of every road wheel (a wheel
+    /// flies whole) and barrel: box collider, mass by size, the launch out of the hull's middle (barrels thrown higher), the three heaviest
+    /// burning with smoke, metal clanks on their first contacts (at most 5 a piece), the whoosh of the big parts, the heavy landing crash; then
+    /// they settle and sink away (WreckPieces' rules). The piece budget for these two types is <see cref="GroupCap"/> (WreckPieces' 12 for every
+    /// other wreck; 2 big wrecks stay inside its 72 live pieces).</item>
+    /// </list>
+    /// A model without the wreck set breaks the old way (WreckPieces' grouping, 12 groups) and the menu's check says so.
+    /// <para>
+    /// The models carry finer sets (kits/new_tanks/blender
+    /// nt_wreck_set_fine.py): OZ_WreckPieces in about twice as many pieces (glacis and rear plate in 3, deck 3 and belly 2 a side, skirts 4 a side,
+    /// the ladder, every corner wheel, the links in short chains and single links, the Bizon's vent boxes and pipes in 2, the Mammoth's ram in 4),
+    /// plus OZ_WreckTurret under the turret (Wreck_Core + six shell plates) and OZ_WreckBarrel under each recoil slide (the barrel in 3 sections).
+    /// At the break (<see cref="TurretBreak"/>) the turret still flies up spinning (its core: the classic Z toss and the rules' turret debris point
+    /// stay), but its shell plates, the barrel sections, the mantlet, the antennas and the hatch lid fly off it as pieces of their own. Bizon 83,
+    /// Mammoth 78 bodies a break (was 39 / 37), cap <see cref="Cap"/>; smaller pieces are thrown a little wider (<see cref="Spread"/>, still
+    /// beside the wreck) and the break rattles with small metal sounds (<see cref="Rattle"/>). <see cref="Finer"/> = false: turret and barrels
+    /// whole as before (A/B).</para>
+    /// <para>
+    /// WreckPieces.Break threw every piece straight out of the hull's middle at nearly one speed and lift, so they all landed 5-9 m
+    /// out, a clean ring with nothing inside. Now each piece of a big tank's break gets its own throw (<see cref="Launch"/>): an uneven heap
+    /// in and round the hull, thinning out, clumps toward the death's blast side; the Bizon's fuel cans the same way (<see cref="CanThrow"/>).
+    /// <see cref="Scatter"/> = false: the ring throw as before (A/B).</para>
+    /// </summary>
     public static class OzBigTankWreck
     {
         public const string SetNode = "OZ_WreckPieces";
         /// <summary>The most pieces one big tank's break makes (WreckPieces merges the smallest into the largest beyond it).</summary>
-        public const int Cap = 88;                                                                                                                                                                                                   
+        public const int Cap = 88;
         public static bool On = true;
-                                                                                                                                       
+        /// <summary>Proof: breaks made from the wreck set, pieces shown, barrels taken off the turret, breaks without a set.</summary>
         public static int Breaks, PiecesShown, BarrelsOff, NoSet;
 
         public static bool IsBig(UnitView v) => v && v.Obj != null && OzBigTanks.Is(v.Obj.Type);
@@ -63,8 +63,8 @@ namespace OpenZ
         // The cap never passes WreckPieces' live budget (72, or 36 with WRECKS AND DEBRIS on LIGHT), so a break never retires its own pieces.
         public static int GroupCap(UnitView v, int normal) => IsBig(v) ? Mathf.Max(normal, Mathf.Min(Cap, WreckPieces.MaxLive)) : normal;
 
-                                                                                                                                              
-                                                                                                                         
+        /// <summary>A name WreckPieces' launcher rule would throw high (barrel|turret|cannon|launcher|pod|rocket|gun|spin|rack|boom|arm): the
+        /// set's "Sprocket" holds "rocket". The prefab menu renames such set pieces (<see cref="PlainName"/>).</summary>
         public static bool LauncherName(string n) => System.Text.RegularExpressions.Regex.IsMatch(n ?? "", "barrel|turret|cannon|launcher|pod|rocket|gun|spin|rack|boom|arm", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         public static string PlainName(string n) => System.Text.RegularExpressions.Regex.Replace(n ?? "", "Sprocket", "DriveWheel", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
@@ -110,13 +110,13 @@ namespace OpenZ
             OzBigTanksFx.OnBreak(v);                                                                  // 1.5 kit big_tanks_fx: the code-built parts go with the hull, the Bizon's fuel cans fly (View/OzBigTanksFx.Cans.cs)
         }
 
-                                                                                                                     
+
         public const string TurretSet = "OZ_WreckTurret", BarrelSet = "OZ_WreckBarrel", CoreName = "Wreck_Core";
         /// <summary>false = the turret flies whole and the barrels come off whole (as before), even on a model with the finer sets (A/B).</summary>
         public static bool Finer = true;
         /// <summary>Sideways throw of the smallest pieces (x WreckPieces' own); 1 for pieces of 2.4 m and more.</summary>
         public static float SpreadSmall = 1.3f;
-                                                                                                                                                              
+        /// <summary>Proof: turret shell plates, barrel sections, loose turret parts (mantlet, antennas, lid) taken off at the breaks; rattles made.</summary>
         public static int ShellsOff, SectionsOff, LooseOff, Rattles;
 
         static bool Under(Transform t, string prefix) { for (var p = t ? t.parent : null; p; p = p.parent) if (p.name.StartsWith(prefix)) return true; return false; }
@@ -160,8 +160,8 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                                
-                                                                                                           
+        /// <summary>WreckPieces.Break: the sideways throw for a piece of this size (1 = as before): a big tank's smaller pieces spread a little
+        /// wider (x <see cref="SpreadSmall"/> at 0.4 m, x 1 from 2.4 m), still around the wreck.</summary>
         public static float Spread(UnitView v, Vector3 size)
         {
             if (!Finer || !IsBig(v)) return 1f;
@@ -178,7 +178,7 @@ namespace OpenZ
             Rattles++;
         }
 
-                                                                                                                               
+
         /// <summary>false = WreckPieces.Break's ring throw for the big tanks (and the cans' old throw), as before (A/B).</summary>
         public static bool Scatter = true;
         /// <summary>Mean throw length (m, from where the piece starts) of the biggest pieces (2.6 m and more), of the smallest (0.5 m and less), of
@@ -189,13 +189,13 @@ namespace OpenZ
                             VentHeavy = 0.35f, VentLight = 0.6f, InHeavy = 0.35f, InLight = 0.1f, FarStart = 5.5f, MaxSpeed = 11f;
         /// <summary>The Bizon's fuel cans: mean throw length (m), the share pulled toward the vents, the lift range (m/s), their body's damping (OzFuelCan).</summary>
         public static float CanMean = 3f, CanVent = 0.45f, CanLiftMin = 2.4f, CanLiftMax = 8f, CanDamping = 0.05f;
-                                                                                                              
+        /// <summary>Proof: pieces and cans thrown by <see cref="Launch"/> / <see cref="CanThrow"/>.</summary>
         public static int Scattered, CansScattered;
         static readonly System.Text.RegularExpressions.Regex SlideNames = new System.Text.RegularExpressions.Regex("belly|linkrun", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         static readonly System.Text.RegularExpressions.Regex RollNames = new System.Text.RegularExpressions.Regex("wheel|idler|guide", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-                                                                                                                                                 
-                                                                
+        /// <summary>WreckPieces.Break: this break's pieces get <see cref="Launch"/>'s throw (a big tank, not crushed flat: a crushed wreck keeps
+        /// bizon_crush's low throw under the tracks).</summary>
         public static bool Scatters(UnitView v) => Scatter && IsBig(v) && !OzBizonCrushView.Crushed(v.Obj);
 
         static float U(int id, int i, uint salt) => RobotDeathRule.Unit(id, i, salt);
@@ -228,9 +228,9 @@ namespace OpenZ
             return k > 1e-3f ? d * k / Mathf.Max(1e-3f, 1f - Mathf.Exp(-k * t)) : d / Mathf.Max(0.05f, t);
         }
 
-                                                                                                                                                         
-                                                                                                                                                  
-                                                                                                                     
+        /// <summary>The throw of piece `i` (Break's index) of death `id`: its centre `at`, its bottom `h` m over the ground, its size, the blast centre,
+        /// the break's power (1, a cook-off 0.55), its names (WreckPieces' launcher names = `launcher`: the barrel sections), its body's damping.
+        /// Pure (no engine call): tools/parity.py runs these lines on .NET against tools/scatter_model.py.</summary>
         public static Vector3 ThrowVelocity(Vector3 at, float h, Vector3 size, Vector3 centre, float power, int id, int i, string names, bool launcher, float damping, float g, out Vector3 spin)
         {
             float ox = at.x - centre.x, oz = at.z - centre.z, r0 = Mathf.Sqrt(ox * ox + oz * oz);
@@ -288,7 +288,7 @@ namespace OpenZ
             return new Vector3(Mathf.Cos(ang) * vh, vy, Mathf.Sin(ang) * vh);
         }
 
-                                                                                                                 
+        /// <summary>OzBigTanksFx.ThrowCans: can `i` of the Bizon `id` (see <see cref="CanVelocity"/>).</summary>
         public static Vector3 CanThrow(int id, int i, Vector3 dir, float h, float uOut, float uUp)
         {
             CansScattered++;

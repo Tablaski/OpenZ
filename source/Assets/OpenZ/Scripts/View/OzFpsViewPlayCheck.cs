@@ -11,61 +11,61 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                     
-                                                                                                                                                      
-                                                                                                                                                                                                                                              
-                                                                                                                                                       
-                                                                                                                                                        
-                                                       
-                                                                                                                                         
-                                                                                                                                                                                                       
-                                                                                                                                                                                                      
-                                                                                                             
-                                                                                                                                                          
-                                                                                                                                                      
-                                     
-                                                                                                                                                      
-                                                                                                                                                      
-                                                                                                                                                      
-                                                                                                                                                       
-                                                                                                                                                        
-                                                                                                                                                 
-                                                                                                                                                    
-                                                                                                                                                  
-                                                                                                                                                    
-                                                                                                                                              
-                                                                                                                                                    
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                        
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                
-                  
+
+    /// <summary>
+    /// normal RTS camera, hands off the keyboard and the mouse (the check presses its own keys and moves its own mouse: two test devices made current
+    /// for its run), about 5 minutes; it ends the match (its last row), so run it on a level that may be lost to a test. For every type (six robots, five vehicles, two guns) a new own unit at a free place near the camera, selected alone:
+    ///  enter  Alt+F: the view is on, the camera at the eye (height over the ground in the type's band), every model renderer of the unit held off and
+    ///         none of it drawn, a copy of its gun drawn and its line within 12 deg of the view's centre, the HUD hidden, the cursor locked and hidden,
+    ///         field of view and near clip the view's;
+    ///  look   400 px of mouse to the right = 60 deg (the free look's rate), 2000 px up = clamped at +60, 5000 px down = clamped at -60;
+    ///  walk   W held 2 s (vehicles 3 s: they turn onto the line first): move orders sent (fix round 3: 1 .. 1 + walked px / 24), the unit moved at least 1 m the way the view looks, the RTS camera's
+    ///         focus on the unit (it follows the unit, never scrolled by the keys) and the bound scroll key read as not held; released: one stop order, the unit's waypoints empty within 2 s; D held
+    ///         1.5 s (vehicles 3 s): it moves at least 0.4 m to the view's right; a gun: no order, it stays;
+    ///  leave  Esc (the pause menu stays shut): the view off, the RTS camera back on the unit with the old height, tilt, field of view and near clip, the
+    ///         cursor free and shown, the HUD and the selection rings as before, every held-off renderer given back, the gun copy gone, and W scrolls
+    ///         the RTS camera again.
+    /// Then the other leave paths, each on a new unit: Alt+F again, the unit dies, the pause menu opens (the HUD stays hidden under it and comes back
+    /// when it closes), a grunt gets into an own APC, a light tank's driver gets out, the level ends (OzFpsView.CheckEndsMatch stands in for it), and
+    /// (fix round 1) Esc right after a fly-to began (the RTS camera stays on the unit); and the refusals (nothing, two units, an enemy unit selected,
+    /// a gun being placed, an open question: no view, the refusal counted with its reason). Fix round 1, the MAYHEM fog: the fog forced on and the map
+    /// covered again (test only), a grunt looks across at ground not explored yet: the fog's opacity picture (debug 1) full there (the ground, 3 m over
+    /// it, an enemy building on it when one stands in sight) and clear on the explored ground in front; pictures fps_fog.png and fps_fog_op.png.
+    /// Fix round 3: every own robot comes as its game squad (group_amount; the dummies are one robot); a robot's eye must be its head bone; W sends
+    /// about one move order per 2 tiles (1 .. 1 + walked px / 24), D and (robots) S at least one, and nothing of a unit (its own squad mates too)
+    /// is drawn within 1 m of the eye on any frame while W, D, S are held; fire on the move (a grunt squad, a light tank): its own shots while W is
+    /// held straight past an enemy dummy in range at least 70 % of the rate standing still; and last, the level ends for real (the enemy fort
+    /// destroyed) while a grunt is in the view: it leaves with "the level ends", the RTS camera keeps following OpenZEnding's target, glides toward
+    /// the fort, stays driven up to the orbit round the fort and the orbit runs (the ending's own camActive, orbitT, camTarget; no release).
+    /// No PASS without its samples; errors and exceptions logged during the run fail it. Report and a picture sheet of every type's first-person
+    /// frame: <see cref="Folder"/>. Test only: the units it made stay, and so does the fog's reveal map of the fog row.
+    /// fps_view_fix (7 Nov 2026): (c) what the camera draws is read inside its pictures (OzFpsView.AtRender: the view holds renderers off only
+    /// there), between pictures the view holds none, and every model renderer of the unit and its crew figure is compared before the entry and
+    /// after the leave, renderer by renderer (a change only where the game itself made it); (b) every vehicle and gun's copy is its barrel only
+    /// (the parts kept and left out), at the lower middle (its box on the screen), its own pixels' share and brightness against the grunt's and
+    /// the sniper's copies; (d) the medium tank too, and drive while firing for every vehicle type: the drawn unit and its sim point at its
+    /// normal speed, no attack order in front of the walk; (a) the MAYHEM fog judged against the RTS camera's own fog picture, plus a whole-frame
+    /// row on the fog's own distance; check faults: the game's own grab of a neutral vehicle after the stop (DV38 / DV84) is named and stopped,
+    /// the focus row compares with the focus the view itself set (not a 5 cm bar), W must move the unit the way the view looks.
+    /// </summary>
     public sealed partial class OzFpsViewPlayCheck : MonoBehaviour                                     // fps_view_sky: partial (the short check: OzFpsViewPlayCheck.Sky.cs)
     {
         public static string Report = "idle";
-        static readonly string[] Robots = { "grunt", "sniper", "psycho", "tough", "pyro", "laser" }, Vehicles = { "light", "jeep", "medium", "mtank", "heavy", "apc" }, Guns = { "gatling", "gun" };                                                                   
-                                                                                                                                                
+        static readonly string[] Robots = { "grunt", "sniper", "psycho", "tough", "pyro", "laser" }, Vehicles = { "light", "jeep", "medium", "mtank", "heavy", "apc" }, Guns = { "gatling", "gun" };   // fps_view_fix: + the medium tank (mtank; "medium" is the mech)
+        /// <summary></summary>
         static readonly string[] GunMust = { "grunt", "sniper", "psycho", "tough", "pyro", "laser", "light", "jeep", "medium", "mtank", "heavy", "apc", "gatling", "gun" };   // fps_view_fix (b): every type
         ZGame g; ZWorld W; RtsCamera rts; PlayerInput pi; OpenZHud hud; Camera cam; Team me, foe; int pass, fail, errors;
         readonly List<string> errorLines = new List<string>();
         Keyboard proofKb, realKb; Mouse proofMouse, realMouse;
         readonly StringBuilder log = new StringBuilder(); readonly List<string> shots = new List<string>();
-        readonly List<ZObject> made = new List<ZObject>();                                                                                                                                   
+        readonly List<ZObject> made = new List<ZObject>();   // E2a (6 Nov 2026): the units this check made, taken out of the world before the next test's place (L02 has one free 15 m disc)
 
         public static string Folder()
         {
             var d = new DirectoryInfo(Application.dataPath);
             for (int i = 0; i < 8 && d != null; i++, d = d.Parent)
             {
-                var k = Path.Combine(d.FullName, "work", "staging", "v1_4", "kits", "fps_view_sky");                                                              
+                var k = Path.Combine(d.FullName, "work", "staging", "v1_4", "kits", "fps_view_sky");   // fps_view_sky: this kit's proof/play (was fps_view_fix's)
                 if (Directory.Exists(k)) return Path.Combine(k, "proof", "play");
             }
             return Path.Combine(Application.persistentDataPath, "fps_view_play_check");
@@ -112,20 +112,20 @@ namespace OpenZ
         // ------------------------------------------------------------------ places and units
         bool Walkable(int x, int y) => !W.Path.WithinImpassable(x - 8, y - 8, 16, 16, out _, out _, true) && !W.Map.LavaAt(x >> 4, y >> 4)
                                        && (ignoreUnits || !W.UnitObjects.Any(o => !o.Destroyed && System.Math.Abs(o.CenterX - x) < 48 && System.Math.Abs(o.CenterY - y) < 48));
-        bool ignoreUnits;                                                                                                              
+        bool ignoreUnits;   // E3: FindSpot's last vehicle pass (the level's units on the only vehicle-ground place are then taken out)
 
-                                                                                                                                                     
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                                  
-                                                                                                     
+        /// <summary>A free disc of 120 px near the camera (room to walk in every direction). fps_view_fix fix round 1 (the review's (d) light tank):
+        /// a vehicle's or a gun's test (vehicle true) gets VEHICLE ground only: a 32 px box free on the vehicle grid at every sample point of the
+        /// disc, never the robot ground alone. E2a's spot tested robot ground only, and L17's streets and car park are mostly ground a robot
+        /// walks and a vehicle does not (pavements, verges): a tank made there stood across the edge of it, and every move order into the closed
+        /// side ended at once with Zod's own terrain block (ZObject.ProcessMoveOrKillWP: "blocked by terrain ... again: Zod KillWP", the same for
+        /// a right-click; measured on P's own Sim, kits/fps_view_fix/tools/harness sweep and probe, proof/proof_measure.txt): 0.13 m in 3 s,
+        /// waypoints 0, for EVERY vehicle type on about half of E2a's places and directions. The neutral-free pass stays a preference; L17 has no
+        /// place 340 px from every neutral vehicle and gun, so there it always falls back.</summary>
         bool FindSpot(out int x, out int y, bool vehicle = false)
         {
             Clean();                                                                                          // E2a: the earlier tests' units out first (see Clean)
-            awayFromFoe = true;                                                                                                                                                                                                                             
+            awayFromFoe = true;                                                                               // E3 (7 Nov 2026, check only): run 1 put the sniper 38 m from an enemy howitzer (L17), which killed it in the view and every later row failed
             if (Spot(out x, out y, true, vehicle) || Spot(out x, out y, false, vehicle)) { awayFromFoe = false; return true; }
             awayFromFoe = false;
             if (Spot(out x, out y, true, vehicle) || Spot(out x, out y, false, vehicle)) return true;      // fps_view_fix: first away from neutral vehicles and guns (the game's close grab, 220 px)
@@ -147,7 +147,7 @@ namespace OpenZ
                 }
             }
             foreach (int rs in new[] { 72, 48 })
-            {                                                                                                                                                                                                                                                    
+            {   // U1 (7 Nov 2026, check only): L02 has no 120 px vehicle-ground disc at all (largest 72 px) and its one 120 px robot disc fills with the CPU's start squads within seconds: a smaller free disc is taken (the sky check's rows do not drive far)
                 spotR = rs; bool got = Spot(out x, out y, true, vehicle) || Spot(out x, out y, false, vehicle); spotR = 120;
                 if (got) { Log($"INFO no 120 px free disc near the camera here: a {rs} px one at ({x},{y}) px (U1, check only)"); return true; }
             }
@@ -194,9 +194,9 @@ namespace OpenZ
             x = y = 0; return false;
         }
 
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                            
+        /// <summary>E2a (6 Nov 2026, check only): every unit this check made so far is taken out of the world (the game's RemoveNow, no death,
+        /// as the Unit editor's CLEAR FIELD) and its view dropped, so each test finds the free place again (L02 has a single 15 m free disc
+        /// inside its 40 m margin). Called first in every FindSpot; the test before it has left the view by then.</summary>
         void Clean()
         {
             var all = new List<ZObject>(made);
@@ -251,11 +251,11 @@ namespace OpenZ
         }
 
         static int HeldOff(UnitView v) { if (!v) return 0; int n = 0; foreach (var r in v.GetComponentsInChildren<Renderer>(true)) if ((r is MeshRenderer || r is SkinnedMeshRenderer) && r.forceRenderingOff) n++; return n; }
-        static string HeldOffNames(UnitView v) { if (!v) return "-"; var s = new List<string>(); foreach (var r in v.GetComponentsInChildren<Renderer>(true)) if ((r is MeshRenderer || r is SkinnedMeshRenderer) && r.forceRenderingOff) s.Add(r.name + (r.gameObject.activeInHierarchy ? "" : " (inactive)")); return s.Count == 0 ? "-" : string.Join(", ", s); }                                   
+        static string HeldOffNames(UnitView v) { if (!v) return "-"; var s = new List<string>(); foreach (var r in v.GetComponentsInChildren<Renderer>(true)) if ((r is MeshRenderer || r is SkinnedMeshRenderer) && r.forceRenderingOff) s.Add(r.name + (r.gameObject.activeInHierarchy ? "" : " (inactive)")); return s.Count == 0 ? "-" : string.Join(", ", s); }   // E2a: which ones (report only)
 
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                          
+        // ------------------------------------------------------------------ fps_view_fix (c): what the camera draws, read inside its picture
+        // The view holds the model, the crew figure and the units by the eye off only while its camera draws (OzFpsView.AtRender is called
+        // inside that picture, right after the hold). Outside the picture every renderer is as the game set it, so "drawn" is read there.
         UnitView rWatch; int rFrames, rDrawnMax, rNearMax; string rNearNames = "-";
         void OnRender(Camera c)
         {
@@ -353,14 +353,14 @@ namespace OpenZ
         /// (its mesh carries the whole turret's stale box, README); the pictures show a narrow barrel at the lower middle.</summary>
         Rect gunPixBox;
 
-                                                                                                                                                      
-                                                                                                                                                     
-                                                                                                                                                 
-                                                                                                                                                     
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                             
+        /// <summary>fps_view_fix fix round 1 (the review's (c): the rows above read the renderers' flags, which the view itself sets; the PC, Low and
+        /// Medium URP assets have the GPU Resident Drawer on, and a flag set inside a picture might not reach the drawer's instances). Here the hold
+        /// is read by PIXELS: the game still (paused, time scale 0, no anti-aliasing history, as Editor/OzV13PerfViewCheck.cs's drawer A-B), the
+        /// view looking 60 deg down at its own body or hull. A = the view's picture as it is (twice: A' gives the picture's own noise); B = the same
+        /// picture with the hold lifted (OzFpsView.CheckDrawOwn: the model drawn, so the test sees where it is); C = the same picture with the
+        /// renderers the hold took switched off for real (Renderer.enabled false, set before the frame, no render-time callback; given back
+        /// exactly). Pass: A differs from C no more than A from A' (+ 0.05 % of the screen), and B differs from C on at least 0.5 % (the model is
+        /// in the picture). Pictures: proof/play/fps_hull_[type]_A.png and _B.png.</summary>
         IEnumerator HullPixels(string type, OzFpsView fv)
         {
             var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
@@ -601,12 +601,12 @@ namespace OpenZ
             yield return Restored(type, u, b, true, true, before);
         }
 
-                                                                                                                                                            
-                                                                                                                                                     
-                                                                              
-                                                                                                                                                    
-                                                                                                                                                      
-                                                                                                                                                  
+        /// <summary>fps_view_fix (check fault 'waypoints left 1', E2a: the first one mode Enter of the neutral light tank #349 on L17): the game's own grab
+        /// of a neutral vehicle or gun close by (DV38 / DV84: a unit held by the player still takes a vehicle within World.HeldVehicleReach, 220 px)
+        /// after the stop; the X key does the same. Not the view's.</summary>
+        /// <summary>E3 (check only): run 2's fog grunt took a neutral vehicle by the game's close grab during the RTS camera's readings (L17 has no
+        /// place 340 px from every neutral vehicle), the view left ("the unit got in") and the row's Esc then opened the pause menu, which the ending
+        /// row's Alt+F could not pass. While set, the grab of this unit is stopped in every frame (test only, as the release row does).</summary>
         ZObject noGrab;
         void Update() { if (noGrab != null && W != null && !noGrab.Destroyed && GameGrab(noGrab)) { pi.FpsStop(noGrab); grabsStopped++; } }
         int grabsStopped;
@@ -624,9 +624,9 @@ namespace OpenZ
             return $" (the first one mode {w.mode}, target #{w.refId}{(t != null ? " " + t.Type + " " + t.Owner : "")}, attackTo {w.attackTo}, given by the player {w.playerGiven}{(GameGrab(u) ? ": the game's own grab of a neutral vehicle close by (DV38 / DV84), as after the X key" : "")})";
         }
 
-                                                                                                                                                       
-                                                                                                                                                       
-                                                                                                                                                       
+        /// <summary>Fix round 2: an enemy dummy 10 m off (in the grunt's 120 px; it never fires: test only), the view turned 120 deg away from it. The
+        /// grunt turns and fires by itself; its own shots (the sound log rows of the robot shot keys at the listener's distance from its muzzle, 1.6 m
+        /// either way: other units stand 15 m or more away) are played, none "DROP off screen", "DROP too far off screen" or "PLAY distant".</summary>
         IEnumerator OwnShot(ZObject u, UnitView v, OzFpsView fv)
         {
             ZObject e = null;
@@ -725,10 +725,10 @@ namespace OpenZ
             Check($"{type} fire on the move: Esc leaves ({OzFpsView.LastLeave})", !OzFpsView.On && OzFpsView.LastLeave == "Esc");
         }
 
-                                                                                                                                                       
-                                                                                                                                                       
-                                                                                                                                                    
-                                                                                                                                                
+        /// <summary>Fix round 3 (the review's major fault): the level ends for real while the view is on (the enemy fort destroyed, as a robot walking
+        /// into it does: ZWorld eliminates the team, OpenZEnding begins and takes the camera). The view leaves with "the level ends", the RTS camera's
+        /// follow stays the ending's target, the camera glides toward the fort, and the ending's own state shows its camera driven all the way into
+        /// its orbit round the fort (never released before it) and the orbit running. Test only and last: the match is over after it.</summary>
         IEnumerator EndingRow()
         {
             const string tag = "level end for real";
@@ -871,7 +871,7 @@ namespace OpenZ
                 Select(a, c); yield return Tap(Key.LeftAlt, Key.F); yield return Frames(2);
                 bool two = !OzFpsView.On; string whyTwo = OzFpsView.LastRefusal;
                 Select(e); yield return Tap(Key.LeftAlt, Key.F); yield return Frames(2);
-                bool enemy = !OzFpsView.On; string whyEnemy = OzFpsView.LastRefusal;                                                                                                                                                            
+                bool enemy = !OzFpsView.On; string whyEnemy = OzFpsView.LastRefusal;                     // PlayerInput takes an enemy out of the selection before the hook: "nothing selected" (the "not an own unit" line is the second guard)
                 Select(a); yield return Tap(Key.F); yield return Frames(2);
                 bool plainF = !OzFpsView.On;
                 Check($"refused: nothing selected {none} (\"{whyNone}\"), two units {two} (\"{whyTwo}\"), an enemy unit {enemy} (\"{whyEnemy}\": PlayerInput prunes it from the selection first); {OzFpsView.Refusals - r0} refusals; a plain F does nothing {plainF}",
@@ -939,15 +939,15 @@ namespace OpenZ
             Finish();
         }
 
-                                                                                                                                           
-                                                                                                                                                     
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                                     
-                                                                                                                                                      
-                                                                                                                                                   
-                                                                                                                                      
-                                                                                        
+        // ------------------------------------------------------------------ fix round 1, fps_view_fix (a): the MAYHEM fog from the ground
+        /// <summary>fps_view_fix (a): the view must hide exactly what the fog hides from the RTS camera. The fog forced on and the map covered again
+        /// (test only), a new grunt (its sight opened). Ground points and enemy buildings are first read with the RTS camera itself (its fog's
+        /// opacity picture, debug 1, post effects off, the camera over each one at its normal height and tilt): what the RTS camera covers (0.9 or
+        /// more) must read 0.9 or more in the view too (E2a chose them by the reveal map alone: the fog's field treats a narrow gap not explored yet
+        /// as explored, for the RTS camera as well). In each sampled view frame every pixel whose own surface stands 1.5 m or more inside the covered
+        /// ground (the fog's own signed distance, debug 2's green) is closed (0.85 or more) on 98 % of them, the deck closing it 1 m past the line
+        /// as the RTS camera's deck does; explored surfaces 6 m or more from the line read 0.1 or less on 95 %. Pictures fps_fog.png,
+        /// fps_fog_op.png (the view) and fps_fog_rts_op.png (the RTS camera).</summary>
         IEnumerator FogRow()
         {
             var f = OzFogOfWar.I;
@@ -1156,7 +1156,7 @@ namespace OpenZ
             Devices(false);
             Report = $"{(fail == 0 && pass > 0 ? "PASS" : "FAIL")} {pass} passed, {fail} failed";
             Log(Report);
-            try { File.WriteAllText(glowRun ? Path.Combine(GlowFolder(), "report_glow.txt") : Path.Combine(Folder(), skyRun ? "report_sky.txt" : "report.txt"), log.ToString()); } catch (IOException) { }                                                                                    
+            try { File.WriteAllText(glowRun ? Path.Combine(GlowFolder(), "report_glow.txt") : Path.Combine(Folder(), skyRun ? "report_sky.txt" : "report.txt"), log.ToString()); } catch (IOException) { }   // fps_view_sky: the short check's own report; fps_glow: kits/fps_glow/proof/play
             Destroy(gameObject);
         }
     }

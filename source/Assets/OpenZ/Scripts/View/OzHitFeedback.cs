@@ -1,40 +1,40 @@
-                                                                                                                                               
-                                                                                                                                                    
-                                                                                                                                                    
-                                                                                                                                     
+
+
+// OpenZ (GPL-3.0) - version 1.5, kit hit_feedback_sounds_r8 (FAILS A31, a player's report of 15 Nov 2026:
+// The sniper bip is gone).
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                                     
-                                                                                                       
-       
-                                                                                         
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                              
-                                                                              
-                                                                           
-                                                                                                                                                
-                                     
-                                                                                                                         
-                                                                                                                                                    
-                                                                                                                                                     
-                                                                                                                                                    
-                                                                                                                                      
-       
-                                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                              
-                                                                       
-                  
+
+
+    /// <summary>
+    /// Every bullet that HITS says so with a short impact sound of what it hit: a robot (imp_hit_robot: a light metal body tick / thud), a vehicle
+    /// or a gun (imp_hit_metal: a ping / clank), a building (imp_hit_building: a duller hit). A sniper's round that hits uses the SAME sounds as
+    /// rock: the game's imp_bullet_stone as before). The sounds are events of the sound table (Resources/OpenZ/Audio/openz_sound_events.json):
+    /// several takes each, a shuffled bag (never the same take twice in a row), a small random pitch and level, 3D with the game's distance and zoom
+    /// attenuation. VIEW ONLY: nothing of the sim, the damage, the looks or the firing sounds changes.
+    ///
+    /// The owner's caps, all here (a sound that does not pass is DROPPED, never queued):
+    ///   on screen only      the hit point inside the camera view + ScreenMargin of the view; anything else makes no impact sound at all
+    ///   MaxVoices           impact voices sounding at once, everything counted: hits, misses and the game's old ricochets (OpenZHitSparks)
+    ///   MaxPerSecond        impact sounds started in any one second, everything counted: hits, misses and the old ricochets (misses: at most
+    ///                       MaxMissPerSecond of them, MaxMissVoices at once)
+    ///   TargetWindow        at most one hit sound per target in this time
+    /// A voice counts as sounding for the longest take of its pool at the lowest pitch (Life) + the audio output latency, so the real number of
+    /// voices is never over the cap.
+    /// Time base of the caps: the audio clock (AudioSettings.dspTime), the same in play and in a frame-locked recording.
+    /// MaxMissPerSecond for 1 s + Edge(), Edge = 2 x the longest frame of the last 1.5-2 s + the audio output latency (MinEdge..MaxEdge). Anyone who
+    /// looks at the AudioSources once a frame and stamps a start with that frame's dspTime sees it at most two frames + the audio latency after the
+    /// request, so no such observer counts more than the cap in any one second (the cap's own count over exactly 1 s: PeakPerSecond).
+    ///
+    /// Hooks: OpenZFxPlayer.Shot (jeep, gatling, APC crew, crane driver and every other LegacyMatch round: Round, played when the round arrives),
+    /// WeaponsV2Runner.MgImpact / SniperImpact (grunt, psycho, sniper: Landed), MechHandGunView.StepHits (the mech's hand gun: Landed),
+    /// OzSoundV3.GroundImpact (every miss: Miss), OzSoundV3.ShotLanded (the old masonry chip on a building is left to imp_hit_building),
+    /// OpenZHitSparks.PlayRicochet (the old ricochet shares MaxVoices and MaxPerSecond and is on screen only: RicochetVoice).
+    /// On = false: every hook does exactly what it did before the kit.
+    /// </summary>
     [DefaultExecutionOrder(113)]
     public sealed class OzHitFeedback : MonoBehaviour
     {
@@ -66,7 +66,7 @@ namespace OpenZ
         /// <summary>The largest edge margin the per-second caps used (s).</summary>
         public static float EdgeUsed;
         public static int Asked, Played, DropOffScreen, DropVoices, DropPerSecond, DropTarget, DropEngine;
-                                                                                                                                                
+        /// <summary>Sniper rounds among the hits: asked, and played (with the robot / vehicle-gun / building sound of what they hit).</summary>
         public static int SniperAsked, SniperPlayed;
         public static int MissAsked, MissPlayed, MissSkipped, MissOffScreen, MissDropCap, MissDropEngine;
         public static int RicochetAsked, RicochetPlayed, RicochetDropped;
@@ -119,8 +119,8 @@ namespace OpenZ
         static double Now => AudioSettings.dspTime;
 
         // ------------------------------------------------------------------------------------------------ the hooks
-                                                                                                                                                        
-                                                                                                                             
+        /// <summary>OpenZFxPlayer.Shot: a drawn round that will reach `pos` at game time `at`. A hit on a robot (Unit) or on a vehicle, gun or building
+        /// (Metal) sounds when it arrives; every other surface is a miss and comes through OzSoundV3.GroundImpact.</summary>
         public static void Round(float at, Vector3 pos, FxWeapon w, FxSurface s, ZObject target)
         {
             if (!On || (s != FxSurface.Unit && s != FxSurface.Metal)) return;
@@ -171,7 +171,7 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ the rules
-                                                                                                                                                             
+        /// <summary>What was hit, for every bullet alike (a sniper's round too): a building, else a robot (Unit), else a vehicle or a gun (Metal).</summary>
         static Kind KindOf(FxSurface s, ZObject t)
         {
             if (t != null && t.Kind == ZKind.Building) return Kind.Building;
@@ -240,8 +240,8 @@ namespace OpenZ
             int k = (int)(no & 3); float dt = Time.unscaledDeltaTime; if (dt > dtBin[k]) dtBin[k] = dt;
         }
 
-                                                                                                                                        
-                                                                                                                                           
+        /// <summary>The per-second window's edge margin (s): a start can be seen up to two frames + the audio latency after its request
+        /// (one frame when it is asked after the observer looked, the observer's own frame, and the audio clock's buffer steps).</summary>
         double Edge()
         {
             float w = 0f; for (int i = 0; i < dtBin.Length; i++) if (dtBin[i] > w) w = dtBin[i];

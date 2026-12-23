@@ -3,14 +3,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                        
-                                                                                  
-                  
+
+    /// <summary>
+    /// The crushed can leaves the fist on the toss release frame with the
+    /// authored velocity, tumbles as a rigid body (capsule on the debris layer: it touches the world, never units or other debris),
+    /// clatters on every real bounce (gain by impact speed, 0.08 s apart), comes to rest and pops away exactly DisposeAfter s after
+    /// its first landing (golden puff + the crunchy pop). Into open water: a splash, then it sinks out of sight (never rests in water).
+    /// View only: UnityEngine physics on a cosmetic layer, the sim never sees it.
+    /// </summary>
     public sealed class AnticCan : MonoBehaviour
     {
         /// <summary>Release velocity in the robot frame (m/s at authored scale): x = to the robot's LEFT, y = up, z = forward.</summary>
@@ -18,7 +18,7 @@ namespace OpenZ
         public static float DisposeAfter = 15f, Radius = 0.072f, HalfHeight = 0.013f, ClatterMin = 0.55f, ClatterGap = 0.08f;
         public static int MaxLive = 8;                                                             // k75c3: raised while a flyover's hold has many robots drinking (AnticDirector.FlyoverCanCap), 8 in play
         public static int Thrown, Clatters, Disposed, Sunk;
-        public float restAfter = 0.5f;                                                                                                                                                            
+        public float restAfter = 0.5f;
         public float clatterGain = 1f;                                                             // K248b: this piece's clatter gain (1 = a can; a headshot's head louder, UnitView.HeadPop.cs)
         public static readonly List<string> Log = new List<string>();
         static readonly List<AnticCan> live = new List<AnticCan>();
@@ -57,7 +57,7 @@ namespace OpenZ
                     if (!any) { b = new Bounds(lp, Vector3.zero); any = true; } else b.Encapsulate(lp);
                 }
             }
-            OzRestSurface.SkinBox(h, ref b, ref any);                                                                                                                                                                
+            OzRestSurface.SkinBox(h, ref b, ref any);
             if (any)
             {
                 var box = hull.AddComponent<BoxCollider>(); box.center = b.center; box.size = b.size * 0.94f; box.sharedMaterial = Tin;
@@ -68,7 +68,7 @@ namespace OpenZ
                 cap.direction = 1; cap.radius = Radius / Mathf.Max(1e-3f, s) * k; cap.height = Mathf.Max(cap.radius * 2.05f, (HalfHeight * 2f + Radius * 2f) / Mathf.Max(1e-3f, s) * k);
                 cap.center = Vector3.zero; cap.sharedMaterial = Tin;
             }
-            var body = go.AddComponent<Rigidbody>(); OzDebrisBodies.Add(body);                                                                                      
+            var body = go.AddComponent<Rigidbody>(); OzDebrisBodies.Add(body);
             body.mass = 0.25f; body.linearDamping = 0.05f; body.angularDamping = 0.25f; body.maxAngularVelocity = 30f;
             body.interpolation = RigidbodyInterpolation.Interpolate; body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             body.linearVelocity = v;
@@ -118,7 +118,7 @@ namespace OpenZ
                 if (restT > restAfter)
                 {
                     frozen = true; rb.isKinematic = true; rb.interpolation = RigidbodyInterpolation.None;
-                    OzRestSurface.Frozen(this);                                                                                                                                                                                               
+                    OzRestSurface.Frozen(this);
                     var g = ZGame.I; float gy = g ? g.GroundY(p.x, p.z) : p.y;
                     Note($"rest {clatters} clatters, body {(p.y - gy) * 100f:F1} cm over GroundY");
                 }

@@ -4,39 +4,39 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                                      
-                                                                                                                                                    
-                                                                                                                                                     
-                                                                                                                                                        
-                                                                                                                                                    
-                                                                                                                                                      
-                                                                                                                     
-                                                                                                                                                   
-                                                                                                                                                      
-                                                                                                                                                   
-                                                                                                                          
-                            
-                                                                                                                                              
-                                                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                       
-                                                                                                                                                   
-                                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                               
-                                                                                      
-                                                                                                                                              
-                                                                                                                                                   
-                                                                                                                                                       
-               
-                                                                                                                                                   
-                                                                                                                                                     
-                                                                                                                          
-                  
+
+
+
+    /// <summary>
+    /// Quality reference refs_1_5/smoke_reference_owner_
+    /// The MAMMOTH's and the BIZON's track dust and exhaust, redone. View only: the rules are read, never written.
+    /// <para>What was wrong: big_tanks_fx drew the track dust with DustTrails (OpenZ/TrackDust: one round, unlit, hard-edged ball per puff, 1.6-3 m
+    /// across, alpha 0.5, rings of them round the hull) and the exhaust with the shared leg_smoke channel (lit only 0.35, 0.6 m balls in a near-black
+    /// burst colour at alpha 0.42-0.75): big round beige balls round the tanks and dark balls from the pipes.</para>
+    /// <para>Now, per tank, two particle systems of its own (this component on "OZ_BigTankDust_&lt;id&gt;", a child of OZ_BigTanksFx, never of the
+    /// tank), drawn with the game's best smoke: the 4096 lit smoke flipbook (8 variants x 8 time steps of 512 px, normal / height / density) with the
+    /// 1024 detail erosion (OpenZ/FxAdditive shape 2, copied from the m12_dust and m12_smoke channels: sun + ambient + self shadow, soft particles
+    /// against the ground, random variant, mirror and roll per particle, every particle rolled again on emission):</para>
+    /// <list type="bullet">
+    /// <item>TRACK DUST: low dust kicked up behind and beside each track (never a ring round the hull): many particles (quads born 0.4-1.5 m,
+    /// growing to 1.2-4.6 m, the billow inside ~55 % of that), the ground's own colour a little paler (TrackSurface.DustColor; strength TrackSurface.DustStrength: sand full, dirt
+    /// less, roads and decks faint, water none), rising 1.5-2.5 m while they grow and dissolve to nothing (eroded flipbook edges, alpha to 0);
+    /// the amount follows the speed through a smoothed drive level (0.35 s in, 0.6 s out: zero standing still, never a pop), more when it sets off
+    /// (0.8 s) and while it turns (the tracks scrub, also turning on the spot).</item>
+    /// <item>EXHAUST: thin dark-grey billowing columns from the Bizon's two pipes (MK_Exhaust_L / _R) and the Mammoth's two rear deck stubs: small
+    /// at the mouth (0.3-0.5 m quads), growing to 1.3-2.1 m, rising 3-4 m and leaning with the level's wind, lightening with age; a darker, denser short
+    /// burst on setting off and on a hard speed-up (OzBigTankExhaust.Burst, its diesel chuff), a faint wisp while it stands crewed.</item>
+    /// <item>THE HULL STAYS READABLE: the shader thins this dust / smoke where the camera sees it in front of the tank's own hull + turret
+    /// (a rounded box measured from the hull and turret renderers once; OpenZ/FxAdditive _HullOn: dust keeps <see cref="DustHullKeep"/>, smoke
+    /// <see cref="SmokeHullKeep"/>; soft edge, nothing changes anywhere else).</item>
+    /// <item>DEATH / REMOVAL (the tank killed, broken up, sniped empty, REMOVE / CLEAR FIELD in the Unit editor, the level unloading): no new
+    /// particle from that frame, the live ones fade out over <see cref="FadeSeconds"/> (smoothstep, the whole system at once through _FadeK), then
+    /// the GameObject with both systems is destroyed (nothing kept, nothing pooled; the two materials are shared by every tank and built once).</item>
+    /// </list>
+    /// Cost: two particle systems per big tank (at most <see cref="DustCap"/> + <see cref="SmokeCap"/> particles), emitted by code (EmitParams, no
+    /// per-frame allocation), the shared smoke shader (one draw per system on screen). Switch: <see cref="On"/> (false = big_tanks_fx's old dust and
+    /// smoke, for a before / after only). Checks: View/OzBigTanksDustCheck.cs (menu OpenZ/V1.5/Big Tanks Dust Redo: ...).
+    /// </summary>
     [DefaultExecutionOrder(32060)]
     public sealed class OzBigTanksDust : MonoBehaviour
     {
@@ -60,13 +60,13 @@ namespace OpenZ
         /// big tanks' SIDE puffs and the track-end SCRUB puffs of a turn (already on the lit wake channel, OzLevelDust): few, small young puffs,
         /// paled toward cream, each drawn alone on the flat floor = a round disc. Now they follow the rear trail's recipe (pass 6b gate B15):
         /// the ground's own colour, fainter, larger and spread, so they merge into the low soft haze the levels show behind the tracks.</summary>
-        public static float SideSizeK = 1.6f, SideAlphaK = 0.4f, SidePale = 0.05f, ScrubSizeK = 2.0f, ScrubAlphaK = 0.3f, ScrubPale = 0.05f, ScrubSpread = 0.6f;                                                                                                                                                                  
-                                                                                                                                                   
-                                                                                                                                                     
-                                                                                                                                                    
-                                                                                                                                                               
-                                                                                                                                                   
-        public static float RearAlphaK = 0.3f, RearSizeK = 1f, RearSpread = 0.45f, RearPale = 0.05f, RearRiseK = 1f, DustSmallFade = 0.55f;                                                                                                                                                                                                        
+        public static float SideSizeK = 1.6f, SideAlphaK = 0.4f, SidePale = 0.05f, ScrubSizeK = 2.0f, ScrubAlphaK = 0.3f, ScrubPale = 0.05f, ScrubSpread = 0.6f;   // 14k R11: tried on UE frames (A 1.35 / 0.5 / 1.6 / 0.4 / 0.4 still lobed balls; B = these: one soft haze); before 1 / 1 / -1 (DustPale 0.22) / 1 / 1 / -1 / 0
+        /// <summary>1.5 pass 6b (gate B15: small round pale puffs behind each track end at a steady drive): the trail behind the tracks is part of
+        /// the low ground-coloured track dust: per volley <see cref="RearPerVolley"/> fainter puffs (x <see cref="RearAlphaK"/>), as large as before
+        /// (x <see cref="RearSizeK"/>) and spread round the track end (<see cref="RearSpread"/> m), the ground's own colour (<see cref="RearPale"/>
+        /// toward pale sand, not <see cref="DustPale"/>), rising as the other dust (x <see cref="RearRiseK"/>); the dust material keeps more of the flipbook's
+        /// lobes (<see cref="DustSmallFade"/>, was 0.8: a small young puff drew as a soft round ball). Only while it travels, as before.</summary>
+        public static float RearAlphaK = 0.3f, RearSizeK = 1f, RearSpread = 0.45f, RearPale = 0.05f, RearRiseK = 1f, DustSmallFade = 0.55f;
         public static int RearPerVolley = 2;
         /// <summary>Drive level: seconds to ramp in / out.</summary>
         public static float LevelIn = 0.35f, LevelOut = 0.6f;
@@ -84,9 +84,9 @@ namespace OpenZ
         public static float SmokeSizeMin = 1.3f, SmokeSizeMax = 2.1f, SmokeGrowFrom = 0.24f, SmokeLifeMin = 2.4f, SmokeLifeMax = 3.3f,
                             SmokeRiseMin = 1.6f, SmokeRiseMax = 2.3f, SmokeDrag = 1.1f, SmokeBuoy = 1.3f, SmokeWind = 0.55f, DustWind = 0.25f;
         /// <summary>Exhaust colours (sRGB): standing, driving, the burst (the smoke lightens with age in the shader: _AgeColor).</summary>
-        public static readonly Color SmokeIdle = new Color(0.46f, 0.45f, 0.44f), SmokeDrive = new Color(0.33f, 0.32f, 0.31f), SmokeBurst = new Color(0.3f, 0.29f, 0.28f);                                                 
+        public static readonly Color SmokeIdle = new Color(0.46f, 0.45f, 0.44f), SmokeDrive = new Color(0.33f, 0.32f, 0.31f), SmokeBurst = new Color(0.3f, 0.29f, 0.28f);   // 1.5 last_small_fixes: burst 0.2 -> 0.3 grey
 
-                                                                                                                   
+        // ------------------------------------------------------------------ proof counters (the checks read them)
         public static int Made, Releases, Destroyed, Alive, DustEmitted, SmokeEmitted, BurstFrames, HullBoxes, MaterialFails;
         public static float LastFadeSeconds;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -147,7 +147,7 @@ namespace OpenZ
         public ParticleSystem DustSystem => dust;
         public ParticleSystem SmokeSystem => smoke;
 
-                                                                                                                                                  
+        /// <summary>The emitter of one big tank's view (null while the effect player's materials are not there yet: asked again later).</summary>
         public static OzBigTanksDust Make(Transform parent, UnitView v, float dustScale, Renderer hull, Renderer turret)
         {
             if (!On || !v || v.Obj == null || !Materials()) return null;
@@ -334,7 +334,7 @@ namespace OpenZ
             c.a = Mathf.Clamp01(DustAlpha * ds * lk * alphaK * Random.Range(0.75f, 1.05f));
             if (c.a < 0.01f) return;
             if (OzLevelDust.BigTankPuff(new Vector3(at.x, y + 0.18f + 0.22f * size * DustGrowFrom, at.z), vel + Vector3.up * Random.Range(DustRiseMin, DustRiseMax) * riseK,
-                                        Random.Range(DustLifeMin, DustLifeMax), size, c)) { DustEmitted++; OzBigTanksFx.DustPuffs++; return; }                                                                                         
+                                        Random.Range(DustLifeMin, DustLifeMax), size, c)) { DustEmitted++; OzBigTanksFx.DustPuffs++; return; }   // 1.5 review R11 (kit review_r8_r12): the levels' lit wake dust (View/OzLevelDust.cs)
             var ep = new ParticleSystem.EmitParams
             {
                 applyShapeToPosition = false,
@@ -395,8 +395,8 @@ namespace OpenZ
             }
         }
 
-                                                                                             
-                                                                                                                                                                    
+        // ------------------------------------------------------------------ death / removal
+        /// <summary>No new particle from now on; the live ones fade out over <see cref="FadeSeconds"/>, then this GameObject (both systems) is destroyed.</summary>
         public void Release()
         {
             if (released) return;

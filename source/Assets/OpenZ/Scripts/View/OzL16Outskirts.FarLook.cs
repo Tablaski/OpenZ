@@ -1,23 +1,23 @@
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                      
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                     
-                                  
-                                                                                                                                   
-                                                                                                                  
-                                                                                 
-                                                                                                                              
-                                                                                                    
-                                                          
+// OpenZ (GPL-3.0)
+// At the widest zoom every plant cell of the level shows its one joined far mesh (OzL16DrawAhead: plants far above FarAbove), and in
+// it every tree is its thinned far shape: a scatter of loose leaf triangles on a stick. Round 5 put the map's own trees in the groves
+// beyond the rim, but far away they showed those same triangles, and so did the rim ring's own trees next to them. Now every tree
+// whose foot stands outside the map (the rim ring's own trees and the groves' trees) has a far tree shape made from its own near
+// shape and its own picture (OzL16Outskirts.FarLookShapes.cs): a closed crown of leaf clumps round an inner blob on its trunk, the
+// light and dark leaf patches and the colours of the near shape, as big on screen as the near shape and never bigger.
+//  - It is drawn exactly as before: inside each cell's own far mesh (no new object, no new material, no new draw), the cell's other
+//    plants untouched (their runs, OzL16Outskirts.FarLookRuns.cs, checked again here). Every original point keeps its place in the
+//    mesh, so the felling of a map tree (OzTreeFall: it folds the tree's run onto one point) still takes it out of the far view.
+//  - Inside the map nothing changes (the level's rule): the map's own trees keep their far shapes. FarLookMapTrees (off by default)
+//    gives the map's own trees of the same 8 kinds in the plant cells (most stand along the map's edge, next to the rim ring) the new
+//    far shape too, written INTO each one's own run (the run's spare points repeat its first one), so the felling still folds it out
+//    and a felled one stays gone.
+//  - The triangles per tree are about those of the far shapes it replaces (132 against 67-461): at the widest zoom the plant cells
+//    draw fewer triangles than round 5 and than round 4 in each of the nine edge views (off-engine count: proof).
+//  - Near (the normal zoom) nothing changes: the near shapes are the trees' own.
+// Switches: FarLookOn (default true; false = round 5 as it was), FarLookMapTrees (default false), read when the level starts.
+// Command line (the exe bench): -oz-l16-trees r4 | r5 | r5b | r5bmap. Drawn only: no rule reads it.
+// Play check: return OpenZ.OzL16Outskirts.FarLookCheck();
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -49,7 +49,7 @@ namespace OpenZ
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetFarLookStatics()
-        {                                                                                                                               
+        {   // every Play session starts with round 5b on, the map's own trees as they are (the switches are read when the level starts)
             FarLookOn = true; FarLookMapTrees = false; FarLookCells = FarLookRim = FarLookGroves = FarLookMap = FarLookRefused = FarLookKinds = 0;
             FarLookTrisBefore = FarLookTrisAfter = 0; FarLookWhy = ""; FarLookFrom = "";
         }
@@ -76,7 +76,7 @@ namespace OpenZ
         float OutsideFoot(Transform t) => Outside(t.position);
 
         static int FarKindOf(Mesh m)
-        {                                                                         
+        {   // the near shape's name, a copy of a shape ("_001") is the same shape
             if (!m) return -1; string n = m.name;
             int u = n.LastIndexOf('_');
             if (u > 0 && n.Length - u == 4 && char.IsDigit(n[u + 1]) && char.IsDigit(n[u + 2]) && char.IsDigit(n[u + 3])) n = n.Substring(0, u);
@@ -269,8 +269,8 @@ namespace OpenZ
             FarLookTrisAfter += tri.Count / 3;
         }
 
-                                                                                                                                           
-                                                                                                                            
+        /// <summary>BuildSliced, just before ApplyTrees: the grove cells take their new far mesh in place of round 5's (ApplyTrees puts it
+        /// in, with the land), the other cells now. Everything changes in the one step in which the land appears.</summary>
         void FarLookShow()
         {
             foreach (var j in farJobs)
@@ -300,9 +300,9 @@ namespace OpenZ
         static string FarLookStatus() => !TreesOn || !FarLookOn ? ", round 5b off" :
             $", round 5b: far tree shapes {FarLookRim + FarLookGroves + FarLookMap} (rim {FarLookRim}, groves {FarLookGroves}, map {FarLookMap}, map trees {(FarLookMapTrees ? "on" : "off")}) in {FarLookCells} cells, far tris {FarLookTrisAfter}/{FarLookTrisBefore}, refused {FarLookRefused}";
 
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                           
+        /// <summary>Play check: every tree of the tree kinds outside the map (and, with FarLookMapTrees, the map's own) is on its new far
+        /// shape (or its cell is named), the map's own trees are as they were when the switch is off, the far meshes hold what the
+        /// counters say, and the far triangles of the changed cells are not more than round 5's.</summary>
         public static string FarLookCheck()
         {
             var o = I; if (!o) return "OzL16Outskirts: not on this level";

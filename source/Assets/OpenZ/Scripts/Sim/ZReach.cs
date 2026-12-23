@@ -2,21 +2,22 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                            
-                                                                                                                              
-                                                                                                                       
-                                                                                                                             
-                                                                                                                               
-                                                                                                                           
-                                                                                                                    
-                  
+    /// <summary>
+    /// Exact A* reachability for the pathing layer. Zod decides "reachable" with 4-connected single-tile regions built from
+    /// the terrain at map load (zpath_finding.cpp:159-285), so a target behind buildings, rock walls, a destroyed bridge or a
+    /// gap too narrow for a 2x2 vehicle still looks reachable and the unit drives straight into the obstacle and stops
+    /// (Find_Path returns the bare end point, zpath_finding_astar.cpp). Here the components are the connected sets of the A*
+    /// graph itself: nodes = footprint tiles TileOk accepts (1 tile for robots, 2x2 for vehicles), edges = the 8 A* moves with
+    /// Zod's own corner rules (<see cref="ZPathFinder.StepOk"/>), on the current grids (with / without destroyable rocks),
+    /// rebuilt lazily whenever the pathfinder's passability changes (rock destroyed, bridge destroyed or repaired).
+    /// </summary>
     public sealed class ZReach
     {
         readonly ZWorld W;
         readonly int[][] comp = new int[18][];   // 1.6 kit l10_polish_ice: + GridZodIce   // 1.6 DV213 (kit l10_ice): + GridHeavyIce   // 1.5 DV192 / DV193 (kit sim_notes11): + the heavy tanks' and the Bizon's grids
         readonly int[] builtVersion = { int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue, int.MinValue };   // 1.6 kit l10_polish_ice: + GridZodIce   // 1.6 DV213 (kit l10_ice): + GridHeavyIce   // 1.5 DV192 / DV193 (kit sim_notes11)
         int[] queue;
+        bool[] scanTiles;
         public int Rebuilds { get; private set; }
 
         public ZReach(ZWorld w) { W = w; }
@@ -39,7 +40,9 @@ namespace OpenZ.Sim
             if (comp[g] == null || comp[g].Length != n) comp[g] = new int[n];
             if (queue == null || queue.Length != n) queue = new int[n];
             var c = comp[g];
-            for (int i = 0; i < n; i++) c[i] = pf.StepOk(i % w, i / w, i % w, i / w, robot, noRocks) ? -2 : -1;   // -2 = valid, unlabelled
+            var tiles = pf.ScanFootprints(robot, noRocks, ref scanTiles);
+            // Same stationary footprints as TileOk. -2 means valid and unlabelled.
+            for (int i = 0; i < n; i++) c[i] = tiles[i] ? -2 : -1;
             int next = 0;
             for (int s = 0; s < n; s++)
             {
@@ -47,17 +50,14 @@ namespace OpenZ.Sim
                 int head = 0, tail = 0; queue[tail++] = s; c[s] = next;
                 while (head < tail)
                 {
-                    int cur = queue[head++], cx = cur % w, cy = cur / w;
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dx = -1; dx <= 1; dx++)
-                        {
-                            if (dx == 0 && dy == 0) continue;
-                            int nx = cx + dx, ny = cy + dy;
-                            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-                            int ni = ny * w + nx;
-                            if (c[ni] != -2 || !pf.StepOk(cx, cy, nx, ny, robot, noRocks)) continue;
-                            c[ni] = next; queue[tail++] = ni;
-                        }
+                    // TileOk permits a diagonal only when both orthogonal footprints
+                    // fit, for 1x1 and 2x2 alike. Cardinal edges therefore give the same
+                    // components. The pass above already checked each footprint.
+                    int cur = queue[head++], cx = cur % w;
+                    if (cx > 0 && c[cur - 1] == -2) { c[cur - 1] = next; queue[tail++] = cur - 1; }
+                    if (cx + 1 < w && c[cur + 1] == -2) { c[cur + 1] = next; queue[tail++] = cur + 1; }
+                    if (cur >= w && c[cur - w] == -2) { c[cur - w] = next; queue[tail++] = cur - w; }
+                    if (cur + w < n && c[cur + w] == -2) { c[cur + w] = next; queue[tail++] = cur + w; }
                 }
                 next++;
             }
@@ -72,8 +72,8 @@ namespace OpenZ.Sim
         /// <summary>Centre point of a footprint tile (robots: tile centre; vehicles: the corner shared by the 2x2 = Zod's A* points).</summary>
         public static (int x, int y) FootCentre(int tx, int ty, bool robot) => robot ? (tx * 16 + 8, ty * 16 + 8) : (tx * 16 + 16, ty * 16 + 16);
 
-                                                                                                                                
-                                                                      
+        /// <summary>The unit's component; a unit standing off the graph (inside a building exit, clipped into a wall) takes the
+        /// nearest valid footprint within 2 tiles, else -1.</summary>
         public int UnitComp(ZObject o, bool noRocks)
         {
             bool robot = o.IsRobot;
@@ -117,14 +117,14 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                         
-                                                                                
+        /// <summary>Nearest point to (x, y) where the unit fits and that lies in component c (ring search, deterministic
+        /// scan order, up to <paramref name="maxTiles"/> tiles away).</summary>
         public bool Nearest(int x, int y, bool robot, bool noRocks, int c, out int rx, out int ry, int maxTiles = 64) =>
             Nearest(x, y, robot, noRocks, c, null, out rx, out ry, maxTiles);
 
-                                                                                                               
+        /// <summary>Nearest as above, skipping points <paramref name="skip"/> rejects (null = none).</summary>
         public bool Nearest(int x, int y, bool robot, bool noRocks, int c, Func<int, int, bool> skip, out int rx, out int ry, int maxTiles = 64)
-        {                                                                                                                                                      
+        {   // 1.5 DV192 amended N12b (kit sim_notes11): a Bizon's goal off the lava unless the point asked for is in it (Sim/ZBigTanks.Ground.cs BizonDrySkip)
             var dry = robot ? null : W.BizonDrySkip(x, y, skip);
             if (dry != null && NearestCore(x, y, robot, noRocks, c, dry, out rx, out ry, maxTiles)) return true;
             return NearestCore(x, y, robot, noRocks, c, skip, out rx, out ry, maxTiles);

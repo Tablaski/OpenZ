@@ -4,23 +4,23 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                              
-                            
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                             
-                                                                  
-                                                                                                                                       
-                                                                                                
-               
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                    
-                                                                    
-                  
+
+    /// <summary>
+    /// The sectors stay exactly the
+    /// rules' (OzBlindSectorsCore: every cell centre the rules refuse is drawn, nothing else); what changes is how they read:
+    /// <list type="bullet">
+    /// <item>every side of the blind ground gets a thin dashed line that starts AT the gun (it fades in from the gun's base) and runs
+    /// straight past the blocker's edge: to the ring when the ground beside it is open, to the end of the step when the blind ground
+    /// only steps further out there (a line of sight that passes one blocker and meets the next one);</item>
+    /// <item>a small mark (an x) in every big blind wedge;</item>
+    /// <item>the fill fades in a little after the blocker (no crisp shadow edge), and the view lays a pale veil on it instead of black
+    /// (AttackRangeRings.BlindFromGun.cs), and dims the ring's dots over each blind arc.</item>
+    /// </list>
+    /// A side gets its line only when it is long enough, both the blind ground and the open ground beside it are wide enough there and
+    /// the blind ground it bounds is big enough (LineMinArea: about three cells), so a crowd of thin slivers or crumbs at the ring never
+    /// turns into a fan of lines; two lines that nearly meet at the ring are one. Plain C#, no engine types, no allocation once the
+    /// lists have grown. Called at the end of the mesh (BuildMesh).
+    /// </summary>
     public sealed partial class OzBlindSectorsCore
     {
         // ------------------------------------------------------------------ look (px; 8 px = 1 m)

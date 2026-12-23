@@ -1,8 +1,8 @@
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                        
+// OpenZ (GPL-3.0) - 1.5, kit player_reports_1111, P3: with TACTICAL PAUSE on (the default) its key is the LAST MESSAGE key (SPACE), and
+// that key freezes time; the last message is then a click on the message (UI/OpenZHud.cs). The CONTROLS tables named that key "Go to the
+// last 5 messages" (main menu) and "Exit crew · cycle the last 5 messages" (pause menu, F1 help) all the same. Now the row says what the
+// key does while the switch has it, and goes back to the old words when the switch is off or the two keys differ (the player gave one
+// of them another key in CONTROLS). The game speed row already names the tactical pause while it is on (RowText in OzTacticalPause.cs).
 using UnityEngine;
 
 namespace OpenZ

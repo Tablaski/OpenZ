@@ -3,30 +3,30 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                             
-                                                                                                                            
-                                                                                                                                                   
-                                                                                                                                                      
-                            
-                                                                                                                                                           
-                                                                                                                                                                  
-                                                                                                                                                       
-                                                                                                                         
-                                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                                      
-                                                                                                                                            
-                                                                                                  
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                         
-               
-                                                                                                                                                   
-                                                                                                                                            
-                                                                                                                                                    
-                                                                                                        
-                  
+    /// <summary>
+    /// OpenZ 1.5 deviations DV180 "the MAMMOTH" and DV181 "the BIZON": two big tracked tanks, not in Z, placed only by the Unit editor (like
+    /// EvilZod, DV161): no level, no factory, no build list and no computer build ever makes them. Each has its own type id
+    /// (<see cref="Mammoth"/>, <see cref="Bizon"/>: no "heavy", "medium" or "light" token, so no picture or list keyed by those words takes them).
+    /// Their rows are filled in code (<see cref="Fill"/>, ZSettings.Parse) from the rows of the parsed text, so default_settings.txt does not change:
+    /// <list type="bullet">
+    /// <item>MAMMOTH (DV180): the heavy tank's row with: health x <see cref="MammothHealthFactor"/> (+30 %), move speed x <see cref="MammothSpeedFactor"/>
+    /// to the nearest whole number (-10 %: 9 -> 8), range x <see cref="MammothRangeFactor"/> (+5 %: 144 -> 151 px), each shell x <see cref="MammothShellFactor"/>
+    /// faster (135 -> 149 px/s), reload x <see cref="MammothReloadFactor"/> (4.088 -> 5.11 s); the heavy's damage and blast; two barrels fired one-two
+    /// like the heavy (DV30 widened: half the damage each, the second <see cref="ZWorld.HeavyPairGap"/> s later).</item>
+    /// <item>BIZON (DV181): the heavy tank's row with: health x <see cref="BizonHealthFactor"/> (+40 %), move speed x <see cref="BizonSpeedFactor"/> to the
+    /// nearest whole number (-20 %: 9 -> 7); the light tank's range (120 px); the medium tank's shot (damage, blast, shell speed: 2083 HP, 40 px,
+    /// 225 px/s); one barrel; a slow reload, the medium tank's x <see cref="BizonReloadFactor"/> (1.2972 -> 2.5944 s). It never backs off in a fight:
+    /// no step aside from shells (Zod's DodgeMissile) and no duel manoeuvre (DV9's arc, flank or reverse): it drives straight at its target
+    /// until it is in range and fires from there (<see cref="ZObject.BizonHoldsCourse"/>).</item>
+    /// <item>Both: a lid tank like the heavy (hatch, explosives, driver snipes at the heavy's floor, turret debris); an owned one starts with a
+    /// PSYCHO driver (<see cref="DefaultDriver"/>), not Zod's grunt; spacing radius <see cref="MammothRadiusPx"/> / <see cref="BizonRadiusPx"/> px
+    /// (x1.2 / x1.3 of the heavy's 20 px: the drawn tanks are 1.2 / 1.3 times the heavy tank v2).</item>
+    /// </list>
+    /// Switches: <see cref="ZWorld.MammothDeviation"/>, <see cref="ZWorld.BizonDeviation"/> (View/ZGame.cs: on at every start, off in 'Zod exact';
+    /// headless default off; the parity report and the counted checks hold them off). With a switch off the type still has its row, but the
+    /// Unit editor does not offer it and its own rules (the psycho driver, the twin barrels, the Bizon's course) are Zod's (a grunt, one shell, the
+    /// step aside). Deterministic: doubles and whole numbers only, no random draw of its own, no clock.
+    /// </summary>
     public static class ZBigTanks
     {
         public const string Mammoth = "mammoth", Bizon = "bizon";
@@ -34,7 +34,7 @@ namespace OpenZ.Sim
         public static readonly string[] Types = { Mammoth, Bizon };
         /// <summary>The rows they are made from.</summary>
         public const string Heavy = "heavy", Light = "light";
-                                                                                                                        
+        /// <summary></summary>
         public const string DefaultDriver = "psycho";
 
         public const double MammothHealthFactor = 1.30, MammothSpeedFactor = 0.90, MammothRangeFactor = 1.05, MammothShellFactor = 1.10, MammothReloadFactor = 1.25;
@@ -104,7 +104,7 @@ namespace OpenZ.Sim
             long mammoth = Math.Max(floor, s.Unit(Mammoth)?.build_time ?? 0);
             return Math.Max(requested, (int)Math.Min(int.MaxValue, (mammoth * 11L + 5L) / 10L));
         }
-
+        /// the text wins, field by field).</summary>
         public static void Fill(ZSettings s)
         {
             if (s == null) return;
@@ -189,7 +189,7 @@ namespace OpenZ.Sim
         /// <summary>DV181 the BIZON (Sim/ZBigTanks.cs). ZGame turns it on at every start (off in 'Zod exact'); headless default off.</summary>
         public static bool BizonDeviation = false;
 
-                                                                                                                                         
+        /// <summary>The parity report and the older counted checks: both off while this lives (a Play session leaves them on).</summary>
         public static IDisposable BigTanksOff() => new BigTanksOffHold();
         sealed class BigTanksOffHold : IDisposable
         {

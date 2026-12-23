@@ -3,57 +3,57 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                        
-                            
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                           
-                                                                               
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                                      
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                     
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                    
-               
-                                                                          
-                  
+
+    /// <summary>
+    /// OpenZ 1.5, level 18 "Bridge Game" (kit level18_rules): three rule rows of this level only. Z has none of them; every number is OpenZ's.
+    /// Each is made at map load, deterministic (fixed data of this file, whole numbers, object order, no random draw, no clock), and each has
+    /// its own switch (the game: on, off in 'Zod exact'; headless default off, so every older check, bot line and parity row keeps its numbers).
+    /// Nothing here reads a level id: the map file is tested (<see cref="L18MapFile"/>), so levels 2, 7, 16 and 17 never see any of it.
+    /// <list type="bullet">
+    /// <item>DV197 "the two river stumps" (<see cref="L18StumpsDeviation"/>): the two half-sunk skyscraper stumps in the two river pools block
+    /// their tiles (<see cref="L18StumpTiles"/>: stump A 5 x 3 tiles, stump B 3 x 5, the footprints of kit level18_assets' PLACEMENT.json
+    /// river_ruins R1 / R2). Every tile is shallow water; each becomes a HARD impassable (ZPathFinder.SetImpassable(x, y, true, false)): robots
+    /// path round it, the amphibious Bizon too, vehicles never entered water anyway; it is not a target, not destroyable, no object (no id is
+    /// taken, so every object keeps its id), it does not block a line of fire (Zod's impassable tiles never do; only rocks, huts and wrecks
+    /// do, ZWorld.EngageBarrierBetween). The regions were made at map load before (Zod: never rebuilt); the stumps stand inside the pools with 2
+    /// open water tiles all round, so no region is split (the counted check proves the robots' wade from fort to fort stays the same length).
+    /// A footprint is made only when every tile is shallow water and passable and no object stands on it (<see cref="L18StumpSpotFree"/>);
+    /// else it is left out (counted in <see cref="L18StumpsRefused"/>).</item>
+    /// <item>DV198 "the big tanks in the start set" (<see cref="L18BigTanksDeviation"/>, owner addition 4): blue's medium tank's map entry (moved
+    /// to the top-left by blue_start_v3) is made as a MAMMOTH, the map's RIGHT bottom neutral CRANE (83, 110) as a BIZON (bizon_far_r3, the
+    /// owner's picture of 13 Nov: that crane is gone, red keeps its own crewed medium) (<see cref="L18BigTankSpots"/>), through the same
+    /// creation path (ZWorld.CreateFromMap: the map entry's place, the same id, every later object's id unchanged). <see cref="L18BigTanksEmpty"/>
+    /// may take them (DV180 / DV181: a psycho takes the seat when a robot boards), and the replaced tank's own driver (Zod makes an owned start
+    /// vehicle crewed by a grunt, zvehicle.cpp:155-168) stands beside it as one robot of his side (<see cref="L18BigTankDrivers"/>, made after
+    /// every other start object). False = the one-constant variant: each is its side's own crewed start tank (a psycho driver), no robot beside
+    /// it. Only while the big tank's own switch (ZWorld.MammothDeviation / BizonDeviation) is on as well; else the map's own tank.</item>
+    /// <item>DV200 "the optional shuttle on level 18" (<see cref="L18ShuttleDeviation"/>, owner addition 6): the battlefield screen's SHUTTLE
+    /// box (UI/OzShuttleStart.cs) works on level 18 as on level 17: on EASY / MEDIUM with the box ON the player's crewed shuttle stands by HIS
+    /// fort (<see cref="L18StartShuttle"/> = the box's answer; red: <see cref="L18RedFortShuttleSpot"/>, blue: <see cref="L18BlueFortShuttleSpot"/>),
+    /// it is <see cref="ZWorld.PlayableShuttle"/> and flies by the shuttle's rules (DV118 and its friends: it lands only where the landing spot
+    /// rule takes it, which refuses water, rocks, buildings (a bridge is one), units and the map edge, so it crosses the river in the air).
+    /// HARD, MAYHEM or the box OFF: no shuttle. The computer gets none (as on levels 16 and 17). Each spot is checked with the start spot rule
+    /// on its exact heading (ZWorld.StartShuttleSpotFree); if the map ever changed under it, the nearest tile within
+    /// <see cref="SideSpotSearchTiles"/> tiles that takes the ship is used (ZWorld.SidePlace), else none is made. The spots were chosen by the
+    /// kit's headless measure (kit_tools/harness: every tile and heading round each fort; the room of ZWorld.ShuttleStartRoom, the walk from
+    /// the fort's gate, the drawn lamps / bollards / boulders of the level's dress, the briefing stages: not on the blue convoy's roads south of
+    /// the blue fort, not on the red fort's north face where the red briefing's deck hangs).</item>
+    /// </list>
+    /// DV199 (the computer and the big tanks) is in Sim/ZBot.BigTanks.cs.
+    /// </summary>
     public sealed partial class ZWorld
     {
-                                                                                                         
+        /// <summary>The decoded level 18 map file (Resources/OpenZ/Maps/L18_grid.json "file").</summary>
         public const string L18MapFile = "p02_bb_orig18.map";
         /// <summary>This world plays level 18's map.</summary>
-        public bool L18Map => Map != null && string.Equals(Map.file, L18MapFile, StringComparison.OrdinalIgnoreCase);
+        public bool L18Map => Map != null && !Map.aiMap && string.Equals(Map.file, L18MapFile, StringComparison.OrdinalIgnoreCase);
 
         // ------------------------------------------------------------------ DV197 the two river stumps
         /// <summary>DV197 switch (off = Zod: the pools are open water everywhere).</summary>
         public static bool L18StumpsDeviation = false;
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                                       
+        /// <summary>
+        /// stand at the EDGE of the map as view-only scenery (View/OzL18Rules.cs, menu OpenZ/L18 Bridge Game/10): they close no tile, the pools
+        /// are open water as in Zod (round 4 had stump A 5 x 3 at (50, 58) and stump B 3 x 5 at (72, 57) here). The switch and the row stay.</summary>
         public static readonly int[] L18StumpTiles = { };
         public static readonly string[] L18StumpIds = { "R1", "R2" };
         /// <summary>The footprints made at map load (tile x, y, w, h; read only for the view and the checks).</summary>
@@ -97,44 +97,44 @@ namespace OpenZ.Sim
         // ------------------------------------------------------------------ DV198 the big tanks in the start set
         /// <summary>DV198 switch (off = Zod: the map's heavy and medium tank).</summary>
         public static bool L18BigTanksDeviation = false;
-                                                                                                                                                  
-                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                      
+        /// <summary>
+        /// makes both big tanks start EMPTY and neutral (grey), to be taken like any empty vehicle, and the replaced start tank's own driver (Zod's
+        /// grunt of that side) stands beside it as a normal robot of his side (<see cref="L18BigTankDrivers"/>); false = the one-constant variant:
+        /// each is its side's own crewed start tank (a psycho driver, DV180 / DV181), no robot beside it. Read at map load.</summary>
         public static bool L18BigTanksEmpty = true;
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                                       
-                                                                                                                                             
-                                                                                                                                
-                                                                                                                                                     
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                 
+        /// <summary>Tile x, tile y of the map entry, the map's type there, the big tank made in its place, and the tile its driver stands on
+        /// (EMPTY start: the replaced tank's driver, 2.5 m west of the drawn hull; checked at map load, else the nearest free tile). The two map
+        /// entries were moved in level 18's map file by this kit (Resources/OpenZ/Maps/L18_grid.json, owner addition 7 point I: the Mammoth stood
+        /// with its drawn hull 1.9 m INTO blue's light tank at (53, 35), the Bizon 0.5 m into the red fort's wall): blue's heavy (53, 33) -> (53, 30),
+        /// red's medium (56, 80) -> (53, 88), each on the west side of its fort, the Bizon where the Mammoth stands mirrored round the river
+        /// (the forts mirror top to bottom; one tile nearer its fort, a night post stands on the exact mirror place).</summary>
+        /// bizon_far_r3 (the owner's Bizon notes of 13 Nov: "empty bizon i said NOT near fort, it should be low bottom right ... so players can find
+        /// it", then his picture: the Bizon's spot
+        /// is the map's RIGHT bottom neutral crane entry (83, 110) (that crane is made as the Bizon: gone; the other three neutral cranes stay);
+        /// red's medium tank (53, 88) is red's own crewed tank again. side: the side of the spot's driver when the map entry is neutral ("" = the
+        /// map entry's own side): red's grunt stands on his fixed tile (51, 88) by the red fort.
         public static readonly (int tx, int ty, string from, string to, int dtx, int dty, string side)[] L18BigTankSpots =
         {
-            (8, 20, "medium", ZBigTanks.Mammoth, 74, 33, ""),                                                                                                                                                                                                                                                                                                                                                                                                                                                   
-            (83, 110, "crane", ZBigTanks.Bizon, 51, 88, "red"),                                                                                                                                                                                                                                                                                                                                                                                                  
+            (8, 20, "medium", ZBigTanks.Mammoth, 74, 33, ""), // blue's medium tank (map entry moved (70, 36) -> (53, 30) by kit blue_start_v2, (53, 30) -> (8, 20) by kit blue_start_v3, owner additions 43, 48: blue keeps its own crewed heavy tank at (53, 35)): the EMPTY Mammoth FAR from both forts in the top-left (north-west) of the map, west of the north-west road; its replaced driver stands by the BLUE FORT (tile 74, 33, the fort's east side), not beside it, so the far tank is really empty
+            (83, 110, "crane", ZBigTanks.Bizon, 51, 88, "red"),   // bizon_far_r3 (the owner's picture of 13 Nov): the map's RIGHT bottom NEUTRAL crane (Z's file; the left one is (33, 109)) = the EMPTY Bizon FAR from both forts in the bottom-right half, on that crane's spot and turn; that crane is gone; red keeps its own crewed medium tank at (53, 88) (map entry moved from (56, 80) by level18_rules), red's grunt stays on (51, 88) by the red fort
         };
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                                       
+        /// <summary>
+        /// kits/level18/owner_notes/owner_20261113_bizon_red_box_and_road_gaps_yellow.webp): a big tank made from map entry (tx, ty) is placed on
+        /// tile (mtx, mty) instead, facing (fx, fy) (Zod px; the scene's model is turned the same way by menu OpenZ/L18 Bridge Game/31). The map
+        /// entry, its id and Zod's file stay; DV198 off ('Zod exact'): nothing moves. Done in <see cref="AddL18BigTankDrivers"/>, AFTER DV66's
+        /// exit-lane parking: the owner's spot is ON the bottom road in front of the robot factory (77, 103), and he wants it exactly there.</summary>
         public static readonly (int tx, int ty, int mtx, int mty, float fx, float fy)[] L18BigTankMoves =
         {
             (83, 110, 78, 110, 9f, 0f),   // the EMPTY Bizon: tile (78, 110) (Unity x 158, z -222), his red box: on the bottom road below the factory, 5 tiles left of the crossing, front to the east
         };
-                                                                                                                                                                                   
+        /// <summary>kit l18_map_fixes_r3: the tile a big tank made from map entry (tx, ty) stands on at the start (<see cref="L18BigTankMoves"/>, else the entry's own).</summary>
         public static (int x, int y) L18BigTankTile(int tx, int ty)
         {
             foreach (var m in L18BigTankMoves) if (m.tx == tx && m.ty == ty) return (m.mtx, m.mty);
             return (tx, ty);
         }
-                                                                                                                                                    
-                                                           
+        /// <summary>kit l18_map_fixes_r3: the big tank to its <see cref="L18BigTankMoves"/> tile and facing (as DV66's ClearExitLanes moves a start
+        /// vehicle: SetCords, zone, move speed).</summary>
         void L18BigTankMove(ZObject made, ZMapData.Obj o)
         {
             foreach (var m in L18BigTankMoves)
@@ -163,7 +163,7 @@ namespace OpenZ.Sim
             return type;
         }
 
-                                                                                                                                                        
+        /// <summary>ZWorld.CreateFromMap hook: the owner the map vehicle is made with (neutral = empty while <see cref="L18BigTanksEmpty"/>).</summary>
         Team L18BigTankOwner(ZMapData.Obj o, string type, Team owner) =>
             L18BigTanksEmpty && L18BigTanksDeviation && type != o.Type && ZBigTanks.Is(type) ? Team.Neutral : owner;
 
@@ -173,14 +173,14 @@ namespace OpenZ.Sim
             if (made != null && L18BigTanksDeviation && made.Kind == ZKind.Vehicle && ZBigTanks.Is(made.Type) && o != null && o.Type != made.Type) L18BigTanks.Add(made);
         }
 
-                                                                                                                                                  
-                                                                                                                                                     
-                                                                                                                                                 
-                                                                                   
+        /// <summary>ZWorld.Create hook, right after DV200's ship (every start vehicle and the ship stand where they start): EMPTY start only, the
+        /// replaced tank's driver (one robot of the map entry's side, the driver type Zod gives the map's tank: the grunt) on the spot's driver tile
+        /// beside the tank, else on the nearest free tile round it (<see cref="L18DriverTileFree"/>; fixed order: ring, row, column). Made after
+        /// every other start object, so every older object keeps its id.</summary>
         void AddL18BigTankDrivers()
         {
             L18BigTankDrivers.Clear(); L18BigTankDriversRefused = 0;
-            if (L18BigTanksDeviation && L18Map) foreach (var t in L18BigTanks) if (!t.Destroyed && t.Source != null) L18BigTankMove(t, t.Source);                                                                                        
+            if (L18BigTanksDeviation && L18Map) foreach (var t in L18BigTanks) if (!t.Destroyed && t.Source != null) L18BigTankMove(t, t.Source);
             if (!L18BigTanksDeviation || !L18BigTanksEmpty || !L18Map) return;
             foreach (var t in L18BigTanks)
             {
@@ -210,9 +210,9 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                                
-                                                                                                                        
-                                                                                                                                                
+        /// <summary>EMPTY start: a robot may stand on tile (tx, ty): dry ground or road a robot may walk, no object within half a tile of it (a
+        /// flag excepted), out of every building's exit lane and every parking keep-out disc (lamp posts), and at least
+        /// <see cref="L18DriverClearPx"/> px (middle to middle) from every vehicle and cannon, so it stands clear of the drawn hulls.</summary>
         bool L18DriverTileFree(int tx, int ty)
         {
             if (tx < 1 || ty < 1 || tx >= Map.width - 1 || ty >= Map.height - 1) return false;
@@ -247,16 +247,16 @@ namespace OpenZ.Sim
         public static readonly int[] L18RedFortShuttleSpot = { 75, 76, 0 };
         /// <summary>The blue player's start shuttle.</summary>
         public static readonly int[] L18BlueFortShuttleSpot = { 54, 41, -90 };
-                                                                                                                                                      
-                                                                                                                                                         
-                                                                                                                                                  
-                                                                                                                                                                                       
-                                                                                                    
+        /// <summary>
+        /// Level 18's HEAD START (View/ZGame.HeadStartL18Types, the player only, never the computer) is two jeeps and a
+        /// light tank, crewed, as on levels 7 and 16 (neither level 16 nor level 17 gives a crane at the start). No side starts with a crane: the
+        /// cranes are found EMPTY further away (the map's neutral cranes far from the forts: four in Z's file, three while DV198 is on, one or more in each half: the right bottom one
+        /// (83, 110) is the EMPTY Bizon's spot, bizon_far_r3). Read by the counted check.</summary>
         public static readonly string[] L18HeadStartTypes = { "jeep", "jeep", "light" };
         /// <summary>The shuttle made at map load (null: another level, HARD, the box off, a switch off).</summary>
         public ZObject L18FortShuttle { get; private set; }
         public int L18ShuttlesMade { get; private set; }
-                                                                                 
+        /// <summary>Why no ship was made or it moved ("" = as wanted).</summary>
         public string L18ShuttleWhy { get; private set; } = "";
 
         /// <summary>ZWorld.Create hook, right after DV144's side shuttles: the player's ship by his fort when the box asks.</summary>
@@ -275,7 +275,7 @@ namespace OpenZ.Sim
             PlayableShuttle = L18FortShuttle;
         }
 
-                                                                                                                                                
+        /// <summary>The checks and the parity report: DV197, DV198 and DV200 held off until disposed (a Play session leaves them on).</summary>
         public static IDisposable L18RulesOff() => new L18RulesOffHold();
         sealed class L18RulesOffHold : IDisposable
         {

@@ -15,11 +15,11 @@ namespace OpenZ
         public const string Label = "FOG OF WAR";
         /// <summary>The value of a fresh install (no saved key): OFF, the game as before.</summary>
         public const bool DefaultOn = false;
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                     
-                                                                                                                                                
+        /// <summary>
+        /// The OPTIONS rows FOG OF WAR
+        /// and FOG LOOK are not built (main menu and pause menu) and their tips are not registered; the fog of war is on exactly in a MAYHEM
+        /// match (View/OzFogOfWar.cs WhyOff), with the recommended look. oz_fog_of_war and oz_fog_look stay readable (this class and
+        /// OzFogLookOption are kept) but the game no longer reads them. The testing panel (Alt+P) still switches the fog for a match.</summary>
         public static bool InOptions => false;
         public const string Tip = "FOG OF WAR|Off (default): the whole battlefield is in view, as in the original game. On: the map starts under drifting clouds; whatever your units and buildings have seen stays open for the rest of the match. Enemy units in ground you have not explored yet are hidden. The computer plays exactly as before. Never in the Unit editor. From the next match.|";
 

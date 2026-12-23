@@ -8,34 +8,34 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                  
-                                                                                                                         
-                            
-                                                                                                                       
-                                                                                                                             
-                                                                                                                        
-                                                                                                                         
-                                                                                                                   
-                                                                                                                          
-                                                                                                                       
-                                                                    
-                                                                                                                         
-                                                                                                                           
-                                                                                                                          
-                                                                                                                          
-                                                                                                                          
-                                                                                                                          
-                                                                                   
-                                                                                                                         
-                                                                                                    
-                                                                                                                      
-                                                                                                                    
-                                                                 
-               
-                                                                                                                  
-                                                                           
-                  
+
+
+    /// <summary>
+    /// factories, L17 street lights). View side only, the Sim is never touched. Auto-boots in every level scene (ZGame).
+    /// <list type="bullet">
+    /// <item><b>Building rigs</b> (Resources/OpenZ/Night/night_rigs.json, placed per building type in fractions of the
+    /// model bounds, the FactoryView frame): sweeping searchlights (fort towers on wall brackets, factory roofs; real spot +
+    /// beam cone + pool, sweep / figure-8 / scan patterns, they catch and follow enemy units for a few seconds), gate /
+    /// door / wall floodlights, uplights on the fort gun and the radar dish, amber rotating work beacons while a factory
+    /// produces or the repair bay repairs, the repair arc flicker, a team LED beacon on every searchlight bracket.
+    /// FactoryView (door lamps, windows, strip) and BuildingAnimView (radar / repair beacons) keep theirs: no duplicates.
+    /// Team-owned: lights burn only for an owner, neutral = dark, capture = a short blackout then the new team's tint,
+    /// destroyed = sparks + out (hidden), revived = back on.</item>
+    /// <item><b>Lamps</b>: every DEC_*lamp* prop of the environment (L17 round13 street lamps on the Zod lamp tiles, L02
+    /// service lamps) plus the new posts of Resources/OpenZ/Night/&lt;level&gt;_night.json (L17 streets, quays, car parks;
+    /// bridge ends on both levels), cloned from the level's own lamp prop. Warm spot light, fog glow cone, halo, emissive
+    /// glass, sodium warm-up flicker at dusk, some faulty flickering lamps. Destructible: explosions bend or topple them,
+    /// vehicles driving into a post knock it over (sparks, glass, light out, the pole bends / falls, dust, clang).</item>
+    /// <item><b>Timing</b>: lights switch on at dusk with a stagger (lamps sweep west to east from t 0.335, floods 0.345,
+    /// searchlights 0.372 tower after tower) and off at dawn (0.885-0.905).</item>
+    /// <item><b>Budget</b> (NightLightBudget): max real lights near the camera, shadows for a few searchlights, heat and
+    /// frame-time aware; the rest render emissive heads, beams and projected pool impostors.</item>
+    /// <item><b>Hooks</b>: Atmosphere.FogLampSource (lit lamps glow in the volumetric fog), PropBreakables.ClaimBreak
+    /// (lamps break here, not as generic props), DayNight.ExternalLamps (DayNight makes no lamp lights of its own),
+    /// AudioEvent (sound track), NightGrade tuning knobs.</item>
+    /// </list>
+    /// Debug: F9 cycles day / dusk / blue hour / night / dawn, Shift+F9 freezes the clock, Ctrl+F9 logs Status();
+    /// </summary>
     [DefaultExecutionOrder(90)]
     public class NightLights : MonoBehaviour
     {
@@ -47,7 +47,7 @@ namespace OpenZ
         public static event System.Action<string, Vector3> AudioEvent;
 
         [Header("Night grade (live; pushed into NightGrade)")]
-        [Range(0.3f, 2f)] public float moonScale = 1.65f;                                                                                  
+        [Range(0.3f, 2f)] public float moonScale = 1.65f;
         [Range(0.3f, 2f)] public float ambientScale = 1.6f;
         [Range(-1.5f, 1f)] public float nightExposure = 0.2f;
         [Range(-30f, 40f)] public float nightContrast = 14f;
@@ -57,11 +57,11 @@ namespace OpenZ
         [Range(0f, 3f)] public float nightBloomIntensity = 1.25f;
         [Range(0f, 0.5f)] public float nightVignette = 0.24f;
         [Range(0f, 1f)] public float moonShadowStrength = 0.62f;
-        [Range(0f, 3f)] public float rimStrength = 2.4f;                                                            
+        [Range(0f, 3f)] public float rimStrength = 2.4f;
         [Range(0f, 2f), Tooltip("Moonlit fill on units in their own colour (TeamLit _OZNightFill)")] public float unitFill = 1f;
 
         [Header("Budget")]
-        [Range(4, 64)] public int maxRealLights = 40;                                                                                                          
+        [Range(4, 64)] public int maxRealLights = 40;
         [Range(0, 8)] public int maxShadowed = 3;
         public bool beams = true, pools = true, halos = true;
         [Range(0f, 3f)] public float lightGain = 0.6f, beamGain = 1f, poolGain = 0.22f, haloGain = 0.35f;
@@ -125,7 +125,7 @@ namespace OpenZ
             var g = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
             if (!g)
             {
-                                                                                                                               
+
                 // Leaving ExternalLamps false (the old code) made a level loaded after a menu build DayNight point lights on
                 // its lamp props, and every cloned street post copied one of them as an unmanaged light.
                 foreach (var dn in FindObjectsByType<DayNight>(FindObjectsSortMode.None))
@@ -186,8 +186,13 @@ namespace OpenZ
             if (specs == null) Debug.LogWarning("[OpenZ] NightLights: Resources/OpenZ/Night/night_rigs.json missing (README_IMPORT.md step 1)");
             var lt = Resources.Load<TextAsset>($"OpenZ/Night/{level}_night");
             levelFile = lt ? JsonUtility.FromJson<NightLevelFile>(lt.text) : null;
+            // Carry only the reference lighting profile. Authored placements belong to their own map.
+            string profile = game.ConvertedV7Biome switch
+            {
+                "city" => OzCity.BridgeGame, "jungle" => "L16", "desert" => "L02", _ => level
+            };
             levelSpec = null;
-            if (specs?.levels != null) foreach (var l in specs.levels) if (l != null && l.level == level) levelSpec = l;
+            if (specs?.levels != null) foreach (var l in specs.levels) if (l != null && l.level == profile) levelSpec = l;
             if (levelSpec == null) levelSpec = new NightLevelSpec { level = level, lampTemplate = OzCity.Is(level) ? "round13_warm_street_lamp" : "Service_lamp" };
             NightGrade.HazeBoost = levelSpec.haze - 1f;
         }
@@ -220,7 +225,7 @@ namespace OpenZ
         float GroundY(float x, float z) => game ? game.GroundY(x, z) : 0f;
         Vector3 Focus() => rts ? rts.focus : cam ? cam.transform.position : Vector3.zero;
 
-                                                                                                                                                  
+        /// <summary>Model bounds in the building root's local space (MeshFilter bounds through their transforms) = FactoryView's frame.</summary>
         static Bounds LocalBounds(Transform root)
         {
             bool any = false; var b = new Bounds();
@@ -249,12 +254,12 @@ namespace OpenZ
             l.type = type; l.range = Mathf.Max(0.5f, f.Range); l.color = f.Col; l.intensity = 0f; l.enabled = false;
             l.shadows = LightShadows.None; l.shadowStrength = 0.88f; l.renderMode = LightRenderMode.ForcePixel;
             if (type == LightType.Spot) { l.spotAngle = Mathf.Clamp(f.Angle, 1f, 179f); l.innerSpotAngle = l.spotAngle * (f.Kind == NightKind.Searchlight ? 0.35f : 0.45f); }
-                                                                                                                                
+            // cone, was 55 %) and no shadows from the fixture's own mount / tower parapet right in front of the lens
             // cone, was 55 %) and no shadows from the fixture's own mount / tower parapet right in front of the lens
             l.shadowNearPlane = f.Kind == NightKind.Searchlight ? 1.5f : f.Kind == NightKind.Lamp ? 0.5f : f.Kind == NightKind.Flood || f.Kind == NightKind.WorkLight ? 0.6f : 0.4f;   // task_night_light_shadows: lamp hood / flood box out of their own shadow map
             var ald = l.GetUniversalAdditionalLightData();
-                                                                                                                                
-                                                                                                              
+            // the searchlights' shadow maps at URP's "medium" tier (512 px) instead of the default "high" (1024): the setter is
+            // not public in URP 17, the serialized field is (same as picking Medium in the light's inspector)
             try { if (ald && TierField != null) TierField.SetValue(ald, UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium); } catch { }
             return l;
         }
@@ -308,7 +313,7 @@ namespace OpenZ
             var hz = new Vector3(dir.x, 0, dir.z);
             var rot = hz.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(hz.normalized, Vector3.up) : Quaternion.identity;
             f.PoolT.SetPositionAndRotation(new Vector3(c.x, gy + 0.35f, c.z), rot);
-                                                                                                                                        
+            // owner item 269: the height band covers the ground under the whole ellipse (a fixed 3.8 m band cut the light in a straight
             // edge where the ellipse reached down a bank or up a rim); the pool's plane, and so the light's vertical fall-off, stay put
             float zl = dir.y < -0.9f ? w : len, reachY = 1.9f;
             for (int k = 0; k < 8; k++)
@@ -421,7 +426,7 @@ namespace OpenZ
             f.PitchRest = e.pitch; f.PitchNow = 62f; f.YawNow = 0f;
             f.Sweep = Mathf.Max(0f, e.sweep); f.Period = Mathf.Max(4f, e.period);
             f.Pattern = e.pattern == "figure8" ? 1 : e.pattern == "scan" ? 2 : e.pattern == "circle" ? 3 : 0;
-            f.Track = true;                                                                                                                                                             
+            f.Track = true;
             f.Pitch.localRotation = Quaternion.Euler(f.PitchNow, 0, 0);
         }
 
@@ -494,6 +499,23 @@ namespace OpenZ
                 AddLamp(go, LampTypeFor(go.name), false);
                 if (!template && !string.IsNullOrEmpty(levelSpec.lampTemplate) && go.name.IndexOf(levelSpec.lampTemplate, System.StringComparison.OrdinalIgnoreCase) >= 0) template = go;
             }
+            if (game.ConvertedV7Biome is "city" or "desert" or "jungle")
+            {
+                var terrain=FindFirstObjectByType<Experimental.OzConversionTerrainV2>();
+                if (terrain && terrain.IsPaletteV7)
+                {
+                    if (game.ConvertedV7Biome != "city") terrain.ServiceLights(game.World.Map);
+                    foreach (var placement in terrain.StreetLights)
+                    {
+                        // Visual fixtures only, without adding navigation or unit obstacles.
+                        var post=ProceduralLamp(placement);
+                        var fixture=AddLamp(post,LampTypeFor(levelSpec.lampTemplate),true);
+                        if(fixture==null) continue;
+                        fixture.ShadowCandidate=true;
+                        newLamps++;
+                    }
+                }
+            }
             if (levelFile?.lamps == null) return;
             foreach (var p in levelFile.lamps)
             {
@@ -511,7 +533,7 @@ namespace OpenZ
             if (!go || lampByGO.ContainsKey(go)) return null;
             var rs = go.GetComponentsInChildren<Renderer>(true);
             if (rs.Length == 0) return null;
-                                                                                                                              
+            // ran without ExternalLamps, or a light imported with the prop) is removed, so it is neither doubled nor copied
             // ran without ExternalLamps, or a light imported with the prop) is removed, so it is neither doubled nor copied
             // into the cloned posts as an unmanaged light (Instantiate runs before Destroy takes effect: clones are cleaned
             // by their own AddLamp).
@@ -528,7 +550,7 @@ namespace OpenZ
             {
                 if (r.bounds.size.y > tallest.bounds.size.y) tallest = r;
                 string n = r.name.ToLowerInvariant();
-                bool glow = false;
+                bool glow = n == "glow" && go.name.StartsWith("DEC_night_lamp_proc_v7_", System.StringComparison.Ordinal);
                 if (type.glowNames != null) foreach (var g in type.glowNames) if (!string.IsNullOrEmpty(g) && n.Contains(g)) glow = true;
                 if (!glow) continue;
                 if (!gotHead) { head = r.bounds; gotHead = true; } else head.Encapsulate(r.bounds);
@@ -599,8 +621,25 @@ namespace OpenZ
             var go = new GameObject($"DEC_night_lamp_proc_{p.id}");
             go.transform.SetParent(env, false);
             go.transform.SetPositionAndRotation(new Vector3(p.x, GroundY(p.x, p.z) - 0.02f, p.z), Quaternion.Euler(0, p.yaw, 0));
+            if (p.id != null && p.id.StartsWith("v7_", System.StringComparison.Ordinal))
+            {
+                var kit = Resources.Load<Experimental.OzBiomeV7Assets>(Experimental.OzBiomeV7Assets.Resource);
+                var parts=kit ? (game.ConvertedV7Biome=="city" ? kit.streetLamp : kit.serviceLamp) : null;
+                if (parts != null && parts.Length > 0)
+                {
+                    for (int i = 0; i < parts.Length; i++)
+                    {
+                        var part = parts[i];
+                        bool glass = i == parts.Length - 1;
+                        NightMeshes.Part(glass ? "Glow" : i == 0 ? "Post" : "Fitting", go.transform,
+                            part.mesh, part.material, !glass, part.position, part.rotation, part.scale);
+                    }
+                    return go;
+                }
+            }
             NightMeshes.Part("Post", go.transform, NightMeshes.LampPost(), NightMeshes.LampPostMaterial(), true, Vector3.zero, Quaternion.identity, Vector3.one);
-            NightMeshes.Part("Glow", go.transform, NightMeshes.Sphere(), NightMeshes.Bulb(), false, new Vector3(0, 3.02f, 0.72f), Quaternion.identity, new Vector3(0.17f, 0.05f, 0.12f));
+            NightMeshes.Part("Glow", go.transform, NightMeshes.Sphere(), NightMeshes.Bulb(), false,
+                new Vector3(0,3.02f,.72f),Quaternion.identity,new Vector3(.17f,.05f,.12f));
             return go;
         }
 
@@ -624,11 +663,17 @@ namespace OpenZ
             float dt = Time.deltaTime, now = Time.time;
             if (debugKeys && !global::OpenZ.OzRelease.IsRelease) DebugKeys(t);   // prebuilt_release_exe_kit: no debug hotkeys in the release exe
             UpdateRigs(now);
-            lampPlanesValid=cam && (cam.isActiveAndEnabled || cam.targetTexture);
-            if(lampPlanesValid)GeometryUtility.CalculateFrustumPlanes(cam,lampPlanes);
-            float dusk = Mathf.Lerp(0.25f, 1f, night);
-            float beamWeight = beams ? Mathf.Pow(night, 0.8f) : 0f;
-            for (int i = 0; i < fixtures.Count; i++) UpdateFixture(fixtures[i], t, night, dt, now, dusk, beamWeight);
+            StepLighting(t,night,dt,now);
+        }
+
+        // The editor can advance the same fade and light-budget logic when the
+        // gameplay clock is frozen for a fixed-camera inspection.
+#if UNITY_EDITOR
+        public
+#endif
+        void StepLighting(float t, float night, float dt, float now)
+        {
+            for (int i = 0; i < fixtures.Count; i++) UpdateFixture(fixtures[i], t, night, dt, now, Mathf.Lerp(.25f,1f,night), beams ? Mathf.Pow(night,.8f) : 0f);
             if (knockLamps && now >= nextKnock) { nextKnock = now + 0.03f; KnockCheck(); }   // NB49: every ~2 frames (was 0.1 s: a vehicle drove 0.5 m into the pole first)
             budget.MaxLights = maxRealLights; budget.MaxShadowed = maxShadowed;
             budget.Tick(fixtures, cam, Focus(), now, dt);
@@ -800,9 +845,9 @@ namespace OpenZ
             if (now >= f.NextTrackScan)
             {
                 f.NextTrackScan = now + 0.5f + 0.1f * f.Seed;
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                         
+
+                // A target is followed as long as it stays in range (was dropped after 6 s + a 4.5 s pause even with the
+                // enemy still there); when it leaves / dies the light picks the next intruder, else returns to its sweep
                 if (f.Target != null && (f.Target.Destroyed || f.Target.Owner == f.Rig.B.Owner || f.Target.Owner == Team.Neutral || !InSector(f, f.Target, 1.05f, out _, out _)))
                 { f.Target = null; f.TrackCooldown = now + 1.2f; }
                 if (f.Target == null && now >= f.TrackCooldown) f.Target = FindIntruder(f, now);
@@ -971,7 +1016,7 @@ namespace OpenZ
             {
                 var o = objs[i];
                 if (o.Kind != ZKind.Vehicle || o.Destroyed || !o.IsMoving) continue;
-                                                                                                                                    
+
                 // the hull's front edge knocks the pole (radius = the vehicle's half length + a short look-ahead along its motion,
                 // was a 1.25 m circle round its centre), and the pole falls away from the hull along its motion
                 var vel = new Vector3(o.Dx, 0, -o.Dy) / 8f;                                  // m/s (pixel y points south)

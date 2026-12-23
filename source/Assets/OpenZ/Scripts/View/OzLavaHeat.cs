@@ -2,19 +2,19 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                      
-                                                                                                                                   
-                                                                                   
-                                                                                                                            
-                                                                                                                            
-                                                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                                  
-                  
+
+    /// <summary>
+    /// Plain C#, no Unity, so the counted proof (Editor/OzLavaHeatProof.cs) runs this very class with no scene and no Play.
+    ///   heat(field) = exp(MoodGain * mood) * (1 + DriftAmp * tanh(drift of that field)) + SurgeLift * surge strength
+    ///   mood   the wandering mood of OzLavaPops (hot minutes also bubble more); the border lakes read their own pop stream's mood
+    ///   drift  each field's own slow random walk, so the lakes do not move as one
+    ///   surge  every 20-45 s one lake brightens from one end to the other over 6-10 s, eased in and out; never two at once
+    ///   wave   a slow travelling wave 20-40 m long; its amplitude, length, heading and speed wander, so it is never a beat
+    ///   breath the heat you can see at the game camera: one eased swell and fall of 8-20 s after another, each with its own length and strength, some weak, some strong
+    /// Mood and drift pass through a critically damped ease, then the range limit, then a limit on the change per second of each field's
+    /// final value, in that order. 1.0 is the picture's moment. CALM SCREEN halves the swing round 1. Holding (dev, gate 1) puts everything
+    /// at exactly the picture. A step of 0 changes nothing, so it stops with the game's pause. Its own System.Random: the sim's is never touched.
+    /// </summary>
     public sealed class OzLavaHeat
     {
         public const double MoodGain = 0.155, DriftAmp = 0.10, DriftSeconds = 15.0, EaseOmega = 0.8, HeatMin = 0.72, HeatMax = 1.35, RatePerSecond = 0.15;
@@ -28,7 +28,7 @@ namespace OpenZ
         public readonly double[] Heat, Cover, Surge;
         /// <summary>Map-wide eased heat: no field drift, no surge (_OZLavaMood, HeatNow).</summary>
         public double Map = 1.0;
-                                                                                                                                                        
+        /// <summary>The wave as the shader wants it: 1 + WaveAmp * sin(WaveKx x + WaveKz z + WavePhase), phase anchored at the lakes' centre.</summary>
         public double WaveAmp, WaveKx = 0.2, WaveKz, WavePhase;
         /// <summary>The running surge: unit direction, front position along it in m, half width in m; SurgeField -1 = none.</summary>
         public double SurgeDirX, SurgeDirZ, SurgeFront, SurgeHalf;

@@ -2,24 +2,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                     
-                            
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                             
-                         
-                                                                                                                                 
-                                                                                                                                                            
-                                                                                                                                
-               
-                                                                                                                                            
-                                                                                                                                            
-                                                                      
-                  
+    /// <summary>
+    /// 1.5 kit ue_dust_night (the last Unity pass: "the Unit editor has no dust system (DustTrails / TrackMarks)", so the big tanks' track dust
+    /// never shows where the owner looks at them): the levels' own track prints and dust (View/TrackMarks.cs, View/DustTrails.cs, the big tanks'
+    /// heavy dust in View/OzBigTanksFx.Tank.cs) on the Unit editor floors that look like ground. View only: no rule, nothing in any level changes
+    /// (every line here answers only while the Unit editor is open).
+    /// <list type="bullet">
+    /// <item><b>Which floors</b>: Desert dunes = loose sand, as the levels' sand (prints 1, dust 1: the same numbers TrackMarks / DustTrails /
+    /// the big tanks use on L02's sand, so the dust is scaled like in the levels); Snow field = snow (prints 0.85, powder 0.6). The ten dark
+    /// studio floors (grids, dots, blueprint ...) get none: sand-coloured dust and pressed prints over a black line grid read as stains, not
+    /// as ground.</item>
+    /// <item><b>Colour</b>: the floor's own colour (TrackSurface.DustColor in the levels = the rendered ground's colour).</item>
+    /// <item><b>Decks</b>: on a platform's deck or an obstacle (ground over DeckM) no prints and the levels' bridge-deck dust (TrackMarks.deckDust).</item>
+    /// <item><b>Clean</b>: switching to another kind of floor, or CLEAR FIELD, wipes the prints and the dust in the air.</item>
+    /// </list>
+    /// Hooks (one line each): View/TrackMarks.cs Ensure (the Unit editor gets one TrackMarks + DustTrails, the graphics options oz_tracks /
+    /// oz_dusttrails respected), TrackSurface.Build (no terrain paint / height read in the playground: it has no TER_ meshes), TrackSurface
+    /// MarkStrength / DustStrength / DustColor (the floor's answers).
+    /// </summary>
     public static class OzUeDust
     {
         /// <summary>Master switch (false = the Unit editor as before: no prints, no dust).</summary>

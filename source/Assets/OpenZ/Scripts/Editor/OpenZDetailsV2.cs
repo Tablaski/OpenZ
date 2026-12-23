@@ -9,15 +9,15 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                               
-                                                                                                                                   
-                                                                                                                               
-                                                                                                                                
-                                                                                                                                
-                                                                                                                    
-                                                          
-                  
+
+    /// <summary>
+    /// details_v2: OpenZ/Details v2/Build and Place. For the OPEN level (ZGame.level, else the scene name): import settings of
+    /// the kit (Models/DetailsV2/DV2_&lt;L&gt;_Kit.fbx, atlas, water texture), materials (Materials/DetailsV2), one prefab per kit
+    /// prop in Resources/OpenZ/DetailsV2 (turned so FRONT_ faces -Z, the base_props_v2 FBX facing fix; components from the kit
+    /// manifest dv2_kit_&lt;L&gt;.json), then the placement (Resources/OpenZ/DetailsV2/placement_&lt;L&gt;.json) under one root
+    /// "DetailsV2_&lt;L&gt;". Idempotent: its own previous root is removed first; the scene is saved. View only, no sim change.
+    /// Also: Remove from open level, Report, and the Play check (shoot one of each kind + the DetailsV2 sound log).
+    /// </summary>
     public static class OpenZDetailsV2
     {
         public const string ModelDir = "Assets/OpenZ/Models/DetailsV2", MatDir = "Assets/OpenZ/Materials/DetailsV2",
@@ -38,7 +38,7 @@ namespace OpenZ.EditorTools
             public string[] ripClips, flapClips, clangClips, states;
         }
         [Serializable] public class Kit { public string level, fbx, atlas, water; public KitProp[] props; }
-        [Serializable] public class PItem { public string uid, id; public float x, y, z, yaw = 180f, scale = 1f, hideDecor; public bool walkable, skip; public string sign, mount; }                                                                                                 
+        [Serializable] public class PItem { public string uid, id; public float x, y, z, yaw = 180f, scale = 1f, hideDecor; public bool walkable, skip; public string sign, mount; }   // kit l18_street_r3: a traffic light's street sign (its road's name; "arm" = on the mast arm)
         [Serializable] public class PLane { public string id; public float[] from, to; }
         [Serializable] public class PFile { public string version, level; public PItem[] items; public PLane[] lanes; public float[] wind; }
 
@@ -323,7 +323,7 @@ namespace OpenZ.EditorTools
                 wf.loopVol = p.loopVol; wf.loopMin = p.loopMin; wf.loopMax = p.loopMax;
                 return;
             }
-            if (k == "cave") return;                                                                                           
+            if (k == "cave") return;
             var d = root.AddComponent<OpenZ.DetailProp>();
             d.id = p.id; d.kind = k; d.health = p.health; d.hitRadius = p.hitRadius; d.hitHeight = p.hitHeight; d.blastOnly = p.blastOnly; d.intact = p.intact;
             d.mat = p.mat ?? "wood"; d.debris = Cols(p.debris, new Color(0.5f, 0.4f, 0.3f)); d.debrisCount = p.debrisCount; d.scorch = p.scorch;
@@ -389,15 +389,15 @@ namespace OpenZ.EditorTools
             }
         }
 
-                                                                                                                                 
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                               
-                                                                                                                                  
-                                                                        
-                                                                                                                             
-                                                                                                                           
-                                                                                                         
+        /// <summary>
+        /// Zod water tiles only, but the drawn river (water_v3 / water_v4 / water_corners_v1: carved terrain under the WAT_ plane) is
+        /// up to ~2 m wider than those tiles at the bridge abutments, so props passed on "dry" bank tiles that are under water now.
+        /// This probe asks the scene itself: temporary MeshColliders on every active WAT_* mesh; a point is wet when the water
+        /// surface above it is higher than the highest other surface (temporary colliders on the drawn TER_* terrain meshes, plus
+        /// COL_Terrain, quays, decks) or nothing else is there. Tested:
+        /// the prop's own ground footprint (every vertex within 0.3 m of its foot) and a ring of 'margin' metres around each
+        /// sample (0.8 m for cacti = the 0.5 m wet sand band + 0.3 m, 0.3 m for everything else). Waterfall and tumbleweed
+        /// prefabs are water / rolling by design and skipped. Edit mode only, nothing is kept.</summary>
         sealed class WaterProbe
         {
             public const float CactusMargin = 0.8f, ShoreMargin = 0.3f;
@@ -498,7 +498,7 @@ namespace OpenZ.EditorTools
                     PrefabUtility.RecordPrefabInstancePropertyModifications(tw);
                 }
                 if (water.Applies(go))
-                {                                                                                                                      
+                {
                     float margin = (it.id ?? "").IndexOf("Cactus", StringComparison.OrdinalIgnoreCase) >= 0 ? WaterProbe.CactusMargin : WaterProbe.ShoreMargin;
                     string wet1 = water.Test(go, margin);
                     if (wet1 != null)
@@ -512,7 +512,7 @@ namespace OpenZ.EditorTools
             }
             water.End();
             if (wet > 0) sb.Append("REFUSED IN THE WATER: " + wet + " (see the errors); ");
-            if (L == "L02") sb.Append(OpenZWaterfallV2.Apply(root.transform));                                                                                                                                                 
+            if (L == "L02") sb.Append(OpenZWaterfallV2.Apply(root.transform));
             var scene = EditorSceneManager.GetActiveScene();
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
@@ -520,18 +520,18 @@ namespace OpenZ.EditorTools
             return n;
         }
 
-                                                                                                                            
-                                                                       
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                                      
-                                                                                                                             
-                                                                                                                          
-                                                                                                                                 
-                                                                                                                                
-                                               
-                                                                                                                                 
-                                                                                                        
+        // ------------------------------------------------------------------------------------------ play check (builder 2)
+        /// <summary>OpenZ/Details v2/Play check (in Play, L02 or L17).
+        /// 1. Listener test at the DEFAULT camera (review fix: the one-shot gates measure the listener rig, not the camera): the
+        ///    RTS camera flies to the first traffic light (L17: relay clicks) or the wind-pump (L02: creaks) at h 70 and listens
+        ///    14 s; the report lists every DetailsV2 sound logged meanwhile, with the camera height and the distance to the listener.
+        /// 2. Shooting: the camera flies to the first prop of every destructible kind (30 m), which then takes hitscan shots
+        ///    (DetailProp.Damage(1, from, false): the call DetailPropHub makes when a sim Hitscan segment crosses the hit
+        ///    cylinder; blast-only stones take one blast) every 0.45 s until it breaks. Review fix: one kind at a time, the next
+        ///    kind is framed only 2 s after the current prop broke (or gave up after 12 shots), so every break (the wind-pump's
+        ///    6th shot too) happens on screen.
+        /// 3. One console line: each prop BROKEN / NOT BROKEN, whether the test segment crosses its cylinder, the listener test,
+        ///    and every DetailsV2 entry of the in-Play sound log since Play started, grouped.</summary>
         class ShotJob { public OpenZ.DetailProp p; public int shots; public bool crosses; public double start = -1, next, done = -1; }
         static List<ShotJob> checkJobs; static bool checkRunning; static double checkEnd = -1, listenFrom, listenTo;
         static float listenU0 = -1f, listenU1 = -1f, listenH0, listenH1; static OpenZ.DetailProp listenProp;

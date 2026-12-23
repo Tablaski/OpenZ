@@ -1,5 +1,5 @@
 // OpenZ (GPL-3.0) - version 1.2, the blue side's cutscenes: the robots' shadows on the HQ floor (OzEvilStage).
-                                                                                                                       
+// Owner item 161: in EvilZod's HQ the two robots stood on the dark floor with nothing under them and looked pasted on.
 // Why there was no shadow: the stage's key (EzKey, the one light that casts) stands 3.5 m up in front of the robots, so it throws their
 // shadows BEHIND them, 1.5-2 m long toward the back wall, mostly hidden by their own bodies from the lens in front, on a floor of about
 // 1 % albedo, seen from a low lens that looks over it: nothing of it reads in any shot. The other lights (the rims from behind, the
@@ -33,7 +33,7 @@ namespace OpenZ
         public int FloorShadowsDrawn { get; private set; }
         public float FloorShadowMs { get; private set; }
 #if UNITY_EDITOR
-                                                                                                                                               
+        /// <summary>Editor proofs only (a before / after pair on one held frame): the floor shadows are not drawn while this is set.</summary>
         public static bool ProofHideFloorShadows;
 #endif
         const float ShadowLift = 0.01f;                                                                   // over the floor's top (y 0) and its seams (0.004)

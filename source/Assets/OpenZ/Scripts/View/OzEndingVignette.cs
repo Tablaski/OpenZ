@@ -5,14 +5,14 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                              
-                  
+
+    /// <summary>
+    /// When the ending blast starts (the nuke strike's impact, or the fort death blast without a strike; win AND loss) a
+    /// cinematic URP Vignette eases in over FadeIn s (smoothstep) to WinIntensity / LossIntensity (a loss slightly darker, a touch
+    /// of deep red-black in its colour), holds through the ending and eases out over FadeOut s when the end screen takes over (it
+    /// brings its own OzPost grade). A runtime global volume of its own (priority 90, the OpenZ_PostFX asset is never touched), like
+    /// OzStartVignette. CALM SCREEN never removes it (only flashes are calmed). Log lines for the Play proof.
+    /// </summary>
     public class OzEndingVignette : MonoBehaviour
     {
         public static float WinIntensity = 0.38f, LossIntensity = 0.44f, FadeIn = 1.5f, FadeOut = 1.2f;
@@ -46,7 +46,7 @@ namespace OpenZ
         {
             if (lossHint >= 0) return lossHint == 1;
             var g = ZGame.I; var w = g ? g.World : null;
-            return w != null && w.GameOver && w.Winner != g.player;
+            return w != null && w.GameOver && !w.IsWinningSeat(g.player);
         }
 
         float captureClock;

@@ -3,26 +3,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                             
-                                                                                                                                            
-                                           
-                                                        
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                         
-                  
+    /// <summary>
+    /// K337 (the rounds fired at the flying shuttle that miss it): the numbers and the decisions, with no engine call in this file
+    /// (View/OzAirShots.cs feeds them from the game; the kit's headless count compiles this same file). View only: no rule changes.
+    /// The rules end every rocket, shell, missile and grenade aimed at the flying shuttle at its end point UP THERE (ZWorld.ShuttleAirBlast:
+    /// only the ship can be hurt, nobody on the ground, hit or miss, also after the ship is shot down). So a drawn round never falls to the
+    /// ground and never flies on for ever:
+    ///  * a hit: the full blast at the hull, as before;
+    ///  * a miss: it flies on along its path to the rules' end point and ends there in a small air burst (PopScale of its blast, a quieter and
+    ///    higher pop); or earlier, at its cap (LifeK x the time it needed to reach the ship, never more than CapMaxSimS of game time), as soon
+    ///    as the rules' end point is out of the ship's reach (a sure miss: no rule hit can follow); its later blast is then not drawn again;
+    ///  * nothing of it on the ground (no ground light, ring, dust, scorch, crater, broken prop or lamp, no robot knocked down); the salvo's
+    ///    extra rockets burst round it in the air also when the ship has flown on more than 10 m (the mech's twin too), and an MLRS shot at the
+    ///    flying ship sends no "marked" rocket onto a vehicle (MlrsSalvo.Marked: the ship itself, or a vehicle on the ground under it, which
+    ///    the rules leave alone); a round in flight when the ship breaks up bursts up there where it was going;
+    ///  * every drawn end point and miss line inside the map and at most CeilingM over the ground, the arcs of the projectiles at the ship
+    ///    too (ArcGravity); no drawn projectile older than its hard cap; at most MaxLive projectiles drawn at once (the oldest ends first).
+    /// Bullets, tracers, lasers, the flame and the tesla bolt keep their own ends (the miss line past the hull, now inside the map box); grenades
+    /// and the heavy shells (howitzer, the fort's gun) fly their own lob to the rules' end point as before (their drawers' arcs, up to about
+    /// 40 m over the ground at 1x in the 10-minute count; their own pools of 32 and 12; no landing clink up in the air).
+    /// </summary>
     public static partial class OzAirShots
     {
         /// <summary>The kit's switch (on in the game; off = every drawer as before, for the before / after count).</summary>
@@ -69,7 +69,7 @@ namespace OpenZ
             float a = Mathf.Sqrt(Mathf.Max(0.25f, h0)) + Mathf.Sqrt(Mathf.Max(0.25f, h1));
             return Mathf.Min(g, 2f * a * a / (T * T));
         }
-                                                                                                                        
+        /// <summary>The highest point of that parabola (start height y0, dy = to.y - from.y), for the proofs.</summary>
         public static float ArcTop(float y0, float dy, float g, float T)
         {
             float A = g * T * T * 0.5f;
@@ -243,8 +243,8 @@ namespace OpenZ
         // ------------------------------------------------------------------ the blast (CombatView.MissileExploded -> LegacyMatch.MissileBlast)
         public enum Blast { NotAloft, Hit, Miss, AlreadyEnded }
 
-                                                                                                                                           
-                                                                                                                                                         
+        /// <summary>The rules' own test for this blast and the ship (ZWorld.ProcessMissileDamage: not its own team, the splash square, the
+        /// circle, hit points), and that the ship took a blast in the ticks of this frame (spanSim: so a ship shot down earlier is not "hit").</summary>
         public static bool RulesHit(ZEvent e, ZObject attacker, ZObject t, ZWorld w, double spanSim)
         {
             if (t == null || w == null || t.MaxHealth <= 0) return false;
@@ -355,7 +355,7 @@ namespace OpenZ
             return q;
         }
 
-                                                              
+        /// <summary>The proof's one line of counts.</summary>
         public static string CountsText() =>
             $"rounds at the flying ship {Recorded}, drawn projectiles bound {Bound} (salvo extras {Followers}); air bursts of misses {Pops} (at the cap {PopsAtCap}, " +
             $"salvo extras with them {PopsFollowers}, at the rules' end point {PopsAtEnd}); hits drawn {HitsDrawn}; blasts not drawn again {AlreadyEnded}; " +

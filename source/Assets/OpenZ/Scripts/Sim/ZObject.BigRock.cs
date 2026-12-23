@@ -2,33 +2,33 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                       
-                                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                                          
-                                                                                                                                                           
-                                                                                                                                                         
-                            
-                                                                                                                                                   
-                                                                                                                                                           
-                                                                                               
-                            
-                                                                                                                                                      
-                                                                                                                                                    
-                                                                                                                 
-                                                                                                                                                      
-                                                                                                                                                         
-                                                                                                                                                    
-                                                                                                                       
-               
-                                                                                                                                                          
-                                                                                                                                                         
-                                                                                                                            
-                                                                                                                                                       
-                                                                                                                                                           
-                                                                                                                                                           
-                  
+
+    /// <summary>
+    /// DV164 "the heavy tank clears a rock it clips" (Sim/ZObject.HeavyRock.cs) for the MAMMOTH and the BIZON
+    /// (DV180 / DV181, Sim/ZBigTanks.cs) too. Everything is the heavy tank's rule, word for word: a crewed tank standing idle for
+    /// <see cref="ZWorld.HeavyRockIdleSeconds"/>, no enemy unit in its agro reach (seen or not), turns its gun on the nearest rock it clips and shoots it
+    /// until it is gone (the gun's turn wait, the game's own shells aimed at the rock's foot, the blast hurting that rock alone, the Mammoth's two barrels
+    /// one-two like the heavy's), then stands idle again; it never moves; an order, a target, an agro win at once. Only WHAT CLIPS is theirs, from their
+    /// bigger drawn models.
+    /// <para>What clips, measured on the drawn models (Models/BigTanks/mammoth_game.glb, bizon_game.glb: game metres, the prefab at scale 1, every
+    /// vehicle drawn at OPTIONS VEHICLE SIZE like the heavy tank; kit r14_r16 tools/measure_glb.py, which gives the heavy tank v2 its known 5.21 x 4.11 m,
+    /// ring 0.36 m, tips 4.12 m), 1 m = 8 px at full size (<see cref="BigRockShape"/>):</para>
+    /// <list type="bullet">
+    /// <item>the MAMMOTH: hull 7.05 x 4.99 m, the turret ring 0.47 m behind its middle, the barrels' tips 4.37 m from the ring (the turret's farthest
+    /// point 4.39 m), the hull's farthest point from the ring 4.37 m: like the heavy tank its hull lies inside the circle its barrels sweep, so the
+    /// heavy's one test with its own numbers: the rock's foot within 35 px of the ring + the rock's 9 px.</item>
+    /// <item>the BIZON: hull 7.47 x 4.97 m, the ring 0.30 m behind its middle, a SHORT barrel (tips 2.50 m from the ring) on a long hull that reaches
+    /// 4.19 m ahead of the ring, 3.28 m behind it, 2.49 m to each side, at most 4.55 m (the front corners are cut): the barrels' circle (20 px) does not
+    /// cover its hull, so a rock also clips where the hull stands on it: the foot within the rock's 9 px of the hull's box (34 px ahead, 26 behind,
+    /// 20 each side of the ring, in the hull's own heading) and within 36 px + 9 of the ring (the cut corners).</item>
+    /// </list>
+    /// <para>The hull's heading is its last move (<see cref="ZObject.FaceX"/>, as whole numbers x 1024 like the Mammoth's ram); a tank that has not moved
+    /// yet has no known heading: its ring at its middle (the heavy's rule) and its hull at any heading: the circle of its hull's farthest point from its
+    /// middle (the Mammoth 3.91 m, the Bizon 4.29 m) or of its barrels, whichever is bigger. Whole pixels at the drawn size
+    /// (<see cref="ZWorld.HeavyRockDrawnPct"/>), whole-number sums, the object list's order (the nearest rock, the first of equals), no random draw of
+    /// its own: deterministic. The heavy tank's own test is untouched (it never comes here). Switch: <see cref="ZWorld.HeavyRockDeviation"/> (DV164's own:
+    /// on in a game, off in 'Zod exact', off by default headless, in the parity rows and in every counted check): with it off nothing of this runs.</para>
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV164's tanks: the heavy tank and, 1.5 r14_r16, the Mammoth and the Bizon.</summary>
@@ -87,8 +87,8 @@ namespace OpenZ.Sim
             public override string ToString() => $"ring {Back} px behind the middle, barrels {Barrel} px, hull {Front} ahead / {Rear} behind / {Half} each side of the ring, at most {Far} px (from the middle {FarMid})";
         }
 
-                                                                                                                                                           
-                                                                            
+        /// <summary>Measured at full size (kit r14_r16 tools/measure_glb.py): the Mammoth 0.468 / 4.386 / 4.331, 2.721, 2.501 / 4.372 / 3.908 m; the Bizon
+        /// 0.300 / 2.495 / 4.191, 3.282, 2.491 / 4.548 / 4.293 m.</summary>
         public static readonly BigRockShape MammothRock = new BigRockShape(4, 35, 35, 22, 20, 35, 31), BizonRock = new BigRockShape(2, 20, 34, 26, 20, 36, 34);
 
         /// <summary>A big tank's outline at a drawn size.</summary>

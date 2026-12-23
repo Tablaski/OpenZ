@@ -113,8 +113,8 @@ namespace OpenZ
             float after=t-winLines[3].end;
             float calm=OzMotion.Reduced ? .15f : 1f;
             float stageKey=Rise34(quiet,-.098f,.192f);
-                                                                          
-                                                                             
+
+
             key.intensity=Mathf.Lerp(7.43f,12.859f,stageKey);
             fill.intensity=Mathf.Lerp(3.21f,4.84f,stageKey);
             rim.intensity=Mathf.Lerp(8.42f,12.81f,stageKey);

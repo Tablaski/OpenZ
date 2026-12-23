@@ -6,21 +6,21 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                         
-                                                                                                                                        
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                             
-                                                       
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                           
-                  
-                  
+
+
+    /// <summary>
+    /// <para><b>Guard</b> (always on in game levels, cheap): every 0.5 s it looks at up to 24 physics debris bodies on the debris layer
+    /// (building cells, big parts, bridge / rock chunks, wreck pieces; the list is refreshed every 2 s) that have been frozen
+    /// (kinematic) or fell asleep: one that rests more than 0.35 m above the ground under it (frozen mid-air by a lifetime timer,
+    /// or left on a collider that went away) is woken so it falls and settles again (handed to the water landing rule again, so it
+    /// splashes when that is into water). A piece that rule holds in the water is left alone. Pieces that are popping out or
+    /// fading (sinking on purpose) are skipped.</para>
+    /// <para><b>Audit</b> (OpenZ/Deaths/Debris audit, Play): after a delay it measures every debris piece: floating (bottom &gt; 0.3 m
+    /// above the ground and at rest), sunk (top below the ground) or mostly buried (&gt; 75 % below; the intended rubble pile sits
+    /// ~30 % in), the builtin-cube count, distinct meshes and size spread, per source (BuildingBreaker cells / big parts, bridge
+    /// </para>
+    /// View only.
+    /// </summary>
     [DefaultExecutionOrder(210)]
     public class DebrisAudit : MonoBehaviour
     {
@@ -30,7 +30,7 @@ namespace OpenZ
         /// body source the registry misses would no longer be woken when frozen in the air, a visible change).</summary>
         public static bool UseRegistry = false;
         public static int Woken { get; private set; }
-                                                                                                                                   
+        /// <summary>1.3 item 9: vehicle wreck pieces found at rest deep in the ground and lifted onto it (this session).</summary>
         public static int Lifted { get; private set; }
         static DebrisAudit inst;
         readonly List<Rigidbody> bodies = new List<Rigidbody>();
@@ -41,7 +41,7 @@ namespace OpenZ
         static void Boot() { SceneManager.sceneLoaded -= OnLoaded; SceneManager.sceneLoaded += OnLoaded; }
         static void OnLoaded(Scene s, LoadSceneMode m) { if (!inst && (ZGame.I || FindFirstObjectByType<ZGame>())) inst = new GameObject("DebrisAudit").AddComponent<DebrisAudit>(); }
 
-                                                                          
+        /// <summary>Writes the audit `delay` s from now (Play).</summary>
         public static void Schedule(float delay, string label)
         {
             if (!inst) inst = new GameObject("DebrisAudit").AddComponent<DebrisAudit>();
@@ -79,7 +79,7 @@ namespace OpenZ
             if (Time.time >= nextScan)
             {
                 nextScan = Time.time + 2f; bodies.Clear();
-                OzDebrisBodies.Prune();                                                                                                                                                         
+                OzDebrisBodies.Prune();                                                                   // v1.3: gone bodies leave the registry on either path (it never grows over a session)
                 if (UseRegistry)
                 {   // v1.3 (item 25): the bodies the game made (View/OzLiveSet.cs OzDebrisBodies), not a search of the whole scene; a hidden
                     // body is left out as the search left it out; the layer test is the old one
@@ -128,7 +128,7 @@ namespace OpenZ
                 var mf = rb.GetComponentInChildren<MeshFilter>(); string mesh = mf && mf.sharedMesh ? mf.sharedMesh.name : "-";
                 float gy = g.GroundY(b.center.x, b.center.z);
                 bool rest = rb.isKinematic || rb.IsSleeping() || rb.linearVelocity.sqrMagnitude < 0.04f;
-                float gap = rest && !InWater(rb) && !OzRockBody.RestsOnRock(rb) ? b.min.y - gy : 0f;                                                                                                                                    
+                float gap = rest && !InWater(rb) && !OzRockBody.RestsOnRock(rb) ? b.min.y - gy : 0f;                                   // b27: a piece the water landing rule holds is not "floating"; one left in the air over water is
                 float below = b.size.y > 0.01f ? Mathf.Clamp01((gy - b.min.y) / b.size.y) : 0f;
                 rows.Add((src, rb.name, b.center, gap, below, b.size.y, mesh, b.size));
             }

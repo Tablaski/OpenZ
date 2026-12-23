@@ -2,20 +2,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                      
-                                                                                                                                           
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                           
-                                                                                                                                               
-                                                                                                                                              
-                  
+
+    /// <summary>
+    /// View only.
+    /// <para>
+    /// humanoid leg muscles are degenerate (RobotLegIK's root cause: a bent knee is stored as a large thigh twist with a shin counter-twist), so
+    /// whatever interpolates them swings the leg through that twist. A live robot never shows it: RobotLegIK pins its feet to the clips' own
+    /// smooth foot goals and points its knees to its front. The hatch-exit figure is a clone without a UnitView, so it had no leg IK: the
+    /// landing's squat blending into the armed idle as the gun comes back (HatchGunBlend), and the walk's cross-fade after the stand-up, swung
+    /// its knees inward and across (knee spacing jumping 0.30 -> 0.71 -> 0.47 m between single frames, the boots crossing by 5 cm).</para>
+    /// <para>Now, from the touch to the hand-over to the live robot (the landing, the gun coming up, the walk on to his spot), the figure's
+    /// feet go to the clips' own foot goals (blended goals during a cross-fade: a straight glide) and its knees are hinted
+    /// <see cref="KneeAhead"/> in front of the hip-foot middle, toward the figure's front (it faces its -z), exactly as the live robots' legs.
+    /// Nothing else of the jump changes (the take-off, the flight and the somersault are as before). <see cref="On"/> off = as before.</para>
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class OzExitLegIK : MonoBehaviour
     {
@@ -23,7 +23,7 @@ namespace OpenZ
         public static bool On = true;
         /// <summary>The knee hint in front of the hip-foot middle (human scale units, as RobotLegIK.KneeAhead).</summary>
         public static float KneeAhead = 0.5f;
-                                                                                
+        /// <summary>Proof: IK passes that held an exit figure's legs.</summary>
         public static int Passes;
 
         Animator anim; Transform front; Transform hipL, hipR; int markFrame = -10;

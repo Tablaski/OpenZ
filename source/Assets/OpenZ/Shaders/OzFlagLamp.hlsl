@@ -1,6 +1,6 @@
-                                                                                                                         
-                                                                                                                                  
-                                                                                          
+
+// OpenZ/FlagCloth (the brass ball on the pole's top = the lamp, the cloth glowing from inside), OpenZ/FlagMarks (the lamp's halo,
+// the enemy flags' day rings) and OpenZ/FlagNightPool (the neutral flags' pool of light).
 #ifndef OZ_FLAG_LAMP_INCLUDED
 #define OZ_FLAG_LAMP_INCLUDED
 

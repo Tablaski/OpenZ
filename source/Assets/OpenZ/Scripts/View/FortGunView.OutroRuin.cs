@@ -1,4 +1,4 @@
-                                                                                                                                                              
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ
@@ -12,7 +12,7 @@ namespace OpenZ
     /// </summary>
     public partial class FortGunView
     {
-                                                                                                                          
+        /// <summary>Proof counters: wrecked mounts built by the outro blast, forts it turned to the heavy ruin.</summary>
         public static int OutroMounts, OutroRuins;
 
         /// <summary>StartToss, on a fallen fort, before the cannon leaves its socket (yaw still seated on the roof).</summary>

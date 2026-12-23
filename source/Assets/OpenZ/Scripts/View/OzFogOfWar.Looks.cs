@@ -3,29 +3,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                              
-                                                       
-                            
-                                                                                                                         
-                                                                                                                                       
-                                                                                                                
-               
-                                                                                                                                        
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                       
-                                                                                               
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                           
-                                                                                 
-                  
+    /// <summary>
+    /// Version 1.4 FOG OF WAR, its looks (premium clouds, 5 Nov; round 4 the same day: layered cloud sheets). All three draw the same
+    /// reveal map the same way: four stacked cloud sheets over one flat blanket floor, each a flat plane at its own height showing a
+    /// high-resolution tileable cloud picture, hit by every view ray at full resolution (parallax between the sheets, no seam on cliff,
+    /// trench or mesa outlines), lit by the scene's sun and sky. At the explored border every sheet fades on its own eased ramp of the
+    /// distance past the hiding line, staggered (the crowns well inside the covered ground, the deck and the edge mist a few metres inside
+    /// the explored ground), so the bank sinks layer by layer and every outline is a soft skin of at least 80 pixels and 2 m.
+    /// They differ in shape, weight, light and motion:
+    /// <list type="bullet">
+    /// <item>CLOUD SEA (the default): a deep rolling sea, cauliflower billows, bright crowns over shaded troughs.</item>
+    /// <item>CLOUD BANKS: tall separate cumulus heaps, deep shadowed gaps over a darker haze floor, shadows on the open ground.</item>
+    /// <item>MIST LAYERS: low rolling stratus stretched along the wind, a thin broken veil racing above.</item>
+    /// </list>
+    /// Every style takes the planet's mood, chosen by the level automatically: L02 DESERT warm sunlit and dusty, L16 JUNGLE humid misty
+    /// green-grey, L17 CITY dark grey-blue storm (lit from inside by the storm's mid / close flashes), L07 VOLCANO sunset ash lit orange-red
+    /// from the lava below with dark smoky tops. The planet's mood leads the colour: only a share of the scene sun's own hue is kept. At
+    /// night the sun's and the sky's share follow the night (NightGrade.NightK). The style is the OPTIONS row FOG LOOK
+    /// (UI/OzFogLookOption.cs); the testing panel can switch style and planet for the session.
+    /// 1.4 colour and see-through ideas:
+    /// the cloud's colour idea (<see cref="ColourIdea"/>: TODAY, LAND, AIR, DUSK, each planet's own multipliers in its palette) and the deep
+    /// fog's cover (<see cref="Cover"/>: 100 % today, 85, 70, 55 %), set from the testing panel and by the owner's captures, session only:
+    /// every Play starts with today's look (TODAY, 100 %) until the owner picks.
+    /// </summary>
     public sealed partial class OzFogOfWar
     {
         /// <summary>One cloud sheet. h: height over the blanket floor (m); Tile (m), RotDeg (its frame turned from the wind), Stretch (along
@@ -136,21 +136,21 @@ namespace OpenZ
             // shaded parts stay soft grey, never smoke, in the level's dawn light)
             p[Desert] = P("FFFAF0", "8E8AA4", "FFE8C4", new Vector3(1.00f, 0.95f, 0.86f), 1.38f, new Vector3(0.80f, 0.85f, 1.00f), 1.3f, 1.2f, 0.22f);
             p[Desert].MistTint = Hex("E8C9A0"); p[Desert].MistTintK = 0.25f; p[Desert].Exposure = 1.1f;
-                                                                                                                                                                                                                                                                                                 
+            // 1.4 colour ideas (5 Nov, the reveal clip's 8 s frame; ground 6B4532 (fog-off frame, water left out), today's deep cloud A69C93 on screen, horizon haze D1B59E (day clock 0.950); on-screen targets LAND 956B57, AIR B49982, DUSK 50443C, fitted in Play within dE 0.4 / 0.8 / 0.4)
             p[Desert].Land = new Vector3(0.8101f, 0.4545f, 0.3468f); p[Desert].Air = new Vector3(1.2363f, 0.9341f, 0.7096f); p[Desert].Dusk = new Vector3(0.2583f, 0.2356f, 0.2301f);
-                                                                                  
+            // L16 JUNGLE: humid misty green-grey (more edge mist, darker in rain)
             p[Jungle] = P("EEF4EC", "6F8780", "F2F8EC", new Vector3(0.90f, 1.00f, 0.88f), 1.05f, new Vector3(0.70f, 0.92f, 0.80f), 0.55f, 0.9f, 0.16f);
             p[Jungle].MistTint = Hex("C6D6C8"); p[Jungle].MistTintK = 0.25f; p[Jungle].MistMul = 1.3f; p[Jungle].WetDim = 0.82f; p[Jungle].HueKeep = 0.05f; p[Jungle].Exposure = 1.45f;
             // L17 CITY: dark grey-blue storm clouds, faster, lit from inside by the storm's mid / close flashes; its storm night is dark already
             p[City] = P("D2DAE8", "2A3550", "EEF4FF", new Vector3(0.88f, 0.92f, 1.00f), 1.10f, new Vector3(0.80f, 0.88f, 1.00f), 0.44f, 1.2f, 0.20f);
             p[City].HueKeep = 0.05f; p[City].Exposure = 0.85f; p[City].DriftMul = 1.6f; p[City].WetDim = 0.85f; p[City].NightSun = 1f; p[City].NightAmb = 1f; p[City].FlashGain = 3f;
-                                                                                                                                                                                                                                                                                                            
+            // 1.4 colour ideas (5 Nov, the reveal clip's 8 s frame; ground 655448 (fog-off frame), today's deep cloud 808590 on screen, horizon haze CEB6A2 (RenderSettings.fogColor at day clock 0.950); on-screen targets LAND 7C6A5E, AIR 97816E, DUSK 48403B, fitted in Play within dE 0.5 / 0.4 / 0.7)
             p[City].Land = new Vector3(1.0290f, 0.6639f, 0.4296f); p[City].Air = new Vector3(1.5208f, 0.9251f, 0.5328f); p[City].Dusk = new Vector3(0.4291f, 0.3224f, 0.2301f);
             // L07 VOLCANO: ash clouds (grey-mauve crowns, violet-charcoal shade, gold rims, a warm low sun), dark smoky tops away from the
             // lava, lit orange-red from the lava below
             p[Volcano] = P("9A9298", "22182C", "FFB060", new Vector3(1.00f, 0.82f, 0.66f), 1.25f, new Vector3(0.55f, 0.45f, 0.62f), 0.30f, 1.4f, 0.25f);
             p[Volcano].HueKeep = 0.05f; p[Volcano].Exposure = 1.1f; p[Volcano].Glow = Hex("FF5A1E"); p[Volcano].GlowStr = 2.4f; p[Volcano].GlowBase = 0.02f; p[Volcano].GlowFall = 10f; p[Volcano].Smoke = 0.5f;
-                                                                                                                                                           
+
             // videos run (Colour Grid calibrate, the reveal clip's 8 s frame; until now only in that run's tints)
             p[Jungle].Land = new Vector3(0.6133f, 0.4801f, 0.3020f); p[Jungle].Air = new Vector3(1.6203f, 0.8430f, 0.7266f); p[Jungle].Dusk = new Vector3(0.2579f, 0.1930f, 0.1964f);
             p[Volcano].Land = new Vector3(0.8149f, 0.9450f, 0.9627f); p[Volcano].Air = new Vector3(0.9308f, 1.0354f, 0.8612f); p[Volcano].Dusk = new Vector3(0.2592f, 0.4684f, 0.5111f);
@@ -169,8 +169,8 @@ namespace OpenZ
         static int lookVersion;
         int planetAuto;
 
-                                                                                                                                              
-                                                                                                                                                 
+        /// <summary>The style on screen (0 CLOUD SEA, 1 CLOUD BANKS, 2 MIST LAYERS). Set from OPTIONS FOG LOOK at the level start and when it
+        /// changes; the testing panel's buttons set it for the session only (<see cref="SessionLook"/>; the saved row is not changed).</summary>
         public static int LookIndex
         {
             get => look;
@@ -184,19 +184,19 @@ namespace OpenZ
         }
         public static string LookName => Looks[look].Name;
 
-                                                                                                                                            
+        /// <summary>The testing panel's style for the rest of the session (-1 = the OPTIONS row's); a later level start keeps it.</summary>
         public static int SessionLook
         {
             get => sessionLook;
             set { sessionLook = value < 0 ? -1 : ((value % Looks.Length) + Looks.Length) % Looks.Length; if (sessionLook >= 0) LookIndex = sessionLook; }
         }
 
-                                                                                                                       
+        /// <summary>OPTIONS FOG LOOK changed: it leads again (the testing panel's session style is dropped).</summary>
         public static void LookFromOptions(int v) { sessionLook = -1; LookIndex = v; }
 
-                                                                                                                                                        
+        /// <summary>The planet mood on screen (0 DESERT, 1 JUNGLE, 2 CITY, 3 VOLCANO): the level's own unless the testing panel overrides it.</summary>
         public static int PlanetIndex => planetOverride >= 0 ? planetOverride : I ? I.planetAuto : Desert;
-                                                                                                               
+        /// <summary>The testing panel's planet: -1 = from the level (AUTO), else 0..3. Session only.</summary>
         public static int PlanetOverride
         {
             get => planetOverride;
@@ -204,8 +204,8 @@ namespace OpenZ
         }
         public static string PlanetName => PlanetNames[PlanetIndex] + (planetOverride < 0 ? " (auto)" : " (testing panel)");
 
-                                                                                                                                               
-                                                                                                             
+        /// <summary>The planet of a level = its biome (1.4 fog_biome_looks: each level names its biome in View/OzFogBiomeLooks.cs: L02 DESERT,
+        /// L07 LAVA (VOLCANO), L16 JUNGLE, L17 CITY; a level not in that table DESERT, as before).</summary>
         public static int PlanetOf(string level) => OzFogBiomeLooks.BiomeOf(level);
 
         /// <summary>1.4 colour ideas: 0 TODAY (the palettes as they are), 1 LAND, 2 AIR, 3 DUSK (the palette's multipliers).</summary>
@@ -216,7 +216,7 @@ namespace OpenZ
         static int colourIdea = ColourToday;
         static float cover = 1f;
 
-                                                                                                                                                   
+        /// <summary>The cloud's colour idea on screen (testing panel, the owner's captures; session only, every Play starts with TODAY).</summary>
         public static int ColourIdea
         {
             get => colourIdea;
@@ -229,8 +229,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                              
-                                                                                                                                      
+        /// <summary>The deep fog's cover, 0.3 .. 1 (testing panel, the owner's captures; session only, every Play starts with 1 = today). The
+        /// soft border and the reveal keep their shape (scaled by it); units in covered ground stay held off (HideCovered).</summary>
         public static float Cover
         {
             get => cover;

@@ -3,32 +3,32 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                           
-                                                                                      
-                                                                                                    
-                                                                                                    
-                                                                                                                                 
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                       
-                                                        
-                                                                                                                                             
-                                                                                                                              
-                                                                                                                          
-                                                                                                                                              
-                                                                                                                                 
-                                                                                                         
-                                                                                                                                           
-                                                                                 
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                                
-                                                                                                                                   
+    // ============================================================================================================================
+    // k75a (1.2 owner items 77, 78, 78b, 81, 88, 89, 90): THE FACTION SCREEN, between the main menu's PLAY and the level selection. It
+    // replaces the level selection's PLAY AS BLUE box: the side picked here is that box's own setting (OzFaction.Choose ->
+    // OzPlayBlue.Box), so DEPLOY plays the levels red or blue exactly as the box did.
+    //   [SELECT FACTION / CHOOSE YOUR GENERAL ......................................... BACK (ESC)]
+    //   [poster GENERAL ZOD / ZODCORP]          [poster GENERAL EVILZOD / EVIL TAKEOVER INDUSTRIES]
+    //   [RED FORT · THE CPU COMMANDS BLUE]      [BLUE FORT · THE CPU COMMANDS RED]   (a TIP plate in its place on hover / focus)
+    //  * Each poster is the owner's print in layers (back plate, mid layer, frame border, the REAL 3D characters rendered live by the
+    //    poster's own camera, frame band with the titles drawn by the game, paper grain): View/OzFactionPosters.cs loads and renders them
+    //    only while this screen is up. The camera sways on a slow loop and follows the pointer over its poster; the back plate and the
+    //    mid layer slide with it for depth (OzFaction).
+    //  * Mood (item 90): a soft red glow round Zod's poster as the pointer goes toward it, a blue one round EvilZod's, eased; keys / D-pad /
+    //    finger: the focused one. The print's light paper is aged and takes a share of the screen's colour behind it (k75a2).
+    //  * Hover tip (item 81): "TIP: Wise choice!" / "TIP: You chose... poorly." under the poster pointed at (or focused).
+    //  * The pick (click, ENTER, the gamepad's A; a finger: the first tap shows the tip, the second picks): the stamp sound, the poster pops,
+    //    Zod says the joke (item 78b) on his voice bus with its words on the plate, then the level selection of that side opens.
+    //    'Zod exact' (the box was not offered there either): the EvilZod poster is locked (ui_disabled).
+    //  * Keys: LEFT / RIGHT (A / D) focus a poster, ENTER picks, ESC / BACK to the main menu; the level selection's BACK and ESC come back
+    //    here. A gamepad and a finger drive the same pointer and keys (OzTouch).
+    // Hooks in OpenZMainMenu.cs: View.Faction, PLAY, Build, ApplyView, Update, Keys, TickViews, GoSelect / GoMain from here, the level
+    // selection's BACK (BackFromSelect). UI/OpenZMainMenu.PlayBlue.cs: the level selection's tag line names the side picked here.
+    // k75a3 (items 101 / 102): the posters stand apart with the VS sign between them, a poster's print comes alive while it is in focus
+    // and its DOSSIER card slides out beside it: UI/OpenZMainMenu.FactionDeck.cs (the group, scaled to fit, and its hooks below).
+    // k75a4 (items 104, 108, 112, 113, 115): each render draws with its own material (Zod's glasses' glint, EvilZod's eyes' glow, his
+    // render a tiny bit bigger, his cape down to the band), the posters' shadow under the cards, a row tick: UI/OpenZMainMenu.FactionPolish.cs.
+    // ============================================================================================================================
     public partial class OpenZMainMenu
     {
         sealed class FcPoster
@@ -88,6 +88,7 @@ namespace OpenZ
             BuildFactionVs();                                                                                  // k75a3: the VS sign between them
             BuildFactionPolish();                                                                              // k75a4: the posters' shadow under the cards, their shade on them
             fcWashOver = Hud.Img(fcRoot, "MoodOver", Color.clear); fcWashOver.rectTransform.Fill();          // the lighter wash over the posters too
+            BuildSelectionWordmark(fcRoot);
             fcRoot.gameObject.SetActive(false);
         }
 
@@ -121,7 +122,7 @@ namespace OpenZ
                 var chip = Hud.Chip(p.rt, "LockedChip", new OzRect(w * 0.5f - 110f, h * 0.5f - 14f, 220f, 28f), OzFaction.LockedChip, OzUi.GM950, OzUi.Ink2, 11, 0.2f, OzUi.A(OzUi.Khaki, 0.35f));
                 p.lockChip = chip.bg.transform.parent as RectTransform;
             }
-                                                                                                                
+            // the slot under the poster: its side line, or the TIP plate (the pick's words while Zod says them)
             var slot = Hud.Node("TipSlot_" + name, fcGroup ? fcGroup : fcRoot).Place(new OzRect(x, y + h + OzFaction.TipGap, w, OzFaction.TipH));
             p.sideLine = Hud.Label(slot, "Side", OzFaction.SideLine[i], 11, OzUi.Muted, 0.2f, OzStyle.Plain).At(w * 0.5f, OzFaction.TipH * 0.5f, OzH.C, true, w);
             p.tip = Hud.Node("Tip", slot).Place(new OzRect(0, 0, w, OzFaction.TipH));
@@ -133,7 +134,7 @@ namespace OpenZ
             var rp = fcRig ? fcRig.P[i] : null;
             p.readyK = rp != null && rp.layersReady ? 1f : 0f; p.printCg.alpha = p.readyK;
             int idx = i;
-            AddHot(p.rt, View.Faction, () => PickFaction(idx, "click"), null, null, "");                                                                                    
+            AddHot(p.rt, View.Faction, () => PickFaction(idx, "click"), null, null, "");                    // "": the screen plays its own hover sound and the pick's stamp
             return p;
         }
 
@@ -160,6 +161,7 @@ namespace OpenZ
         /// <summary>The level selection's BACK / ESC: back to the faction screen (the side can be changed there).</summary>
         void BackFromSelect()
         {
+            if (aiCampaign) { SwitchCampaign(false); return; }
             if (view != View.Select) return;
             view = View.Faction; viewAt = OzMotion.Now; selectFrom = selectK; selectTo = 1f;
             Sfx("ui_menu_back");
@@ -173,7 +175,7 @@ namespace OpenZ
             if (!fcRoot) return;
             fcRoot.gameObject.SetActive(true);
             fcPicked = -1; fcTap = -1; fcHover = -1; fcPickLen = 0f;
-            fcFocus = OzPlayBlue.Offered() ? OzFaction.Chosen : OzFaction.Red;                                                                                                
+            fcFocus = OzPlayBlue.Offered() ? OzFaction.Chosen : OzFaction.Red;                               // 'Zod exact': the focus starts on the poster that can be picked
             for (int i = 0; i < 2; i++) if (fc[i] != null) { fc[i].focusK = fc[i].dimK = fc[i].tipK = 0f; fc[i].follow = fc[i].followVel = Vector2.zero; fc[i].hover = fc[i].hoverVel = 0f; }
             fcMood = fcMoodVel = 0f;
             fcRig = OzFactionPosters.Open(transform);
@@ -191,7 +193,7 @@ namespace OpenZ
             GoSelect();
         }
 
-                                                                                                        
+        /// <summary>ApplyView (the first build and a rebuild): the screen as the view stands.</summary>
         void ApplyFactionView()
         {
             if (!fcRoot) return;
@@ -239,9 +241,9 @@ namespace OpenZ
             if (fcRig) { fcRig.Close(sweep); fcRig = null; }
         }
 
-                                                                                 
-                                                                                                                                        
-                                                                                         
+        // ---------------------------------------------------------------- input
+        /// <summary>Keys (and the gamepad's D-pad / A / B through OzTouch): LEFT / RIGHT focus, ENTER picks, ESC back to the main menu;
+        /// while Zod says the joke ENTER goes on at once and ESC still leaves.</summary>
         void FactionKeys(bool left, bool right, bool enter, bool esc)
         {
             if (fcPicked >= 0) { if (enter) FactionToSelect("ENTER"); else if (esc) GoMain(); return; }
@@ -379,7 +381,7 @@ namespace OpenZ
                     if (p.lockShade.gameObject.activeSelf != locked) p.lockShade.gameObject.SetActive(locked);
                     if (p.lockChip && p.lockChip.gameObject.activeSelf != locked) p.lockChip.gameObject.SetActive(locked);
                 }
-                                                                                             
+                // the slot: the side line, or the tip (the pick's words while Zod says them)
                 string words = fcPicked == i ? OzFaction.Caption(i) : OzFaction.Tip(i);
                 if (words != p.tipShown) SizeTip(p, words);
                 bool tipOn = on && !(i == OzFaction.Blue && locked);
@@ -449,7 +451,7 @@ namespace OpenZ
             return Rect.MinMaxRect(fcCorners[0].x, fcCorners[0].y, fcCorners[2].x, fcCorners[2].y);
         }
 
-                                                                                                                           
+        // ---------------------------------------------------------------- proof hooks (View/OzFactionProof.cs, Play only)
         public bool ProofFactionShown => view == View.Faction && fcRoot && fcRoot.gameObject.activeInHierarchy && fcCg.alpha > 0.99f;
         public void ProofFaction() { if (side != Side.None) CloseSide(); GoFaction(); }
         /// <summary>A pointer for the faction screen's hover, tint and follow (null = the real one).</summary>

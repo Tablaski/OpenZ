@@ -4,32 +4,32 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                                    
-                            
-                                                                                                                                                  
-                                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                      
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                                         
-               
-                                                                                                                                                 
-                                                                         
-                  
+
+    /// <summary>
+    /// While the player's side owns no standing radar, enemy health bars are not shown; capture one and they fade in,
+    /// lose the last one and they fade out (0.35 s, smootherstep, unscaled time). View only: the rules, the computer and bot matches are untouched.
+    /// <list type="bullet">
+    /// <item>ONE radar truth with the minimap's enemy dots (DV33, UI/OpenZMinimap.cs) and the strike-group warning (View/OzStrikeWarning.cs): the
+    /// warning's own <see cref="OzStrikeWarning.OwnsRadar"/> (a building of type radar, owned by the player's team, not destroyed), asked once per
+    /// frame (<see cref="Tick"/>, cached by Time.frameCount), never per bar. A change counts once it held <see cref="OzRadarBarsRule.HoldSec"/> s
+    /// of game time (World.Time): a radar flag both sides stand on changes owner every 0.2 s and must not make the bars pulse.</item>
+    /// <item>ONE switch: DV33's (PlayerPrefs oz_radar_dots 0 = the old minimap) turns this off too. Off as well: the Unit editor, 'Zod exact'
+    /// (read once per match), a match without a human side (ZWorld.IsHumanTeam, the strike warning's own gate). The rule itself, the enemy test,
+    /// the hold and the fade: <see cref="OzRadarBarsRule"/> (no engine types).</item>
+    /// <item>Who reads it: UI/OpenZUnitOverlay.cs Draw (every small world bar: selected, hovered, a spread squad's members, HEALTH BARS ON EVERY
+    /// DAMAGED UNIT; the grenade icon and the veteran star keep their place, the bar's own images fade) and UI/OpenZHud.RadarBars.cs (the unit
+    /// panel's bar, number and label, a guard: in a match the panel only ever shows the player's own units). The overlay ticks it every frame
+    /// (its LateUpdate, also in the pause), the unit panel before it reads (the HUD's Update runs first): the same numbers for both in one frame.</item>
+    /// </list>
+    /// No allocation per frame: strings only for the log lines, at most one a second (changes in between are counted and named in the next line,
+    /// and the last state of a burst is logged once the second is over).
+    /// </summary>
     public static class OzRadarBars
     {
         public const float Hidden = OzRadarBarsRule.Hidden;
         /// <summary>The log's pace: at most one line this often (s, unscaled), the match's first line always.</summary>
         public const float LogEvery = 1f;
-                                                                                                              
+        /// <summary>The game's one state (the checks make their own <see cref="OzRadarBarsRule"/>).</summary>
         public static readonly OzRadarBarsRule Live = new OzRadarBarsRule();
         /// <summary>The shared fade factor of every enemy bar (1 = shown as before, 0 = not drawn).</summary>
         public static float Factor => Live.K;
@@ -105,12 +105,12 @@ namespace OpenZ
 
         /// <summary>The factor o's health bar is drawn with: the shared fade factor for an enemy, 1 for the player's own and neutral objects
         /// (and whenever the rule is off).</summary>
-        public static float BarAlpha(ZObject o) => o == null ? 1f : Live.Alpha(o.Owner);
+        public static float BarAlpha(ZObject o) => o == null || world?.AreAllied(o.Owner, Live.Human) == true ? 1f : Live.Alpha(o.Owner);
         /// <summary>The rule hides o's health now (an enemy, no standing radar of the player's).</summary>
-        public static bool Hides(ZObject o) => o != null && Live.Hides(o.Owner);
+        public static bool Hides(ZObject o) => o != null && world?.AreAllied(o.Owner, Live.Human) != true && Live.Hides(o.Owner);
         /// <summary>o's health bar is not drawn this frame (an enemy at factor Hidden or under): the unit panel's NEEDS RADAR label goes with it.</summary>
-        public static bool BarOff(ZObject o) => o != null && Live.BarOff(o.Owner);
+        public static bool BarOff(ZObject o) => o != null && world?.AreAllied(o.Owner, Live.Human) != true && Live.BarOff(o.Owner);
         /// <summary>An enemy mark this frame: its bar drawn or held back (Play check counters only).</summary>
-        public static void Note(ZObject o, bool drawn) { if (o == null || !OzRadarBarsRule.IsEnemy(o.Owner, Live.Human)) return; if (drawn) EnemyShown++; else EnemyHidden++; }
+        public static void Note(ZObject o, bool drawn) { if (o == null || world?.AreAllied(o.Owner, Live.Human) == true || !OzRadarBarsRule.IsEnemy(o.Owner, Live.Human)) return; if (drawn) EnemyShown++; else EnemyHidden++; }
     }
 }

@@ -4,40 +4,40 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                            
-                                                                                                                    
-                                                                                                                             
-                                                                                                                   
-                                                                                                                     
-                                                                                                                  
-                                                                                                                             
-                                                                                                                            
-                                                                                                                                
-                                                                                                                            
-                                                                                                                           
-                                                                                                                      
-                                                                                                                            
-                                                                                                                           
-                                                                                                                
-                  
+    /// <summary>
+    /// FX_NukeCap + FX_NukeStem from combat_fx.glb with OpenZ/Nuke, 8.5 s timeline (rise (1-(1-p)^2) x 18 m, expand
+    /// 1-(1-p)^4, base 13.5, cap flatten lerp(1, .45, min(4p, 1)), cap spin .2 rad/s, stem after .15 s at half the rise with
+    /// radius .3 x cap, opacity (cap .96 / stem .9) x (1 - smoothstep(.68, 1, p))), scaled x1.4 for our 20 m fort.
+    /// Around it: a white flash, the big ground shockwave, a large scorch, heavy shake, the fort charring with Zod's
+    /// 12-17 side explosions and debris (bfort.cpp:419-481). Visual only: Zod's fort death deals no extra damage.
+    /// <para>
+    /// per-pixel TEMPERATURE (OpenZ/Nuke v3: white-hot centre -> hot -> orange -> deep orange -> ember -> smoke) at an HDR gain
+    /// that stays 2-4x above the bloom threshold for the whole mushroom (Gain(t): 7 at the blast, ~3 while it rises, 1.9 at
+    /// the end), not only for the first 1.6-3.2 s; hot fire is emissive and unlit (no clay shading), the white-hot core is
+    /// additive; a glow envelope, a sustained fire light that lights the ground, a heat-shimmer quad, a bloom sustain
+    /// (OpenZBloomDirector.Sustain) and the fort shockwave (OpenZFortShockwave). Colours are LINEAR SetVector values picked
+    /// through URP ACES (tools/nuke_model.py). Materials are built here at run time (no asset for a bulk pass to repaint).
+    /// The Play check OpenZ/Checks/Nuke Glow (NukeGlowCheck) measures the rendered result day and night.</para>
+    /// </summary>
+
+
     public class NukeFx : MonoBehaviour
     {
         public const float Duration = 8.5f, Scale = 1.4f;
         /// <summary>fx_v2: set by OpenZNukeStrike just before Trigger at the impact: the descent whistle already played while the
         /// bomb fell, so the blast does not play it again.</summary>
         public static bool StrikeDelivered;
-                                                                                                                                                 
+
         // cap was 38 m wide and hid the stem from above), gentler displacement, rolling bands in the shader, a dust skirt
         const float CapBase = 10f, RiseMax = 27f, StemRadius = 0.24f;
 
-                                                                                                                                
-                                                                                                                               
-                                                                                                                            
-                                                                                                                                
-                                                                    
-                                                                                                                                 
-                                                                                                                                 
+        // ============================================================================================ nuke_fx_v3 glow contract
+        // The fireball's brightness and its colour are separate knobs. A "too white" complaint is fixed by the RAMP / the heat
+        // (HeatTau, HeatEnd, the white band), NEVER by lowering the gain: every earlier fix lowered one shared gain (fx_v2:
+        // .45 -> .8 with a 1.6-3.2 s surge) and the mushroom went back to matte clay. MinHoldGain is the floor: Build() logs an
+        // error below it and the Nuke Glow gate measures the frame.
+        /// <summary>HDR gain on the fire ramp (linear): Start at the blast, easing (GainTau s) to Hold while the mushroom rises,
+        /// End at the fade-out (from 60 % of the timeline). Night x NightGainMul (the night bloom threshold is lower).</summary>
         public static float GainStart = 7f, GainHold = 3.0f, GainEnd = 1.9f, GainTau = 0.9f, NightGainMul = 0.62f;   // v3d: .62 (v3c .68: L17 night 3 s white blob 52 % > 45 %; was .8: 69 %)
         public const float MinHoldGain = 2.4f;
         /// <summary>Timeline heat (shader _Heat): 1 at the blast -> HeatEnd with HeatTau: the white-hot centre shrinks, orange grows.</summary>
@@ -64,7 +64,7 @@ namespace OpenZ
         /// a deep-orange rim around the white core; without it the bloom washed the rim to peach (gate: rim orange 1 % at 5 s).</summary>
         public static float LimbCool = 0.2f, LimbDim = 0.5f;
         public static float CoreRadius(float t) => CoreEnd + (CoreStart - CoreEnd) * Mathf.Exp(-t / CoreTau);
-                                                                                                                  
+        // temperature ramp (linear, OpenZ/Nuke v3; v3c deeper), chosen through URP ACES + the real gate HDR crops
         static readonly Vector4 CWhite = new Vector4(1f, 0.88f, 0.7f, 1f), CHot = new Vector4(1f, 0.13f, 0.014f, 1f), CFire = new Vector4(1f, 0.05f, 0.004f, 1f),
             CDeep = new Vector4(1f, 0.025f, 0.002f, 1f), CEmber = new Vector4(0.6f, 0.018f, 0.002f, 1f),
             CSmoke = new Vector4(0.10f, 0.085f, 0.07f, 1f),   // v3c: G x .5, B x .3 below white (gate HDR crops: the body's G/B + the bloom whitened it under ACES)
@@ -108,8 +108,8 @@ namespace OpenZ
         Transform cap, stem; Material capMat, stemMat; bool mushroom;
         /// <summary>task_nuke_zod_polish: cap / stem mesh opacity late in the mushroom (x) while OpenZNukeMushroom draws the detail.</summary>
         public static float MeshLate = 0.3f, StemLate = 0.18f, MeshLateFrom = 1.0f, MeshLateTo = 3.2f, ShellWithMushroom = 0.45f;   // task_nuke_mushroom_rest: the puffs carry the look from ~1 s
-                                                                                                                                                                                 
-                                                                                                                                          
+        /// <summary>
+        /// </summary>
         public static float BallLate = 0.25f, ShellLate = 0.55f, BloomLate = 0.5f;
         static float LateK(float age) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(MeshLateFrom, MeshLateTo, age));
         float age, gain, heat, smokeLight = 0.9f, nextSmokeLight; bool active, loggedContract;
@@ -119,13 +119,13 @@ namespace OpenZ
         Transform shell, shimmer; Material shellMat, shimmerMat; Light fireLight;
         static Image flash;
 
-        public static NukeFx Trigger(Vector3 at)
+        public static NukeFx Trigger(Vector3 at, bool inBackground = false)
         {
             var go = new GameObject("NukeFx");
             var n = go.AddComponent<NukeFx>();
             go.transform.position = at;
             n.Build();
-            n.StartCoroutine(n.Sequence(at));
+            n.StartCoroutine(n.Sequence(at, inBackground));
             return n;
         }
 
@@ -160,7 +160,7 @@ namespace OpenZ
             m.bounds = new Bounds(m.bounds.center, m.bounds.size * 2f);               // displaced vertices must not be culled
             go.AddComponent<MeshFilter>().sharedMesh = m;
             mat = new Material(shader) { name = "NukeFx_" + name + " (runtime)" };
-                                                                                                                                   
+            // nuke_fx_v3: temperature ramp in LINEAR HDR (SetVector: SetColor would gamma-decode, the fx_v2 "pale white ball" bug)
             mat.SetVector("_ColorWhite", CWhite); mat.SetVector("_ColorHot", CHot); mat.SetVector("_ColorFire", CFire);
             mat.SetVector("_ColorDeep", CDeep); mat.SetVector("_ColorEmber", CEmber); mat.SetVector("_ColorSmoke", CSmoke);
             mat.SetFloat("_NoiseTemp", 1.6f); mat.SetFloat("_CentreTemp", shape == 0 ? 0.9f : 0.8f);
@@ -241,19 +241,27 @@ namespace OpenZ
 
         /// <summary>Unit editor only: the long nuke clip's own time where it starts to fade and where it is silent (s).</summary>
         public const float UeNukeFadeFrom = 7f, UeNukeFadeTo = 10.5f;
-        IEnumerator Sequence(Vector3 at)
+        IEnumerator Sequence(Vector3 at, bool inBackground)
         {
             var fx = FxManager.I; var au = CombatAudio.I;
             float born = Time.time;
-            if (!StrikeDelivered) au?.PlayWide("nuke", at, 1.2f, "nuke-descent-20260909");   // fx_v2: the strike played it during the fall
+            if (inBackground)
+            {
+                if (!StrikeDelivered) au?.Play("nuke", at, 1.2f, 0f, -1, "nuke-descent-20260909");
+                au?.Play("nuke", at, 1.4f, 0f, -1, "legacy-nuke-long");
+            }
+            else
+            {
+                if (!StrikeDelivered) au?.PlayWide("nuke", at, 1.2f, "nuke-descent-20260909");
+                Flash(1f);
+                au?.PlayWide("nuke", at, 1.4f, "legacy-nuke-long");
+            }
             StrikeDelivered = false;
-            Flash(1f);
-            au?.PlayWide("nuke", at, 1.4f, "legacy-nuke-long");                                                                                        
             if (OzUeHooks.Active) au?.FadeLastByClipTime(UeNukeFadeFrom, UeNukeFadeTo);         // the Unit editor has no fort to carry the long tail: it ends sooner there, levels are unchanged
             // nuke_fx_v3 (fort-fall hitch: the impact frame was 102 ms, NukeFx.Sequence 27 ms + Mono JIT 21 ms, qc/fort_fall_profile_sim.txt):
             // the heavy first-frame work is spread over the next frames (the fireball is on screen from Build; OpenZNukePrewarm JITs it all at load)
             yield return null;
-            fx?.NukeBlast(at);
+            fx?.NukeBlast(at, inBackground);
             yield return null;
             OpenZFxPlayer.I?.Blast(at + Vector3.up * 2f, 0f, FxBlastKind.Nuke);                 // The shooter project's major-effects nuke tier
             yield return null;
@@ -332,7 +340,7 @@ namespace OpenZ
             float t = age;
             var white = new Color(1f, 0.88f, 0.55f); var orange = new Color(1f, 0.45f, 0.12f);          // ACES clips pure white to a flat plate
             // fx_v2: the glow layers take LINEAR colours (SetVector). SetColor gamma-decoded Hdr(white, 2.2) into (5.7, 4.3, 1.5): the 22 m
-                                                                                                                                       
+            // fx_v2: the glow layers take LINEAR colours (SetVector). SetColor gamma-decoded Hdr(white, 2.2) into (5.7, 4.3, 1.5): the 22 m
             // bright warm shock ring that blooms, and a flash light strong enough to light the whole base.
             var heartHot = new Vector4(1f, 0.85f, 0.62f, 1f); var heartCool = new Vector4(1f, 0.2f, 0.02f, 1f);   // v3c: white-hot heart (the gate's 0.6 s dip)
             if (core)
@@ -461,7 +469,7 @@ namespace OpenZ
                 var cgo = new GameObject("NukeFlash"); var c = cgo.AddComponent<Canvas>(); c.renderMode = RenderMode.ScreenSpaceOverlay; c.sortingOrder = 500;
                 var ig = new GameObject("White"); ig.transform.SetParent(cgo.transform, false);
                 flash = ig.AddComponent<Image>(); flash.raycastTarget = false;
-                flash.color = new Color(1f, 0.9f, 0.72f, 0f);                                                                                                                                                        
+                flash.color = new Color(1f, 0.9f, 0.72f, 0f);
                 var rt = flash.rectTransform; rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = rt.offsetMax = Vector2.zero;
                 cgo.AddComponent<FlashFader>();
             }

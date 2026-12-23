@@ -74,7 +74,7 @@ namespace OpenZ
         // Old saves only have top tens, so seed the per-side masks from those.
         static string WinKey(bool blue) => blue ? "oz_campaign_blue_wins" : "oz_campaign_red_wins";
         static readonly GameDifficulty[] Modes={
-            GameDifficulty.Easy, GameDifficulty.Medium, GameDifficulty.Hard, GameDifficulty.Mayhem, GameDifficulty.Ai2026
+            GameDifficulty.Easy, GameDifficulty.Medium, GameDifficulty.Hard, GameDifficulty.Mayhem
         };
         public static void ReadWins(out int red, out int blue)
         {

@@ -1,26 +1,26 @@
-                                                                                                              
-                                                                                                                
-  
-                                                                                                                           
-                                                                                                
-                                                                                                                           
-                                                                                                                        
-                                                                                                                       
-                                                                                                                       
-                                                                                                                        
-                                                                                                                         
-                                                                                                                          
-                                                                                                                        
-                                                                                
-  
-                                                                                                                         
-                                                                                                                       
-                                                                             
-  
-                                                                                                                       
-                                                                                                                         
-                                                                                                                       
-                                                                                                                             
+
+
+
+// OpenZ/WaterV4: clear desert-oasis water for the L02 desert river, URP 17.3 (Unity 6.3, Forward+). The L17 harbour keeps its approved muddy olive on OpenZ/WaterStylized (v3), untouched.
+//
+// The desert water follows a reference (refs/style_refs/
+// water_ref_desert_oasis_topdown.png = the primary target, water_ref_desert_oasis.png = the transparency of the shallows):
+// the reference's water palette was sampled (k-means in CIELAB) and every colour here was fitted on the offline preview
+// to it at the game's exposure, dE2000 <= 1.2 per zone (README_IMPORT.md section 2). Nothing here is emissive: the bed
+// tint can only transmit (every channel <= 1), the body is a lit albedo, the foam is white paint lit by the scene (its
+// gain capped at 1.5), caustics and sheen are subtle. At the shore the water is almost fully transparent: the warm sand
+// bed with its ripple terraces (stepped ledges parallel to the shore, from the bed map's shore distance) shows through a
+// pale aqua-green tint; depth absorption (red first) and the body turn it turquoise, teal, then deep blue in the channel,
+// with darker blue patches over the deep bed. The shore foam is soft broken white wave lines lapping in and out on some
+// stretches of the shoreline (never a closed rim), like the top-down reference.
+//
+// Why v4: v3 read as a flat pastel cut-out with soft edges and nothing inside (refs/style_refs/issue_water_v3_flat.png):
+// the real bed is a flat 0.75 m everywhere past 1 m from the bank (one colour), the bed was plain tan paint, and every
+//
+// What the proven open-source stylised waters do, and what this shader takes from them (credits: CREDITS_water_v4.md):
+//  - danielshervheim/unity-stylized-water (BSD-3-Clause): the bed seen through the water is MULTIPLIED by an HDR shallow
+//    colour and fades into the deep colour by transmittance. Here: bed x aqua tint x per-channel absorption exp(-k d),
+//    so the bed keeps its detail (multiplying keeps relative contrast) while red dies first: pale aqua -> turquoise -> teal.
 //  - IronWarrior/ToonWaterShader (Roystan tutorial, Unlicense): crisp toon foam = a noise-shaped cutoff, anti-aliased with
 //    a smoothstep of about one pixel; wider foam around objects than along gentle banks.
 //  - MatrixRex/Uber-Stylized-Water (MIT): shoreline bands that travel toward the shore and dissolve further out;
@@ -80,6 +80,9 @@ Shader "OpenZ/WaterV4"
         _Refraction ("Refraction (m of bed shift at full ripple slope)", Range(0, 0.5)) = 0.12
         [Header(Level 10 ice kit l10_u3)] [Toggle(_WATER_L10_ICE)] _L10Ice ("Level 10 ice (mask R over 0.15 = ice)", Float) = 0
         [NoScaleOffset] _L10IceMask ("Ice mask (L10_ice_mask: R thickness, G crack density, B dust), environment frame", 2D) = "black" {}
+        [HideInInspector] _OzV7Shore ("Converted shoreline", Vector) = (0,0,0,0)
+        [HideInInspector] _OzV7ShoreTint ("Converted shoreline colour", Vector) = (0,0,0,0)
+        [HideInInspector] _OzAiIceRect ("Converted ice frame", Vector) = (0,0,0,0)
         [NoScaleOffset] _L10IceNormal ("Ice normal (T_Ice_Normal, 2 m tile)", 2D) = "bump" {}
         [NoScaleOffset] _L10IceWide ("Wide cracks (T_IceCracks_Wide, 24 m tile)", 2D) = "black" {}
         [NoScaleOffset] _L10IceFine ("Fine cracks (T_IceCracks_Fine, 16 m tile)", 2D) = "black" {}
@@ -227,6 +230,8 @@ Shader "OpenZ/WaterV4"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
+            float4 _OzAiIceRect;
+            float4 _OzV7Shore, _OzV7ShoreTint;
             half4 _ShallowColor; half4 _MidColor; half4 _DeepColor; half _DeepPatch; half4 _DeepPatchColor; float _DeepPatchScale;
             float _ShelfWidth; float _ShelfScale; float _MidDepth; float _DeepDepth; float _Clarity; half _OpacityMax;
             half4 _BedTintShallow; half4 _BedTint; half _BedTintGain; half _BedTintMaxLum; float _BedTintDepth; float4 _Absorption;
@@ -254,14 +259,11 @@ Shader "OpenZ/WaterV4"
         CBUFFER_END
 
         TEXTURE2D(_BedMap);       SAMPLER(sampler_BedMap);
-        float _OZNight;                                                                        
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                
+        float _OZNight;           // night package (NightGrade): 0 by day .. 1 at night, global
+
+        // unset = 0 = every picture as before): x = the sun lane, y = the fire / lamp reflection, z = the clear band round objects standing in
+        // the water (level 18), w = free (a later object reflection reads it). A part is skipped only while its component is 1.
         float4 _OZWaterLite;
-        // 1.6 kit l10_water_wake (View/OzL10WadeWake.cs): level 10's open water shades the slope of the things in the water: x gain, y the most
-        // light / dark, z an even lift on disturbed water; set on level 10 only, unset = 0 = every picture as before
-        float4 _OzL10RippleShade;
 
         float WaterHash21(float2 p)
         {
@@ -329,10 +331,13 @@ Shader "OpenZ/WaterV4"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "OpenZWaterContact.hlsl"                                       // water_depth_soft (1.5): wrecks, pieces and swimmers in the water
             #include "OpenZWaterBlast.hlsl"   // 1.5 kit water_blast_r6 (A16): the stamps a blast leaves in the water (View/OzWaterBlast.cs)
-            #include "OzWaterObjReflect.hlsl"                                                                                                             
-            #include "OzL10Ice.hlsl"   // 1.6 kit l10_u3: level 10's ice (only under _WATER_L10_ICE)
-            #include "OzL10Shore.hlsl"   // 1.6 kit l10_shores16 (shore cure 29 Nov): level 10's open water reads the shore picture (only under _WATER_L10_ICE)
-            #include "OzL10SinkClear.hlsl"   // 1.6 kit l10_sink_clear (N37): the water over a sinking hull (only under _WATER_L10_ICE)
+            #include "OzWaterObjReflect.hlsl"
+            #if defined(_WATER_L10_ICE)
+            #include "OzL10Ice.hlsl"
+            #include "OzL10Shore.hlsl"
+            #include "OzL10SinkClear.hlsl"
+            float4 _OzL10RippleShade;  // Wake shading on The Wall. x gain, y limit, z lift.
+            #endif
 
             TEXTURE2D(_RippleNormal); SAMPLER(sampler_RippleNormal);
             TEXTURE2D(_FlowMap);      SAMPLER(sampler_FlowMap);
@@ -485,10 +490,10 @@ Shader "OpenZ/WaterV4"
                 half2 nxz = (n4.rg * 2.0 - 1.0) * _BedRelief * (1.0 - 0.6 * silt);
                 ao = n4.b;
 
-                                                                                                                          
-                                                                                                                          
-                                                                                                                            
-                                                                  
+                // rev3: sand terraces like the reference oasis: contour lines of the shore distance, wobbled, each a flat
+                // tread and a short riser dropping toward the channel, a lighter lip on the tread edge and a darker foot.
+                // Faded in past the waterline, out with distance from the shore, in the channel and when a terrace would be
+                // under ~6 px wide (the overview never shimmers).
                 {
                     float sp = max(_TerraceSpacing, 0.05);
                     float pxM = max(length(dpx), length(dpy));
@@ -501,8 +506,8 @@ Shader "OpenZ/WaterV4"
                         half riser = (half)sin(3.14159265 * saturate((fq - 0.7) / 0.3));        // slope bell on the riser
                         float lq = (fq - 0.66) / 0.05;
                         half lip = (half)exp(-lq * lq);
-                                                                                                                           
-                                                                                 
+                        // rev3 review: a soft foot centred on the riser bottom (the one-sided foot cut a hard dark contour
+                        // line along the whole shore: an outline, not a terrace)
                         float fw = (fq > 0.5 ? fq - 1.0 : fq) / 0.09;
                         half foot = (half)exp(-fw * fw);
                         float gl = length(gsd);
@@ -623,8 +628,23 @@ Shader "OpenZ/WaterV4"
             #if defined(_WATER_L10_ICE)
                 // 1.6 kit l10_shores16 (shore cure 29 Nov): the map's open water reads the picture that cuts the snow ground (l10: x weight, y metres into the
                 // water, z colour depth, w rim); no channel depth from level 2's bed map. l10.x = 0 under intact ice, on the land side and outside the map: as before
-                half4 iceM = OzL10IceMask(xz); half iceK = OzL10IceCover(iceM);
-                half4 l10 = OzL10ShoreRead(xz, iceK);
+                half4 iceM = OzL10IceMask(xz, _OzAiIceRect); half iceK = OzL10IceCover(iceM);
+                half4 l10;
+                half3 rimAlbedo;
+                if (_OzV7Shore.x > .5)
+                {
+                    float shore = iceM.a * 4.5 - .5;
+                    float openWater = (1.0 - iceK) * smoothstep(-.12, 0, shore);
+                    float depthK = .8 * saturate(shore / max(.1, _OzV7Shore.z));
+                    float shoreK = (1.0 - smoothstep(0, max(.01, _OzV7Shore.y), shore)) * _OzV7Shore.w;
+                    l10 = half4(openWater, shore, depthK, shoreK);
+                    rimAlbedo = (half3)_OzV7ShoreTint.rgb;
+                }
+                else
+                {
+                    l10 = OzL10ShoreRead(xz, iceK);
+                    rimAlbedo = (half3)_OzL10ShoreRimCol.rgb;
+                }
                 extra *= (float)(1.0 - l10.x);
             #endif
                 // water_depth_soft (1.5): over a wreck, a piece or a swimmer (not the terrain bed, inside its waterline outline) the water takes its
@@ -719,8 +739,8 @@ Shader "OpenZ/WaterV4"
                 }
             #endif
                 diffuse += addDiffuse;
-                                                                                                                        
-                                                                                                                   
+                // low sun (blue hour, dusk, dawn): the ground falls into the tonemapper's toe faster than bright water,
+                // so the water is darkened with the sun's height (v3's blue-hour "glow"); off at noon and at night
                 half dusk = 1.0 - _DuskDarken * (1.0 - saturate(L.y * 3.0)) * (1.0 - night);
                 half3 lightN = WaterNeutral(diffuse) * dusk;
 
@@ -728,9 +748,9 @@ Shader "OpenZ/WaterV4"
                 half tMid = (half)smoothstep(0.0, max(_MidDepth, 1e-3), dvC);
                 half tDeep = (half)smoothstep(_MidDepth, max(_DeepDepth, _MidDepth + 1e-3), dvC);
                 half3 bodyAlb = lerp(lerp(_ShallowColor.rgb, _MidColor.rgb, tMid), _DeepColor.rgb, tDeep);
-                                                                                                                           
-                                                                                                                              
-                                                                                                                    
+                // rev3: darker blue patches over the deep channel (the reference's deeper bed): a static two-octave noise,
+                // only where the water is already deep, soft edged. rev3 review: the noise is turned 31 deg and domain-warped
+                // (value noise is grid-aligned: unturned, its blobs came out as boxes along the axis-aligned river)
                 float2 pq = mul(kRotP, xz) / max(_DeepPatchScale, 0.1);
                 pq += (float2(WaterValueNoise(pq * 0.5 + 7.1), WaterValueNoise(pq * 0.5 + 13.7)) - 0.5) * 1.6;
                 float pn = WaterValueNoise(pq + 31.7) * 0.65 + WaterValueNoise(mul(kRotB, pq) * 2.3 + 5.1) * 0.35;
@@ -739,7 +759,7 @@ Shader "OpenZ/WaterV4"
                 half tone = (half)(WaterValueNoise(xz / _SurfaceNoiseScale + float2(0.05, 0.03) * t) * 2.0 - 1.0);
                 bodyAlb *= 1.0 + _SurfaceNoise * tone;
             #if defined(_WATER_L10_ICE)
-                bodyAlb = lerp(bodyAlb, (half3)_OzL10ShoreRimCol.rgb, l10.w * l10.x);   // 1.6 kit l10_shores16 (shore cure 29 Nov): the narrow pale rim at the line
+                bodyAlb = lerp(bodyAlb, rimAlbedo, l10.w * l10.x);   // 1.6 kit l10_shores16 (shore cure 29 Nov): the narrow pale rim at the line
             #endif
                 half bodyLum = dot(bodyAlb, kLuma);
                 bodyAlb = lerp(bodyAlb, bodyLum.xxx, _NightDesaturate * night) * (1.0 - _NightDarken * night);
@@ -753,11 +773,11 @@ Shader "OpenZ/WaterV4"
             #endif
                 half3 body = bodyAlb * lightN;
             #if defined(_WATER_L10_ICE)
-                                                                                                                                                              
-                                                                                                                                                          
-                                                                                                                                                         
-                                                                                                                                                        
-                                                                                                                    
+                // water is opaque from the line outward (A above), so the slope of the things in the water (a wading hull's wake, laps, blast stamps, the
+                // ripples round wading robots and dipping hulls) has no bed to bend as on the level 2 river: here it also shades the water's own colour,
+                // a crest turned away from the eye a little lighter, one turned toward it a little darker; no line, no ring. The lake's own small waves
+                // are not in it. Not on the ice (iceK), not on the land side (l10.x). Unset global = 0 = as before.
+
                 [branch] if (_OzL10RippleShade.x > 0.0)
                 {
                     half2 evS = wb.xy + wk.xy + OzWaterContactSlope();
@@ -806,10 +826,10 @@ Shader "OpenZ/WaterV4"
                 }
                 half3 S = sunColor * (sheen * _SheenIntensity) + addSpec + sunLane;
 
-                                                                                                                            
-                                                                                                                          
-                                                                                                                        
-                                                                                                                     
+                // ---- foam (rev3, like the top-down reference): soft white wave lines that lap in and out along the shore,
+                // broken into lace, only on some stretches of the shoreline (never a closed rim), plus rings around piers
+                // and legs. White PAINT: an albedo lit by the scene's light (darker at dusk and night), never emissive.
+                // Noise drifts at a constant slow speed (never with the per-pixel flow: that would shear over time).
                 float aa = mPerPx * 0.75;
                 float2 fuv = (xz - float2(0.03, 0.02) * t) / _FoamScale;
                 half4 nz = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, fuv);
@@ -1003,7 +1023,7 @@ Shader "OpenZ/WaterV4"
                 half3 tint = lerp(WaterTint(_BedTintShallow.rgb), WaterTint(_BedTint.rgb), kt);
                 tint = lerp(tint, dot(tint, kLuma).xxx, _NightDesaturate * night);
                 half3 Tb = (half3)exp(-_Absorption.rgb * (1.0 - 0.7 * night) * dvC);
-                                                                                                                            
+                // (rev3 review: 0.975 x _NightDarken 0.5 = rev3's 0.75 x 0.65: the bed at night unchanged, the body lifted)
                 half3 bedSeen = bed * tint * Tb * ((1.0 - 0.975 * _NightDarken * night) * dusk);
 
                 surf = surf * fogVis + unity_FogColor.rgb * ((1.0 - fogVis) * cover);
@@ -1017,12 +1037,16 @@ Shader "OpenZ/WaterV4"
                     outC = lerp(outC, iceC, iceK);
                 }
             #endif
-                                                                                                                                              
-                                                                                                                                  
+                // (_OZWaterObjRefl, View/OzWaterPlayCalm.cs), off on GRAPHICS QUALITY LOW (_OZWaterLite.w); unset = 0 = as before
+
                 if (_OZWaterObjRefl.x > 0.0 && _OZWaterLite.w < 0.5)
                 {
                     half4 ro = OzWaterObjReflect(positionWS, n, V, screenUV);
-                    outC = lerp(outC, ro.rgb * (half)0.9, ro.a * (half)_OZWaterObjRefl.x * (1.0 - foam) * fogVis * OZL10_ICE_REFLK(iceK));   // 1.6 kit l10_u3: ice mirrors less
+                #if defined(_WATER_L10_ICE)
+                    outC = lerp(outC, ro.rgb * (half)0.9, ro.a * (half)_OZWaterObjRefl.x * (1.0 - foam) * fogVis * OZL10_ICE_REFLK(iceK));
+                #else
+                    outC = lerp(outC, ro.rgb * (half)0.9, ro.a * (half)_OZWaterObjRefl.x * (1.0 - foam) * fogVis);
+                #endif
                 }
                 return half4(outC * edge, edge);
             #endif

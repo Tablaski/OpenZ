@@ -1,6 +1,6 @@
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                       
+// OpenZ (GPL-3.0)
+// "vehicle lost" (after the sinking is complete, not over robot or other voices); when our robots froze and died on camera, a new announcer
+// pool "robots sank" / "robots froze"; "dont repeat too often, cap per 3 min and only of our robots").
 using System.Collections;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -44,7 +44,7 @@ namespace OpenZ
         /// Robots: our frozen deaths heard, off camera, joined a pending group, capped, said, dropped; frozen deaths of other sides (no line).</summary>
         public static int LossVehicleEvents16, LossVehicleMerged16, LossVehicleCapped16, LossVehicleSaid16, LossVehicleDropped16;
         public static int LossRobotsEvents16, LossRobotsOffCamera16, LossRobotsJoined16, LossRobotsCapped16, LossRobotsSaid16, LossRobotsDropped16, LossRobotsNotOurs16;
-                                                                                                                                           
+        /// <summary>The sink time the vehicle line used last (s, from the plunge) and where it came from ("view" or "fallback").</summary>
         public static float LossSinkSecondsUsed16; public static string LossSinkSource16 = "";
 
         static readonly System.Random lossRng = new System.Random(System.Environment.TickCount ^ 0x5EED16);   // view only: never the rules' stream
@@ -104,18 +104,18 @@ namespace OpenZ
             return ok ? Mathf.Max(lossSinkView, LossSinkFloor) : LossSinkFallback;   // check round: never under the old sinking's own time
         }
         static bool lossSinkRead; static float lossSinkView = -1f;
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                
+        /// <summary>Check round 6 Dec: the least sink time used (s, from the plunge): the sinking of kit l10_ford_fx (heavy 0.35 + 1.3 + 2.8 s),
+        /// which also plays when OzL10IceView.SinkDrama is switched off. With the drama on (3.9 s, the hull then keeps going down for 2.6 s in
+        /// the dark water) the line comes at 4.95 s instead of 4.4 s.</summary>
         public static float LossSinkFloor = 4.45f;
 
-                                                                                                                                                 
-                                                                                                   
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                       
+
+        // asked by kit sound16_ice_real for its ice rows)
+        /// <summary>Pick's shuffled bag gives every clip once per round and (noRepeat) never the same clip twice in a row across the round's
+        /// edge, but a clip could come back two picks later (end of one round, second place of the next). For noRepeat rows of at least
+        /// PickSpreadMin clips, the clips among the last three picks are moved out of the first three places of a new round (no clip within
+        /// the last three for six clips or more; for five, never twice in a row and the oldest of the three at the earliest in third place).
+        /// The memory lives per row; nothing is allocated per pick. Switch PickSpread16 (false = the bag exactly as before).</summary>
         public static bool PickSpread16 = true;
         public const int PickSpreadMin = 5;
         /// <summary>Checks: new rounds whose first places were spread.</summary>
@@ -145,15 +145,15 @@ namespace OpenZ
             return k;
         }
 
-                                                                                                                                        
-                                                                                                                                          
-                                       
+        /// <summary>The floor for a loss line: no voice audible or held, none ended less than the floor gap ago, no briefing voice, the
+        /// announcer's queue empty, no exchange open, the driver's sinking line / reply not running, no robot line waiting, no other loss
+        /// line being asked.</summary>
         bool LossFloorFree16 => RobotFloorFree(Time.unscaledTime) && !sinkRunning && pendingAlan == null && pendingPromo == null && !lossAsking;
 
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                                  
+        /// <summary>A film, a briefing, the end sequence, no match: no loss line at all. Returns why (a constant text), null = a match runs.
+        /// Fix round after exe 17: was `OpenZVictory.OwnsEndSequence`, which is true for the WHOLE match (the component exists; see its
+        /// comment in FxV2/OpenZVictory.cs): every loss line of exe 17 was dropped as "film / end sequence". Now only the end sequence that
+        /// really runs (EndSequenceRunning, the sim's game over, the director's own gameOver) and the ending's voice gate (MutesVoice).</summary>
         string LossNoMatch16(string id)
         {
             if (!game || game.World == null) return "no match";
@@ -214,7 +214,7 @@ namespace OpenZ
                 }
                 yield return null;
             }
-            yield return LossSay16(LossVehicleId, lossVehPool, true);                                                                                         
+            yield return LossSay16(LossVehicleId, lossVehPool, true);                                // a hull that goes down while the line is asked joins it
             lossVehiclePending = false;
         }
 

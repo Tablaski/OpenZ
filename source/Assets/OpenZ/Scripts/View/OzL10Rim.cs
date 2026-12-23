@@ -1,8 +1,8 @@
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                    
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", kit l10_u2 round 3 (U2c): the map edge's flat snow plates and the outer rock
+// shadows. CLF3_Snow_W / CLF3_Snow_S (flat white plates with straight edges over the rim rock) and the east snow saddles are hidden; the
+// outer rock masses (OUT3_Rock_* / OUT3_Snow_*, up to 14 m tall just outside the map) cast no shadow, because their straight crests
+// threw flat grey plates over the playable snow (south of the red fort). The rim rocks at the map edge keep their shadows. Called by
+// OzL10Shores.Apply (switch OzL10Shores.On for the whole map edge, and Plates / OuterShadows here).
 using UnityEngine;
 using UnityEngine.Rendering;
 

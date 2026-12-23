@@ -4,19 +4,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                            
-                            
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                           
-                                                                                                                                             
-                                                                                                 
-               
-                                                                                                                                           
-                                                                                             
-                  
+    /// <summary>
+    /// 1.5 kit big_tanks_fx: when a Mammoth's barrels must be clear of a vehicle it is about to ram or is ramming (View/UnitAim.RamClear.cs
+    /// moves them). View only: it reads the rules' state (ZObject.Ramming, RamTargetId, RamDoomBy, the hull's heading), it never writes it.
+    /// <list type="bullet">
+    /// <item><see cref="Clear.Pre"/>: a crewed Mammoth with the ram on (DV180 + DV182) has an enemy crewed vehicle inside the ram's start zone
+    /// (the sim's own test with whole numbers: +/- <see cref="ZObject.RamStartArcDeg"/> + <see cref="PreArcMoreDeg"/> deg of its hull heading,
+    /// at most <see cref="ZObject.RamStartGapPx"/> + <see cref="PreGapMorePx"/> px hull to hull): the barrels rise.</item>
+    /// <item><see cref="Clear.Ram"/>: from the ram's start (Ramming) while it lasts, then while a vehicle it rammed is still flipping or was
+    /// destroyed less than <see cref="HoldAfterSeconds"/> s ago: raised and turned aside.</item>
+    /// </list>
+    /// <see cref="FlipWait"/>: OzMammothRamView asks at the impact how long the heave must wait so the barrels are clear first (a ram that
+    /// started close reaches its contact sooner than <see cref="UnitAim.RamClearSeconds"/>).
+    /// </summary>
     public static class OzRamBarrels
     {
         public enum Clear { None, Pre, Ram }
@@ -27,7 +27,7 @@ namespace OpenZ
 
         sealed class Rec { public float lastRam = -99f, rampStart = -99f; public int frame = -1; public Clear state; }
         static readonly Dictionary<int, Rec> recs = new Dictionary<int, Rec>();
-                                                                                        
+        /// <summary>Proof: impacts that held the heave, the longest hold (s).</summary>
         public static int FlipWaits; public static float FlipWaitMax;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -88,8 +88,8 @@ namespace OpenZ
             var r = RecOf(m); r.rampStart = r.lastRam = Time.time;
         }
 
-                                                                                                                                             
-                                                                                                                                                           
+        /// <summary>OzMammothRamView, at the impact: real seconds the heave waits so the barrels are clear (0 when the ram began long enough
+        /// ago); at most <see cref="MaxWaitShare"/> of the flip's own time (flipSeconds, real), so the flip still lands before the rules' death.</summary>
         public static float FlipWait(ZObject m, float flipSeconds)
         {
             if (!UnitAim.RamClearOn || m == null || !recs.TryGetValue(m.Id, out var r) || r.rampStart < 0f) return 0f;

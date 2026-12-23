@@ -1,33 +1,33 @@
-                                                                                                                        
-                                                                                                          
-                                                                                                                       
-                                                                              
-  
-                                                                                                                          
-                                                                                                                   
-                                                                                                                    
-                                                                
-                                                                                                                         
-                                                                                   
-                                                                                                                             
-                                                                                                                          
-                                                                                                                            
-                                                                                                                            
-                                  
-                                                                                                                        
-                                                                                                   
-                                                                                                                       
-                                                                                                                           
-                                                                                                                          
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                           
-                                                                                                                                       
-                                                                                                                      
-                                                                                                               
-                                                                                                                     
-                                                                                                                         
-                                                                                                                   
+
+
+// OpenZ/WaterStylized v3: clean stylised water for URP 17.3 (Unity 6.3, Forward+), one pass, SRP Batcher compatible.
+// Same shader name and GUID as v2, so M_Water / M_Water_Harbour keep their links.
+//
+//  - colour by VERTICAL water depth from the camera depth texture (camera-independent): clear shallows that show the bed,
+//    a 3-stop shallow -> mid -> deep gradient, opacity rising with depth; the bed seen through the water keeps its
+//    luminance (texture, caustics, unit shadows) and takes the water's hue with depth: clear turquoise, never murky
+//    olive in the warm desert light, never black, never glowing
+//  - refraction: the full-resolution URP opaque texture, shifted by the ripple slope in METRES of bed (constant at every
+//    zoom), faded to zero at the waterline, never picking anything above the water
+//  - ripples: one tileable normal map (T_WaterRipple_N) sampled as two layers (size, strength, 50 deg apart); optional world
+//    flow map (T_WaterFlow_L02): the ripples drift ALONG each river branch (two-phase flow, no stretching); low amplitude
+//  - caustics on the bed: analytic (five travelling waves, brightness = 1 / |det J| of the refracted-ray map), projected at
+//    the bed position reconstructed from depth, lit by the sun and the bed's own shadow, faded in at the shore and out with
+//    depth and zoom, off at night
+//  - shore: a thin broken foam line where the water meets the bed, units and piers (vertical depth), an optional sandy-
+//    shallows lift so the painted wet band under the water reads as wet sand, and a soft waterline
+//  - light: the body is lit like an albedo (ambient SH + sun N.L x shadow + lamps), never emissive, so it can never be
+//    brighter than sand in the same light; sky reflection = ambient probe along the reflected ray x Fresnel; a sparse toon
+//    sun glint (fades out at high zoom); lamps / headlights / explosions light the water and streak on it (Forward+ loop)
+//  - level 18 (1.5): _RippleProc = the ripples are twelve travelling waves in three layers read through a slow distortion instead of
+//    the repeating ripple map (no period, no lattice; calm and ruffled patches); _FireReflect = fires and lamps show in the water as a
+//    broad broken reflection drawn out toward the camera. Both are 0 on every other material: those draw exactly as before
+//  - 1.5 water_fx: _ProcDrift / _ProcDriftTurn = each wave layer drifts along the flow at its own speed, a little turned; _ProcMorph =
+//    the small ripples slowly change shape (their phases run at their own rates). All 0 = the waves exactly as before
+//  - URP fog on the surface part only (the bed seen through the water is already fogged in the opaque texture)
+//  - night (_OZNight, NightGrade): darker desaturated body, no caustics, dim foam, physical moon glint, lamp streaks
+// Needs the URP asset's Depth Texture ON and Opaque Texture ON with Opaque Downsampling NONE (OpenZ > Water v3 > Apply).
+// Fallback keywords: _WATER_NO_OPAQUE (plain alpha blending, no refraction / tint), _WATER_NO_DEPTH (fixed depth).
 Shader "OpenZ/WaterStylized"
 {
     Properties
@@ -172,7 +172,7 @@ Shader "OpenZ/WaterStylized"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "OpenZWaterContact.hlsl"                                       // water_depth_soft (1.5): wrecks, pieces and swimmers in the water
             #include "OpenZWaterBlast.hlsl"   // 1.5 kit water_blast_r6 (A16): the stamps a blast leaves in the water (View/OzWaterBlast.cs)
-            #include "OzWaterObjReflect.hlsl"                                                                                                             
+            #include "OzWaterObjReflect.hlsl"
             #include "OpenZWet.hlsl"                                                // weather_l17_v1: rain drop ripples (_OzRain, 0 = none)
 
             CBUFFER_START(UnityPerMaterial)
@@ -246,26 +246,26 @@ Shader "OpenZ/WaterStylized"
                 half _FoamSoftness;
                 float _EdgeFade;
                 float _ObjectClarity; half _ObjectOpacityMax; float _ObjectEdgeFade; half _ContactRing; float _ContactRingWidth; float _ContactRippleReach; float _ContactRippleSpeed;   // water_depth_soft (1.5)
-                half _ObjectClearBand; float _ObjectClearWidth;                                                                    
+                half _ObjectClearBand; float _ObjectClearWidth;
                 half _NightDarken;
                 half _NightDesaturate;
                 half _NoOpaque;
                 half _NoDepth;
                 float _FallbackDepth;
             CBUFFER_END
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                                
+            // 1.5 kit water_tune_r3 (was R3.19's one _OZWaterCalm): set by View/OzWaterPlayCalm.cs only while the game camera plays (never in
+            // briefings / flyovers); unset = 0 = as the material says. _OZWaterCalmA = how much weaker: x the sparse glints, y the sun lane,
+            // z the sky reflection, w the fire / lamp reflection (R3.19's c was (c, c, c, c / 2)); _OZWaterCalmB.x = how much lower the ripples
             float4 _OZWaterCalmA;
             float4 _OZWaterCalmB;   // .y (1.5 kit l18_water_subtle_r6): each light's broad mirror glow (_FireReflect) is capped at 3.0 x (1 - y), level 18 in play (0 = the cap 3.0 as before)
 
             TEXTURE2D(_RippleNormal); SAMPLER(sampler_RippleNormal);
             TEXTURE2D(_FlowMap);      SAMPLER(sampler_FlowMap);
 
-            float _OZNight;                                                                
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                                    
+            float _OZNight;   // night package (NightGrade): 0 by day .. 1 at night, global
+            // unset = 0 = every picture as before): x = the sun lane, y = the fire / lamp reflection, z = the clear band round objects standing in
+            // the water (level 18), w = free (a later object reflection reads it). A part is skipped only while its component is 1.
+
             float4 _OZWaterLite;
 
             struct Attributes
@@ -344,8 +344,8 @@ Shader "OpenZ/WaterStylized"
             {
                 float2 pA = (xz - disp) / _RippleScaleA;
                 half3 nA = UnpackNormalScale(SAMPLE_TEXTURE2D(_RippleNormal, sampler_RippleNormal, pA), _RippleStrengthA);
-                                                                                                                                     
-                                                                                                                                  
+                // turned 37 deg at 1.41x scale, blended in by a slow noise, and a slow strength variation, so no 8 m period reads
+
                 float2 pA2 = mul(kRotC, xz - disp * 0.85) / (_RippleScaleA * 1.41) + float2(0.13, 0.59);
                 half3 nA2 = UnpackNormalScale(SAMPLE_TEXTURE2D(_RippleNormal, sampler_RippleNormal, pA2), _RippleStrengthA);
                 half wA = (half)smoothstep(0.3, 0.7, WaterValueNoise(xz * 0.045 + 11.3));
@@ -356,12 +356,12 @@ Shader "OpenZ/WaterStylized"
                 return nA.xy + mul(nB.xy, kRotB);      // layer B's tangent frame turned back to world
             }
 
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                              
-                                                                                     
+
+            // picture that repeats but twelve travelling waves in three layers: the smallest _ProcSize from crest to crest, the others 2.7 x and
+            // 7 x (never a whole multiple), each layer turned to its own direction round the flow and moving at its own speed, four waves of
+            // slightly different length and direction in each, all read through a slow large distortion: there is no period and no lattice.
+            // The two finer layers are ruffled in patches and calm between them (_ProcCalm); a wave shorter than about three pixels fades out
+            // (no shimmer at the widest zoom). Returns the world-space slope (x, z).
             static const float kProcDir[12] = { -0.82, -0.19, 0.44, 1.03,    1.21, 0.31, -0.35, -1.12,    -0.71, 0.58, -0.12, 0.97 };   // radians off the flow
             static const float kProcLen[12] = { 1.00, 0.83, 1.21, 0.69,    2.70, 2.26, 3.19, 1.93,    7.00, 5.71, 8.43, 4.87 };          // x _ProcSize
             static const float kProcPh[12]  = { 0.0, 1.7, 3.9, 5.2,    2.3, 4.6, 0.9, 5.9,    1.1, 3.3, 5.5, 0.4 };
@@ -535,9 +535,9 @@ Shader "OpenZ/WaterStylized"
                         addSpec += radiance * (pow(saturate(dot(n, hAdd)), _GlintPower * 0.25)
                                    + (0.12 + 0.22 * night) * pow(saturate(dot(nStreak, hAdd)), 140.0)) * _GlintIntensity;
                         if (_FireReflect > 0.0 && _OZWaterLite.y < 0.5)   // kit l18_perf_r3: off on GRAPHICS QUALITY LOW
-                        {                                                                                                                         
-                                                                                                                                              
-                                                                                                                                   
+                        {
+                            // moving reflection: the ripples' slope counts five times along the line of sight and 1.6 times across it, so the
+                            // glints spread into a path toward the camera, strongest under the light and gone where its light ends
                             half2 vd = SafeNormalize(float3(V.x, 0.0, V.z)).xz;
                             half sAlong = dot(n.xz, vd);
                             half2 sPath = vd * (sAlong * 5.0) + (n.xz - vd * sAlong) * 1.6;
@@ -569,14 +569,14 @@ Shader "OpenZ/WaterStylized"
                 half3 bodyAlb = lerp(lerp(_ShallowColor.rgb, _MidColor.rgb, tMid), _DeepColor.rgb, tDeep);
                 half bodyLum = dot(bodyAlb, half3(0.2126, 0.7152, 0.0722));
                 bodyAlb = lerp(bodyAlb, bodyLum.xxx, _NightDesaturate * night) * (1.0 - _NightDarken * night);
-                                                                                                                                                  
-                                                                                                                           
+
+                // metres, so no stretch of water has one flat tone; _ToneVar 0 (every other level) multiplies by exactly 1
                 bodyAlb *= (half)lerp(1.0, 0.70 + 0.60 * (0.6 * WaterValueNoise(positionWS.xz / max(_ToneSize, 1.0) + 7.3) + 0.4 * WaterValueNoise(positionWS.xz / max(_ToneSize * 0.37, 1.0) + 19.1)), _ToneVar);
                 half A = lerp(_OpacityShallow, _OpacityDeep, (half)(1.0 - exp(-d / max(_OpacityDepth, 1e-3))));
                 A = lerp(A, min(A, _ObjectOpacityMax * (half)(1.0 - exp(-d / max(_ObjectClarity, 1e-3)))), objK);   // water_depth_soft: the part under the surface shows faintly
-                if (_ObjectClearBand > 0.0 && _OZWaterLite.z < 0.5) A *= (half)(1.0 - _ObjectClearBand * OzWaterClearBand(positionWS, _ObjectClearWidth));                                                                  
-                if (_ObjectClearBand > 0.0 && _OZWaterLite.z < 0.5) A *= (half)(1.0 - _ObjectClearBand * wkH.y);                                                                                                                
-                                                                                                                     
+                if (_ObjectClearBand > 0.0 && _OZWaterLite.z < 0.5) A *= (half)(1.0 - _ObjectClearBand * OzWaterClearBand(positionWS, _ObjectClearWidth));
+                if (_ObjectClearBand > 0.0 && _OZWaterLite.z < 0.5) A *= (half)(1.0 - _ObjectClearBand * wkH.y);   // 1.5 kit bizon_ripple_r6 (A2): the same clearer water round the wading hull, as a soft zone without an edge
+                // optional view-independent ripple contrast (the v2 mottling the approved L17 harbour has; 0 on L02)
                 half2 shadeDir = SafeNormalize(float3(L.x + 0.3, 0.0, L.z + 0.5)).xz;
                 half rippleK = max(1.0 + dot(n.xz, shadeDir) * (_RippleContrast * 2.0), 0.0);
                 half3 body = bodyAlb * diffuse * rippleK;
@@ -627,9 +627,9 @@ Shader "OpenZ/WaterStylized"
                 glint *= saturate(L.y * 4.0) * mainLight.shadowAttenuation;
                 half3 sunLane = half3(0.0, 0.0, 0.0);
                 if (_SunLane > 0.0 && _OZWaterLite.x < 0.5)   // kit l18_perf_r3: off on GRAPHICS QUALITY LOW
-                {                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                             
+                {
+                    // warm broken lane toward it: the ripples' slope counts five times along the line of sight and 1.6 times across it (the fire
+                    // reflection's own maths), so the glints draw out into a path; sparkles travel through it with the waves
                     half2 svd = SafeNormalize(float3(V.x, 0.0, V.z)).xz;
                     half sAl = dot(n.xz, svd);
                     half2 sP = svd * (sAl * 5.0) + (n.xz - svd * sAl) * 1.6;
@@ -709,8 +709,8 @@ Shader "OpenZ/WaterStylized"
                 half3 bedWater = bedLum * _BedTint.rgb;
                 half3 bedSeen = lerp(bed, bedWater, (half)saturate(dBed / max(_BedTintDepth, 1e-3)));
                 half3 outC = surf + S + bedSeen * trans;
-                                                                                                                                              
-                                                                                                                                  
+                // (_OZWaterObjRefl, View/OzWaterPlayCalm.cs), off on GRAPHICS QUALITY LOW (_OZWaterLite.w); unset = 0 = as before
+
                 if (_OZWaterObjRefl.x > 0.0 && _OZWaterLite.w < 0.5)
                 {
                     half4 ro = OzWaterObjReflect(positionWS, n, V, screenUV);

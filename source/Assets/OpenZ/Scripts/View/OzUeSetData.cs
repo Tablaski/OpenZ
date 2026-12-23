@@ -1,5 +1,5 @@
 // 1.2 item 6, View/OzUnitEditor.cs: the shipped ZodEngine and Z-Wiki stats sets (Resources/OpenZ/UnitEditor/unit_stat_sets.json, made by
-                                                                                                                                           
+// the kit tool tools/p3_build_sets.py). ZodEngine ships as the Zod engine's own rule-table rows (its default settings, the 17 units of Z),
 // turned into player units here by the SAME code as the OpenZ set (OzUeLiveStats.Cells) with every OpenZ rule off, so the two sets differ
 // only where the rules differ. Z-Wiki ships as the fan wiki's numbers of the original Z in engine units. Plus the short notes per value
 // (the wiki's own words, how OpenZ plays it, the kind of difference). Read with the engine's JsonUtility, as the Sim reads its maps; no
@@ -27,7 +27,7 @@ namespace OpenZ
     {
         public string id;
         public double[] zod_row;        // the Zod engine's rule-table row of this unit; empty = not in ZodEngine
-        public string[] wiki;                                                                                                       
+        public string[] wiki;           // one text per stat key: a number, "na", "noroll" or "" (not listed); empty = not in Z-Wiki
         public UeSetNote[] notes;
     }
 
@@ -55,8 +55,8 @@ namespace OpenZ
             public int values;
         }
 
-                                                                                                                                     
-                                                        
+        /// <summary>Reads the shipped sets. A unit missing from a set gets "not in this set" cells; DPS is worked out from the set's
+        /// own damage, reload and hit chance.</summary>
         public static Sets Parse(string json)
         {
             var s = new Sets();

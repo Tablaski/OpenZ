@@ -7,26 +7,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                       
-                                       
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                        
-                                                                               
-                                                                                                                                     
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                        
-                                                                                     
-                                                                                                                                    
-                  
+    /// <summary>
+    /// K256e Play proof of the playable shuttle's rules on the ground (rule DV118, the third round; the review M6 rules and sounds, M7, M8
+    /// rules), on level 16 in Play right after a FRESH level start (menu OpenZ/V1.1/Shuttle: K256e Rules Proof, Editor/OzShuttleRulesMenu.cs).
+    /// Counted PASS / FAIL lines and full-screen pictures from the normal RTS camera at the standard 70 m, uncropped, from a FIXED camera
+    /// (strips: the camera never follows the ship); *_extra_close pictures are never the proof. Set-up: the CPU teams removed, morning
+    /// (day clock 0.10, held). Stages:
+    ///  R1 the level start: the parked heading (the ramp toward the start camera, its lane on the screen and off the HUD panels), a grunt
+    ///     squad in front of the dome boards: a 16-frame strip from the level's start camera; no robot more than 1.5 m off the back axis
+    ///     where it waits, no two figures overlapping at the foot, the sounds (door open, the hydraulic AT the opening, 3 ramp steps at
+    ///     0.12 or more, the close, the latch, All aboard!), seated = boarded;
+    ///  R5 the hard obstacle: a grunt squad walks straight through the parked ship (with FRIENDLY UNITS OVERLAP on): 0 units inside;
+    ///  R2 EXIT at the parked spot: the three in a column behind the ramp ("in line"), nobody inside the brackets; then a take-off with own
+    ///     grunts standing beside the hull: it waits (at most 3 s) and blows them out, 0 units inside the outline while it stands and lifts;
+    ///     the landing spot it flies to: nothing standing in its footprint + 0.5 m (no hard top above the ground, no plant crown);
+    ///  R3 a landing where its own heading's ramp lane is blocked: the hover turn (at most 30 deg/s) onto a free side, then down;
+    ///  R4 R to the repair station: the hover turn at most 30 deg/s, down on the deck (pictures at 70 m and 32 m); no robot or Rachel
+    ///     line from the landing to the lift-off; then shot down on the deck: the bay stays closed and the crane away for 4 s while the
+    ///     wreck clears, a light tank sent to the station waits and drives in after.
+    /// Output: <see cref="Folder"/> (the work tree's records, milestones/shuttle_rules_proof, found upward at run time). Test only.
+    /// </summary>
     public sealed class OzShuttleRulesProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -352,8 +352,8 @@ namespace OpenZ
             Check("R3 it turns in a hover (at most 30 deg/s) so the ramp faces a free side, then lands on that heading (within 1 deg)", ZObject.ShuttleLandTurns > turns0 && rate <= 30.5f && off <= 1f);
         }
 
-                                                                                                                                            
-                                                                                                                                                   
+        /// <summary>run 27D: a line the repair station or the ship says (vo_shuttle_*, "starting repair", "vehicle repaired", the shuttle's
+        /// landing line, the repair station's own lines); a factory's robot or a zone taken elsewhere on the level is not the station's.</summary>
         static bool OzShuttleStationLine(string key) => key.StartsWith("vo_shuttle_") || key == "ann_starting_repair" || key == "ann_vehicle_repaired" || key.StartsWith("ann_shuttle") || key.StartsWith("ann_repair");
 
         // ------------------------------------------------------------------ R4: the repair deck; shot down on it
@@ -384,8 +384,8 @@ namespace OpenZ
             Log($"the hover turn: {(turning ? "yes" : "NO")}, fastest {rate:F1} deg/s (the rules' turn rate), its rate change at most {accel:F0} deg/s^2 (frame-sampled); robot or Rachel lines from the order to now: {(talk ? "yes" : "none")}");
             Check("R4 over the station it turns at most 30 deg/s onto the deck heading, then lands ON the deck", turning && rate <= 30.5f && s.ShuttleOnRepairPad);
             Check("R4 no robot or Rachel line from the repair order to the landing on the deck", !talk);
-                                                                                                                                                   
-                                                                                                                                                        
+            // the root check (the review M8): each pad's sole against the deck under that pad (the deck's middle is a lower lane, so the root over
+            // the middle is no measure); the deck point and heading are kept (the only free pose once the gantry has rolled away, by the station's fit)
             var padsL = new[] { new Vector3(2.228f, 0f, 1.029f), new Vector3(-2.168f, 0f, 1.079f), new Vector3(1.829f, 0f, -2.843f), new Vector3(-1.771f, 0f, -2.838f) };
             float worstPad = 0f; int padsMeasured = 0; var padTxt = new StringBuilder();
             foreach (var pl in padsL)

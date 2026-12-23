@@ -1,14 +1,14 @@
-                                                                                                               
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                
-                                                                                                                                   
-                                                                                                             
+// OpenZ (GPL-3.0) - version 1.6, kit l10_brief_redo round 4 (30 Nov): a REAL playable shuttle moved by a film.
+// The owner (30 Nov, on the level 10 briefing's ship).
+// So the film's ship is no stage copy any more: it is a shuttle of the
+// rules with the playable shuttle's own view (ZWorld.SpawnShuttle + OzPlayableShuttle.SpawnView, the testing panel's path), and EVERYTHING
+// of it runs as in a match: this component's Update and LateUpdate, its jets (OzShuttleJets), downwash, shadow, lights, legs' fold, rear
+// door kit. The film only MOVES it: after this component's own pose (Update, order 200) and before its effects (LateUpdate, order 200)
+// the film's driver (a LateUpdate under order 200) calls FilmPose: the root's place and rotation, the height and velocity its effects
+// read, and each foot's stroke from the film's baked crash. The rules' unit stands where it was made; the film feeds its flight state
+// (ZObject.ShuttleState, ShuttleLift), which is what drives the jets' throttle, the engine glow and the legs' fold in the game.
+// Switched off for the film (they would fight it): this ship's two engine sound loops (the film has its own mixed loop of the same
+// clip). Nothing else. This is a NEW part of the class: no existing file is changed; a match never calls it.
 using OpenZ.Sim;
 using UnityEngine;
 
@@ -19,39 +19,39 @@ namespace OpenZ
         bool filmOn;
         /// <summary>A film moves this ship (FilmBegin .. FilmEnd).</summary>
         public bool FilmOn => filmOn;
-                                                                         
+        /// <summary>Proof: frames a film posed a real shuttle.</summary>
         public static int FilmFrames;
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                        
+        /// <summary>
+        /// FLAME STREAK particles (OzShuttleJets.FlameRate a second) are left behind by a ship that a film moves fast and hang beside the
+        /// cone as two or three bright sausages. false = none are born while a film moves a ship (the cone, its halo, the fire puffs and
+        /// the splash stay); true = round 4 exactly. A match is not touched: the rate is put back at FilmEnd.</summary>
         public static bool FilmFlameStreaks = false;
         static float filmFlameRate0 = -1f;
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                        
-                                                                       
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                                          
+        /// <summary>
+        /// the mouth and drawn x OzShuttleJets.CoreScale (4, near the ground CoreScaleLow 5.5): made for the match's high camera, where its
+        /// wide top sits hidden in the pod. From a film's low side camera that top stands out of the ring as a flat edge with a sharp
+        /// corner. While a film moves a ship the two scales are these (smaller: the top stays inside the mouth; the halo is unchanged);
+        /// 0 = leave the match's scale. Put back at FilmEnd.</summary>
+        /// Round 5 (seen in three editor takes): hung out of the mouth the WHOLE cone shows, so its length under the mouth is the match's
+        /// own (the match shows the lower half of a core of 4: 1.2 to 1.5 m in flight) and its top is as wide as the nozzle's mouth:
+        /// 2.2 in flight and near the ground (the cone's top is 0.42 of its length wide: 0.5 to 0.7 m against the bell's 0.62 m; with
+        /// 2.7 near the ground the pass over the penguins showed a wide crystal under the bell). The halo and the ground pool still grow near the ground.
         public static float FilmCoreScale = 2.2f, FilmCoreScaleLow = 2.2f;
         static float filmCore0 = -1f, filmCoreLow0 = -1f;
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                        
-                                                                                                                                                                          
-                                                                                                                                  
-                                                                                          
+        /// <summary>Round 5 (30 Nov, seen in the editor take: with the smaller core the cone's wide flat top still stood over the nozzle,
+        /// beside the ring, from the film's low side cameras): the flame core is a cone mesh CENTRED on the mouth point, so half of it
+        /// reaches up past the nozzle bell into the pod. While a film moves a ship both cores hang lower by this share of the cone's
+        /// half length (FlameHalfM x the effects' base scale x its mean pulse x the core scale x the throttle): 1 = the flat top at the
+        /// mouth point (then FilmMouthTuckM back up into the nozzle), the fire burns DOWN out of it; the hot halo keeps
+        /// the game's own place under the mouth (FilmHaloFollow 0: it lies over the cone's top and softens its edge). The game's near-ground look (bigger core, lower and
+        /// brighter halo, the day ground pool under 3 m) is kept by the same share of height as in a match. 0 = round 4b exactly.
+        /// The jets' statics are put back at FilmEnd; a match never comes here.</summary>
         public static float FilmMouthDrop = 1.0f, FilmHaloFollow = 0f;
         /// <summary>Round 5: and then this many metres back UP into the nozzle bell (the kit's bell is 0.48 m deep and 0.62 m wide, its
         /// glowing throat disc 0.29 m above the mouth marker): the cone's flat top lies at the throat glow, hidden by the bell's rim.</summary>
         public static float FilmMouthTuckM = 0.26f;
         static bool filmLowHeld; static float fLowBelow0, fLowFade0, fHaloLow0, fHaloLowDrop0, fHaloLowGain0, fDropLow0, fPoolDay0;
-                                                                                                                        
+        /// <summary>Proof: the last frame's metres the cores were hung lower, and the near-ground share used.</summary>
         public static float FilmDropM, FilmLowK;
 
         /// <summary>One frame of the film's jets look, before the jets' own step: see FilmMouthDrop.</summary>
@@ -70,7 +70,7 @@ namespace OpenZ
             bool air = Obj != null && Obj.ShuttleState != ZShuttleState.Landed;
             float T = Mathf.Max(jets.Throttle, air ? 0.7f : 0f);
             float drop = Mathf.Max(0f, FilmMouthDrop * OzShuttleJets.FlameHalfM * OpenZFxCatalog.ExhaustBaseScale * 0.94f * core * T - FilmMouthTuckM);
-                                                                                                                                          
+            // the jets read everything "near the ground" (share 1) and get this frame's own mix of the flight and the near-ground numbers
             OzShuttleJets.LowBelowM = 1e6f; OzShuttleJets.LowFadeM = 1f;
             OzShuttleJets.CoreScaleLow = core;
             OzShuttleJets.HaloLowM = Mathf.Lerp(OzShuttleJets.HaloM, fHaloLow0, k);

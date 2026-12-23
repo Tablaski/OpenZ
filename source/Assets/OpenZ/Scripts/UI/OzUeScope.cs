@@ -2,14 +2,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                            
-                                       
-                  
+    /// <summary>
+    /// 1.2 item 6 (the STATS box, UI/OzUeStatsRoot.cs): the short line right under the set switch that says which stats are used, always in
+    /// view: "In use here: Custom. Levels: OpenZ, or Custom on the level screen." (the set's name in its colour; shorter wordings when the box is
+    /// narrow: UI/OzUePlan.cs ScopeFor). Its tooltip says the whole of it: the field here uses the set picked above for every unit, both
+    /// teams, and a Custom change at once; the levels play OpenZ's own numbers unless the player picks Custom on the level screen, which
+    /// plays the Custom stats he saved (View/OzUeProfile.cs); how to reset. The set switch's cells are 24 u tall for it (compact 20 u); the
+    /// body below starts where it did.
+    /// </summary>
     internal sealed class OzUeScope
     {
         OzText text; float width; UeSet shown = (UeSet)(-1);

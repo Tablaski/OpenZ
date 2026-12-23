@@ -1,6 +1,6 @@
-                                                                                                                        
-                                                                                                                                        
-                                                                                                                                               
+// OpenZ (GPL-3.0) - version 1.6, kit l10_start_shuttle (BATCH lane 2 Dec): the view side of level 10's SHUTTLE box ship
+// (Sim/ZWorld.L10StartShuttle.cs). Called by the red intro's stage (OzL10BriefingStage): FilmHide as the stage is built (the film's own
+// ship is the only one on screen; the approved film is not changed by a frame), HandBack at the stage's end (the box ship stands on its spot).
 using System;
 using UnityEngine;
 using OpenZ.Sim;

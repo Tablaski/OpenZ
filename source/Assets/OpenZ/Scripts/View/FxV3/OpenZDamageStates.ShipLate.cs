@@ -4,33 +4,33 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                  
-                            
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                          
-                                                                                              
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                        
-                                                   
-                                                                                                                                         
-                          
-               
-                                                                                                                       
-                  
+
+    /// <summary>
+    /// untouched.
+    /// <list type="bullet">
+    /// <item><b>Why:</b> OpenZDamageStates ticks in Update at order 70. The shuttle's UnitView places its root at order 60 the vehicles'
+    /// way: on the rules' spot ON THE GROUND, turned to the hull's steering yaw. The shuttle's own view (OzPlayableShuttle, order 200)
+    /// lifts it to where it is drawn (up to 12 m, banked, bobbing) only after that. So K393's emitter points (the pod tops, the top vent,
+    /// the small fire's pod) were read off that ground pose: every beat puff, the trail, the flame tongues, the embers and the heat shimmer
+    /// of a flying damaged shuttle were born about 4.7 m over the ground under it (two lines of puffs when battered, three when burning),
+    /// and the clank, the ignite and a repair's last puff about 5.4 m over the ground.</item>
+    /// <item><b>Now:</b> TickUnits hands every living shuttle to <see cref="ShipDefer"/> (one hook); its whole step (the health stage with
+    /// the others' thresholds and hysteresis, the stage sounds, the char, the stillness the oil stain needs) and K393's own ShipTick run in
+    /// <see cref="OzShipSmokeLate"/> (LateUpdate at order 205: after the shuttle's pose in Update 200 and its LateUpdate 200, so with the
+    /// bank, the bob, the crash pose and the kickflip's drawn turn). ShipTick itself is K393's, unchanged: its points, spacing, beat,
+    /// scales and LOW thinning, now on the hull where it is drawn. The small pyro fire on the pod keeps its spot: OpenZPyroFire stores it
+    /// ship-local and draws it in its LateUpdate (it was right before and stays right). The oil stain stays K393's (only when the rules
+    /// have it landed and it stands still).</item>
+    /// <item><b>Test switch:</b> <see cref="ShipDrawnPose"/> = false = the old path (K393's tick inside Update 70), for the Play check's
+    /// BEFORE run.</item>
+    /// </list>
+    /// Play proof: View/OzShipSmokeHeightProof.cs (every puff's emitter height against the drawn hull and the ground).
+    /// </summary>
     public partial class OpenZDamageStates
     {
         /// <summary>On: a living shuttle's damage step runs after its drawn pose (OzShipSmokeLate). Off: the old path (a test switch).</summary>
         public static bool ShipDrawnPose = true;
-                                                                                                    
+        /// <summary>Proof: shuttle steps run after the pose, and the frames that had one.</summary>
         public static int ShipLateSteps, ShipLateFrames;
 
         readonly List<int> shipLate = new List<int>(4);

@@ -3,22 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                     
-                            
-                                                                                                                                                 
-                                                                                                                                             
-                   
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                       
-                                                                                                                                            
-                                                                                                     
-               
-                                                                                                                                            
-                                                                                                                                          
-                  
+
+
+    /// <summary>
+    /// the Mammoth's twin barrels are taken clear of the vehicle it rams. View only (the rules never read a turret).
+    /// <list type="bullet">
+    /// <item>PRE-CLEAR: while an enemy crewed vehicle stands inside the ram's start zone in front of a crewed Mammoth (View/OzRamBarrels.cs: the
+    /// sim's own arc and gap with a small margin, so it begins before the ram can), the barrels rise to their top stop; the turret keeps its
+    /// aim.</item>
+    /// <item>RAM: from the ram's start (the sim's Ramming) until the rammed vehicle's flip is over and its death drawn (or the ram ended without a
+    /// hit), the barrels stay at the top stop and the turret turns <see cref="RamClearTurnDeg"/> to the side it is nearer to, so the barrels lie
+    /// over the Mammoth's own track, far from the vehicle lifted on its spikes.</item>
+    /// <item>Both moves use the gun's own eased slew (SmoothDamp), hurried <see cref="RamClearHurry"/> x (the clear is quicker than an aim;
+    /// with the Mammoth's 120 deg/s turret: 300 deg/s at most, a 90 deg turn in about 0.4 s).</item>
+    /// </list>
+    /// kit_tools/barrels_proof.py (proof/barrels_frames.txt) and in Play by View/OzBigTanksFxPlayCheck.cs (renderer boxes of the target).
+    /// </summary>
     public partial class UnitAim
     {
         /// <summary>Switch (test aid): false = the barrels stay on their aim during a ram (1.5 before this kit).</summary>
@@ -31,7 +31,7 @@ namespace OpenZ
         /// close) holds the rammed vehicle on the spikes until then before the heave (OzRamFlip's wait; the rules' timing is unchanged: the flip
         /// is shortened by the wait and still ends when the rules destroy it).</summary>
         public const float RamClearSeconds = 0.45f;
-                                                                                                   
+        /// <summary>Proof: frames drawn in the pre-clear, frames drawn in the ram clear.</summary>
         public static int PreClearFrames, RamClearFrames;
         float ramClearSide;
 

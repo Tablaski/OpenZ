@@ -1,20 +1,20 @@
-                                                                                                                                                                                                                    
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                                  
-                                                                                                                                           
-                                                                                                                                                 
-                                                                                                             
-                  
+    /// <summary>
+    /// A tank's or a gun's thrown turret (TossTurret, UpdateToss; tower guns too) flew to the rules' debris point with its pivot ending 0.35 m
+    /// over the ground, whatever pose it lands in. Lying on its side its lowest vertex was then up to a metre and more in the ground on the
+    /// landing frame (the barrel through the ground) and the heavy landing lifted it out in 0.08 s: the turret jumped up out of the ground.
+    /// And when the wreck sank away the turret went down 1.25 m only, then was removed while it still stood up to a metre over the ground.
+    /// <see cref="TossAimGround"/>: the pose it lands in (the same draw: on its side, turned so it lies on the trees it fells) is picked when
+    /// it is thrown instead of 0.6 s before it lands, and the arc's end is moved up or down so its real lowest vertex lies 5 cm in the ground
+    /// (OzHeavyLanding.Sink, the heavy landing's own fit) on the landing frame: one smooth arc from the hull to the ground, the same spot (x, z),
+    /// flight time and apex, the same ease of the spin into that pose (row 25). Over open water nothing changes (the water rule takes it).
+    /// <see cref="TossSinkFull"/>: the landed turret sinks with the hull, on the hull's own curve, its whole height + 15 cm (at least the 1.25 m
+    /// of before), so it is under the ground when the wreck is removed. View only. Off = as before this kit.
+    /// </summary>
     public partial class UnitView
     {
         public static bool TossAimGround = true, TossSinkFull = true;

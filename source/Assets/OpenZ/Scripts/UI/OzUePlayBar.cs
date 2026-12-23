@@ -3,13 +3,13 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                   
-                                                                                                                    
-                  
+    /// <summary>
+    /// 1.2 item 6 (UI/OzUeControlsRoot.cs; owner 6j "pause / play is the main button needs better location", 6k "play and pause toggle
+    /// to redo and not same color", "the whole play menu should be back down where it was"; spec E021-E027): the play bar right above the
+    /// dock, centred on the free field: ONE PLAY / PAUSE toggle (running: PAUSE, dark with amber bars; paused: PLAY, bright green with a
+    /// dark triangle; Space does the same through P4's keys), x1 x2 x4, CLEAR FIELD, SAMPLE FIGHT, SOUND ON / OFF.
+    /// The toggle and the sound button keep one width in both states, so nothing in the bar moves when they change.
+    /// </summary>
     public sealed class OzUePlayBar
     {
         public static readonly Color PauseTop = new Color32(0x25, 0x2A, 0x27, 255), PauseLow = new Color32(0x17, 0x1A, 0x18, 255);

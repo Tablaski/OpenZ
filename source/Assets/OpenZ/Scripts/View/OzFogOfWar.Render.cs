@@ -11,26 +11,26 @@ using Debug = UnityEngine.Debug;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                            
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                          
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                            
-               
-                  
+    /// <summary>
+    /// Version 1.4 FOG OF WAR, drawing (see View/OzFogOfWar.cs; premium clouds since 5 Nov, layered cloud sheets since round 4).
+    /// <list type="bullet">
+    /// <item>The soft edge field: the reveal map averaged onto a 2 m grid (a 32 m pad round the map), blurred (Gaussian, 8 m) into an R16
+    /// render texture, then turned into the signed distance to the hiding contour at 0.5 m a texel (a cubic B-spline of the field, its
+    /// logistic inverse; R16 float) by four shader passes in one command buffer ("OZ Fow Field"), run only on frames where the reveal map
+    /// changed. On L07 the same blur makes the lava glow map once at the start (from the map's lava tiles, never from the scene's colour).</item>
+    /// <item>The pass: <see cref="FowPass"/>, put into the player's camera from <see cref="RenderPipelineManager.beginCameraRendering"/> (no
+    /// renderer asset is changed), after the atmosphere (BeforeRenderingPostProcessing + 1), so bloom, grading and the vignette still come after
+    /// it. One full-resolution raster pass, "OZ Fow Sheets": four stacked cloud sheets hit by every view ray, drawn over the camera colour
+    /// (Blend One SrcAlpha) with the scene depth only for an explored surface standing in front of a sheet and the ground shadows; pixels
+    /// nothing draws on are discarded. Only while the fog is on screen. While it is drawn the camera's own dithering is on (given back when
+    /// the fog goes). The pass's pipeline state is built once during the briefing (<see cref="Prewarm"/>): no first-use hitch.</item>
+    /// <item>The player's camera only: a game camera that has an enabled RtsCamera and draws to the screen (or is the main camera). The
+    /// comms windows, previews, the scene view, flybys and the Unit editor's cameras never get it.</item>
+    /// <item>Hidden units: while that camera draws, the renderers of every unit not of the player's side whose centre stands in ground not
+    /// explored yet are held off (Renderer.forceRenderingOff, so no picture and no shadow), and right after it every one of them is given
+    /// back exactly as it was. Nothing else ever sees the change (other scripts set that flag in their own updates).</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzFogOfWar
     {
         public const string ShaderRes = "OpenZ/FX/OzFogOfWar", ShaderName = "OpenZ/FogOfWar", NoiseRes = "OpenZ/FX/FowNoise/", SheetsRes = "OpenZ/FX/FowSheets/";
@@ -47,21 +47,21 @@ namespace OpenZ
         public static int PassesQueued, PassesRecorded, PassesDrawn;
         /// <summary>Checks: views and renderers held off on the last player camera frame.</summary>
         public static int HiddenViews, HiddenRenderers;
-                                                                                                                                                          
-                                                                                                                                                       
-                                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                                    
-                                                                                                                                                     
-                                                                                                                                                     
-                                                                                                                                                      
-                                                                                                   
+        /// <summary>
+        /// A unit of another side (an enemy, an empty vehicle) whose centre is still in ground
+        /// not explored yet but within EarlyDrawM metres of explored ground (any reveal cell at or over Revealed within that radius) is DRAWN under the
+        /// cloud instead of held off, so it comes into view with the cloud clearing over it. 3 m: the fog's soft edge measured off Unity
+        /// (kits/mayhem_headstart/proof/proof_fog_edge.txt): such a unit is first drawn where the field distance is +3.3 m or more, where the cloud
+        /// over a 2.5 m tank is 0.99-1.00 (its thinnest 5 % 0.94+), so nothing of it is readable early (cover 100 %; MAYHEM's lowest cover 85 / 90 %
+        /// leaves the deep fog's own see-through, as for the ground under it). Its shadows are held off while it is drawn early (a shadow could fall
+        /// on explored ground) and given back right after the camera. View only: Covers (hover, click, orders, bars, badges), the minimap, the radar,
+        /// selection, sounds and the score read the reveal map as before. 0 = as before.</summary>
         public static float EarlyDrawM = 3f;
         /// <summary>Checks: units drawn early under the fog's soft edge on the player's camera's last frame, and their renderers whose shadows were held off.</summary>
         public static int EarlyViews, EarlyShadowsHeld;
         /// <summary>The early band in reveal cells (public: the Editor assembly's check F1 reads it).</summary>
-        public static int EarlyDrawCells() => EarlyDrawM <= 0f ? 0 : Mathf.Max(1, Mathf.RoundToInt(EarlyDrawM * 8f / OzFowMask.CellPx));                    
-                                                                                                                                      
+        public static int EarlyDrawCells() => EarlyDrawM <= 0f ? 0 : Mathf.Max(1, Mathf.RoundToInt(EarlyDrawM * 8f / OzFowMask.CellPx));   // 8 Zod px = 1 m
+        /// <summary>A reveal cell at or over Revealed within <paramref name="r"/> cells of the Zod px point (a round disc).</summary>
         public static bool NearRevealed(OzFowMask m, int px, int py, int r)
         {
             if (m == null || r <= 0) return false;
@@ -95,7 +95,7 @@ namespace OpenZ
         public static int DebugMode;
         /// <summary>Cost Bench B6 only: the fog runs (units held off, the camera's dithering) but its pass is not put into the camera.</summary>
         public static bool BenchNoPass;
-                                                                                                                                      
+        /// <summary>Checks: the times the pass's pipeline state was built ahead of the first frame (<see cref="Prewarm"/>).</summary>
         public static int Prewarms;
         /// <summary>Cost Bench: the player camera's colour target on the last recorded frame (MSAA samples and format), so the pass is timed
         /// into the same kind of target.</summary>
@@ -177,7 +177,7 @@ namespace OpenZ
         void SetMaterial()
         {
             if (!mat || mask == null) return;
-            if (matTex != tex) { mat.SetTexture(IdMask, tex); matTex = tex; }                                                                                                                                        
+            if (matTex != tex) { mat.SetTexture(IdMask, tex); matTex = tex; }                                // (5 Nov) not GetTexture: the shader has no Properties block, so reading it logged an error every frame
             BiomeStep();                                                                                     // 1.4 fog_biome_looks: the biome clock (View/OzFogOfWar.Biomes.cs)
             int planet = PlanetIndex, ver = lookVersion * 4 + OzQuality.Level;
 #if UNITY_EDITOR
@@ -186,7 +186,8 @@ namespace OpenZ
             if (Time.unscaledTime >= nextRebind) { nextRebind = Time.unscaledTime + 0.5f; matLook = -1; mat.SetTexture(IdMask, tex); matTex = tex; MaterialBind(); FieldUniforms(); }
 #endif
             if (matLook != ver || matY0 != blanketY) { ApplyLook(mat, look, planet, blanketY); matLook = ver; matY0 = blanketY; }
-            mat.SetFloat(IdSee, 1f - CoverNow);                                                                                                                                                                      
+            // Keep terrain, landmarks and remembered contacts legible even in the densest clouds.
+            mat.SetFloat(IdSee, Mathf.Max(.4f, 1f - CoverNow));
             float wm = mask.W * OzFowMask.CellPx / 8f, hm = mask.H * OzFowMask.CellPx / 8f;                 // 8 Zod px = 1 m (ZGame.PxToWorld: x = px / 8, z = -py / 8)
             mat.SetVector(IdMap, new Vector4(0f, 0f, 1f / wm, -1f / hm));                                   // u = x / width, v = -z / height (v grows to the south, the mask's rows)
             mat.SetFloat(IdOn, strength);
@@ -194,7 +195,7 @@ namespace OpenZ
             mat.SetFloat(IdDebug, DebugMode);
             mat.SetFloat(IdOutside, 20f);                                                                     // closed over 20 m outside the map
 
-                                                                     
+            // rain (L16 jungle, L17 storms): darker and a bit faster
             var k = Looks[look]; var pal = Palettes[planet];
             float rain = 0f;
             if (OzJungleWeather.I) rain = Mathf.Max(rain, OzJungleWeather.I.Rain);
@@ -440,7 +441,7 @@ namespace OpenZ
 
         // ---------------------------------------------------------------- GPU timing (checks)
         static bool gpuTiming;
-                                                                                                         
+        /// <summary>Checks: record the GPU time of the passes (editor and development builds).</summary>
         public static bool GpuTiming
         {
             get => gpuTiming;
@@ -467,13 +468,32 @@ namespace OpenZ
         static bool PlayerView(Camera c) =>
             c && c.cameraType == CameraType.Game && (c.targetTexture == null || c.CompareTag("MainCamera")) && c.TryGetComponent<RtsCamera>(out var r) && r.enabled;
 
+        internal static bool HasRadarLossFog => I && I.radarFog;
+
         void BeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
-            if (!wanted || mask == null || !PlayerView(cam) || !GateCamera(cam)) return;              // 1.4 fog_gameplay_only: the gate read again at the camera (a scene begun later in the frame: no cloud, nothing held off on its first picture)
-            if (mat && pass != null && fieldA && cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
+            if ((!wanted && !radarFog) || mask == null || !PlayerView(cam) || !GateCamera(cam)) return;
+            if (Replay.DebugSession.For(game)?.HidesReviewFog(cam) == true)
             {
-                if (!BenchNoPass) { d.scriptableRenderer.EnqueuePass(pass); PassesQueued++; }
-                DitherOn(d);
+                RestoreDither();
+                return;
+            }
+            if (cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
+            {
+                if (radarFog && radarGroundPass != null)
+                {
+                    radarGroundMaterial.SetTexture(RadarGroundPass.Sight, tex);
+                    radarGroundMaterial.SetVector(RadarGroundPass.MapScale, new Vector4(8f / W.Map.WidthPix, -8f / W.Map.HeightPix, 0, 0));
+                    radarGroundMaterial.SetFloat(RadarGroundPass.Strength, strength);
+                    radarGroundMaterial.SetVector(RadarGroundPass.Interference,
+                        new Vector4(Time.unscaledTime, OzMotion.Reduced ? .25f : 1f, 0, 0));
+                    d.scriptableRenderer.EnqueuePass(radarGroundPass);
+                }
+                else if (!radarFog && mat && pass != null && fieldA)
+                {
+                    if (!BenchNoPass) { d.scriptableRenderer.EnqueuePass(pass); PassesQueued++; }
+                    DitherOn(d);
+                }
             }
             if (gateClock.HoldOff)                                                                      // 1.4 fog_gameplay_only: units held off whenever the player plays, from the first frame of play (View/OzFowGate.cs HoldsOff; with no cloud drawn yet GateCamera holds them off)
             {
@@ -483,9 +503,57 @@ namespace OpenZ
             }
         }
 
+        Material radarGroundMaterial;
+        RadarGroundPass radarGroundPass;
+        void EnsureRadarGroundPass()
+        {
+            if (radarGroundPass != null) return;
+            var shader = Resources.Load<Shader>("OzRadarGroundFog");
+            if (!shader || !shader.isSupported) { Debug.LogError("Radar ground fog shader is unavailable."); return; }
+            radarGroundMaterial = new Material(shader) { hideFlags = HideFlags.DontSave };
+            radarGroundPass = new RadarGroundPass(radarGroundMaterial);
+        }
+
+        sealed class RadarGroundPass : ScriptableRenderPass
+        {
+            internal static readonly int Sight = Shader.PropertyToID("_RadarSight"), MapScale = Shader.PropertyToID("_RadarMapScale"),
+                Strength = Shader.PropertyToID("_RadarSignalStrength"), Interference = Shader.PropertyToID("_RadarInterference");
+            static readonly ProfilingSampler Sampler = new ProfilingSampler("OpenZ Radar Ground Fog");
+            readonly Material material;
+            sealed class PassData { public Material Material; public TextureHandle Source; }
+            internal RadarGroundPass(Material material)
+            {
+                this.material = material;
+                renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing + 2;
+                requiresIntermediateTexture = true;
+                ConfigureInput(ScriptableRenderPassInput.Depth);
+            }
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer context)
+            {
+                var resources = context.Get<UniversalResourceData>();
+                if (resources.isActiveTargetBackBuffer || !resources.cameraDepthTexture.IsValid()) return;
+                var source = resources.activeColorTexture;
+                var description = graph.GetTextureDesc(source);
+                description.name = "Radar interference color";
+                description.clearBuffer = false;
+                description.msaaSamples = MSAASamples.None;
+                description.bindTextureMS = false;
+                var result = graph.CreateTexture(description);
+                using var builder = graph.AddRasterRenderPass<PassData>("OpenZ Radar Ground Fog", out var data, Sampler, file: "OzFogOfWar.Render.cs");
+                data.Material = material;
+                data.Source = source;
+                builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
+                builder.UseTexture(source, AccessFlags.Read);
+                builder.SetRenderAttachment(result, 0, AccessFlags.Write);
+                builder.SetRenderFunc((PassData pass, RasterGraphContext drawing) =>
+                    Blitter.BlitTexture(drawing.cmd, (RTHandle)pass.Source, new Vector4(1, 1, 0, 0), pass.Material, 0));
+                resources.cameraColor = result;
+            }
+        }
+
         void EndCamera(ScriptableRenderContext ctx, Camera cam)
         {
-            if (hiddenNow.Count > 0 || earlyNow.Count > 0 || losLights.Count > 0) RestoreHidden();                                                                                    
+            if (hiddenNow.Count > 0 || earlyNow.Count > 0 || losLights.Count > 0) RestoreHidden();  // 1.4 mayhem_headstart: the early units' shadows too; 1.5 los_fog: the held lamps
         }
 
         // ---------------------------------------------------------------- units under the fog
@@ -496,10 +564,10 @@ namespace OpenZ
         /// reach of their shadows), so the camera never draws them anyway.</summary>
         public static int HiddenSkippedOutside;
 
-                                                                                                                                          
-                                                                                                                                                
-                                                                                                                                            
-                                                                                     
+        /// <summary>(fix round 2, 5 Nov: the hide cost was 0.17-0.27 ms with 50-80 units under the fog) The player's camera's view on the
+        /// floor plane as an xz box, grown by the reach of a unit's shadow (6 m tall at the main light's height, 10 to 60 m). A unit outside it
+        /// is drawn neither in the picture nor as a shadow in it, so it needs no hiding on this frame. False (no box: every covered unit is
+        /// hidden) when a corner of the view looks at or over the horizon.</summary>
         bool ViewBox(Camera cam, out Vector4 box)
         {
             box = default;
@@ -524,40 +592,61 @@ namespace OpenZ
             var views = game.LiveViewValues;
             float now = Time.unscaledTime; int nv = 0, outside = 0, refreshed = 0;
             bool boxed = ViewBox(cam, out var box);
-            if (earlyNow.Count > 0) RestoreEarly();                                                                                                                                                  
-            int band = EarlyDrawCells(), ne = 0;
+            if (earlyNow.Count > 0) RestoreEarly();                                                         // 1.4 mayhem_headstart: a camera that never reached its end gives its shadows back first
             for (int i = 0; i < views.Count; i++)
             {
                 var v = views[i]; if (!v) continue;
-                var o = v.Obj; if (o == null || o.Owner == player || !o.IsUnit) continue;
-                bool los = LosCovers(o);                                                                        // 1.5 los_fog (View/OzFogOfWar.Los.cs): an enemy on explored ground nothing of ours sees now is held off too, never in the early band
-                if (!los) { if (mask.ShownAtPx(o.CenterX, o.CenterY) >= OzFowMask.Revealed) continue; }
-                bool early = !los && band > 0 && NearRevealed(mask, o.CenterX, o.CenterY, band);                                                                                                     
+                var o = v.Obj; if (o == null || !radarFog && !o.IsUnit) continue;
+                if (!Covers(o)) continue;
+                bool los = radarFog || mask.ShownAtPx(o.CenterX, o.CenterY) >= OzFowMask.Revealed;
                 float wx = o.CenterX / 8f, wz = -o.CenterY / 8f;                                                // 8 Zod px = 1 m (ZGame.PxToWorld)
-                if (boxed && (wx < box.x || wx > box.z || wz < box.y || wz > box.w)) { if (!early && !los) outside++; continue; }                                                          
+                if (boxed && (wx < box.x || wx > box.z || wz < box.y || wz > box.w)) { if (!los) outside++; continue; }
                 int id = v.GetInstanceID();
                 if (!rcache.TryGetValue(id, out var c)) { c = new RCache(); rcache[id] = c; }
                 // parts added later (a gun, a crew) join within a second; at most 3 lists made again a frame (the rest wait a frame or two)
                 if (c.at < 0f || (now - c.at > 1f && refreshed < 3)) { v.GetComponentsInChildren(true, c.list); c.at = now; refreshed++; BoardingView.AddCrewRenderers(v, c.list); }   // final pass 14h: its crew figure (jeep driver, hatch commander, boarding robot: View/BoardingView.FogHide.cs) held off with it
-                if (early)
-                {
-                    for (int k = 0; k < c.list.Count; k++)
-                    {
-                        var r = c.list[k];
-                        if (r && !r.forceRenderingOff && r.shadowCastingMode != ShadowCastingMode.Off) { earlyNow.Add((r, r.shadowCastingMode)); r.shadowCastingMode = ShadowCastingMode.Off; }
-                    }
-                    ne++; continue;
-                }
                 for (int k = 0; k < c.list.Count; k++)
                 {
                     var r = c.list[k];
                     if (r && !r.forceRenderingOff) { r.forceRenderingOff = true; hiddenNow.Add(r); }
                 }
-                if (los) { LosHeldView(v); continue; }                                                           // 1.5 los_fog: counted apart (HiddenViews stays the units in covered ground), its real lamps held off too
-                nv++;
+                LosHeldView(v);
+                if (!los) nv++;
+            }
+            if (radarFog || wanted)
+            {
+                var rules = game.GetComponent<RulesView>();
+                foreach (var entry in game.StaticViews)
+                {
+                    var obj = W.GetAny(entry.Key);
+                    if (!Covers(obj)) continue;
+                    var sceneObject = obj?.IsBridge == true && rules ? rules.ActiveBridgeModel(entry.Key) : entry.Value;
+                    HideStaticView(sceneObject, now, ref refreshed);
+                    if (sceneObject && sceneObject.TryGetComponent<BuildingBreaker>(out var breaker))
+                        HideStaticView(breaker.FogDebrisModel, now, ref refreshed);
+                }
             }
             HiddenViews = nv; HiddenRenderers = hiddenNow.Count; HiddenSkippedOutside = outside;
-            EarlyViews = ne; EarlyShadowsHeld = earlyNow.Count;
+            EarlyViews = EarlyShadowsHeld = 0;
+        }
+
+        void HideStaticView(GameObject view, float now, ref int refreshed)
+        {
+            if (!view) return;
+            int id = view.GetInstanceID();
+            if (!rcache.TryGetValue(id, out var cache)) rcache[id] = cache = new RCache();
+            if (cache.at < 0 || now - cache.at > 1f && refreshed < 3)
+            {
+                view.GetComponentsInChildren(true, cache.list);
+                cache.at = now;
+                refreshed++;
+            }
+            foreach (var renderer in cache.list)
+                if (renderer && !renderer.forceRenderingOff)
+                {
+                    renderer.forceRenderingOff = true;
+                    hiddenNow.Add(renderer);
+                }
         }
 
         void RestoreHidden()
@@ -572,18 +661,18 @@ namespace OpenZ
             }
             hiddenNow.Clear();
             if (losLights.Count > 0) LosRestoreLights();                                                   // 1.5 los_fog: the lamps held off with the units it hides
-            if (earlyNow.Count > 0) RestoreEarly();                                                                                
+            if (earlyNow.Count > 0) RestoreEarly();                                                         // 1.4 mayhem_headstart
         }
 
         void PruneRendererCache()
         {
             if (!game) return;
-            if (rcache.Count > 2 * game.LiveViewValues.Count + 64) rcache.Clear();
+            if (rcache.Count > 2 * game.LiveViewValues.Count + game.StaticViews.Count + 64) rcache.Clear();
         }
 
-                                                                                                 
-                                                                                                                                              
-                                                                                                                                                      
+        // ---------------------------------------------------------------- the render graph pass
+        /// <summary>The fog's pass (render graph): "OZ Fow Sheets", one full-resolution raster pass over the camera colour (read and written:
+        /// Blend One SrcAlpha) with the scene depth (an explored surface in front of a sheet, the ground shadows). No intermediate targets.</summary>
         public sealed class FowPass : ScriptableRenderPass
         {
             public Material mat;

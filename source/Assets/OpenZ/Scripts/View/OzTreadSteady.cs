@@ -4,32 +4,32 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                     
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                
-                                                                     
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                   
-                                                                                       
-                  
+    /// <summary>
+    /// 1.2 owner item 168 ("tracks look like they are turning when i zoom in and zoom out ... but when not zooming they are normally static").
+    /// <para>What does NOT move: the tread scroll. VehicleMotion.Step draws the belts' scroll from the distance the hull drives along itself
+    /// (VehicleSlip.AlongSpeed, 0 for a standing tank) and its turn (the hull's yaw rate, 0 for a standing tank); no camera value, zoom,
+    /// distance or level of detail reaches it, and no other code writes a belt's _BaseMap_ST (View/OzK103Check.cs counts it in Play).</para>
+    /// <para>What the eye sees: the v2 belt pictures are a fine repeating pattern, 12 track shoes in each 4 m of belt (0.33 m a shoe): about
+    /// 6-7 pixels a shoe at the 70 m default height, 2-3 at the widest zoom. A wheel notch eases the height by 15 % over about 0.2 s
+    /// (RtsCamera.wheelStep, zoomSmooth), so the picture of a tank away from the screen centre jumps by up to half a shoe and more in ONE
+    /// frame (one notch at 60 frames a second: half a shoe 600 px from the centre at 70 m, 300 px at 140 m; a fast spin or a lower frame rate:
+    /// a shoe or more; the kit's tools/zoom_alias.py). Then each drawn shoe lands nearer its neighbour's old place than its own and the eye
+    /// pairs them wrongly: the tread seems to run along the hull (the wagon-wheel effect) while the hull, which has no repeating pattern,
+    /// stands. As soon as the zoom stops the picture is still and the tread is seen to stand.</para>
+    /// <para>Fix, view only (the scroll and the rules untouched): while the ZOOM moves the picture of a belt along that belt by more than
+    /// <see cref="BlurFrom"/> of a shoe in a frame, the belt's shoe pattern is softened toward its own average colour and relief (TeamLit's
+    /// own de-grime blend to a blurred mip, _Degrime / _DegrimeLod, and _BumpScale, in each material slot's own block, keeping every other
+    /// value there), as a camera's shutter would smear it: fully at <see cref="BlurFull"/> of a shoe a frame, back to the sharp belt over
+    /// <see cref="ReleaseS"/> s once the zoom slows. Only the zoom counts: a ground point under the belt is projected with this frame's view
+    /// and with this frame's view moved back to last frame's distance from the RTS camera's focus (RtsCamera). A pan, a screen shake, a
+    /// flyby's camera or a tank driving under a still camera soften nothing: its tread stays sharp and rolls. Belts of the scrolling belt
+    /// materials only (VehicleMotion.ScrollMaterials: the v2 belts and the medium tank); v1 belts sit in shared texture sheets.
+    /// Switch: <see cref="Enabled"/> (off = drawn as before).</para>
+    /// <para>
+    /// Standing vehicles only. While a vehicle drives or turns (VehicleMotion.TreadsRolling) its belts are never softened: they
+    /// roll and are drawn exactly as when the camera does not zoom, at every zoom speed (a belt that was soft goes sharp at once).
+    /// <see cref="RollingSkipped"/> counts the belt frames left alone that way.</para>
+    /// </summary>
     [DefaultExecutionOrder(1000)]
     public sealed class OzTreadSteady : MonoBehaviour
     {

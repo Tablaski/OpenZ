@@ -4,29 +4,29 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                  
-                                    
-                            
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                             
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                              
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                         
-                                   
-                                                                                                                               
-                                                                                                                                
-                                                                                                                              
-                                                                    
-               
-                                                                                                         
-                  
+    /// <summary>
+    /// The low block in the middle of a fort's ruin, broken up (on top of BuildingBreaker.RuinFloor.cs: same objects, same life time).
+    /// The ruin is every model triangle under the cut height, so a part of the model that stands low inside the walls stays whole:
+    /// in the fort a rack of parallel dark ribs under the gun deck (6 m x 10 m, 1.4 m high), which showed as a clean ribbed block
+    /// in the middle of the rubble.
+    /// <list type="bullet">
+    /// <item><b>Found</b> once per building type on the ruin floor's grid: floor cells whose remains stand higher than the rubble
+    /// rule (RuinSolidHeight) but lower than RuinCoreMaxHeight, in one group of at least RuinCoreMinArea that does not touch the
+    /// outline (walls, towers and the gate porch are not it). Its parts are what is joined above the floor only: each rib is
+    /// one part. The triangles of a long part are sliced along its length every RuinCoreStep or less (an edge is always halved,
+    /// so two triangles that share an edge slice it at the same points: no gap opens), so a top edge has points to break at.</item>
+    /// <item><b>Broken</b> per building: the ruin object gets its own ruin mesh in which every part has its own fate from the
+    /// building's seed: knocked flat (under the rubble floor), a low stump, or left standing but lower. A part is shortened from
+    /// both ends by its own amount, its top runs at a slope from one end to the other, it leans to one side, and along its top
+    /// every point drops by its own amount, some of them deep (bites). Heights only go down and the feet stay where they
+    /// are: nothing floats.</item>
+    /// <item><b>Rubble and rods</b>: the floor cells that came free take the ruin floor's rubble (the free floor is worked out
+    /// again for this building with the same rule), extra chunk library pieces are laid over and against what is left, and bent
+    /// rods stand out of the broken ends, each with its own length, direction and bend. All of it is in the ruin's one rubble
+    /// mesh: no new object, removed and freed with the ruin.</item>
+    /// </list>
+    /// Visual only: no colliders, nothing the rules read. Forts only unless RuinCoreAllBuildings is set.
+    /// </summary>
     public partial class BuildingBreaker
     {
         public static bool RuinCoreBreak = true, RuinCoreAllBuildings = false;
@@ -43,9 +43,9 @@ namespace OpenZ
         public static int RuinCoreTris = 6000;
         public static string LastRuinCoreStats = "";
 
-                                                                                                                                    
-                                                                                                                         
-                                                                                                                   
+        /// <summary>Per building type: the block's floor cells, and the ruin mesh with the block's parts sliced along their length.
+        /// Only the mesh's FRONT half is kept (a ruin mesh holds every face twice, the back copies after the front ones:
+        /// BuildingRuins.Make); a building's own mesh is built from it with the back copies added again.</summary>
         sealed class RuinCoreMap
         {
             public bool[] cell; public int cells, parts, slices; public float area, top;                // m2; the block's height over the base (mesh units)
@@ -54,7 +54,7 @@ namespace OpenZ
             public int[] partOf; public Vector3[] lo, hi; public bool[] alongX, beam;                   // per vertex its part (-1 = none); per part its box (mesh space), its long axis, long enough to slice
         }
 
-                                                                                                       
+        /// <summary>Per building: what the rubble pass needs to know about its broken block.</summary>
         sealed class RuinCore
         {
             public string name; public bool[] cell; public float area;
@@ -219,9 +219,9 @@ namespace OpenZ
             };
         }
 
-                                                                                                                                    
-                                                                                                                               
-                                          
+        /// <summary>The floor layout's input for this building. With a low inner block (forts): breaks the block in this building's
+        /// own ruin mesh and returns the free floor worked out again on it; else, or when anything fails, `s` as it is and the
+        /// ruin mesh untouched.</summary>
         ShellSet RuinCoreSet(ShellSet s)
         {
             ruinCore = null;
@@ -351,7 +351,7 @@ namespace OpenZ
 
         sealed partial class RuinSite
         {
-                                                                                              
+            /// <summary>This building's broken inner block (null when it has none).</summary>
             public RuinCore core;
             int corePieces, coreRods;
 

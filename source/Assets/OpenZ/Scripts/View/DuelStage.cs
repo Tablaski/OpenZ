@@ -5,17 +5,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                               
-                                                                                                                            
-                                                                                                                     
-                                                                                         
-                                                                                     
-                                                                                                              
-                                                                                                                          
-                                                
-                  
+
+
+
+    /// <summary>
+    /// Every order goes through the normal command layer (ZWorld.SendWaypoints); the rest is the sim: Zod's firing,
+    /// Zod's DodgeMissile, the DV9 duel manoeuvres (ZObject.Duel.cs). Call from an editor script while playing:
+    ///   OpenZ.DuelStage.Duel("heavy", "heavy");  OpenZ.DuelStage.Duel("jeep", "light");
+    ///   OpenZ.DuelStage.RocketAt("heavy");       OpenZ.DuelStage.RocketAt("squad");
+    ///   OpenZ.DuelStage.Report();                 (manoeuvre / dodge state of the staged units, also logged)
+    /// within 14 tiles; the camera flies there.
+    /// </summary>
     public static class DuelStage
     {
         static readonly List<ZObject> staged = new List<ZObject>();
@@ -93,10 +93,10 @@ namespace OpenZ
             Debug.Log(msg); return msg;
         }
 
-                                                                                                                                 
-                                                                                                                             
-                                                                                                                              
-                                                                                                                                
+        /// <summary>Slow-rocket dodge demo: a blue Mobile Missile (shell 70 px/s, ~2 s of flight at 150 px) fires at a red heavy
+        /// ("heavy") or at a red grunt squad ("squad") that is driving / walking across its front on a plain MOVE order: the
+        /// target sidesteps every shell (Zod DodgeMissile: a straight run of 1.0-1.5 x flight time x its speed, x1.8 while it
+        /// has stamina) and then carries on with its order. Robots only dodge while they are not shooting (Zod rule).</summary>
         public static string RocketAt(string what = "heavy", int tileX = -1, int tileY = -1, float cameraHeight = 50f)
         {
             if (W == null) return "not playing";

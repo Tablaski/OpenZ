@@ -62,7 +62,7 @@ namespace OpenZ.Sim
             // progress = the rest of the path got shorter; a new plan (goal moved > 1 tile, re-path, detour) restarts the
             // measure without counting as progress
             double rem = o.PathRemaining();
-            if (s.rebase) { s.rebase = false; s.best = rem; s.lastProgress = now; return; }                                                                                                 
+            if (s.rebase) { s.rebase = false; s.best = rem; s.lastProgress = now; return; }
             var (gx, gy) = o.PathFinalPoint;
             if (s.goalX == int.MinValue || Math.Abs((long)gx - s.goalX) + Math.Abs((long)gy - s.goalY) > 16) { s.goalX = gx; s.goalY = gy; s.best = rem; s.lastProgress = now; return; }
             if (rem < s.best - ProgressEps)
@@ -147,9 +147,9 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                                                   
-                                                                                                                                           
-                                                                                                            
+        /// <summary>
+        /// that never makes way (a cannon, an empty vehicle; not a stunned one): waiting for it is pointless, so the stuck guard looks for
+        /// the way round at once (detour, then its escalation) instead of the 2 s queue patience.</summary>
         bool ParkedHolder(ZObject o)
         {
             var hb = o.PS.heldBy;
@@ -169,7 +169,7 @@ namespace OpenZ.Sim
         {
             var s = o.PS;
             if (!InTraffic(o)) return false;
-            if (ZWorld.ExitLanesDeviation && ParkedHolder(o)) return false;                                                                                   
+            if (ZWorld.ExitLanesDeviation && ParkedHolder(o)) return false;                // DV66 review round 1: a parked hull never clears: go round it now
             double waited = W.Time - s.trafficSince;
             if (s.wait == ZPathWait.Lane || s.laneWaitSince >= 0) return waited < LaneWaitMax;
             if (ChainHasRoot(o) || CrowdFlowing(o)) return waited < TrafficPatience;
@@ -203,8 +203,8 @@ namespace OpenZ.Sim
             if (CalmWedgeEnds(o, wp)) return;                                                // b49: not a fourth time for the same walk back to its leader (ZCalm.cs)
             if (ZWorld.ExitLanesDeviation && wp.mode != WpMode.ForceMove && wp.refId != RefBackOff && wp.refId != RefStepAside && o.IsRobot && ParkedHolder(o) && !o.PathInBuildingStage &&
                 W.NearestFreeCell(o, 3, out int wfx, out int wfy))
-            {                                                                                                                             
-                                                                                                                        
+            {   // DV66 review round 1: wedged against a parked hull with no way round (a door, a wall): step out to the nearest free cell
+                // (squeezing past the hull's corner for that step), then the order resumes; a minion's regroup the same
                 double d = Math.Sqrt((wfx - o.CenterX) * (double)(wfx - o.CenterX) + (wfy - o.CenterY) * (double)(wfy - o.CenterY));
                 s.hasBackOff = true; s.backOffX = wfx; s.backOffY = wfy; s.squeezeUntil = now + 1.5 * d / Math.Max(1.0, o.RealMoveSpeed) + 0.5; W.WedgeEscapes++;
                 Log(o, $"DV66: wedged against parked {s.heldBy.Type}#{s.heldBy.Id}: steps out to the free cell ({wfx},{wfy})"); return;
@@ -215,8 +215,8 @@ namespace OpenZ.Sim
             if (s.laneWaitSince >= 0 && now - s.laneWaitSince < LaneWaitMax && !helper) return;   // lane turn still coming
             if (wp.mode == WpMode.Move && !helper && ArrivedByStall(o))
             { s.arrive = true; Log(o, "no progress next to its team at the goal: arrived"); return; }
-            if (helper && ReplanHelper(o, wp)) return;                                                                                                                     
-            if (helper) { s.level = 3; s.giveUp = true; s.nextShove = now + 3; Log(o, "helper move stuck: dropped"); return; }                                                                   
+            if (helper && ReplanHelper(o, wp)) return;
+            if (helper) { s.level = 3; s.giveUp = true; s.nextShove = now + 3; Log(o, "helper move stuck: dropped"); return; }   // step-aside / back-off: never escalate; no new request for 3 s
             s.level++;
             s.lastReason = $"stuck: wait {s.wait}, held by {(s.heldBy != null ? s.heldBy.Type + "#" + s.heldBy.Id + " " + s.heldBy.PathWait + (s.heldBy.Waypoints.Count == 0 ? " idle" : "") : "-")}, level {s.level}";
             if (Trace) Log(o, $"escalate: traffic {InTraffic(o)} waited {(s.trafficSince >= 0 ? now - s.trafficSince : -1):F1} root {ChainHasRoot(o)} flowing {CrowdFlowing(o)} lane {s.laneWaitSince:F1}");
@@ -274,7 +274,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                           
+        /// <summary>Following "held by" links reaches a unit that moves or waits in order (the queue will move).</summary>
         bool ChainHasRoot(ZObject o)
         {
             if (o.PS.wait == ZPathWait.Lane) return !LaneLocked(o);
@@ -296,16 +296,16 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                              
-                                                                                                                              
-                                                                           
+        /// <summary>A unit waiting for its lane turn whose lane blocker is itself held by it (the unit coming out of the lane
+        /// behind such a pair for 27 s, all counted as orderly).</summary>
+
         static bool LaneLocked(ZObject o)
         {
             var b = o.PS.heldBy;
             return b != null && b.PS.heldBy == o && (b.PS.wait == ZPathWait.Held || b.PS.wait == ZPathWait.Lane);
         }
 
-                                                                                            
+        /// <summary>Debug: the "held by" chain of a unit, with each link's state.</summary>
         public string DescribeChain(ZObject o)
         {
             var sb = new System.Text.StringBuilder();
@@ -320,9 +320,9 @@ namespace OpenZ.Sim
             return sb.ToString();
         }
 
-                                                                                                                              
-                                                                                                                            
-                                                                                                                   
+        /// <summary>Units waiting (held, queued, sidestepping, lane) without progress for DeadlockDelay whose "held by" chain
+        /// loops back: the lowest-priority unit of the loop yields for 2 s (it blocks nobody and takes the whole separation
+        /// push), so the others walk on and shove it aside at push speed; nobody drives through anybody.</summary>
         void ResolveDeadlocks()
         {
             double now = W.Time;
@@ -335,9 +335,9 @@ namespace OpenZ.Sim
                 ZObject lowest = loop[0];
                 foreach (var u in loop) if (Beats(lowest, u)) lowest = u;
                 if (now < lowest.PS.yieldUntil) continue;
-                                                                                                                                  
-                                                                                                                                     
-                                                     
+
+                // the lowest-priority unit yields; when it has no room to step aside or back up, the next one up tries, and so on
+                // member, walled in, was ever asked)
                 var order = new List<ZObject>(loop);
                 order.Sort((x, y) => x == y ? 0 : Beats(x, y) ? 1 : -1);                      // lowest priority first (a total order)
                 bool done = false;

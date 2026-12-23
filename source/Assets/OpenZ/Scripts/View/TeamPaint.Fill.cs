@@ -1,30 +1,30 @@
-                                                                                                                                     
-                                                                                                                                         
+
+// OpenZ (GPL-3.0)
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                     
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                          
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                    
-                                                                                                                                              
-                                                                                                                                             
-                      
-                  
+    /// <summary>
+    /// 1.5 vehicle_colour_fill (view only): a vehicle's or a gun's paint FILLS from its old look to its new one over
+    /// <see cref="OzVehicleColourFill.Seconds"/> (ease in-out, Mathf.SmoothStep, like the flag cloth's look fading in, FlagView.Looks.cs), in
+    /// both directions: empty grey to the team colour (captured, boarded) and the team colour to the empty grey (driver out, driver sniped),
+    /// also team to team. The team itself (<see cref="Team"/>) changes at once, as before: everything that reads it (the checks, the gunner's
+    /// paint sync, the shuttle look) sees the new owner in the same frame; only what is drawn moves over.
+    /// <para>The whole look moves, not only the colour: TeamLit's owned / neutral switches (_OZTeamVivid.w 1 neutral, 2 owned: the vivid
+    /// accents, the livery tint, the flat empty grey, the team panels, the team rim, the night team glow, the heavy branch and the k98b empty
+    /// v2 look) read w as a share since this kit (1 + the share owned; exactly as before at 0, 1 and 2), so w goes 1 -> 2 (or 2 -> 1) with the
+    /// fill while _OZTeamVivid.rgb / _OZTeamGlow stay the owned side's colour, _TeamColor goes from the old paint to the new, and the empty v2
+    /// look (_OZEmptyV1) stays on for the whole fill whenever one side is neutral (TeamLit weights it by the neutral share).</para>
+    /// <para>Cost: one bind of the paint's renderers at the start (the same walk an Apply does), then each frame of the fill three values per
+    /// material slot through the renderers' own blocks (no allocation); the last frame is a full Apply (the exact new look). At most 0.4 s a
+    /// change.</para>
+    /// </summary>
     public partial class TeamPaint
     {
         bool fillOn; Team fillFrom; float fillAt; UnitView fillView;
-        int fillSeen = -1;                                                                                                                                     
+        int fillSeen = -1;                                                                    // the last frame UnitView synced this paint's owner (-1 = never)
         readonly List<Renderer> fillR = new List<Renderer>();
         readonly List<int> fillSlots = new List<int>();
         readonly List<bool> fillRobot = new List<bool>();
@@ -34,7 +34,7 @@ namespace OpenZ
 
         /// <summary>The fill runs now (its share below 1, the view alive, not a wreck).</summary>
         public bool Filling => FillLive();
-                                                                                                       
+        /// <summary>The team the fill started from (meaningful while <see cref="Filling"/>).</summary>
         public Team FillFrom => fillFrom;
         /// <summary>The fill's eased share now (0 = the old look, 1 = the new; 1 when no fill runs).</summary>
         public float FillShare => FillLive() ? FillE() : 1f;

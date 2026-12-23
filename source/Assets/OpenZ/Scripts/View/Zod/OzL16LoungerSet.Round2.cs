@@ -1,17 +1,17 @@
-                                                                                                                                 
-                                                                                                                                  
-                                                                                             
-                                                                                                                             
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                                  
-                                                                                      
-                                                                                                                                  
-                                                                                                                                
-                                 
-                                                                                                                 
-                                                                             
-                                                           
+// OpenZ (GPL-3.0) - Level 16: what the lounger set adds to its two ending scenes and to the level's animals while a scene plays.
+//  - Objects of the level that stand in an ending's lens (the data file's endWin / endLose "hide") are not drawn while that scene
+//    plays: view only, they are drawn again when the next scene begins or the level is left.
+//  - The burning fort's flame columns stand "fireScale" times as high for the scene's far shot (OzFortInferno.ScaleColumns).
+//  - The campfire of the endings (the data file's block "campfire"): a copy of one of the level's campfires in front of the foot
+//    ends. By the level's own fire rule it burns from dusk to dawn and is out by day (logs and ash). While it burns: the level's
+//    flame tongues and smoke, a crackle loop, and ONE warm flickering light of the scene's own (not in the night-light budget, on
+//    only while an ending plays and under its end screen) that lights the two robots.
+//  - While the briefing or an ending plays, the level's small flowers that stand in the set (one joined mesh for the whole level:
+//    pink shapes between the loungers and by the side table) are not drawn within FlowerClear m of it; in normal play, when the
+//    set is not drawn, they are.
+//  - While the briefing or an ending plays, no animal of the level is drawn at the set or in the scene's picture
+//    (JungleFauna.KeepOut): view only, the animals go on by their own rules.
+// Play check: return OpenZ.OzL16LoungerSet.ExtrasStatus();
 using System.Collections.Generic;
 using UnityEngine;
 

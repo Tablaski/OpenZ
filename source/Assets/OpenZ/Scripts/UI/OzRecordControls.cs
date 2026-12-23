@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                                                                                   
+
     // UI click sound or polling coroutine survives on behalf of the recorder.
     [DefaultExecutionOrder(-200)]
     public sealed class OzRecordControls : MonoBehaviour
@@ -98,8 +98,8 @@ namespace OpenZ
             overlay.enabled = false;
         }
 
-                                                                                           
-                                                                         
+
+
         internal static void Notice(string line)
         {
             if(!live)return;

@@ -4,31 +4,31 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                              
-                            
-                                                                                                                                               
-                                                                                                                                   
-                                                                                                                        
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                             
-                                  
-                                                                                                                                              
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                             
-                                                                                              
-               
-                                                                                                                                       
-                  
+    /// <summary>
+    /// 1.4 rule DV171 EXIT DRIVER (Sim/ZObject.VehicleExit.cs), the control: a tab EXIT DRIVER in the place of the gun's EXIT CREW tab, about
+    /// 80 % of its size (106 x 26 u against 132 x 32 u), with the same right and bottom edge (x 462, y -6 over the unit panel's top), so it
+    /// never covers the map more than EXIT CREW does and stays clear of the under-attack tab (x 18..268) and the command bar.
+    /// <list type="bullet">
+    /// <item>Shown while EXIT CREW is not (no selected gun / APC / landed shuttle with a crew to let out) and the selection holds at least one
+    /// of the player's own crewed light, medium or heavy tanks or mechs. Live when at least one of them may let its driver out now
+    /// (ZObject.CanExitDriver); else greyed with the reason in its tooltip, and a click gives the disabled blip.</item>
+    /// <item>A click, the EXIT CREW key (E, its touch key, the gamepad's L3: OpenZHud.ExitSelected) lets out the driver of every selected
+    /// one that may (PlayerInput.EjectUnit, the gun's own order path). With a gun and a tank selected together EXIT CREW shows and the key
+    /// exits the gun only. <see cref="KeyExitsDrivers"/> off: the key and the touch key are the gun's only (the tab still works, its tooltip
+    /// then names no key).</item>
+    /// <item>No accident from a click on the tank: the right-click on the hull and the EXIT cursor stay Zod's (only what ZObject.CanEjectCrew
+    /// offers: APCs, guns, a landed shuttle), so ordering a tank to move or fight cannot let its driver out. And the tab appears only
+    /// <see cref="DriverTabShowAfterSec"/> after the click that selected the tank (longer than the 0.35 s double-click window of
+    /// PlayerInput.CollectClick): a double-click, or a quick second click, on a tank that stands where the tab appears lands on the tank,
+    /// not on the tab (fix round 1). A tab that already shows stays (a click on it is a click on a button the player sees).</item>
+    /// <item>Fix round 2: nor after EXIT CREW. With a gun and a tank selected, the gun's crew leaves, the gun turns neutral and drops out of
+    /// the selection (PlayerInput), EXIT CREW hides and EXIT DRIVER would show at once in its place (its rect lies inside EXIT CREW's): the
+    /// second click of a double-click on EXIT CREW, or a second press of its key, let the tank's driver out too. Now the tab also waits
+    /// <see cref="DriverTabShowAfterSec"/> after the last frame EXIT CREW showed or was used (<see cref="CrewTabRecent"/>), and the key, the
+    /// touch key and the gamepad (ExitSelected) let no driver out in that time either.</item>
+    /// </list>
+    /// The tab's state is asked from the rules at most every 0.2 s of real time (and at once when the selection changes): a read only.
+    /// </summary>
     public partial class OpenZHud
     {
         /// <summary>The EXIT DRIVER tab in unit-panel units (the EXIT CREW tab: 330, -38, 132 x 32).</summary>
@@ -39,8 +39,8 @@ namespace OpenZ
         public const float DriverTabShowAfterSec = 0.4f;
         /// <summary>The EXIT CREW key also lets drivers out when no gun / carrier is selected (off: the key is the gun's only).</summary>
         public static bool KeyExitsDrivers = true;
-                                                                                                                                                 
-                                                                                                                           
+        /// <summary>Proof: frames the tab stayed hidden because the selection, or EXIT CREW shown or used, was newer than DriverTabShowAfterSec;
+        /// EXIT CREW key presses (and touch / gamepad) that let no driver out for the same reason (fix round 2).</summary>
         public static int DriverTabHeldBack, DriverKeyHeldBack;
 
         HudButton driverBtn; float driverTabAt = -10f, crewTabAt = -10f; int driverTabHash;
@@ -71,10 +71,8 @@ namespace OpenZ
             driverBtn.Rt.gameObject.SetActive(false);
         }
 
-                                                                                                                                              
-                                                                                                                                                   
-                                                                                                                                                   
-        public bool DriverTabOf(ZObject o) => o != null && ZWorld.VehicleExitDeviation && W != null && !W.GameOver && !o.Destroyed && o.KillAt < 0 && o.IsDriverExitVehicle && o.Drivers.Count > 0
+        /// <summary>One of the player's own crewed tanks or mechs, alive (the tab is offered for it; CanExitDriver says whether now).</summary>
+        public bool DriverTabOf(ZObject o) => o != null && ZWorld.VehicleExitDeviation && W != null && !W.GameOver && !o.Destroyed && o.KillAt < 0 && o.SupportsDriverExit && o.Drivers.Count > 0
                                               && (o.Owner == Player || OzUeHooks.BothTeams(o.Owner));
 
         /// <summary>The driver of every selected tank / mech that may let him out now climbs out. True: at least one did.</summary>
@@ -101,33 +99,31 @@ namespace OpenZ
             float now = Time.unscaledTime;
             if (h == driverTabHash && now - driverTabAt < DriverTabRefreshSec) return;
             driverTabHash = h; driverTabAt = now;
-            int tanks = 0, live = 0, cranes = 0; string why = null;
+            int tanks = 0, live = 0; string why = null;
             foreach (var o in sel)
             {
                 if (!DriverTabOf(o)) continue;
-                tanks++; if (o.IsCraneExit) cranes++;                                                       // cure 4: the cab-door wording when only cranes are offered
+                tanks++;
                 if (o.CanExitDriver(out var w)) live++; else if (why == null) why = w;
             }
             bool on = live > 0;
             if (driverBtn.Interactable != on) { driverBtn.Interactable = on; driverBtn.Refresh(); }
-            driverBtn.Tooltip = DriverTip(on, on && live < tanks, why, tanks > 0 && cranes == tanks, cranes > 0);
+            driverBtn.Tooltip = DriverTip(on, on && live < tanks, why);
         }
 
         /// <summary>The tooltip (title|text|keycap): live, with the key only while the key lets drivers out; greyed, with CanExitDriver's
-        /// reason in plain words. cab (1.6 cure 4): every offered vehicle is a crane: its driver climbs out of the cab door (no hatch).</summary>
-        static string DriverTip(bool live, bool someStay, string why, bool cab = false, bool anyCrane = false)
+        /// reason in plain words.</summary>
+        static string DriverTip(bool live, bool someStay, string why)
         {
             if (live)
             {
                 string key = KeyExitsDrivers ? OzBindings.Cap(OzAction.ExitCrew) : null;
-                return (key != null ? key + " · " : "") + (cab ? "EXIT DRIVER|The driver climbs out of the cab and the crane stands empty. For 30 seconds no robot climbs in by itself: right-click a robot onto it to put in a new driver."
-                                                               : "EXIT DRIVER|The driver jumps out of the hatch. For 30 seconds no robot climbs in by itself: right-click a robot onto it to put in a new driver.")
-                       + (someStay ? (anyCrane ? " A selected vehicle that cannot let its driver out now keeps him." : " A selected tank that cannot let its driver out now keeps him.") : "") + "|" + (key ?? "");
+                return (key != null ? key + " · " : "") + "EXIT DRIVER|The driver gets out. For 30 seconds no robot climbs in by itself: right-click a robot onto it to put in a new driver."
+                       + (someStay ? " A selected tank that cannot let its driver out now keeps him." : "") + "|" + (key ?? "");
             }
             switch (why)
             {
-                case ZWorld.DriverWhyCraneWork: return "EXIT DRIVER|Not while the crane is at work: wait until the repair is done.|";   // cure 4
-                case ZWorld.DriverWhyRoom: return cab ? "EXIT DRIVER|No free ground beside the crane: drive it to open ground first.|" : "EXIT DRIVER|No free ground beside the hatch: drive it to open ground first.|";
+                case ZWorld.DriverWhyRoom: return "EXIT DRIVER|No free ground beside the vehicle: drive it to open ground first.|";
                 case ZWorld.DriverWhyBridge: return "EXIT DRIVER|Not on a bridge: drive it off the bridge first.|";
                 case ZWorld.DriverWhyFactory: return "EXIT DRIVER|Not while it drives out of a factory or a repair bay.|";
                 default: return "EXIT DRIVER|The driver cannot get out now.|";

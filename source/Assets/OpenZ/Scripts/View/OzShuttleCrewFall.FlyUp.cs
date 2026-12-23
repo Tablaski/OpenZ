@@ -3,32 +3,32 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                            
-                            
-                                                                                                                                              
-                                                                                                                              
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                
-                                                                                                              
-                                                                                                                                      
-                                                                                                                  
-               
-                                                                                                                                         
-                  
+    /// <summary>
+    /// The shot-down shuttle's crew bodies are blown UP first, then tumble down and land with their thuds (rule DV118, view only). Every
+    /// body thrown by <see cref="Throw"/> (the walkers on the ramp, the ones waiting on the benches, the seated, the doorway's lost exiters,
+    /// the rest of the lost on the bay seats: BoardingView.ShuttleCrewLost) gets its own kick from <see cref="OzCrewFlyPlan"/> (up 6-11 m/s,
+    /// out 3-7 m/s along its throw's flat way, a tumble of 2.5-6 rad/s, seeded by its throw), in the air and on the ground:
+    /// <list type="bullet">
+    /// <item>a ragdoll: every bone gets the kick as one tumbling body (the kick + the spin about the body's middle), on top of the ship's own
+    /// velocity; the chest's own hit (RobotRagdoll.Launch, <see cref="ChestHitN"/>) is counted in the out kick. For its first
+    /// <see cref="FlyPassSec"/> s it passes through the breaking hull's pieces round it (blown out through the hull, not stopped under a roof
+    /// panel), then it meets them again (a piece it is still inside is held apart until they part, as at the start). The rocks / statics rule
+    /// (items 331 + 332, K331b / K331d) is asked again with the new throw's reach when its first ask found no rock near;</item>
+    /// <item>the scripted fall (the ragdoll budget used up): the same kick and tumble rate on its arc;</item>
+    /// <item>heard: a body that got no whoosh at its launch (on the ground the old shove was too soft for one) gets the thrown body's
+    /// whoosh now; the landing thuds stay K256k's (OzShuttleCrewFall.Settle.cs), the flail RagdollFlail's.</item>
+    /// </list>
+    /// After every break, once its bodies have landed (at most 9 s), one console line sums the kicks and what the bodies did (measured).
+    /// </summary>
     public sealed partial class OzShuttleCrewFall
     {
         /// <summary>RobotRagdoll.Launch's chest hit (N s per unit of strength; the whole body gets this / its mass along the push).</summary>
         public const float ChestHitN = 55f;
-                                                                                                                                                           
+        /// <summary>A body passes through the hull's pieces this long after its kick (s); only pieces within <see cref="FlyPassNearM"/> m of it.</summary>
         public static float FlyPassSec = 0.2f, FlyPassNearM = 3f;
 
-                                                                                                                                             
-                                                                                                                                     
+        /// <summary>Proof: bodies kicked (all, scripted), kicks with the up / out lowered, whooshes asked for kicked bodies, rock rule asked
+        /// again and taken, piece pairs passed through at the start (and still inside at the end of the pass: held apart).</summary>
         public static int FlyKicks, FlyScripted, FlyUpCapped, FlyOutCapped, FlyWhooshes, FlyRockArmed, FlyPassPairs, FlyPassHeld;
         /// <summary>One kicked body of the last break: its kick, its planned flight, its height at the throw.</summary>
         public struct FlyRow { public float up, outward, spin, flightSec, apexM, reachM, heightM; public bool ragdoll, upCapped, outCapped; }
@@ -61,7 +61,7 @@ namespace OpenZ
             foreach (var rb in rbs) if (rb && !rb.isKinematic) { mass += rb.mass; com += rb.worldCenterOfMass * rb.mass; }
             if (mass <= 0f) return false;
             com /= mass;
-            bool launchWhoosh = RobotRagdoll.LastSpeed >= OzBodySounds.WhooshFromMps;                                                                        
+            bool launchWhoosh = RobotRagdoll.LastSpeed >= OzBodySounds.WhooshFromMps;                         // RobotRagdoll.Launch asked its whoosh already
             var at = BodyPos; float h = at.y - GroundY(at); flyHipsY = at.y;
             var flat = new Vector3(shipVel.x, 0f, shipVel.z); float along = Vector3.Dot(flat, push);
             fly = OzCrewFlyPlan.Make(seed, h, along, (flat - push * along).magnitude, shipVel.y, ChestHitN * Mathf.Max(0f, strength) / mass);

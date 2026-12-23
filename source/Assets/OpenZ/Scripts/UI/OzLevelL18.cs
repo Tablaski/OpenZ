@@ -1,5 +1,5 @@
-                                                                                                                                            
-                                                                                                                                                  
+// OpenZ (GPL-3.0) - version 1.5, level 18 "Bridge Game" (kit level18_map): the level's card. The row joins OzLevelDef.All through the kit's
+// register_l18.py once the scene is built and in the build settings (as level 7 did): until then the level is in the project but not in the menu.
 namespace OpenZ
 {
     /// <summary>The fifth level's card (after the Car Park, by number). The facts and the card's small map are read from the level's own map

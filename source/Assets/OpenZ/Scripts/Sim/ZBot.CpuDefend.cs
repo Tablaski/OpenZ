@@ -3,83 +3,83 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                    
-                                                                                                                   
-                                                                           
-                            
-                                                                                                                                              
-                                                                                                                                     
-                                                                                                                                           
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                        
-                                                                                               
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                  
-                                                                   
-                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                           
-                                                                          
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                  
-                                                                                                                                           
-                                                                                           
-                                                                                                                                     
-                                                                                                                                       
-                                                                             
-                                                                                                                
-                                                                                                                                                
-                                                                                                                                      
-                                                                                                                                                                  
-                                                                                                                                          
-                                                                                                                         
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                         
-                                                                                                                                            
-                                                                                                                                          
-                      
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                         
-                                                                                   
-               
-                                                                                                                                         
-                                                                                                                                          
-                                                                                           
-                  
+    /// <summary>
+    /// OpenZ deviation DV136 "the computer defends its frontier" (version 1.2, items 14 and 14a). The engine's computer only ever attacks:
+    /// every order of its rounds (zbot.cpp:127-414) sends a unit at a foreign flag, an enemy unit or the enemy fort. With DV136, from
+    /// minute 8 of the game, one in four of those orders becomes a DEFEND order: the unit goes to a frontier flag of its own, takes a spot
+    /// of its own near it on the side that faces the enemy, holds there for two minutes, firing at what comes into its range, and is then
+    /// released with an order of the computer's own kind. Before minute 8 every order is the engine's, as before. Everything is behind ONE
+    /// switch, <see cref="ZWorld.CpuDefendDeviation"/> (View/ZGame.cs sets it at every start, off in 'Zod exact'; the static default is off,
+    /// and the counted checks, the parity report, its Deviations block and the computer's own checks hold it off unless they set it
+    /// themselves). With the switch off not one line below changes a state: the computer is tick for tick today's.
+    /// <para>THE RULE (every number is a constant of ZWorld below).</para>
+    /// <list type="bullet">
+    /// <item>WHICH ORDERS. Every order the computer's own order path gives (ZBot.Command, not a finisher: its rounds, DV56's idle groups, the
+    /// Electrobot's escort, the order a released guard gets) that would attack a unit, enter an enemy fort or take a foreign flag is
+    /// counted, from <see cref="ZWorld.CpuDefendStartSec"/> (8:00) on the game clock. The fort finish (DV60) and a strike group's releases
+    /// (DV107) are finishers: never counted, never turned. Grenade crates, empty vehicles and guns, repairs and crane jobs: never counted.</item>
+    /// <item>ONE IN FOUR. The counted orders are taken in blocks of <see cref="ZWorld.CpuDefendEvery"/> (4); in each block one order is the
+    /// defend one, its place in the block drawn from a hash of the game tick of the block's first order, the team and the block's number
+    /// (the game's own tick, never a random stream of the game: Zod's draws stay untouched, every peer and a replay draw the same). When
+    /// the drawn order cannot become a defend order (the unit cannot stand guard: an unarmed unit, the Electrobot, a shuttle, a strike
+    /// group member, a unit released from guard duty less than <see cref="ZWorld.CpuDefendRestSec"/> ago; or there is no frontier flag
+    /// with a free spot it reaches; or it is the order a guard gets as it is released), it stays the engine's order and the defend turn
+    /// passes to the next counted order that can take it (never more than one is owed).</item>
+    /// <item>THE FRONTIER. A flag of the computer's whose territory (its zone rectangle) touches, edge to edge, a territory another team
+    /// holds (a flag's or a fort's: neutral ground does not count). Its enemy direction: from the flag toward the nearest point of each
+    /// shared edge, the unit directions added (borders on opposite sides that cancel out: the nearest one). The flag a guard goes to:
+    /// the nearest such flag it reaches, each guard already there counting <see cref="ZWorld.CpuDefendCrowdPx"/> px more, at most
+    /// <see cref="ZWorld.CpuDefendPerFlag"/> guards a flag.</item>
+    /// <item>THE SPOT (<see cref="ZWorld.CpuDefendSpots"/>): a footprint for the unit's kind (a robot's tile, a vehicle's 2 x 2) from
+    /// <see cref="ZWorld.CpuDefendNearPx"/> to <see cref="ZWorld.CpuDefendFarPx"/> px from the flag, on the side that faces the enemy (within
+    /// about 75 degrees of the enemy direction), in a territory of the computer's own, on dry passable ground, in no building, exit lane or
+    /// keep-clear area, never on or beside any flag (<see cref="ZWorld.CpuDefendNearPx"/> px round it, and its 48 px box), on nothing that
+    /// stands there for good (rocks, huts, crates, guns, empty vehicles).
+    /// Spots near the best distance (<see cref="ZWorld.CpuDefendBestPx"/>) and straight toward the enemy go first; a spot beside cover (a
+    /// tile that blocks direct fire: a rock, a hut, a wall, a cliff) with a clear line to the border, and one in the flag's own territory,
+    /// are preferred; a small hash of the unit's id and the spot spreads the guards naturally. A spot is free when it is at least
+    /// <see cref="ZWorld.CpuDefendPitchPx"/> px from every other guard's spot of this computer and nobody stands on it, and the unit's own
+    /// path graph reaches it (the exact reachability of the pathing layer, ZReach).</item>
+    /// <item>THE WALK. Plain move points through the command layer (ZWorld.SendWaypoints, like every order of the computer), not the
+    /// attack-move of its other orders: a guard goes to its flag and does not chase off after what it meets on the way (it still fires
+    /// on the move where its kind does, as any unit on a move order).</item>
+    /// <item>FACING THE ENEMY. The order is two move points: <see cref="ZWorld.CpuDefendBackPx"/> px (a vehicle
+    /// <see cref="ZWorld.CpuDefendBackVehiclePx"/>) behind the spot (toward the flag), then the spot, so the last stretch of the walk points at
+    /// the enemy and the unit stands facing it (the view turns a body to where it last moved; turrets track their targets). Where the
+    /// stretch from the point behind is not straight open ground or somebody stands on it, the spot alone. A guard that still did not come onto its place walking
+    /// toward the enemy (its last 8 px of movement more than 60 degrees off the enemy direction) turns once the only way a body turns, by
+    /// walking: the same stretch straight back and forward again, or with no room behind it a 24 px step forward.</item>
+    /// <item>THE HOLD. Standing within <see cref="ZWorld.CpuDefendSettlePx"/> px of its spot it holds position at once (ZWorld.SendHold, the
+    /// game's HOLD POSITION: it fires at enemies in its range, no chase, no flag or vehicle taken by itself, no help call). Stopped short,
+    /// it is sent on to its spot <see cref="ZWorld.CpuDefendResends"/> times at most without coming nearer, then once to the free spot it
+    /// reaches nearest where it stands; then it holds where it stands when a guard may hold there (ZBot.DefendStandOk: near the flag, on
+    /// its enemy side, in its own territory, clear of every flag and of the other guards' spots), else it is released. A guard knocked more
+    /// than <see cref="ZWorld.CpuDefendDriftPx"/> px off its spot while it holds (a step aside from a shell) walks back,
+    /// <see cref="ZWorld.CpuDefendReturns"/> times at most. While it walks to its spot and holds, the computer's order rounds and the OpenZ
+    /// rules that order idle units about leave it alone (<see cref="ZObject.CpuDefendHeld"/>, asked where a strike group member's hold is
+    /// asked).</item>
+    /// <item>THE RELEASE: <see cref="ZWorld.CpuDefendHoldSec"/> (2 minutes) after it first stood on its spot; at once when its flag is lost;
+    /// at once, without an order of this rule, when another rule of the computer gives it an order of its own (a repair trip, a ride);
+    /// when it has not reached its spot <see cref="ZWorld.CpuDefendWalkSec"/> s after the order (it holds where it is when a guard may hold
+    /// there, else it is released). Released, it gets an order of the computer's own kind at once (the engine's matching for that unit, its
+    /// nearest target; the Easy limit on attackers is kept); with nothing to go for it stands idle as today; it is not sent to guard again
+    /// for <see cref="ZWorld.CpuDefendRestSec"/> s. A squad whose leader falls stays on guard under its next robot. Switched off, or the
+    /// computer stopped: every guard is released at once, without an order.</item>
+    /// </list>
+    /// Normal and Easy alike (the owner's 8 and 2 minutes are game time; Easy's slower clock does not stretch them). Deterministic: game
+    /// time and tick, the object and zone lists' order, whole-number positions; no random draw, no frame time, no view state. The team is
+    /// the computer's own (no colour is named): every other non-neutral team is the enemy.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV136: the one switch. View/ZGame.cs sets it at every start (off in 'Zod exact'); off by default (headless).</summary>
         public static bool CpuDefendDeviation = false;
 
-                                                                                                                                       
+        /// <summary>No defend order before this game time.</summary>
         public const double CpuDefendStartSec = 480.0;
-                                                                                                                   
+        /// <summary>One in this many counted orders becomes a defend order.</summary>
         public const int CpuDefendEvery = 4;
-                                                                                                                                            
+        /// <summary>A guard holds this long after it first stood on its spot.</summary>
         public const double CpuDefendHoldSec = 120.0;
         /// <summary>A guard that has not reached its spot this long after the order holds where it is (near the flag) or is released.</summary>
         public const double CpuDefendWalkSec = 90.0;
@@ -97,8 +97,8 @@ namespace OpenZ.Sim
         /// <summary>A unit released from guard duty goes back to the normal orders: it is not sent to guard again for this long.</summary>
         public const double CpuDefendRestSec = 120.0;
 
-                                                                                                                                          
-                                                                                                                                               
+        /// <summary>Checks and reports only (never the game): the switch off until the result is disposed, then as it was. A Play session
+        /// leaves the switch on in the editor; the parity report, the Deviations block and the computer's own checks take this hold.</summary>
         public static IDisposable CpuDefendOff() => new CpuDefendOffHold();
         sealed class CpuDefendOffHold : IDisposable
         {
@@ -149,7 +149,7 @@ namespace OpenZ.Sim
                 foreach (int j in CpuDefendNeighbours(i))
                 {
                     var o = Zones[j];
-                    if (o.Owner == team || o.Owner == Team.Neutral) continue;
+                    if (AreAllied(team, o.Owner) || o.Owner == Team.Neutral) continue;
                     int x0 = Math.Max(z.X, o.X), x1 = Math.Min(z.X + z.W, o.X + o.W), y0 = Math.Max(z.Y, o.Y), y1 = Math.Min(z.Y + z.H, o.Y + o.H);
                     int px = Math.Max(x0, Math.Min(x1, f.CenterX)), py = Math.Max(y0, Math.Min(y1, f.CenterY));   // the shared edge's point nearest the flag
                     long ddx = px - f.CenterX, ddy = py - f.CenterY, d2 = ddx * ddx + ddy * ddy;
@@ -248,8 +248,8 @@ namespace OpenZ.Sim
     {
         /// <summary>DV136: this squad leader or vehicle stands guard (on its way to its spot or holding it). Written by the computer's defend code only.</summary>
         internal bool cpuDefendGuard;
-                                                                                                                                              
-                                                                                                                            
+        /// <summary>DV136: a guard of the computer's frontier: the computer's order rounds and the rules for idle units leave it alone (asked
+        /// where <see cref="StrikeHeld"/> is asked). Always false with the switch off and after the game is over.</summary>
         public bool CpuDefendHeld => cpuDefendGuard && ZWorld.CpuDefendDeviation && World != null && !World.GameOver;
     }
 
@@ -270,10 +270,10 @@ namespace OpenZ.Sim
         }
         public struct DefendEvent { public double time; public DefendEventKind kind; public int unitId, flagId, x, y, n; public string note; }
 
-                                                                                                                                                                                                    
+        /// <summary>One guard as it is now (checks, proofs, a view): the unit, its flag, its spot, the enemy direction, when it was sent, when it first stood (-1: not yet), holding now.</summary>
         public struct DefendGuardView { public int unitId, flagId, spotX, spotY; public double dirX, dirY, ordered, arrived; public bool holding; }
 
-                                                                                                     
+        /// <summary>DV136: what happened, in order (checks, proofs). At most 4000 entries.</summary>
         public readonly List<DefendEvent> DefendEvents = new List<DefendEvent>();
         /// <summary>DV136 statistics: orders counted for the one-in-four rule (from 8:00), defend orders given, defend turns that found no spot,
         /// guards released, guards lost, the game time of the first defend order (-1: none yet).</summary>
@@ -395,11 +395,11 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                        
-                                                                                                                                   
-                                                                                                      
+        /// <summary>The walk to a spot: <see cref="DfBack"/> px behind it (toward the flag), then the spot, so the last stretch points at the
+        /// enemy; the spot alone where the stretch from the point behind to the spot is not open ground (<see cref="DfStraight"/>) or somebody
+        /// stands on it (<see cref="DfLineFree"/>). Plain move points (no attack-move: an attack-move's
+        /// chase took guards hundreds of px off their way into the enemy's posts) through the command layer, as every order of the
+        /// computer. False = refused, or every point dropped by the command layer's checks.</summary>
         bool DefendRoute(DfGuard g, int sx, int sy)
         {
             var o = g.o; bool robot = o.Kind == ZKind.Robot;
@@ -443,7 +443,7 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                                                                                    
+        /// <summary>The length of the last stretch toward the enemy: a robot <see cref="ZWorld.CpuDefendBackPx"/>, a vehicle <see cref="ZWorld.CpuDefendBackVehiclePx"/>.</summary>
         static int DfBack(ZObject o) => o.Kind == ZKind.Vehicle ? ZWorld.CpuDefendBackVehiclePx : ZWorld.CpuDefendBackPx;
 
         /// <summary>A spot nobody else guards (CpuDefendPitchPx from every other guard's spot) and nobody stands on.</summary>
@@ -523,10 +523,10 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                                   
-                                                                                                                                                                                                                                                              
-                                                                                                                                                 
-                                                                    
+        /// <summary>A guard on its way (or walking back) stands without an order. On its spot (<see cref="ZWorld.CpuDefendSettlePx"/>) it settles,
+        /// also while it fires at an enemy in its range. Short of it and firing, it fires on (it goes on when that fight is over); else it is sent on (<see cref="ZWorld.CpuDefendResends"/> times at most without coming nearer), then once to the free spot
+        /// nearest where it stands; then it settles where it stands when that is a place a guard may take (<see cref="DefendStandOk"/>), else it
+        /// is released. True = it was released (removed).</summary>
         bool DefendStopped(DfGuard g)
         {
             var o = g.o;
@@ -572,9 +572,9 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                       
-                                                                                                                                                    
-                                                    
+        /// <summary>A place a guard may hold although it is not its spot: <see cref="ZWorld.CpuDefendNearPx"/> - 16 to
+        /// <see cref="ZWorld.CpuDefendFarPx"/> + 24 px from its flag, on the enemy side of it, in a territory of ours, 40 px from every flag, 32 px
+        /// from every other guard's spot.</summary>
         bool DefendStandOk(DfGuard g, int x, int y)
         {
             var flag = W.Get(g.flagId);
@@ -596,17 +596,17 @@ namespace OpenZ.Sim
             return l2 > 0 && g.lx * g.dx + g.ly * g.dy >= 0.5 * Math.Sqrt(l2);
         }
 
-                                                                                                                                                
-                                                                                                                                                      
+        /// <summary>On the place it holds: when it did not come there walking toward the enemy (<see cref="DefendFaces"/>) and is not firing at
+        /// an enemy, it first turns to the enemy the only way a body turns, by walking (once, <see cref="DefendFaceStep"/>); then it holds.</summary>
         void DefendSettle(DfGuard g)
         {
             if (!g.faced && g.o.AttackObject == null && !DefendFaces(g)) { g.faced = true; if (DefendFaceStep(g)) return; }   // (firing, it faces its target already)
             DefendHold(g);
         }
 
-                                                                                                                                                         
-                                                                                                                                       
-                                                                                         
+        /// <summary>The turn to the enemy: from where it stands its last stretch's length (<see cref="DfBack"/>, or three quarters of it) straight back,
+        /// then forward to where it stood; with no room behind it, one step of 24 px forward when a guard may stand there. Its spot is
+        /// where that walk ends. False = no such walk (it holds as it stands).</summary>
         bool DefendFaceStep(DfGuard g)
         {
             var o = g.o; bool robot = o.Kind == ZKind.Robot;
@@ -669,8 +669,8 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                                 
-                                                                                                                                                    
+        /// <summary>The guard is free: no hold of ours on it; with <paramref name="orders"/> it gets an order of the computer's own kind at once
+        /// (the engine's matching for this one unit, its nearest target; never turned into a defend order again; the Easy limit is kept).</summary>
         void DefendRelease(DfGuard g, string why, bool orders)
         {
             var o = g.o;

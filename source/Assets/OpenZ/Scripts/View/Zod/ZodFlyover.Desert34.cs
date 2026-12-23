@@ -72,8 +72,8 @@ namespace OpenZ
 
     public sealed partial class ZodFlyover
     {
-                                                                                 
-                                                                   
+
+
         Light islandFill;
         void IslandGlint(CineShot shot, float u)
         {

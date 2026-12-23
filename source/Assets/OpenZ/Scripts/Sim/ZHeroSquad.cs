@@ -3,37 +3,37 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                              
-                                                                                                                            
-                                                                           
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                
-                                                                                                                                   
-                                                                                                                              
-                                                                        
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                          
-                                                                                                                     
-                                                                                                                            
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                                 
-                                  
-                                 
-                  
+    /// <summary>
+    /// OpenZ deviation DV108 "hero squads": a custom squad kind that a level's data can place (Zod has none). The first kind is
+    /// ALAN &amp; BRAD: exactly two robots of the grunt type, the bigger one (Brad) the squad leader, so he walks in front and the
+    /// smaller one (Alan) in the V slot behind him (DV24 gives the only minion of a two-robot squad the slot one row behind).
+    /// Every rule of a normal grunt squad holds for them (they ARE grunts: every "grunt" rule of the code applies), except:
+    ///  * hit points: <see cref="ZHeroKind.HealthMul"/> x a grunt's (3 x);
+    ///  * the strong shot: a bullet that hits removes <see cref="ZHeroKind.DamageMul"/> x what a grunt's bullet removes from that
+    ///    target (the game's strong-grunt rifle of the crane and hatch drivers, ZWorld.CrewRifleMul = 3, 33 HP on a hull; on a
+    ///    robot 3 x the rifle-pair value of DV78), the hit roll, range, snipe rule and grenades stay a grunt's;
+    ///  * a lower fire rate: the pause between two shots is <see cref="ZHeroKind.CycleMul"/> x a grunt's, chosen by counted fights
+    ///    (Editor/OzV11HeroSquadCount.cs) so that the squad of two is worth about two grunt squads and never more than three;
+    ///  * their name and pictures (view only: View/OzHeroSquadView.cs).
+    /// Vehicles, guns and troop carriers: they board exactly as grunts do (by order and by themselves, the same rules, the same crew
+    /// lists: inside they ARE a grunt crew, the vehicle fires as with grunts aboard). Who of the squad sits in which place of a crew list
+    /// (Drivers, Passengers, a repair station's stored crew) is carried beside the list (<see cref="ZHeroSeat"/>), so whoever gets out
+    /// (EXIT of a troop carrier or a gun, a sniped troop carrier's passengers, Zod's whole-crew EXIT) comes out as Alan or Brad again,
+    /// with the hit points the list kept, 3 x a grunt's maximum, the strong shot and the slower trigger; when both get out together
+    /// Brad leads. A vehicle destroyed or a driver sniped with them inside: they are lost, as grunts are.
+    /// Losing them is a normal loss of a squad: no rule of the match looks at them (no defeat, no event of its own).
+    /// Placement: an EXTRA squad. The level data's own list "heroes" (beside "objects"; Zod's maps have none) holds entries
+    /// {"kind": "robot:grunt", "owner", "x", "y", "squad": "&lt;kind id&gt;", "at": [x0, y0, x1, y1, ...] start tiles per member,
+    /// leader first, "start": "lounger", "camp": [x, y]}; while <see cref="ZWorld.HeroSquadDeviation"/> is on each entry is created
+    /// as that hero squad ON TOP of the map's own units (nothing of the map is replaced or moved), right after the level's own
+    /// objects (every object of the map keeps its id). Switch off ('Zod exact', every headless world by default): the list is not
+    /// read at all. "start" (the two begin the level lying in the sun-lounger antic) and "camp" (a burning campfire beside them)
+    /// are read by the view only.
+    /// No random draw, no clock.
+    /// </summary>
     public sealed class ZHeroKind
     {
-                                                                         
+        /// <summary>The id the level data names ("squad": id).</summary>
         public string Id;
         /// <summary>The name the unit panel shows.</summary>
         public string Name;
@@ -48,7 +48,7 @@ namespace OpenZ.Sim
 
     public static class ZHeroSquads
     {
-                                                                                            
+        /// <summary>The ALAN &amp; BRAD squad (level data: "squad": "alan_brad").</summary>
         public const string AlanBrad = "alan_brad";
 
         /// <summary>The kinds a level's data can place (id -> kind).</summary>
@@ -69,12 +69,12 @@ namespace OpenZ.Sim
     {
         /// <summary>DV108: the hero squad kind this robot belongs to (null = a normal robot).</summary>
         public ZHeroKind Hero { get; internal set; }
-                                                                                                                                     
+        /// <summary>DV108: index of this robot in <see cref="ZHeroKind.Members"/> (0 = the leader of the kind), -1 = none.</summary>
         public int HeroMember { get; internal set; } = -1;
         /// <summary>DV108: the level data entry the squad was placed from (null when made by code).</summary>
         public ZMapData.Obj HeroFrom { get; internal set; }
         public bool IsHero => Hero != null;
-                                                                                    
+        /// <summary>DV108: "brad", "alan", ... (null for a normal robot).</summary>
         public string HeroMemberName => Hero != null && HeroMember >= 0 && HeroMember < Hero.Members.Length ? Hero.Members[HeroMember] : null;
 
         /// <summary>DV108: the HP a hit of this robot removes, from what a robot of its base type would remove (the strong shot).</summary>
@@ -83,19 +83,19 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-                                                                                                                                     
-                                                                                                    
+        /// <summary>DV108 switch: the level data's "heroes" entries are placed as extra hero squads. The game sets it at every start
+        /// (off in 'Zod exact'); off by default so every headless world is the map alone.</summary>
         public static bool HeroSquadDeviation = false;
-                                                                                                                                                  
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                 
+        /// <summary>
+        /// ALAN &amp; BRAD are the red side's heroes. On: the level data's "heroes" entries are not placed (no squad, so no start camp). The game
+        /// sets it at every start: on only when the human commands BLUE (PLAY AS BLUE, View/ZGame.cs). Off by default: every headless world,
+        /// a red start, a bot match and the parity runs are as before.</summary>
         public static bool HeroSquadsOffAsBlue = false;
         /// <summary>DV108 statistics (checks): hero squads created in this world.</summary>
         public int HeroSquadsMade { get; private set; }
 
-                                                                                                                                       
-                                                                                                                                           
+        /// <summary>ZWorld.Create hook, right after the level's own objects (the shuttle is the last of them): every "heroes" entry of
+        /// the level data becomes an extra hero squad of its owner. Nothing of the map is replaced. Switch off: nothing happens.</summary>
         void AddHeroSquads()
         {
             if (!HeroSquadDeviation || HeroSquadsOffAsBlue || Map == null || Map.heroes == null) return;   // DV108 part 2: none in a PLAY AS BLUE start (row 80)
@@ -107,8 +107,8 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                          
-                                                                                                                                         
+        /// <summary>Creates a hero squad of kind <paramref name="kindId"/> for <paramref name="owner"/>: member i at tile
+        /// (tiles[2i], tiles[2i+1]) (the last pair given for the rest), leader first. Returns the leader (null: unknown kind).</summary>
         public ZObject CreateHeroSquad(string kindId, Team owner, int[] tiles, ZMapData.Obj from = null, int healthPercent = 100)
         {
             var k = ZHeroSquads.Get(kindId);
@@ -276,7 +276,7 @@ namespace OpenZ.Sim
             HeroRepairPassengerSeats = unit == null || unit.HeroPassengerSeats == null ? null : ZHeroSeat.Fit(unit.HeroPassengerSeats, unit.Passengers.Count);
         }
 
-                                                                                                                                    
+        /// <summary>BuildingRepairUnit hook (on the station, after the fresh vehicle got its crew back): and their seats.</summary>
         internal void HeroSeatsRestore(ZObject u)
         {
             if (u != null && HeroRepairDriverSeats != null && RepairDrivers.Count > 0) u.HeroDriverSeats = ZHeroSeat.Fit(HeroRepairDriverSeats, u.Drivers.Count);

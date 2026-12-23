@@ -100,7 +100,7 @@ namespace OpenZ
 
         public const string DataFolder = "OpenZ/Scripts/Editor/EpicFlybys";
 
-                                                                                                                          
+        /// <summary>The scenario file for a name ("scenario_a_sunrise", with or without .json, or a full path).</summary>
         public static string ScenarioFile(string name)
         {
             if (string.IsNullOrEmpty(name)) return "";

@@ -3,18 +3,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                          
-                  
+    /// <summary>
+    /// K256g2 (view only): the level's DRAWN water surface as a height grid, for the shuttle's landing mark (View/OzShuttleShadow.cs,
+    /// OpenZ/ShuttleMarkDecal). Built once per level from the WAT_ meshes the scene draws (the way the fishing spots' grid is laid:
+    /// the highest water triangle over the middle of each <see cref="Cell"/> cell), so every pool, ravine stream and the water under a
+    /// bridge has its own height, also where the map's tiles are land (the deep channels of the Jungle, the wide river of the Desert).
+    /// The same numbers go to a small float texture (<see cref="Texture"/>, point sampled: one texel a cell, -10000 = no drawn water).
+    /// No readable water mesh: the grid is empty (the mark then lies on what the scene depth shows, as before over land).
+    /// </summary>
     public static class OzWaterSurface
     {
         public const float Cell = 0.5f, None = -10000f;
-                                                                                                                      
+        /// <summary>Proof: cells with drawn water, the grid's size, water meshes read / unreadable, builds.</summary>
         public static int WaterCells, Width, Height, Meshes, Unreadable, Builds;
         static float x0, z0; static float[] h; static Texture2D tex; static int builtFor = int.MinValue;
 

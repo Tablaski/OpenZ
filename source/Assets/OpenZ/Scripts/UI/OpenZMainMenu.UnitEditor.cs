@@ -3,15 +3,15 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                       
-                  
+
+    /// <summary>
+    /// UNIT EDITOR item, right after PLAY (the one line in BuildMain, hint "PLAYGROUND · ALL UNITS · STATS", Q10), and its own loading
+    /// screen in the menu's style (guide 9.16, as for a level: the eyebrow "PREPARING THE PLAYGROUND", the name, the line, the bar and
+    /// its sounds). The playground is not a level card (it is not in OzLevelDef.All), so this partial builds its own loading root and
+    /// hands it to the menu's TickLoading (view / loadOp / loadStartAt / loadShown and the loading fields): the bar, the percentage,
+    /// the stage sounds and the scene activation stay the menu's. TickLoading writes the level words (TERRAIN / FORCES / COMMANDERS,
+    /// the group-key tips) into two hidden labels; LateUpdate shows the playground's own words. oz_botmatch is cleared as DEPLOY does.
+    /// </summary>
     public partial class OpenZMainMenu
     {
         static readonly string[] UeStages = { "LOADING THE PLAYGROUND", "LOADING THE UNITS", "LOADING THE STATS" };
@@ -102,8 +102,8 @@ namespace OpenZ
             ueErrorUntil = OzMotion.Now + 6f;
         }
 
-                                                                                                            
-                                                                                                                                                       
+        // ------------------------------------------------------------------ Play proof (View/OzUeProof.cs)
+        /// <summary>The UNIT EDITOR item: its centre on the screen, its index and PLAY's, and its hit rect's bottom (canvas u from the top).</summary>
         public bool ProofUnitEditorItem(out Vector2 screen, out int index, out int playIndex, out float bottom)
         {
             screen = default; index = items.FindIndex(i => i.label == "UNIT EDITOR"); playIndex = items.FindIndex(i => i.label == "PLAY"); bottom = -1f;

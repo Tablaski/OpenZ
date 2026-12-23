@@ -3,30 +3,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                            
-                                                                                                                           
-                                                                                                 
-                            
-                                                                                                                  
-                                                                                                                           
-                                                                                                                          
-                                          
-                                                                                                      
-                                                                                                                  
-                                                                                                                       
-                                                                                                                  
-                                                                                                                           
-                                                                                                                 
-                                                                                                                        
-                                                                                                                          
-                                                                                                              
-                                                                                                          
-                                                                                                           
-               
-                                                                                                                        
-                        
-                  
+
+
+
+    /// <summary>
+    /// View-only hull yaw for vehicles; the Zod sim, its positions and its Dx/Dy stay untouched.
+    /// <list type="bullet">
+    /// <item>The hull follows the PATH, never the raw per-tick velocity: the heading is the direction to a carrot
+    /// <see cref="LookaheadPx"/> ahead along the sim's own remaining path (current target + A* points), low-pass filtered.
+    /// Zod's 8-direction staircase legs, attack re-aims, the pathing layer's sidesteps / re-centres / pushes and one-tick
+    /// velocity flips average out.</item>
+    /// <item>Dead zone <see cref="DeadZone"/>: a heading change below it never turns the hull.</item>
+    /// <item>Hysteresis: a new heading must persist <see cref="HoldMin"/> s before the hull commits to it.</item>
+    /// <item>Commit window <see cref="Commit"/> s: once committed the hull keeps that manoeuvre, unless a new order, a
+    /// release from a block (re-route) or a destroyed target opens it at once, or the smoothed path really turned
+    /// (&gt;= <see cref="CornerBreak"/> deg for HoldMin s: a real corner; the tank never drives sideways round it).</item>
+    /// <item>Rate-limited, eased turn (SmoothDampAngle: ease in and out, capped at the unit's hull rate).</item>
+    /// <item>Short moves (Zod missile dodges, pathing step-asides / back-offs, &lt; <see cref="ShortMovePx"/> of path):
+    /// a move more than <see cref="ReverseOn"/> deg behind the hull backs up instead of turning round, and the hull turns
+    /// at most <see cref="ShortTurnMax"/> deg toward a short move (no left/right flicking under fire).</item>
+    /// <item>Standing: the hull never moves while the turret tracks; only a target outside the turret arc
+    /// (<see cref="TurretArcFor"/>; every current OpenZ turret turns 360) turns the hull toward it.</item>
+    /// </list>
+    /// this exact file.
+    /// </summary>
     public sealed class HullSteer
     {
         // ------------------------------------------------------------------ tuning (static: one set for every vehicle)
@@ -65,6 +65,7 @@ namespace OpenZ
         float hull, goal, cand, candT, commitT = 99f, rate, forceT = 99f;
         float hx, hy; bool hInit;                                                   // filtered path direction (px space, y down)
         bool reverse, engagedTurn;
+        float behaviorDead, behaviorHold, behaviorCommit;
         int wpSig; bool wpInit, wasHeld; ZObject lastTarget;
         int duelSeq; bool duelInit;                                                 // vehicle_combat_v1: the sim's duel manoeuvre (DV9)
 
@@ -87,9 +88,32 @@ namespace OpenZ
         public float Step(ZObject o, bool moving, float aimYaw, float maxRate, bool jeep, float dt)
         {
             if (dt <= 0f) return hull;
+            var behavior = o.Behavior;
+            behaviorDead = behavior != null ? (float)behavior[OpenZ.Sim.ZBehaviorKey.DeadZone] : DeadZone;
+            behaviorHold = behavior != null ? (float)behavior[OpenZ.Sim.ZBehaviorKey.HeadingHold] : HoldMin;
+            behaviorCommit = behavior != null ? (float)behavior[OpenZ.Sim.ZBehaviorKey.HeadingCommit] : Commit;
+            if (o.BehaviorSteersHull)
+            {
+                if (o.BehaviorHeadingSet) hull = (float)(o.BehaviorHeading * Mathf.Rad2Deg) + 90f;
+                reverse = ZBehaviorSchema.IsTank(o.Type) && ZObject.NearestHullReverse((hull - 90f) * Mathf.Deg2Rad, Mathf.Atan2(o.Dy, o.Dx));
+                goal = cand = hull; rate = 0f;
+                return hull;
+            }
+            bool combatMove = behavior != null && o.Kind == ZKind.Vehicle && o.Waypoints.Count > 0 && o.Waypoints[0].combatMove;
+            bool forwardOrder = DrivesForwardOnOrder(o);
+            if (behavior != null && behavior.On(OpenZ.Sim.ZBehaviorKey.DirectView) && moving)
+            {
+                // Direct position following must not bypass the user's hull rotation limit.
+                float target = Mathf.Atan2(o.Dx, -o.Dy) * Mathf.Rad2Deg;
+                reverse = !forwardOrder && (combatMove || ZBehaviorSchema.IsTank(o.Type)) && Mathf.Abs(Mathf.DeltaAngle(hull, target)) > 90f;
+                if (reverse) target = Mathf.Repeat(target + 180f, 360f);
+                float cap = (float)behavior[OpenZ.Sim.ZBehaviorKey.TurnRate];
+                hull = cap == 0 ? target : Mathf.MoveTowardsAngle(hull, target, cap * dt);
+                goal = cand = hull; rate = 0f; return hull;
+            }
             commitT += dt; forceT += dt;
             if (Observe(o)) { forceT = 0f; }
-            bool forced = forceT < ForceWindow;
+            bool forced = forceT < ForceWindow || behavior != null && o.BehaviorDodging && behavior.On(OpenZ.Sim.ZBehaviorKey.ImmediateTurn);
 
             if (moving && PathHeading(o, LookaheadPx, out float px, out float py, out float remain))
             {
@@ -102,14 +126,16 @@ namespace OpenZ
                 // follows fully although its steering point is only 3 m ahead; a manoeuvre behind the hull (the reverse, or an arc
                 // right after it) backs up instead of turning round; the reverse keeps the hull on the target (short-move clamp)
                 var duelKind = o.DuelKind;
-                bool shortMove = duelKind == ZDuelKind.None ? remain < ShortMovePx || IsMinorMove(o) : duelKind == ZDuelKind.Reverse;
+                bool shortMove = !forwardOrder && !combatMove && (duelKind == ZDuelKind.None ? remain < ShortMovePx || IsMinorMove(o) : duelKind == ZDuelKind.Reverse);
                 float off = Mathf.Abs(Mathf.DeltaAngle(hull, want));
-                reverse = (shortMove || duelKind != ZDuelKind.None) && (reverse ? off > ReverseOff : off > ReverseOn);
+                reverse = !forwardOrder && (behavior != null && (combatMove || ZBehaviorSchema.IsTank(o.Type)) ? off > 90f :
+                    (shortMove || duelKind != ZDuelKind.None) && (reverse ? off > ReverseOff : off > ReverseOn));
                 if (reverse) want = Mathf.Repeat(want + 180f, 360f);
                 if (shortMove)
                 {   // a short move turns the hull only a little toward it (forward or reverse axis, whichever is nearer)
                     float d0 = Mathf.DeltaAngle(goal, want);
-                    want = goal + Mathf.Clamp(d0, -ShortTurnMax, ShortTurnMax);
+                    float limit = behavior != null ? (float)behavior[OpenZ.Sim.ZBehaviorKey.ShortTurn] : ShortTurnMax;
+                    want = goal + Mathf.Clamp(d0, -limit, limit);
                 }
                 Consider(want, dt, forced, shortMove);
             }
@@ -135,8 +161,9 @@ namespace OpenZ
                 return hull;
             }
             float smooth = jeep ? TurnSmoothJeep : TurnSmooth;
+            if (behavior != null) maxRate = (float)behavior[OpenZ.Sim.ZBehaviorKey.TurnRate];
             if (o.PremiumDodgeNow) { smooth /= PremiumDodgeTurn; maxRate *= PremiumDodgeTurn; }       // 1.4 DV173: a tank / the mech with a non-grunt driver turns its hull quicker while it steps aside (view only)
-            hull = Mathf.SmoothDampAngle(hull, goal, ref rate, smooth, maxRate, dt);
+            hull = behavior != null && maxRate == 0 ? goal : Mathf.SmoothDampAngle(hull, goal, ref rate, smooth, maxRate, dt);
             if (Mathf.Abs(Mathf.DeltaAngle(hull, goal)) < 0.05f && Mathf.Abs(rate) < 0.5f) { hull = goal; rate = 0f; }
             hull = Mathf.Repeat(hull + 180f, 360f) - 180f;
             return hull;
@@ -145,11 +172,11 @@ namespace OpenZ
         void Consider(float want, float dt, bool forced, bool shortMove)
         {
             float d = Mathf.DeltaAngle(goal, want);
-            if (Mathf.Abs(d) <= DeadZone) { cand = goal; candT = 0f; return; }           // dead zone: keep the committed heading
-            if (Mathf.Abs(Mathf.DeltaAngle(cand, want)) > DeadZone) { cand = want; candT = 0f; }   // a different candidate: start over
+            if (Mathf.Abs(d) <= behaviorDead) { cand = goal; candT = 0f; return; }
+            if (Mathf.Abs(Mathf.DeltaAngle(cand, want)) > behaviorDead) { cand = want; candT = 0f; }
             else { cand = want; candT += dt; }                                           // same candidate (tracks slow drift)
-            bool corner = !shortMove && Mathf.Abs(d) >= CornerBreak && candT >= HoldMin;
-            bool ready = forced || (candT >= HoldMin && (commitT >= Commit || corner));
+            bool corner = !shortMove && Mathf.Abs(d) >= CornerBreak && candT >= behaviorHold;
+            bool ready = forced || (candT >= behaviorHold && (commitT >= behaviorCommit || corner));
             if (!ready) return;
             goal = cand; candT = 0f; commitT = 0f; Commits++; if (forced) ForcedCommits++;
         }
@@ -164,6 +191,7 @@ namespace OpenZ
             {
                 var w = o.Waypoints[0];
                 sig = (((int)w.mode + 3) * 73856093) ^ (w.refId * 19349663) ^ (w.x * 83492791) ^ (w.y * 2654435) | 1;
+                if (o.Behavior != null && w.combatMove) sig ^= 2;
                 if (wpInit && sig != wpSig && !IsMinorMove(o)) force = true;
             }
             wpSig = sig; wpInit = true;
@@ -177,6 +205,15 @@ namespace OpenZ
             duelSeq = ds; duelInit = true;
             if (lastTarget != null && (lastTarget.Destroyed || lastTarget.KillAt >= 0)) lastTarget = null;
             return force;
+        }
+
+        internal static bool DrivesForwardOnOrder(ZObject o)
+        {
+            if (o.Behavior == null || !TrackGround.Types.Contains(o.Type) ||
+                o.DuelKind != ZDuelKind.None || o.Waypoints.Count == 0)
+                return false;
+            var order = o.Waypoints[0];
+            return order.IsPlayerMoveOrder && !order.combatMove;
         }
 
         /// <summary>Zod missile dodge and the pathing layer's helper moves (step aside, back off, regroup).</summary>

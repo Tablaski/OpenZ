@@ -1,18 +1,18 @@
-                                                                                                                                      
-                                                                                                                         
-                                                                                                                                      
-                                                                                                                                       
-                                                     
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                        
-                                                                                                                                         
-                                                                                                                       
-                                                                                                                            
-                                                                                                                                  
-                                                                                                                                          
-                                                          
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", kit l10_u4 (Unity step U4): weather and air of the winter level. View only: the
+// rules never read it, it uses its own random (the level's seed), it changes only picture and sound (plan v2 section 5).
+//  - one weather number w (0 calm .. 1 storm), eased over about 30 s with gusts on top, and a snowfall amount; the schedule: clear by
+//    default, light snowfall often, a storm of 60-90 s a few times a match (never in the first two minutes), announced by a darker sky
+//    and wind 20 s before the flakes (TECHNIQUES 1);
+//  - falling snow (effects spec 1 / 2): far layer (30,000 / 15,000 / 6,000 flakes on HIGH / MEDIUM / LOW), near layer 3-12 m in front
+//    of the lens (600, HIGH and MEDIUM), streaks in the storm (Shaders/OzL10Snowfall.shader; no particle system, no main-thread work);
+//  - spindrift (spec 3): 60 sheets over the ground in the storm (HIGH), and the ground layer in the snow shader (Shaders/OzL10Air.hlsl);
+//  - air: Atmosphere takes OzArcticAir on this level (height haze, snow mist, light shafts at low sun);
+//  - sky: the level's own sky (Shaders/OzL10Sky.shader) with stars and the northern lights at night (spec 14), their light drifting over
+//    the snow and their reflection in the ice; day / dusk / night tints over DayNight's light; the storm dims the sun;
+//  - sound: a wind bed (low loop + whistle loop on w) and gusts (Resources/OpenZ/Audio/openz_sound_events.json, amb_l10_*).
+// Options followed: NIGHT & RAIN (OzWeather.Enabled: off = no snowfall, no storm; the snow on the ground stays), GRAPHICS QUALITY
+// (OzQuality.Level: flake counts, near layer, sheets), MIST DETAIL (through Atmosphere). Switch: OzL10Weather.On (off = level 10 as after
+// step U3: no snowfall, city air, gradient sky, no wind).
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -31,18 +31,18 @@ namespace OpenZ
         public static OzL10Weather I { get; private set; }
         /// <summary>The weather number now (0 calm .. 1 storm, gusts on top), read by the air and the sound.</summary>
         public static float W => I ? I.wNow : 0f;
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                       
+        /// <summary>
+        /// Measured in proof exe 4, storm by day, east
+        /// basalt at 35 m (batch_1_6\proof4_runs\a5_storm_gust_series): W stands at 0.85 and jumps to 1.00 for about 3 s at each gust, and
+        /// the dark rock faces went 77 -> 89 (+16 %) with it while the snow round them changed 1 %: the storm's FOG (OzArcticAir: 7 times
+        /// the day's haze, 3.5 times its ground mist) followed the gust, a white veil that only shows over dark rock. With the fog held
+        /// off the gust the rise was gone. Now the storm's fog and light follow the storm WITHOUT the gust; the gust stays in the wind,
+        /// the flakes, the wisps' drift and the sound. CalmLight false = proof exe 4 (live).</summary>
         public static bool CalmLight = true;
         /// <summary>The storm strength for the air and the light: without the gust while CalmLight is on.</summary>
         public static float WCalm => I ? (CalmLight ? I.w : I.wNow) : 0f;
         public static float WindSpeed => I ? I.windSpeed : 2f;
-                                                                                                                                         
+        /// <summary>Where the wind blows to (x, z): to the lower right of the strategy view, as on the approved storm picture.</summary>
         public static Vector2 WindDir = new Vector2(0.8f, -0.6f);
 
         // ---- schedule (seconds of weather time; the numbers of TECHNIQUES 1)
@@ -50,8 +50,8 @@ namespace OpenZ
         public static float SnowSpellMin = 40f, SnowSpellMax = 120f, ClearSpellMin = 50f, ClearSpellMax = 160f, LightSnow = 0.55f;
         public static float StormEase = 30f, SnowEase = 20f;
         public static float StormSunDim = 0.3f;                                   // kit l10_u4 round 3
-        public static Color StormAir = new Color(0.80f, 0.86f, 0.94f);                                                                 
-        public static float AuroraGround = 0.40f;                                                                                    
+        public static Color StormAir = new Color(0.80f, 0.86f, 0.94f);           // kit l10_u4 round 3: the approved storm's blue-white
+        public static float AuroraGround = 0.40f;   // share of the lights' glow on the snow (27 Nov Play: 0.10 was not seen at 70 m)
         public static int[] FarCount = { 30000, 15000, 6000 };
         public const string IdLow = "amb_l10_wind_low", IdWhistle = "amb_l10_wind_whistle", IdGust = "amb_l10_wind_gust";
 
@@ -140,7 +140,7 @@ namespace OpenZ
             return go;
         }
 
-        internal static Mesh BuildFlakes(int n, int s)                                                                                                                                    
+        internal static Mesh BuildFlakes(int n, int s)   // 1.6 kit ue16_arctic_backdrop: internal (the Unit editor's Arctic snowfall builds its two layers with it); nothing else changed
         {
             var r = new System.Random(s);
             var v = new Vector3[n * 4]; var c = new Vector4[n * 4]; var sd = new Vector4[n * 4]; var ix = new int[n * 6];
@@ -224,26 +224,26 @@ namespace OpenZ
         }
 
         // ---------------------------------------------------------------------------------------------------- every frame
-                                                                                                                                                
+        // l10_owner28 needs the camera depth picture, which the HIGH quality exe does not give the transparent queue, so the streaks still ran
         // l10_owner28 needs the camera depth picture, which the HIGH quality exe does not give the transparent queue, so the streaks still ran
         // over the rocks there. Baked once when the map is there: 1 on every impassable tile (rocks, cliffs, the walls) and under every
         // building, grown by one tile (2 m), bilinear; the spindrift shader multiplies its alpha by (1 - mask). One texel a tile.
         static readonly int IdRock = Shader.PropertyToID("_OzL10RockMask"), IdRockOn = Shader.PropertyToID("_OzL10RockMaskOn");
         Texture2D rockMask; public static int RockTiles;
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                                                
-                                                                                                                                                         
+        /// <summary>Kit l10_polish_life (lead 28 Nov: the wall's destroyable rocks in the map centre are MAP ITEMS on ground tiles, so the mask of
+        /// exe g missed them and the white wisps slid over the dark basalt): the mask also covers every STANDING rock map item (its three tiles
+        /// LocY/16 .. +2, as OpenZSetup.L10U2 L10Islets reads them; the wall slices of L10PlaceWall stand on these rocks), every big pine
+        /// (map_object2) and every standing gun / gatling (ZKind.Cannon, on sandbags), +1 tile as before; it is baked again when one of them is
+        /// destroyed (checked every 0.5 s), so the wisps come back over the rubble. Off = exe g's mask exactly (impassable + buildings, once).</summary>
         public static bool RockMaskItems = true;
-                                                                                                                                                  
+        /// <summary>FIX3 30 Nov: the spindrift without the gust pulse and faded over dark ground (see LateUpdate). False = proof exe 3.</summary>
         public static bool DriftCalm = true;
-                                                                                                                                       
-                                                                                                                    
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                             
+
+        /// <summary>Seconds for the sheets' strength to follow the storm; share of a wisp kept over a picture much darker than it; the
+        /// darkness ratio (picture / wisp luminance) under which the fade starts (full at a third of it).</summary>
+        // proof exe 4 (batch_1_6\proof4_runs\_sheet_14_a4_blowing_snow_storm_driftcalm_AB.jpg): with DriftDarkKeep 0.3 the wisps over the
+        // water and every dark ground were thinned to a third; with 1 they are as he knew them. The white pulse over the centre rocks was
+        // the storm's FOG following the gust (CalmLight), not the wisps, and the rock mask keeps the wisps off the blocks. So 0.9 (was 0.3).
         public static float DriftEase = 6f, DriftDarkKeep = 0.9f, DriftDarkFrom = 0.8f;
         static readonly int IdDriftFix = Shader.PropertyToID("_OzL10DriftFix");
         float driftK;
@@ -317,8 +317,8 @@ namespace OpenZ
             Vector3 focus = rts ? rts.focus : (Camera.main ? Camera.main.transform.position + Camera.main.transform.forward * 60f : Vector3.zero);
             if(regional && rts && !rts.isActiveAndEnabled)
             {
-                                                                                
-                                                                               
+
+
                 var q=rts.transform;
                 float r=Mathf.Clamp(q.position.y/Mathf.Max(.08f,-q.forward.y),8f,135f);
                 focus=q.position+q.forward*r;
@@ -331,12 +331,12 @@ namespace OpenZ
             if (far && far.activeSelf != (snow > 0.003f)) far.SetActive(snow > 0.003f);
             if (near && near.activeSelf != (snow > 0.003f)) near.SetActive(snow > 0.003f);
             if (DriftCalm)
-            {                                                                                                                              
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                                            
+            {
+                // proof exe 3: a standing pulse, period 4.0 s, at the centre basalt in storm rounds, gone with the sheets hidden):
+                // the sheets' strength followed wNow, which carries the gust (Perlin at 0.23 Hz = a pulse about every 4 s), and the sheets were
+                // switched on / off by wNow > 0.3 at every gust near that edge: the whole sheet layer flashed white over the dark basalt and its
+                // shadow. Now: one strength eased from w WITHOUT the gust (DriftEase s), on / off with a hysteresis, and the shader fades a wisp
+                // where the picture behind it is much darker than the wisp's own lit snow (rock, shadow, water: DriftDarkKeep of it stays).
                 float tgt = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.8f, w));
                 driftK = Mathf.MoveTowards(driftK, tgt, dt / Mathf.Max(0.1f, DriftEase));
                 if (drift) { bool on = drift.activeSelf ? driftK > 0.005f || w > 0.28f : w > 0.32f; if (on != drift.activeSelf) drift.SetActive(on); }
@@ -365,7 +365,7 @@ namespace OpenZ
                 // Applied in LightClock so a camera resampling DayNight uses the same exposure.
                 Sound(gust);
                 return;
-            }                                                                                                                   
+            }
             if (sun)
             {
                 sun.color = Color.Lerp(sun.color, new Color(1.0f, 0.66f, 0.50f), golden * 0.55f);             // arctic dusk: a low pink-orange sun

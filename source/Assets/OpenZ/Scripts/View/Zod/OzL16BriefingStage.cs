@@ -1,31 +1,31 @@
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                 
-                                                                                                                       
-                                                                                                                               
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                  
-                                                                                                                                    
-                                                                                                                              
-                                                   
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                 
-                                                     
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                              
-                                                                                                                              
-                                     
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                
-                                                                                                             
-                                                                                                           
-                                                                                                                   
+// OpenZ (GPL-3.0)
+// The flight itself is the level's shot list (ZodFlyover.L16.cs); this small class only watches
+// which shot is on screen and how far into it (ZodFlyover.CineShown) and puts the animals there:
+//   dawn_swamp, rim_fall_parrots   a parrot flock that passes the lens at a set second of the shot (flutter + squawks)
+//   pool_glide                     a crocodile that swims a set path through the frame for the whole shot (V wake, wake sound)
+//   crocs                          the near crocodile, facing the lens: head up, jaws wide, SNAP at a set second (swell, snap, splash)
+// Everything it shows is a pure function of the shot and the seconds into it, so a held frame (ZodFlyover.HoldShot) shows the same
+// picture as the running flight, a paused briefing stands still, and the Play check can count it.
+// NO BIRD APPEARS OR VANISHES INSIDE THE PICTURE. A crossing flock's lines run on at both ends until they begin and end outside the
+// view (one wing span, at the real picture shape) or before the cut into the shot; a flock that comes straight at the lens is
+// already in the air when its shot begins (Build).
+// THE ANIMALS ARE THE LEVEL'S OWN. The level's animal code registers itself in OzL16BriefingStage.Animals (IOzL16BriefingAnimals; the
+// animals step brings the adapter OzL16AnimalsForBriefing.cs): it lends the crocodile nearest to a place, shows the take the stage
+// asks for, and takes the animal back. At the hand-back, on a skip, or when the scene goes, every lent animal is returned at once:
+// it is back at its own place under the level's normal rules. While the level draws crocodiles of its own the stage NEVER builds
+// one: two animals in one place would be the result.
+// FALLBACK while the level has no animal code at all: the stage builds its own actors from the SAME files in the SAME folder the
+// animals step uses (Resources/OpenZ/L16Animals: Croc, Parrot_perched, Croc_SurfaceFx and their pictures) and gives them their
+// materials in code, by the recipe of the level's animals (the game's lit surface with the animal's own picture): no imported
+// material is relied on. When a model or its picture is missing the cue is left out with ONE warning: the stage never shows a
+// stand-in, and never a grey animal.
+// NOTHING IS BUILT IN THE FRAME IT FIRST SHOWS: birds, the stage's own crocodiles, its wake and its nine sound clips are made ready
+// (hidden) in the first frame of the flight, which in the game is the level's first frame, under the load tail and the letterbox.
+// SOUNDS: 2D on their own sources at the world level, ducked by ZodFlyover.DipDuck under a voice (the briefing's own voice AND the
+// announcer's start line of the quiet opening), every start written to the sound log (source "L16B"). The stage alone plays the
+// swell, the snap and the splash of the staged animal. The clips are the prepared ones (SfxRes + file name).
+// It exists on Level 16 only (it attaches itself to that scene) and does nothing while no shot list flies.
+// Play checks: return OpenZ.OzL16BriefingStage.Status();   the menu OpenZ/Checks/L16 briefing flyover (Play mode).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -36,16 +36,16 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                       
+    /// <summary>What the level's animal code does for the briefing stage (the animals step joins it to its own views with the small
+    /// file OzL16AnimalsForBriefing.cs). The stage moves a lent animal's root itself (position and heading on the water); the level
+    /// only stops steering it, shows the take it is asked for, draws its own wake for it, and takes it back.</summary>
     public interface IOzL16BriefingAnimals
     {
         /// <summary>Lend the crocodile nearest to `near` that is not lent yet: from now on the level neither moves nor animates it.
         /// Returns its root (origin at the body's middle, on the water surface, +Z = its nose). Null = none to lend.</summary>
         Transform CrocBorrow(Vector3 near);
-                                                                                                                                        
-                                                                                                                                        
+        /// <summary>Show `take` ("swim_past", "lunge_bite", "lurk", ...) at `seconds` into it on a lent animal (a looping take wraps, a
+        /// one-shot holds its last frame). `speed` = how fast the stage moves it (m/s): above 0.8 the level draws its V wake.</summary>
         void CrocPose(Transform croc, string take, float seconds, float speed);
         /// <summary>The animal goes back to its own place and state under the level's rules, at once (no travel).</summary>
         void CrocReturn(Transform croc);
@@ -98,7 +98,7 @@ namespace OpenZ
         public static string BedDayFile = "OpenZ/Audio/Ambience/sd_amb_jungle_day_loop", BedSwampFile = "OpenZ/Audio/Ambience/sd_amb_jungle_swamp_loop";
         /// <summary>False = the briefing's own voice clip already carries the snap and the splash: the stage leaves them out.</summary>
         public static bool SnapSound = true;
-                                                                                       
+        /// <summary>False = silent stage (a check that wants pictures only).</summary>
         public static bool Sounds = true;
 
         // ------------------------------------------------------------------------------------------------ cue tables
@@ -224,14 +224,14 @@ namespace OpenZ
         // ------------------------------------------------------------------------------------------------ what the Play check reads
         /// <summary>The parrots that are drawn in this frame (one object per bird of the flock for the whole shot).</summary>
         public static readonly List<Transform> BirdsNow = new List<Transform>();
-                                                                                                                                               
-                                                                                                                                          
+        /// <summary>The swimmer and the near animal of the cut while the stage holds them (null otherwise), the swimmer's speed (m/s), whether
+        /// its wake is drawn (the stage's own, or asked of the level through CrocPose), whether the jaws have shut in this run.</summary>
         public static Transform Swimmer, Snapper; public static float SwimmerSpeed; public static bool WakeOn, Snapped;
         /// <summary>The fleeing robot while it is drawn (null otherwise), its arm strokes and the crocodile's jaw snaps in this flight.</summary>
         public static Transform RobotNow; public static int RobotStrokes, Snaps;
-                                                                                                                                                  
+        /// <summary>Counters of a session: flights staged, animals lent by the level / built by the stage / given back, sounds started.</summary>
         public static int Flights, Lent, Built, GivenBack, SoundsStarted;
-                                                                                       
+        /// <summary>The last thing that was left out and why ("" = nothing).</summary>
         public static string LastWarning = "";
 
         // ------------------------------------------------------------------------------------------------ boot
@@ -310,7 +310,7 @@ namespace OpenZ
                 graphOk = true;
             }
 
-                                                                                                                   
+            /// <summary>The clip whose name is `take` or ends with it ("Armature|swim_past"); -1 = none.</summary>
             public int Find(string take)
             {
                 for (int i = 0; i < clips.Count; i++) if (string.Equals(clips[i].name, take, StringComparison.OrdinalIgnoreCase)) return i;

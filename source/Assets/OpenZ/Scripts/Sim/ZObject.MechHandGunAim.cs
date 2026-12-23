@@ -2,19 +2,19 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                           
-                                                                                                                                             
-                                                                                                              
-                                                                                                                            
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                    
-                                                                                                                            
-                                                                                                                              
-                  
+    /// <summary>
+    /// OpenZ deviation DV146 "the mech's hand gun", its aim (ZObject.MechHandGun.cs is the rule): THE GUN TURNS FIRST. The hand gun has an
+    /// arm that turns: its heading on the map (degrees, seen from the gun's place, the same place the forward arc is measured at) moves
+    /// toward the robot the hand gun wants at <see cref="ZWorld.HandGunTurnDegS"/> per second, holds on the last robot for
+    /// <see cref="ZWorld.HandGunHoldS"/> after a shot, and goes back to the line to the rocket target (its rest) after that; it never leaves
+    /// the forward arc (+ <see cref="ZWorld.HandGunArmSlackDeg"/>). A shot needs the arm ON its robot (within
+    /// <see cref="ZWorld.HandGunAimTolDeg"/>); at a NEW robot (another than the one it shot last) the first shot also waits
+    /// <see cref="ZWorld.HandGunSettleS"/> after the arm got there. So the first shot at a new robot comes the angle to turn / the turn rate
+    /// + the settle after the robot was chosen, rounded up to whole ticks (a 40 deg turn: 0.2 + 0.12 s); a robot already on the arm's line
+    /// waits the settle only; the same robot in the next reload window (the arm still holds on it) is shot at once.
+    /// Deterministic: sim time and integer positions only, no frame time, no view state. The view (View/MechHandGunView.cs,
+    /// View/MechHandGunAim.cs) draws the arm turning onto the robot the sim chose (<see cref="HandGunTarget"/>) in that time.
+    /// </summary>
     public partial class ZObject
     {
         double hgArmHdg = double.NaN, hgArmAt = -100, hgOnSince = -1; ZObject hgShotAt, hgAimFor;
@@ -22,8 +22,8 @@ namespace OpenZ.Sim
         /// <summary>DV146: the hand gun's arm, its heading on the map (deg, atan2 of map y down / x, seen from the gun's place); NaN = at rest
         /// with no rocket target to rest on.</summary>
         public double HandGunArmHeading => hgArmHdg;
-                                                                                                                                              
-                                                                                                                                              
+        /// <summary>DV146 counters (checks): ticks a chosen robot waited for the arm; robots the arm was turned to (a new one after another);
+        /// the angle (deg) the arm had to turn when the last new robot was chosen; the robot it turns to / is on now (null = none).</summary>
         public int HandGunAimWaitTicks { get; private set; }
         public int HandGunTargetSwitches { get; private set; }
         public double HandGunLastTurnDeg { get; private set; }
@@ -32,8 +32,8 @@ namespace OpenZ.Sim
         /// <summary>DV146: the point the upper body looks at (the rocket target's centre); false = none (public for the checks).</summary>
         public bool HandGunLookAt(out int lx, out int ly) => HandGunLook(out lx, out ly);
 
-                                                                                                                                          
-                                                                                                                         
+        /// <summary>DV146: the gun's place on the map (the mech's centre + <see cref="ZWorld.HandGunSidePx"/> to its right, square to the
+        /// line to the look point), as HandGunArcDeg measures it; false = the look point too close to measure.</summary>
         public bool HandGunGunPoint(int lx, int ly, out double gx, out double gy)
         {
             double fx = lx - CenterX, fy = ly - CenterY, fl = Math.Sqrt(fx * fx + fy * fy);
@@ -61,8 +61,8 @@ namespace OpenZ.Sim
             return d;
         }
 
-                                                                                                                                           
-                                                                                                                                              
+        /// <summary>Every tick at the start of MechHandGunStep (after the carrier test): the arm turns toward the robot the hand gun wants
+        /// (chosen last tick), holds on the last robot after a shot, goes back to its rest (the line to the look point) after that.</summary>
         void HandGunArmStep(double time)
         {
             double dt = time - hgArmAt; hgArmAt = time;
@@ -84,8 +84,8 @@ namespace OpenZ.Sim
             if (hgArmHdg > 180.0) hgArmHdg -= 360.0; else if (hgArmHdg <= -180.0) hgArmHdg += 360.0;
         }
 
-                                                                                                                                              
-                                                                                                                                      
+        /// <summary>Right before a shot at t (the robot chosen this tick): true = the arm is on it (and, at a new robot, settled); false = no
+        /// shot this tick (the cooldown is not used up, the robot stays chosen: the arm turns to it from the next tick on).</summary>
         bool HandGunAimed(double time, ZObject t, int lx, int ly)
         {
             double b = HandGunHeadingTo(lx, ly, t.CenterX, t.CenterY);

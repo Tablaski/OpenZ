@@ -4,7 +4,7 @@ using UnityEngine.UI;
 namespace OpenZ
 {
     // ============================================================================================================================
-                                                                                                                 
+    // ============================================================================================================================
     //
     // Every row shows the side its victory was won with, between the place and the rank: a small chip in the side's team paint with the
     // general's name, ZOD on red, EVILZOD on blue (OzScoreSides; the factions' own colours, the option YOUR TEAM COLOUR does not change
@@ -22,13 +22,13 @@ namespace OpenZ
 
         sealed class HsSideTag { public RectTransform rt; public Image bg; public OzText text; public int shown = -1; }
 
-                                                                                               
+        /// <summary>BuildHighScoresBlock, the column titles: FACTION over the chips.</summary>
         void HsSideTitle(RectTransform cols)
         {
             HsLabel(cols, "Col_FACTION", "FACTION", 9, OzUi.Muted, 0.2f).At(HsSideX + HsSideW * 0.5f, HsColHead * 0.5f, OzH.C, true, HsSideW);
         }
 
-                                                                                                         
+        /// <summary>BuildHighScoresBlock, every row: the chip (red ZOD until a row is filled).</summary>
         HsSideTag HsSideTagMake(RectTransform row)
         {
             var c = Hud.Chip(row, "Side", new OzRect(HsSideX, (HsRowH - HsSideH) * 0.5f, HsSideW, HsSideH), OzScoreSides.Tag[OzScoreSides.Red],
@@ -48,8 +48,8 @@ namespace OpenZ
             t.bg.color = OzScoreSides.Paint(s);
         }
 
-                                                                                              
-                                                                                                         
+        // ---------------------------------------------------------------- checks (Play only)
+        /// <summary>A row's tag as shown ("ZOD" / "EVILZOD"), null when that row is not shown.</summary>
         public string ProofHighScoresSide(int level, int row)
         {
             if (ProofHighScoresRows(level) <= row || row < 0) return null;

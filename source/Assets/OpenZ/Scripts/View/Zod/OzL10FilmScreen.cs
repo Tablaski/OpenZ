@@ -1,10 +1,10 @@
-                                                                                                                
-                                                                                                                                           
-                                                                                                 
-                                                                                                                                        
-                                                                                                                               
-                                                                                                                                      
-                                                                                                                           
+
+// OpenZ (GPL-3.0) - version 1.6, kit l10_brief_redo round 4b (30 Nov): the level 10 shuttle film's screen look.
+// The owner (30 Nov).
+// One black picture with an alpha (thin scan lines, eased away toward the middle of the screen, plus a soft dark vignette at the edges)
+// is drawn over the whole screen while the film's own shots show. The film's driver calls Seen() in every frame of a film shot
+// (OzL10BriefingStage.RealDriverTick); when the shots end (the camera's whoosh to our fort) no call comes any more and the look fades
+// out smoothly over FadeOut seconds; then this object removes itself. View only; a match never makes it. On = false: none.
 using UnityEngine;
 
 namespace OpenZ
@@ -18,7 +18,7 @@ namespace OpenZ
         /// line pair's height on a 1080 screen (px). EndLead: the look starts to go this long before the cut into the crane to our fort
         /// (where the game fires the whoosh).</summary>
         public static float FadeIn = 0f, FadeOut = 0.9f, LinePx = 3f, EndLead = 0.10f;
-                                                                                                  
+        /// <summary>Proof: the level drawn in the last frame (0 to 1) and frames drawn.</summary>
         public static float Level; public static int Frames;
 
         static OzL10FilmScreen live; static int seenFrame = -100;

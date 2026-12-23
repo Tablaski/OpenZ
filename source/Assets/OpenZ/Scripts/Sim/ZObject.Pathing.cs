@@ -3,11 +3,11 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                                                                                                                    
+    /// <summary>Why a unit did not take its full Zod step this tick (set by <see cref="ZPathing.Gate"/>).</summary>
     public enum ZPathWait { None, Queue, Sidestep, Held, Lane, Arrived, Bridge }
 
-                                                                                                                           
-                                                                                                                             
+    /// <summary>Per-unit state of the OpenZ pathing layer (<see cref="ZPathing"/>): the gate result of this tick, deferred
+    /// actions for the start of the unit's next ProcessServer, the stuck monitor and counters for the stress test.</summary>
     public sealed class ZPathState
     {
         // gate result (reset every tick in PreProcess)
@@ -16,8 +16,8 @@ namespace OpenZ.Sim
         public int heldTicks; public double heldSince;
         // deferred actions (run by ZPathing.PreProcess, before the waypoint switch, where Zod itself starts a waypoint)
         internal bool giveUp, arrive, reissue, reaim, hasRetarget, hasBackOff;
-                                                                             
-                                                               
+
+
         internal List<(int id, int x, int y)> throughHulls;
         /// <summary>A new order: drop every action queued for the previous one.</summary>
         internal void ClearPending() { giveUp = arrive = reissue = reaim = hasRetarget = hasBackOff = false; level = carryLevel = 0; blockRepaths = 0; }
@@ -30,6 +30,8 @@ namespace OpenZ.Sim
         internal bool recentered; internal int regroupLeaderX = int.MinValue, regroupLeaderY = int.MinValue; internal double regroupDist, regroupRetry = -1;
         internal double moveDoneAt = -1; internal bool moveDoneArrived;                // last MOVE of this unit ended (time, near its goal?)
         internal int groupX = int.MinValue, groupY, groupSlotX, groupSlotY;              // group order: clicked point and this unit's spot
+        internal ZPathing.GroupTravelRoute groupTravel;
+        internal ZWaypoint groupTravelOrder;
         internal double stillX = double.NaN, stillY, stillSince;                          // watchdog: where / since when the unit has not moved
         internal double trafficSince = -1, lastTraffic = -100, lastPushed = -100;   // waiting for other units (queue, lane, jostle)
         internal int sideSign = 1; internal double sideUntil = -1, sideSince = -1, noSideUntil = -1;
@@ -39,7 +41,7 @@ namespace OpenZ.Sim
         internal double nextShove = -1, nextRegroup = -1, lastTileSpeed = 1.0;
         internal double rocksSolidUntil = -1;
         internal double vehicleYieldUntil = -1;                                           // vehicles first: a step-aside made for a vehicle of its team counts until then (ZYield.cs)
-        internal double squeezeUntil = -1;                                                                                                                                                       
+        internal double squeezeUntil = -1;                                                // DV66 review round 1: stepping out of a wedge past a parked hull (no separation against parked units)
         internal double nextKeepBackOut = -1;                                             // last back-out of a lane mouth (rate limit)                                            // hit a rock it cannot blast: rocks are walls for its paths
         internal readonly List<(int id, double until)> unreachable = new List<(int, double)>();
         internal readonly ZBridgeUnit bridge = new ZBridgeUnit();                              // bridge queue state (ZBridges.cs)
@@ -67,7 +69,7 @@ namespace OpenZ.Sim
         }
     }
 
-                                                                                                                                   
+    /// <summary>ZObject members used by the OpenZ pathing layer (they need the private waypoint state `cur` / `lastWp`).</summary>
     public partial class ZObject
     {
         internal readonly ZPathState PS = new ZPathState();
@@ -81,7 +83,7 @@ namespace OpenZ.Sim
         public bool PathUnreachable(ZObject o) => o != null && World?.Pathing != null && World.Pathing.Enabled && PS.IsUnreachable(o.Id, World.Time);
 
         internal WpMode PathMode => Waypoints.Count > 0 ? Waypoints[0].mode : WpMode.None;
-                                                                                                                       
+        /// <summary>Zod's scripted, unblockable building moves (crane / repair / fort: drive in, drive out).</summary>
         internal bool PathInBuildingStage => Waypoints.Count > 0 && (cur.stage == Stage.EnterBuilding || cur.stage == Stage.ExitBuilding || cur.stage == Stage.Repairing || cur.stage == Stage.RepairLeave) &&
             (Waypoints[0].mode == WpMode.CraneRepair || Waypoints[0].mode == WpMode.UnitRepair || Waypoints[0].mode == WpMode.EnterFort);
         internal bool PathWaitingForRepair => Waypoints.Count > 0 && Waypoints[0].mode == WpMode.UnitRepair && cur.stage == Stage.Wait;
@@ -91,6 +93,29 @@ namespace OpenZ.Sim
         internal bool PathOnLastLeg => cur.pfPoints == null || cur.pfPoints.Count == 0;
         internal (int x, int y)? PathNextPoint => cur.pfPoints != null && cur.pfPoints.Count > 0 ? cur.pfPoints[0] : ((int, int)?)null;
         internal (int x, int y) PathFinalPoint => cur.pfPoints != null && cur.pfPoints.Count > 0 ? cur.pfPoints[cur.pfPoints.Count - 1] : (cur.x, cur.y);
+
+        internal int[] DebugRoute(int[] previous = null)
+        {
+            if (Waypoints.Count == 0 || !cur.gotPfResponse || !lastWp.Equals(Waypoints[0]))
+                return Array.Empty<int>();
+            int count = cur.pfPoints?.Count ?? 0;
+            if (previous != null && previous.Length == (count + 1) * 2 && previous[0] == cur.x && previous[1] == cur.y)
+            {
+                int i = 0;
+                while (i < count && previous[2 + i * 2] == cur.pfPoints[i].x &&
+                    previous[3 + i * 2] == cur.pfPoints[i].y) i++;
+                if (i == count) return previous;
+            }
+            var points = new int[(count + 1) * 2];
+            points[0] = cur.x;
+            points[1] = cur.y;
+            for (int i = 0; i < count; i++)
+            {
+                points[2 + i * 2] = cur.pfPoints[i].x;
+                points[3 + i * 2] = cur.pfPoints[i].y;
+            }
+            return points;
+        }
 
         /// <summary>Length of the rest of the current path: centre -> current point -> remaining A* points.</summary>
         internal double PathRemaining()

@@ -3,14 +3,14 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                     
-                                                                                                                         
-                                                                                                                        
-                                                                                                                    
-                                                                                                                           
-                                                                                              
-                  
+
+    /// <summary>
+    /// Generic rig with an avatar from the model (AmbientLife plays the single take through a manual PlayableGraph), the
+    /// same axis handling as the other OpenZ Blender FBX (Bake Axis Conversion, file units), exact poses at the sampled
+    /// frames (no keyframe reduction), no imported materials / cameras / lights / blend shapes (AmbientLife assigns
+    /// OpenZ/TeamLit at run time), readable bone transforms (no Optimize Game Objects). The shared 8x8 colour palette gets
+    /// no mip maps so far birds keep clean colours (swatches must not bleed into each other).
+    /// </summary>
     public class CritterImport : AssetPostprocessor
     {
         static bool Mine(string path) => path.Replace('\\', '/').Contains("/Resources/OpenZ/Critters/");
@@ -37,7 +37,7 @@ namespace OpenZ.EditorTools
             var ti = (TextureImporter)assetImporter;
             ti.sRGBTexture = true; ti.alphaSource = TextureImporterAlphaSource.None;
             if (assetPath.EndsWith("critter_palette.png")) { ti.mipmapEnabled = false; ti.filterMode = FilterMode.Bilinear; ti.textureCompression = TextureImporterCompression.Uncompressed; }
-            else { ti.mipmapEnabled = true; ti.maxTextureSize = assetPath.EndsWith("penguin_tex.png") ? 1024 : 512; }   // 1.6 kit l10_u3: the penguin kit's 1024 picture
+            else { ti.mipmapEnabled = true; ti.maxTextureSize = 512; }
         }
     }
 }

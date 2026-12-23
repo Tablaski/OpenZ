@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                                                                                                                        
-                                                                                                
+    /// <summary>Repository-relative paths (the project is published as open source: no machine-specific paths in code).
+    /// </summary>
     public static class OpenZPaths
     {
         public static string RepoRoot => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "..", ".."));

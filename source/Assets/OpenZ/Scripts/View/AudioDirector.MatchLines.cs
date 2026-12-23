@@ -1,21 +1,21 @@
-                                                                                                                              
+// OpenZ (GPL-3.0) - version 1.2, owner item 56: no match-state lines in the Unit editor's playground (View/AudioDirector.cs).
 using System.Collections.Generic;
 using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                            
-                                                       
-                  
+
+    /// <summary>
+    /// The playground has no match, so no line about the state of a match may speak there: winning or
+    /// losing (the losing watcher's "They're gonna win!", the push watcher's "Let's do 'em!" / "They're on the run!"), victory or defeat
+    /// near (the nuke lines), the end lines, territory, the fort, the start of a match. SayImpl (the robots' lines) and AnnounceImpl (the
+    /// announcer, already silent there since the editor came) ask <see cref="HoldMatchLine(string)"/> first; a held line is written to
+    /// the sound log ("HELD match-state line ...") and never queued. The robots' help cries under heavy fire stay (a unit voice), but
+    /// their takes that speak of losing (<see cref="LosingTakes"/>: "We're losing it!", "It's hopeless! We can't hold them!") are
+    /// swapped there for another cry of the same call. Every other unit voice (selection, orders, under attack, hurt, kills, vehicles
+    /// and the rest) and every other sound stay. In a level nothing changes: the rule holds only while the Unit editor runs
+    /// (OzUnitEditor) or its playground scene is open.
+    /// </summary>
     public partial class AudioDirector
     {
         /// <summary>The lines about the state of a match (the announcer's and the robots').</summary>
@@ -46,8 +46,8 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                         
-                                                                                                                                          
+        /// <summary>SayImpl: <see cref="HoldMatchLine(string)"/>, and in the playground a help cry asked as one whole take ("=line", the
+        /// radio's line bag: Distress) that speaks of losing becomes another take of the same cry (the cry itself is not held).</summary>
         bool HoldMatchLine(string id, ref string filter)
         {
             if (HoldMatchLine(id)) return true;

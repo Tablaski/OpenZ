@@ -8,21 +8,21 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                 
-                                                                                                                             
-                                                                                                                             
-                                                                                                                         
-                                                                                                                              
-                                                                                                                            
-                                                                                                                           
-                                                                                                                            
-                                                                                                                           
-                                                                                                                            
-                                                                                                                          
-                                                                                                                           
-                                                                                                                              
-                                                             
-                  
+
+
+    /// <summary>
+    /// Night v2 luminance check (Play mode, run it at night): does every object class darken with the night like the ground?
+    /// For each class (ground, water, cliffs v3, old cliffs, rock pillars, rock props, bridges, props, buildings, map items,
+    /// robots, vehicles, cannons) it renders ONLY that class from the game camera's current view (plus a close-up of the
+    /// nearest instances when the class is not in view) into a small linear HDR target, post-processing off, twice (black and
+    /// white clear: the pixels that do not change are the class's own opaque pixels), and averages their luminance. Lights,
+    /// the night lamps' glows / pools / washes and the night package's beams stay on; every other renderer is off for that
+    /// render (synchronously, restored before any other script runs), so shadows between classes do not count. It does this
+    /// at night (the current time when it is night, else 0.62) and at day (0.08), then restores the clock, and reports per
+    /// class night / day and that ratio relative to the ground's: an environment class that keeps more of its daylight than
+    /// lift the buildings at night. Start: Ctrl+Shift+F9, menu OpenZ/Night/Night v2 Luminance Check, or NightLumaCheck.Run().
+    /// Takes ~8 s; the day/night clock jumps and comes back.
+    /// </summary>
     public class NightLumaCheck : MonoBehaviour
     {
         public static bool Running { get; private set; }
@@ -88,7 +88,7 @@ namespace OpenZ
             foreach (var c in cats) { yield return null; Measure(main, c, true, false); }
             var bld = cats.Find(c => c.Name == "buildings");
             if (bld != null && NightV2.I) { yield return null; Measure(main, bld, true, true); }
-                                                                                                                           
+            // measure the unit classes once more with the unit rim / fill set to 0 and report the lift
             // measure the unit classes once more with the unit rim / fill set to 0 and report the lift
             if (NightV2.I)
             {
@@ -99,9 +99,9 @@ namespace OpenZ
                 catch (System.Exception e) { Debug.LogException(e); }
                 finally { v2.rimK = rk; v2.fillK = fk; v2.PushNow(); }
             }
-                                                                                                                              
-                                                                                                                             
-                                                                                                        
+
+            // unit rim + fill for all, day-sky reflection kept): shows in-engine what a class would read if it still got the
+            // unit night glow, so the verdict can be trusted (reported as "with unit night terms x..").
             if (NightV2.I)
             {
                 yield return null;
@@ -194,10 +194,10 @@ namespace OpenZ
                 if (r.enabled != on) r.enabled = on;
             }
             probe.backgroundColor = clear;
-                                                                                                                          
-                                                                                                                              
-                                                                                                                              
-                                                                                                                
+
+            // PC_Renderer (FullScreenPass, BeforeRenderingPostProcessing), so "post off" does not remove them from the probe:
+            // they added fog light onto the class pixels (lamp glows around the buildings, low fog over the bridges / quays).
+            // Off for the probe render only (the same globals CaptureKit / GameBoot use), restored right after.
             float atmo = Shader.GetGlobalFloat(IdAtmo), shimmer = Shader.GetGlobalFloat(IdShimmer);
             Shader.SetGlobalFloat(IdAtmo, 0f); Shader.SetGlobalFloat(IdShimmer, 0f);
             try
@@ -336,7 +336,7 @@ namespace OpenZ
                 if (c.NightAsUnit > 0 && c.DayL > 1e-6 && gr > 0)
                     note += (note.Length > 0 ? "; " : "") + $"with unit night terms x{c.NightAsUnit / c.DayL / gr:F2} ground";
                 if (c.Rule == Rule.Unit && c.NightNoUnitRim > 0 && c.NightL > 0)
-                {                                                                                        
+                {
                     double lift = c.NightL / c.NightNoUnitRim;
                     note += (note.Length > 0 ? "; " : "") + $"moonlit rim + fill lift x{lift:F2}";
                     if (lift < 1.03) { if (v == "WARN") warns--; if (v != "FAIL") { v = "FAIL"; fails++; } note += " <- units get NO night rim / fill (auto night class -> environment?)"; }

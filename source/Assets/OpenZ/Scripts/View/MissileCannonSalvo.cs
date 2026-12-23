@@ -4,19 +4,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                        
-                                    
-                                                                                                                                   
-                                                                                                                             
-                                                                                                                                      
-                                                  
-                                                                                                                                                  
-                     
-                                                                                                                                       
-                                                                                                                        
-                  
+    /// <summary>
+    /// Zod: one missile per shot (damage, radius, speed kept).
+    /// View only, like MechRockets:
+    ///  - the sim's missile leaves the LEFT pod (BarrelPitch Muzzle_01 / Muzzle_03, rows alternate per salvo); its twin leaves the
+    ///    RIGHT pod's tube beside it (Muzzle_02 / Muzzle_04) TwinGap s later, so the pair reads as two rockets side by side;
+    ///  - each launch jolts the pod block back on the firing side (a small yaw about the turret axis away from that pod + a push back
+    ///    along the tubes), eased back in 0.22 s;
+    ///    steal it);
+    ///  - the impact: the sim's blast (made small: MissileCannonSmall) + the twin's small blast beside it + a third small one between,
+    ///    staggered 0.08-0.22 s: 3 small mushroom blasts per salvo (cosmetic ones are QuietBlast: no damage, no props).
+    /// </summary>
+
+
     [DefaultExecutionOrder(950)]   // LateUpdate after UnitAim (62): the kick sits on top of the aimed pitch
     public class MissileCannonSalvo : MonoBehaviour
     {
@@ -81,7 +81,7 @@ namespace OpenZ
         static void PlayLaunch(Vector3 from, int emitter)
         {
             var au = CombatAudio.I; if (!au) return;
-                                                                                                                                              
+
             // the shooter project's MLRS launch leads (its three takes evened, CombatAudio.TakeGain), the rocket roar follows 0.06 s later at its old level
             au.PlayPitched("launch", from, LegacyMatch.GainDefault * 2.2f, 0.02f, emitter + 7100000, Random.Range(0.96f, 1.06f), LegacyMatch.BankMlrsLaunch);
             au.StartCoroutine(Roar(au, from, emitter + 7200000));

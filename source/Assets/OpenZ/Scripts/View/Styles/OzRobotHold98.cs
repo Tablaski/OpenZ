@@ -176,9 +176,7 @@ namespace OpenZ
         float easeLeft;
         bool trackingBefore, walkingBefore;
 
-                                                                           
-                                                                             
-                                                                            
+
         Q FollowFrame(Q delta,Q root,bool reset,bool tracking,float dt,float salute)
         {
             bool going=view && view.Obj!=null && view.Obj.IsMoving;

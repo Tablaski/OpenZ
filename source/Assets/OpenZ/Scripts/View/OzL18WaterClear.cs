@@ -1,4 +1,4 @@
-                                                                                                                                  
+// OpenZ (GPL-3.0)
 // Level 18 only: publishes the static pieces that stand in the water (the two stumps at the map edge, the half-sunk barge, the seven containers)
 // as their footprint at the waterline to the water shader (_OZClearBoxA / _OZClearBoxB / _OZClearCount, Shaders/OpenZWaterContact.hlsl
 // OzWaterClearBand): M_Water_L18 (_ObjectClearBand > 0) draws a soft clearer band round each of them. Wading robots, wrecks and pieces are

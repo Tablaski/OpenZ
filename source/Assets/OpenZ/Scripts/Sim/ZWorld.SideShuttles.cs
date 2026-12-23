@@ -4,37 +4,37 @@ using System.Text;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                  
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                            
-                                                                                     
-                                                                                                                                              
-                                                                                                                              
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                         
-                                                                                           
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                     
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                       
-                                                                                                                                           
-                                                                                                                                       
-                  
+    /// <summary>
+    /// OpenZ deviation DV144 (1.2 item 111, on top of DV118's playable shuttle, K256f's EMPTY shuttle, DV134's level 17 shuttles and
+    /// DV140's PLAY AS BLUE): the battlefield screen's SHUTTLE box works for whichever side the player commands, level 17's car park has
+    /// an empty shuttle on each side, and the HEAD START vehicles never stand on or beside a shuttle. Made at map load, deterministic
+    /// (fixed places from this file's data, no random draw, no clock), the same on every machine.
+    ///  * THE BLUE SIDE'S START SHUTTLE (the player commands blue, the box asks for a shuttle: level 16 on EASY / MEDIUM with the box on,
+    ///    level 17 on EASY / MEDIUM with the box on): the player's crewed shuttle (its pilot, team blue) by the BLUE fort, on a spot of its
+    ///    own per level (the map is not mirrored): level 16 <see cref="L16BlueFortShuttleSpot"/> (by the blue fort's south-east corner,
+    ///    between the termite mounds and the road, on the flattest ground there, nose east, the ramp west toward the gate), level 17
+    ///    <see cref="L17BlueFortShuttleSpot"/> (the quiet pocket west of the blue fort, between its west wall, the repair station, the huts
+    ///    and the west cliffs, its ramp south-east toward the gate side). It is <see cref="ZWorld.PlayableShuttle"/>. The red fort's own
+    ///    spots stay the red side's: with the player blue, level 16's pocket by the red fort stays empty (as with the box off: no ship, no
+    ///    decoration; Sim/ZWorld.Shuttle.cs) and level 17's fort spot by the red fort is not used (Sim/ZWorld.L17Shuttles.cs). The computer
+    ///    gets no start shuttle on either side (as before: the box is the player's).
+    ///  * LEVEL 17, THE SECOND CAR-PARK SHUTTLE, every difficulty, whichever side is played: one more EMPTY shuttle (no pilot, the null team,
+    ///    K256f's rules) in the free bay of the WEST car park's first row (the blue side), nose south like the row's vehicles
+    ///    (<see cref="L17BlueCarParkShuttleSpot"/>): the mirror of DV134's ship in the east car park (the red side), the same room round it.
+    ///  * THE HEAD START VEHICLES (ZWorld.AddHeadStart, both sides): a parking place is refused when its 2 x 2 tile box comes nearer than
+    ///    <see cref="HeadStartShuttleClearM"/> to a shuttle's outline or nearer than <see cref="HeadStartLaneClearM"/> to its ramp lane
+    ///    (<see cref="HeadStartNearShuttle"/>); every shuttle stands before the head start is placed, so the head start goes round them,
+    ///    whatever options are on (the box, HEAD START, the difficulty, the parked start).
+    ///  * Each spot is checked with the landing spot rule on its exact heading (ZWorld.ShuttlePadFreeAt) and kept off the level's drawn
+    ///    props the rules know at map load (ZWorld.ParkingKeepOut: street lamps, bollards, boulders) by <see cref="StartPropClearM"/> (its
+    ///    ramp lane by <see cref="HeadStartLaneClearM"/>); if the map ever changed under it, the nearest tile within
+    ///    <see cref="SideSpotSearchTiles"/> tiles that takes the ship is used (counted, <see cref="SideShuttlesMoved"/>), else none is made.
+    ///  * The places were chosen by numbers (the kit's measure of every tile and heading round each fort: the landing rule, every vehicle,
+    ///    gun, building, flag, item, drawn prop, plant crown, exit lane and gate face, the walk from the fort's gate to the ramp foot, the
+    ///    ground under the four leg pads: the drawn ship follows the ground on its pads only up to an 8 degree slope).
+    /// Switch: <see cref="SideShuttlesDeviation"/> (the game: on, off in 'Zod exact'; headless default off, so every older check keeps its
+    /// numbers). Needs DV118 on (ShuttlePlayableDeviation) and the shuttle rule on (ShuttleOn); the car-park ship also DV134's switch.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV144 switch (off = as before: no start shuttle for a blue player, one empty shuttle in level 17's car park, the head
@@ -60,7 +60,7 @@ namespace OpenZ.Sim
         /// <summary>Shuttles this rule made at map load, and those that could not stand on their own place (0 on the maps as they are).</summary>
         public int SideShuttlesMade { get; private set; }
         public int SideShuttlesMoved { get; private set; }
-                                                                                 
+        /// <summary>Why a spot made nothing or moved ("" = as wanted).</summary>
         public string SideShuttleWhy { get; private set; } = "";
         /// <summary>Head start parking places refused because a shuttle stands there or beside it (the checks).</summary>
         public int HeadStartShuttleRefusals { get; private set; }
@@ -71,8 +71,8 @@ namespace OpenZ.Sim
 
         bool IsL16Map => Map != null && string.Equals(Map.file, L16MapFile, StringComparison.OrdinalIgnoreCase);
 
-                                                                                                                                            
-                                                                                                                                  
+        /// <summary>ZWorld.L16ShuttleReplaced hook: the player commands blue, so level 16's pocket by the red fort stays empty (no ship, no
+        /// decoration, as with the box off); the player's ship stands by the blue fort (<see cref="AddSideShuttles"/>).</summary>
         bool L16PocketForBlue() => SideShuttlesDeviation && ShuttleTeam == Team.Blue;
 
         /// <summary>ZWorld.Create hook, right after DV134's level 17 shuttles: level 17's second empty car-park shuttle, then the blue side's
@@ -83,8 +83,8 @@ namespace OpenZ.Sim
             FirstMissionStartShuttle = false;
             BlueStartShuttle = L17BlueCarParkShuttle = null; SideShuttlesMade = SideShuttlesMoved = 0; SideShuttleWhy = ""; HeadStartShuttleRefusals = 0;
             if (!SideShuttlesDeviation || !ShuttlePlayableDeviation || !ShuttleOn || Map == null) return;
-                                                                                              
-                                                                                       
+
+
             if (string.Equals(Map.file, "p02_bb_orig03.map", StringComparison.OrdinalIgnoreCase)) return;
             if (string.Equals(Map.file, "p02_bb_orig04.map", StringComparison.OrdinalIgnoreCase))
             {
@@ -233,11 +233,11 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                               
+        /// <summary>The checks (counted and Play): the room round a standing shuttle, "" = every rule kept, else what is too near. From its
+        /// outline: every vehicle and gun 4 m, every robot 3 m, every building 2 m, every flag 4 m, every hut / item / detail / wreck / rock
+        /// 1.5 m, every drawn prop the rules know (ParkingKeepOut) 1.5 m; its ramp lane clear of buildings, items, vehicles, guns and props by
+        /// 0.5 m; no exit-lane point under its outline + 0.5 m; not within 2 tiles of a fort's gate face; the landing spot rule takes it where
+        /// it stands (with the plant crowns the view handed in); no unit within 2 m of its outline. near = the nearest of each kind.</summary>
         public string ShuttleStartRoom(ZObject s, out string near)
         {
             near = "";
@@ -289,7 +289,7 @@ namespace OpenZ.Sim
             return bad.ToString();
         }
 
-                                                                                                                                     
+        /// <summary>The checks and the parity report: DV144 held off until disposed (a Play session leaves the switch on).</summary>
         public static IDisposable SideShuttlesOff() => new SideShuttlesOffHold();
         sealed class SideShuttlesOffHold : IDisposable
         {

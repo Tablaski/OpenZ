@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                                  
+    /// <summary>One file of the LOAD list (DESIGN_SPEC E200): what the file says about itself, read without loading it.</summary>
     public struct UeFileInfo
     {
         public string path, file, name;
@@ -17,15 +17,15 @@ namespace OpenZ
         public string error;
     }
 
-                 
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                     
-                                                                                         
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor, View/OzUnitEditor.cs): the setup file on this computer (DESIGN_SPEC section 10, ARCHITECTURE D10).
+    /// Folder: Documents/OpenZ/UnitEditor (UnitEditor_editor inside the Unity editor, so a check never touches a player's files),
+    /// Application.persistentDataPath/UnitEditor when Documents cannot be written (logged), or FolderOverride (the Play proof).
+    /// The file: the spec-10 keys (format, version, game, saved, then the Custom set's name, based_on, changed, fields, units from
+    /// OzUeSets.CustomToTree) and the "field" block (OzUePlayground.FieldToTree: units, flags and obstacles on the field). Written
+    /// to &lt;file&gt;.tmp in UTF-8 and moved over the old one (as UI/OzHighScores.cs does). Nothing is ever sent anywhere: the only
+    /// outside call is OPEN FOLDER, which hands the folder to the system's file browser.
+    /// </summary>
     public static class OzUeFiles
     {
         public const string FileName = "openz_custom_stats.json";
@@ -33,7 +33,7 @@ namespace OpenZ
         public const int Version = 1;
         const long MaxBytes = 4L * 1024 * 1024;
 
-                                                                                     
+        /// <summary>The proof points this at its own folder; null in play.</summary>
         public static string FolderOverride;
         /// <summary>Checks: files written / loaded and refused loads since the game started; the last file and the last error.</summary>
         public static int Saves, Loads, Refused;
@@ -59,8 +59,8 @@ namespace OpenZ
         /// <summary>The full path of the setup file.</summary>
         public static string FilePath => Path.Combine(Folder, FileName);
 
-                                                                                                                               
-                                                                                                                                           
+        /// <summary>A path as the dialogs show it (and COPY PATH copies it): the user's own folder written as %USERPROFILE% on
+        /// Windows (the system's file windows and dialogs understand it) and ~ elsewhere, so no account name is shown on screen.</summary>
         public static string Shown(string path)
         {
             if (string.IsNullOrEmpty(path)) return "";
@@ -158,7 +158,7 @@ namespace OpenZ
             return list;
         }
 
-                                                                                   
+        /// <summary>What one file says about itself (nothing is loaded).</summary>
         public static UeFileInfo Info(string path)
         {
             var fi = new UeFileInfo { path = path, file = Path.GetFileName(path), name = "", ok = false };
@@ -212,7 +212,7 @@ namespace OpenZ
                 Refused++; LastError = message; Debug.LogWarning("[OpenZ UnitEditor] load refused (" + path + "): " + message);
                 return false;
             }
-            if (OzUeSets.InUse != UeSet.Custom) OzUeSets.Use(UeSet.Custom);                                                                                             
+            if (OzUeSets.InUse != UeSet.Custom) OzUeSets.Use(UeSet.Custom);                                  // spec 10: a loaded file switches the playground to Custom
             message = string.IsNullOrEmpty(m) ? LoadedLine(tree) : m;
             if (newer && message.IndexOf("NEWER FILE", StringComparison.OrdinalIgnoreCase) < 0) message += " (NEWER FILE, KNOWN VALUES ONLY)";
             int placed = -1;
@@ -235,7 +235,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                           
+        /// <summary>The toast when the stats set gives none: LOADED "&lt;NAME&gt;": &lt;n&gt; VALUES, &lt;m&gt; UNITS (spec 10).</summary>
         static string LoadedLine(object tree)
         {
             int values = 0, units = 0;
@@ -245,7 +245,7 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ the folder in the system's file browser
-                                                                                                                                                
+        /// <summary>OPEN FOLDER: makes the folder and opens it in the system's file browser (a local file:/// address, nothing sent).</summary>
         public static void OpenFolder()
         {
             string dir = Folder;

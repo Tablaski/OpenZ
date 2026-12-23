@@ -34,7 +34,7 @@ namespace OpenZ
             h.Kick(gunAim ? gunAim.RecoilDirection(fallback) : fallback);
         }
 
-                                                                                                        
+        /// <summary>Proof (the films): this view's heavy tank recoil component, null if none.</summary>
         public HeavyRecoil HeavyRecoilView => heavyRecoil;
     }
 }

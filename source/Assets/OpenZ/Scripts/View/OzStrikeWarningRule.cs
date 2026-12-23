@@ -4,19 +4,19 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-                 
-                                                                                                                             
-                                                                                                                               
-                                                                                                                     
-                            
-                                                                                                             
-                                                                                         
-                                                                                                                                    
-                                                                                  
-               
-                                                                                                                              
-                                                                  
-                  
+    /// <summary>
+    /// The announcer's strike group warning (DV107, view only; no engine type here, so the counted check runs it outside the
+    /// engine). One of twenty lines in the announcer's voice (sound event ann_strike_group) is said when an enemy strike group
+    /// STARTS TO MARCH (the computer's record says Formed: it leaves its fort), never while it forms, and only when:
+    /// <list type="bullet">
+    /// <item>the human player owns a radar at that moment (and still owns one when the line is said);</item>
+    /// <item>no warning was said in the last <see cref="GapSec"/> s of game time;</item>
+    /// <item>no other voice line is playing or waiting (the announcer, a robot, the commander): the warning waits for it to end and
+    /// is dropped when it would be more than <see cref="LateSec"/> s late.</item>
+    /// </list>
+    /// The line is random, never the one said last, and none again before all twenty have been said (a shuffled bag). Its own
+    /// random numbers, never the rules'. Counters for the checks.
+    /// </summary>
     public sealed class OzStrikeWarningRule
     {
         public const double GapSec = 300.0, LateSec = 6.0;
@@ -48,7 +48,7 @@ namespace OpenZ
             if (pendingSince < 0) pendingSince = realTime;
         }
 
-                                                                                              
+        /// <summary>Every frame. Returns the line to say now (0 .. lines-1), or -1.</summary>
         public int Tick(double gameTime, double realTime, bool radar, bool voiceBusy)
         {
             if (pendingSince < 0) return -1;

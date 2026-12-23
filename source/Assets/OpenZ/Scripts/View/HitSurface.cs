@@ -3,17 +3,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                               
-                                                                                                                               
-                                                                                                                                
-                                                                                                                               
-                                                                                                                                
-                                                                                                                         
-                                                                                                       
-                  
+
+
+
+    /// <summary>
+    /// View only. The views have no colliders (picking is screen space), so the shot's line is tested against the target's own
+    /// drawn meshes on the CPU: every opaque MeshRenderer under the view (world-bounds reject first, then the ray in mesh space
+    /// against the cached triangles, Moller-Trumbore); skinned robots against sphere-swept bone capsules of their Humanoid rig
+    /// (hips-chest, chest-head, shoulders, arms, legs); non-readable meshes fall back to their renderer bounds. The hit is kept
+    /// relative to the target (Anchor), so a burst that arrives after the tracer's flight still sits on the moving body.
+    /// Misses: the line continued to the walkable ground (terrain, bridge decks) or the water surface.
+    /// </summary>
     public static class HitSurface
     {
         public static bool On = true;
@@ -113,7 +113,7 @@ namespace OpenZ
             var dir = d.normalized;
             if (dir.y > -0.02f) dir = (dir + Vector3.down * 0.25f).normalized;                              // a flat shot drops into the ground behind
             if (!g.GroundPoint(new Ray(from, dir), out var gp)) return aim;
-                                                                                                                                              
+            // bank right in front of him; a miss lands past the aim point (the drawn round then ends on the bank: View/ShotLine.cs)
             // bank right in front of him; a miss lands past the aim point (the drawn round then ends on the bank: View/ShotLine.cs)
             float reach = new Vector2(aim.x - from.x, aim.z - from.z).magnitude, hitAt = new Vector2(gp.x - from.x, gp.z - from.z).magnitude;
             if (ShotClearance.Enabled && reach > 2f && hitAt < reach * 0.8f)

@@ -9,23 +9,23 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                 
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                
-                                                                                                                                            
-                                                                                                                                           
-                                                       
-                  
+    /// <summary>
+    /// The K256e Play proof of builder E_env_audio_ui (the shuttle's third round; menu OpenZ/V1.1/Shuttle: K256e Env Proof, Editor/
+    /// OzShuttleEnvMenu.cs). Counted PASS / FAIL lines, the WHOLE take's sound log (OzSoundTake: no line cap) with its table per action,
+    /// full-screen pictures from the normal RTS camera at the standard 70 m (grabbed before the camera moves; checked), strips from a FIXED
+    /// camera as numbered frames and one sheet each; *_extra_close pictures are never the proof.
+    /// Mode E (level 16): E1 the trees' downwash bend (M10: a low pass over a kapok, a palm and a small plant; the tip moved in pixels at
+    /// 70 m per plant; the downwash numbers of three crowns), E2 the voices (M13: three landings each with Rachel's line, one with a vehicle
+    /// finished at the touchdown, a "Can't land here!" asked while Rachel speaks; every Rachel line against every shuttle line: 0
+    /// overlaps), E3 the repair station (M8: the crane rolls 5 m away and back in a fixed strip, the hook reeled up, the gap to the dome, 0
+    /// ship points in the station and 0 station points in the ship, no ship voice and no Rachel line from the landing to the lift-off,
+    /// the hover turn's peak), E4 the parrots (M20: straight through a flying group, a 2x crop strip), E5 the cover cases (S3: shooters
+    /// under tree crowns, shooters behind a hut with the ship over the hut), E6 the badges (S5: a badge under the flying hull fades), E7
+    /// the ramp by day beside an APC's open door (S2), then the sound table (M15) and the picture hygiene (S7).
+    /// Mode P (any level, also level 2; M17): the testing panel open with the shuttle's tile in both columns, a drag half way, a shuttle of
+    /// each side dropped (both in the frame), the dragged own ship boarded and unloaded (the ramp, the door, the latch, the crew), no part
+    /// of a dropped ship inside a building. Test only.
+    /// </summary>
     public sealed class OzShuttleEnvProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -37,7 +37,7 @@ namespace OpenZ
                     return System.IO.Path.Combine(d.FullName, "work", "records", "milestones", sub);
             return System.IO.Path.Combine(Application.persistentDataPath, sub);
         }
-                                                                                                                                       
+        /// <summary>The owner's round-1 pictures (for the side-by-side), found upward from the project: null when not there.</summary>
         static string OwnerPicture(string file)
         {
             var d = new System.IO.DirectoryInfo(Application.dataPath);
@@ -90,7 +90,7 @@ namespace OpenZ
         }
         IEnumerator ShotAt(string name, Vector3 at) { look = at; yield return null; yield return null; yield return null; Shot(name); yield return OzProofPictures.AfterGrab(); look = null; }
         IEnumerator Close(string name, float h)
-        {                                                                                                                     
+        {   // an extra close picture (never the proof) after the h70 one of this frame is grabbed; the pair checked to differ
             if (!rts) yield break;
             yield return OzProofPictures.AfterGrab();
             rts.SetHeightImmediate(h); yield return null; yield return null; Shot(name + "_extra_close");
@@ -365,7 +365,7 @@ namespace OpenZ
                 yield return Wait(6.5f);
             }
             OzPlayableShuttle.ProofRachelEvery = false;
-                                                           
+            // "Can't land here!" asked while Rachel speaks
             var blocked = FreePadNear(PosOf(s), 160, 400, (x, y) => OpenAround(x, y, 8f));
             ZObject stand = null;
             if (blocked != null) { stand = Squad("grunt", blocked[0] >> 4, blocked[1] >> 4, me, 1); yield return Wait(0.5f); }
@@ -475,7 +475,7 @@ namespace OpenZ
             Check("E3 the crane rolls fully off the deck (its slide 1.0) before the ship comes down, with a gap of at least 1.5 m to the hull", OzStationCrane.Aways > aways0 && gapAtDescent >= 1.5f);
             Check("E3 0 ship points in the station and 0 station points in the ship (the grey box gone)", shipIn == 0 && stIn == 0);
             Check("E3 the hover turn over the deck at most 30 deg/s", yawRate <= 30.5f);
-                                                   
+            // the side by side with the owner's o4
             var o4 = OwnerPicture("o4_on_repair_pad_nose_over_edge.png");
             yield return OzProofPictures.Written(P("e3_on_the_deck_extra_close"));
             if (o4 != null) OzProofPictures.Pair(o4, P("e3_on_the_deck_extra_close"), System.IO.Path.Combine(dir, "e3_on_the_deck_vs_owner_o4.jpg"));
@@ -662,7 +662,7 @@ namespace OpenZ
                 if (t.name == panel) foreach (var c in t.GetComponentsInChildren<RectTransform>(true)) if (c.name == cell) return c;
             return null;
         }
-                                                                                                                               
+        /// <summary>The dropped ship's SH_ vertices inside a building's drawn parts (each part's bounds), and where.</summary>
         int InBuildings(OzPlayableShuttle sv, out string where)
         {
             where = "-"; int n = 0;

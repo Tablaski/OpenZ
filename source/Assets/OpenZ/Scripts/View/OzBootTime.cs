@@ -1,25 +1,25 @@
-                                                                                                                                    
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                    
-                                                        
-                                                                                                                                    
-                                                                                                                                     
-                                      
-                              
-                                                                                                                         
-                                                                                               
-                                                                                               
-                                                                                              
-                                                                                                
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                          
-                                                                                                                                 
-                                                                                                                           
+// OpenZ (GPL-3.0) - 1.5, kit player_reports_1111, P2 (players on 1.0 / 1.1, 11 Nov 2026: "takes minutes to load on the first run of
+// the day ... if I use a shortcut! If i use the exe directly, it's all good", "First startup 3 minutes", "Shortcut do not start the game").
+// Start-up timing in Player.log, so a player's log shows where the minutes go. Every line starts "[OpenZ Startup] +<seconds> s:", the
+// seconds counted from the moment Windows started the game's process (the engine's own loading before the first game code included;
+// Unity's clock when the process start cannot be read):
+//   game code starts (with: the time of day the process started, how long the system has been up, whether the working folder is the
+//     game's folder, whether the game's folder is a cloud-synced placeholder (file attributes only), the free space on its drive: no
+//     folder names, nothing personal)
+//   first scene <name> loaded
+//   main menu ready (first frame shown)                                   View/OzMenuPerf.cs, its "first picture" moment
+//   shader warm-up start / shader warm-up end                             View/OzShaderWarm.cs
+//   menu flyby <level> prepared (once per level)                          UI/OzLevelPreview.cs
+//   loading-screen warm list <level>: start / end                         View/OzLevelWarm.cs
+// Built games only (the editor has its own timing); nothing is sent anywhere, nothing is saved.
+// P2b (a player on 1.4, 11 Nov 2026; reproduced on our PC
+// with the 1.4 and the 1.5 test exe: kit player_reports_1111 tools/shortcut_menu_test.py + tools/startupinfo_isolate.py): a start
+// through ANY Windows shortcut (.lnk: the desktop, Send to, the Start menu, the taskbar) hands the game one thing a double-click on
+// OpenZ.exe does not: the STARTUPINFO flag STARTF_TITLEISLINKNAME (0x800; the title field then holds the shortcut's path). With that
+// flag the engine stops right after its "Using Windows.Gaming.Input" line: no window, the process waits for good. The game's first
+// code (SubsystemRegistration, before that point) takes the flag out of this process's own start-up parameters (the PEB's
+// RTL_USER_PROCESS_PARAMETERS.WindowFlags, what GetStartupInfo reads), so the engine goes on as after a double-click on the exe.
+// Windows 64-bit only; the "game code starts" line says "started from a shortcut: yes". Nothing else of the start changes.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -97,8 +97,8 @@ namespace OpenZ
         /// <summary>x64: the PEB's ProcessParameters pointer (+0x20) and RTL_USER_PROCESS_PARAMETERS.WindowFlags (+0xA4).</summary>
         public const int PebParams = 0x20, ParamsWindowFlags = 0xA4;
 
-                                                                                                                              
-                                                                                             
+        /// <summary>P2b: takes STARTF_TITLEISLINKNAME out of this process's start-up parameters. "yes (...)" when it was set,
+        /// "no", or "?" (not Windows 64-bit, or the read failed: nothing changed).</summary>
         static string ShortcutStart()
         {
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
@@ -138,8 +138,8 @@ namespace OpenZ
             catch (Exception) { return "?"; }
         }
 
-                                                                                                                                                                 
-                                                                                                                                               
+        /// <summary>"working folder = the game's folder: yes, game folder cloud-synced: no (UnityPlayer.dll: no), free on its drive 41 GB" (no names).</summary>
+        // fixes_r5 (A11): the process start and the free disk through kernel32 (the IL2CPP player has neither Process.StartTime nor DriveInfo)
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool GetDiskFreeSpaceEx(string dir, out ulong freeForCaller, out ulong total, out ulong totalFree);
         static bool StartWin(out DateTime start)
@@ -191,9 +191,9 @@ namespace OpenZ
             return "working folder = the game's folder: " + wd + ", game folder cloud-synced: " + od + ", free on its drive " + free;
         }
 
-                                                                                                                                 
-                                                                                                                                     
-                                                                                  
+        /// <summary>The cloud-sync placeholder state of a file or folder from its attributes alone (no names): a synced folder's
+        /// placeholders carry a reparse point, online-only files the recall / offline bits (their first read downloads them), a file
+        /// kept on the device the pinned bit. A plain local file: "no".</summary>
         static string CloudState(string path)
         {
             try

@@ -1,34 +1,34 @@
-                                                                                                                                          
-                                                                                                                                       
-                             
+// OpenZ (GPL-3.0)
+// View only: no rule reads this file; level 7's hut animals never pass here (PenFleeFastHere asks PenCalmHere,
+// i.e. Kind.Penguin, first).
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                      
-                                                                    
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                                    
-                                                                                                         
-                                                                                                                                              
-                                    
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                              
-                                                                                                             
-                  
+
+    /// <summary>
+    /// A scared calm penguin (St.Run: the way out of PenFlee2Run, or an igloo bird running home) used to flee at its calm WALK pace
+    /// (walk 0.267 m/s x scale 1.45 = 0.387 m/s, the waddle take at rate 1: L07HutAnimals.Step "a simple penguin flees at its walk").
+    /// With <see cref="PenFleeFast"/> on (default) it runs instead:
+    ///   speed  accelerates from 0 to <see cref="PenFleeTop"/> (3.2 m/s) in <see cref="PenFleeAccelTime"/> (0.4 s) once the 0.18 s pose blend
+    ///          into the run is over (held at <see cref="PenFleeStartCap"/> during it); eased stop: never faster than the speed from which
+    ///          <see cref="PenFleeDecel"/> (4 m/s2) brings it down to the walk pace at the goal; it also brakes early for a penguin or a
+    ///          unit in its way (probes ahead with the same Walk / PenSepBlocked tests Move uses), so a blocked step never stops it dead
+    ///          from full speed. Turning: the same rule (PenFaceK: full speed within 20 deg, none past 60 deg; the speed share is PenFaceK squared,
+    ///          <see cref="PenFleeFacePow"/>, so no fast sideways dash while it turns) and an eased turn
+    ///          (SmoothDampAngle, tau <see cref="PenFleeTurnTau"/> 0.3 s, at most <see cref="PenFleeTurnMax"/> 180 deg/s; the calm walk keeps
+    ///          0.45 s / 90 deg/s).
+    ///   body   one gait phase drives both takes (waddle 1-25 and panic 31-43: both land the left foot at phase 0 and the right at 0.5,
+    ///          penguin_checks.json), advanced by the REAL ground speed over the stride of the blend, so the feet stay planted at any
+    ///          speed: waddle stride 0.387 m a loop, panic stride 0.774 m a loop (scale 1.45). The panic take blends in between
+    ///          <see cref="PenFleeGaitLo"/> 0.55 and <see cref="PenFleeGaitHi"/> 1.1 m/s (eased over 0.15 s). At 3.2 m/s the panic take runs
+    ///          at 2.07 x its own speed (8.3 steps a second); the top speed is capped at <see cref="PenFleeRateCap"/> x the take's own speed
+    ///          (2.2 x 1.547 = 3.40 m/s), so it can never skate. While turning on the spot the waddle plays at its own rate (as before).
+    ///   kept   the way out (PenFlee2Run: water edges, rocks, units, other penguins, its lengths 5 / 3.5 / 2 m), the alert (looks 0.8-1.4 s),
+    ///          the walk pace and walk take of every calm walk, the hysteresis (a running penguin is not re-alerted until its run ends).
+    /// camera it reads as a dark back, penguin kit README); the panic take (leans 14 deg forward, flaps, beak chattering) is the faster clip.
+    /// Counters for the look: <see cref="PenFleeStatusNow"/>, per run lines with <see cref="PenFleeTrace"/>.
+    /// </summary>
     public sealed partial class L07HutAnimals
     {
         /// <summary>Switch: false = the old flee at the calm walk pace with the waddle take (exactly as before this kit).</summary>
@@ -48,12 +48,12 @@ namespace OpenZ
         public static float PenFleeRateCap = 2.2f;
         /// <summary>Eased turn of a fleeing penguin: SmoothDampAngle time (s) and its top rate (deg/s). The calm walk keeps 0.45 s / 90 deg/s.</summary>
         public static float PenFleeTurnTau = 0.3f, PenFleeTurnMax = 180f;
-                                                                                                                                             
-                                                                                                                                             
-                                                                     
+        /// <summary>Checker 6 Dec: share of the top speed while the body still turns to its way = PenFaceK to this power (PenFaceK: 1 within
+        /// 20 deg, 0 past 60 deg). 2 = at 40 deg off a quarter of the top (0.8 m/s), so a bird never dashes sideways while it turns; 1 = the
+        /// builder's linear share (1.6 m/s at 40 deg off).</summary>
         public static float PenFleeFacePow = 2f;
-                                                                                                                                             
-                                                                                                 
+        /// <summary>Checker 6 Dec: an igloo bird's last leg (door to the igloo's middle, where it shrinks through the low door) at most this
+        /// fast (m/s), so it does not sprint into the door after the eased stop at it.</summary>
         public static float PenFleeDoorSpeed = 0.8f;
         /// <summary>Check: one log line per finished flee run (bird, top speed, distance, time, rise, end speed, take rate).</summary>
         public static bool PenFleeTrace = false;
@@ -111,7 +111,7 @@ namespace OpenZ
             }
             float want = Mathf.Min(top * Mathf.Pow(fk, Mathf.Max(1f, PenFleeFacePow)), Mathf.Sqrt(walk * walk + 2f * Mathf.Max(0.5f, PenFleeDecel) * rem));
             if (a.fade > 0f) want = Mathf.Min(want, PenFleeStartCap);
-            if (a.leg == 3) want = Mathf.Min(want, Mathf.Max(walk, PenFleeDoorSpeed));                                                         
+            if (a.leg == 3) want = Mathf.Min(want, Mathf.Max(walk, PenFleeDoorSpeed));   // checker 6 Dec: in through the igloo door, no sprint
             float up = top / Mathf.Max(0.05f, PenFleeAccelTime);
             v = want > v ? Mathf.Min(want, v + up * dt) : Mathf.Max(want, v - Mathf.Max(PenFleeDecel, up) * dt);
             if (fk <= 0.01f) v = 0f;   // turning on the spot first (as the calm walk does)
@@ -121,9 +121,9 @@ namespace OpenZ
             bool arrived;
             if (d < 0.12f) arrived = true;                                   // Move's own arrival test
             else if (v * dt < 1e-5f)
-            {                                                                                                                                        
-                                                                                                                                                    
-                                                                                                                                       
+            {   // checker 6 Dec: no step this frame (the first frame of a run, or turning on the spot): do NOT call Move with 0 m/s. Move then tests
+                // Walk at the bird's OWN place, which fails within 1.8 m of a standing unit (PenFlee2Keep: "<=" the distance it has now), so a bird
+                // a robot stopped beside would end its run on its first frame and stand there. Only the heading Move would set is set.
                 if (a.kind != Kind.Penguin || !PenguinEase || d > 0.35f) a.yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
                 arrived = false;
             }
@@ -147,7 +147,7 @@ namespace OpenZ
             bool foot = first || (pfW[i] > 0.5f ? Mathf.Floor(ph1) > Mathf.Floor(ph0) : Mathf.Floor(ph1 * 2f) > Mathf.Floor(ph0 * 2f));
 
             if (arrived)
-            {                                                                                                                                
+            {   // checker 6 Dec: an igloo bird at its door (leg 2) runs on through it (leg 3, same run): count the run once, at its real end
                 if (a.leg != 2 || HutGone(h)) PenFleeEnd(a);
                 Arrived(a, h);
             }

@@ -28,6 +28,7 @@ namespace OpenZ.Sim
         // (bit team: robots of that team, bit 3: a vehicle)
         internal readonly int[] robOf = new int[6], apprRobOf = new int[6];
         internal readonly int[] waitWho = new int[2], waitWhoWas = new int[2];
+        internal bool trafficPending;
         public int Holds;                       // units held at this lane (stress test / debug)
         public override string ToString() => $"{(Bridge ? "bridge" : VehicleLane ? "vehicle lane" : "robot lane")} {(Vertical ? "N-S" : "E-W")} tiles ({X0 / 16},{Y0 / 16})-({X1 / 16 - 1},{Y1 / 16 - 1})";
     }
@@ -107,10 +108,12 @@ namespace OpenZ.Sim
             lanesShort = ShortLanes; squadRes.Clear(); lanesBuilds++; lanesStamp++;
             lanesVersion = pf.Version;
             Lanes.Clear();
-            FindLanes(false, 2, 3, true);      // vehicle grid: corridors 2-3 tiles wide (one vehicle)
-            FindLanes(false, 2, 3, false);
-            FindLanes(true, 1, 1, true);       // robot grid: 1-tile gaps (one robot)
-            FindLanes(true, 1, 1, false);
+            var tiles = pf.ScanPassability(false, false, ref zoneVehicleTiles);
+            FindLanes(tiles, false, 2, 3, true);      // vehicle grid: corridors 2-3 tiles wide (one vehicle)
+            FindLanes(tiles, false, 2, 3, false);
+            tiles = pf.ScanPassability(true, false, ref zoneRobotTiles);
+            FindLanes(tiles, true, 1, 1, true);       // robot grid: 1-tile gaps (one robot)
+            FindLanes(tiles, true, 1, 1, false);
             foreach (var o in W.Objects)
                 if (o.IsBridge)
                     foreach (var l in Lanes)
@@ -119,11 +122,11 @@ namespace OpenZ.Sim
 
         /// <summary>Scan rows (vertical corridors) or columns (horizontal corridors) for free runs of minW..maxW tiles bounded
         /// by blocked tiles on both sides; stack runs that overlap by at least minW tiles into one corridor of 2+ rows.</summary>
-        void FindLanes(bool robot, int minW, int maxW, bool vertical)
+        void FindLanes(bool[] tiles, bool robot, int minW, int maxW, bool vertical)
         {
             var pf = W.Path; int w = pf.W, h = pf.H;
             int lines = vertical ? h : w, len = vertical ? w : h;
-            bool P(int along, int line) => vertical ? pf.TilePassableGrid(along, line, robot, false) : pf.TilePassableGrid(line, along, robot, false);
+            int stride = vertical ? 1 : w;
             var open = new List<(int a0, int a1, int l0, int l1)>();          // running corridors: along-range [a0,a1], lines [l0,l1]
             var next = new List<(int a0, int a1, int l0, int l1)>();
             for (int line = 0; line <= lines; line++)
@@ -131,11 +134,12 @@ namespace OpenZ.Sim
                 next.Clear();
                 if (line < lines)
                 {
+                    int start = vertical ? line * w : line;
                     int a = 0;
                     while (a < len)
                     {
-                        if (!P(a, line)) { a++; continue; }
-                        int s = a; while (a < len && P(a, line)) a++;
+                        if (!tiles[start + a * stride]) { a++; continue; }
+                        int s = a++; while (a < len && tiles[start + a * stride]) a++;
                         int e = a - 1, run = e - s + 1;                                       // maximal run: walled (or map edge) both sides
                         if (run < minW || run > maxW) continue;
                         int idx = -1;
@@ -212,34 +216,32 @@ namespace OpenZ.Sim
         {
             foreach (var L in Lanes)
             {
-                // Empty lanes dominate most maps. A waiter must also age out on the following tick.
-                if (!L.occupancyDirty) continue;
-                L.occupancyDirty = L.waited[0] || L.waited[1] || L.waitWho[0] != 0 || L.waitWho[1] != 0;
+                if (!L.trafficPending) continue;
+                // Keep one last reset pending after a waiter leaves, so priority expires.
+                L.trafficPending = L.waited[0] || L.waited[1] || L.waitWho[0] != 0 || L.waitWho[1] != 0;
                 L.veh[0] = L.veh[1] = L.rob[0] = L.rob[1] = 0; L.occ[0] = L.occ[1] = null;
                 L.apprVeh[0] = L.apprVeh[1] = L.apprRob[0] = L.apprRob[1] = 0; L.apprOcc[0] = L.apprOcc[1] = null;
-                for (int d = 0; d < 2; d++) { if (!L.waited[d]) L.waitSince[d] = -1; L.waited[d] = false; L.waitWhoWas[d] = L.waitWho[d]; L.waitWho[d] = 0; }
                 Array.Clear(L.robOf, 0, 6); Array.Clear(L.apprRobOf, 0, 6);
+                for (int d = 0; d < 2; d++) { if (!L.waited[d]) L.waitSince[d] = -1; L.waited[d] = false; L.waitWhoWas[d] = L.waitWho[d]; L.waitWho[d] = 0; }
             }
             if (Lanes.Count == 0) return;
             foreach (var o in units)
             {
                 if (Static(o)) continue;
-                if (!Moving(o))
-                {                                                                          // held in the approach with an order into the lane
-                    if (o.Waypoints.Count > 0) foreach (var L in LanesAt(o)) CountApproach(L, o);   // (only a lane whose zone its box touches counts it)
-                    continue;
-                }
+                bool moving = Moving(o);
+                if (!moving && o.Waypoints.Count == 0) continue;
+                double lx = o.LocX + o.XOver, ly = o.LocY + o.YOver;
                 foreach (var L in LanesAt(o))
                 {
-                    double lx = o.LocX + o.XOver, ly = o.LocY + o.YOver;
                     if (!BoxInZone(L, lx, ly, o.WidthPix, o.HeightPix)) continue;
                     if (!BoxInCorridor(L, lx, ly, o.WidthPix, o.HeightPix))
                     {
                         if (!PathUsesCorridor(L, o, NearLook)) continue;
-                        AddApproach(L, o);
-                    }   // beside the lane, not in it
+                        RecordApproach(L, o);
+                    }
+                    if (!moving) continue;
                     int d = TravelDir(L, o); if (d < 0) continue;
-                    L.occupancyDirty = true;
+                    L.trafficPending = true;
                     if (o.Kind == ZKind.Vehicle) L.veh[d]++; else { L.rob[d]++; L.robOf[d * 3 + TeamSlot(o)]++; }
                     if (L.occ[d] == null) L.occ[d] = o;
                 }
@@ -247,17 +249,10 @@ namespace OpenZ.Sim
         }
 
         /// <summary>A unit in the approach part of the zone (not yet in the corridor) whose path goes into the corridor.</summary>
-        void CountApproach(ZLane L, ZObject o)
-        {
-            double lx = o.LocX + o.XOver, ly = o.LocY + o.YOver;
-            if (!BoxInZone(L, lx, ly, o.WidthPix, o.HeightPix) || BoxInCorridor(L, lx, ly, o.WidthPix, o.HeightPix) || !PathUsesCorridor(L, o, NearLook)) return;
-            AddApproach(L, o);
-        }
-
-        static void AddApproach(ZLane L, ZObject o)
+        static void RecordApproach(ZLane L, ZObject o)
         {
             int d = EntryDir(L, o);
-            L.occupancyDirty = true;
+            L.trafficPending = true;
             if (o.Kind == ZKind.Vehicle) L.apprVeh[d]++; else { L.apprRob[d]++; L.apprRobOf[d * 3 + TeamSlot(o)]++; }
             if (L.apprOcc[d] == null) L.apprOcc[d] = o;
         }
@@ -283,7 +278,7 @@ namespace OpenZ.Sim
             // vehicles first (ZYield.cs): robots of its own team are no lane traffic for a vehicle (it drives through them): they neither
             // close the lane against it, nor fill its approach, nor take the turn from it
             bool vf = VehicleFirst && a.Kind == ZKind.Vehicle && a.Owner != Team.Neutral; int own = TeamSlot(a), who = a.Kind == ZKind.Vehicle ? 8 : 1 << TeamSlot(a);
-            foreach (var L in LanesAt(a, ox, oy, nx, ny))                                                                                                     
+            foreach (var L in LanesAt(a, ox, oy, nx, ny))                                    // (every other lane ends at "came in sideways / no entry" below)
             {
                 if (!L.VehicleLane && !a.IsRobot) continue;                                  // vehicles never fit a 1-tile gap
                 if (L.Bridge && BridgeQueueEnabled) continue;                                // bridge decks: the reservation queue (ZBridges.cs)
@@ -305,7 +300,7 @@ namespace OpenZ.Sim
                                      && (!vf || (L.waitWhoWas[o2] & ~(1 << own)) != 0);
                     if (!busy && !theirTurn) continue;
                     blocker = L.occ[o2];
-                    if (register) { L.occupancyDirty = true; L.waited[d] = true; L.waitWho[d] |= who; if (L.waitSince[d] < 0) L.waitSince[d] = W.Time; L.Holds++; LaneHolds++; }
+                    if (register) { L.trafficPending = true; L.waited[d] = true; L.waitWho[d] |= who; if (L.waitSince[d] < 0) L.waitSince[d] = W.Time; L.Holds++; LaneHolds++; }
                     return true;
                 }
                 if (d < 0) continue;                                                          // crossing, not travelling along
@@ -321,7 +316,7 @@ namespace OpenZ.Sim
                 if (!conflict) continue;
                 if (register)
                 {
-                    L.occupancyDirty = true; L.waited[d] = true; L.waitWho[d] |= who; if (L.waitSince[d] < 0) L.waitSince[d] = W.Time;
+                    L.trafficPending = true; L.waited[d] = true; L.waitWho[d] |= who; if (L.waitSince[d] < 0) L.waitSince[d] = W.Time;
                     L.Holds++; LaneHolds++;
                 }
                 return true;
@@ -365,12 +360,14 @@ namespace OpenZ.Sim
                 if (zoneEntry && !corridorEntry)
                 {                                                                             // into the approach: it is taken now
                     int e = EntryDir(L, a);
+                    L.trafficPending = true;
                     if (a.Kind == ZKind.Vehicle) L.apprVeh[e]++; else { L.apprRob[e]++; L.apprRobOf[e * 3 + TeamSlot(a)]++; }
                     if (L.apprOcc[e] == null) L.apprOcc[e] = a;
                 }
                 int d = TravelDir(L, a); if (d < 0) continue;
                 SquadLaneEnter(a, L, d);                                                      // DV44 (ZCommit.Lanes.cs)
                 if (zoneEntry && corridorEntry) { } else if (corridorEntry && L.veh[d] + L.rob[d] > 0 && L.occ[d] != null) continue;   // already counted in the approach
+                L.trafficPending = true;
                 if (a.Kind == ZKind.Vehicle) L.veh[d]++; else { L.rob[d]++; L.robOf[d * 3 + TeamSlot(a)]++; }
                 if (L.occ[d] == null) L.occ[d] = a;
             }

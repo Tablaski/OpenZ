@@ -4,21 +4,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                               
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                               
-                                                                                                                              
-                                                                                                                               
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                             
-                  
+
+    /// <summary>
+    /// the APC and the crane use the MODELLED apc_crane_rebuild_v1 kit (Blender, closed shells, 0 open edges) instead of meshes cut
+    /// at run time. Live (UnitView.Bind -> WheelSplit.Apply): the Model node shows the closed body (capped wheel wells, axle stubs)
+    /// with the original whole-model bounds (TeamPaint's panel / accent band and the crane's roof hatch keep their place), the
+    /// closed tyres become WheelSpin_Kit_n nodes (axle = local x, VehicleMotion spins them like every WheelSpin_ node; the tyre
+    /// texels are neutral grey, the accent band is off), the crane's turntable / boom / jib / hook / hydraulic ram / pins are their
+    /// own nodes in the rest pose. Death (WheeledBreakup.Tear): variant Vn = id hash % 3 swaps the hull for its modelled wreck
+    /// (torn holes with 5 cm walls, charred liner + ribs, torn-edge metal; the APC rear door recess cut as on the live hull),
+    /// its closed torn plates fly off as wreck pieces (WreckPieces.Single: clanks, settle, sink / pop after ~9-17 s), a thrown
+    /// wheel is the modelled tyre itself and its well shows the modelled axle stub. The crane keeps the boom pose it died in.
+    /// No WheelSplit cut, no CloseTyre / OZ_TyreCore cylinder, no OZ_HoleCore / Chunkify box for these two types; Enabled = false
+    /// (fallback) brings the old path back. The baked OZ_WreckFragments of the old imported mesh are dropped at the swap, so a later
+    /// DV18 break throws the plates, tyres, dome and door but leaves the modelled hull standing (IsKitHull).
+    /// </summary>
     public static class ApcCraneKit
     {
         public static bool Enabled = true;

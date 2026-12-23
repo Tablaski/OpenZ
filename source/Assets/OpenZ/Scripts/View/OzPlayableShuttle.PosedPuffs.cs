@@ -4,28 +4,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                       
-                                                                                                                                      
-                                                                                                                                        
-                                                   
-                            
-                                                                                                                                       
-                                                                                                     
-                                                                                                                                         
-                                                                               
-               
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                           
-                  
+
+    /// <summary>
+    /// Pose() runs in Update at order 200, after UnitView (order 60) has put the root on the rules' spot ON THE GROUND (the vehicles'
+    /// placement); until its own transform.SetPositionAndRotation the transform is still that ground pose. Two effects laid from inside
+    /// Pose() read their ship-local points off it:
+    /// <list type="bullet">
+    /// <item>K408's engine cut (0.8 s before a crash landing's contact, the ship still up to 7 m over its pad): its two pod puffs were
+    /// born 2 m over the GROUND under the ship, its sputter and whoosh 1.5 m over the ground;</item>
+    /// <item>K256e's crash wisp (after the contact, while it rests crooked): the right height, but turned to the hull's steering yaw and
+    /// without the crash's slide and tilt, so not on the drawn low pod.</item>
+    /// </list>
+    /// Now both wait for the pose: they are queued and laid by <see cref="AfterPose"/> (one hook right after SetPositionAndRotation), at
+    /// the same ship-local points, sizes and sounds as before, on the ship where it is drawn. Test switch: <see cref="PosedPuffsOn"/> =
+    /// false = the old way. The Play check (View/OzShipSmokeHeightProof.cs) reads <see cref="PosedRows"/>.
+    /// </summary>
     public sealed partial class OzPlayableShuttle
     {
         /// <summary>On: the puffs laid inside Pose() come out after the pose, on the drawn ship. Off: the old way (a test switch).</summary>
         public static bool PosedPuffsOn = true;
-                                                                                                                                                
-                                                                                                                                               
-                                                      
+        /// <summary>Proof: posed puffs laid, engine cuts laid after the pose, the lowest posed puff against the drawn hull's belly (m, + = over
+        /// it) and over the ground (m) since <see cref="PosedReset"/>, and one row per puff (what, its height over the ground, the belly's and
+        /// the hull top's over the ground).</summary>
         public static int PosedPuffs, PosedCuts;
         public static float PosedLowestOverBellyM = float.MaxValue, PosedLowestOverGroundM = float.MaxValue;
         public static readonly List<string> PosedRows = new List<string>();

@@ -1,14 +1,14 @@
-                                                                                                                                           
-                                                                                                                    
-                                                                                              
-                                                                                                                                        
-                                                                                                                                             
-                                                                                                              
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                            
-                                                                                           
-                                                                                                                                        
+
+// OpenZ (GPL-3.0)
+// Level 10's SHUTTLE box ship (EASY / MEDIUM, the box on; UI/OzShuttleStart.L10StartAtStart):
+//  * red: its middle on the intro's rest point (OzL10Briefing.StopAt = 111, -205 m = tile 55, 102; the film ship's own heading 68 deg),
+//    if the start shuttle rule (StartShuttleSpotFree: the landing spot rule on that heading + the drawn props) holds there, else the nearest
+//    free tile within SideSpotSearchTiles, else the same offset turned round the red fort (90, 180, 270 deg);
+//  * blue: the red offset turned half round about the blue fort's middle (the map's two halves face each other), then the other turns;
+//  * the red intro (View/Zod/OzL10BriefingStage.Real.cs) is not changed by a frame: as its stage is built the box ship leaves the rules
+//    and the world (L10FilmHide), so the film's own ship is the only one; at the stage's end (Scrap: the hand-back, a skip, a failed build)
+//    the box ship is made again on its spot (L10HandBack) and its view spawned. Never two.
+// Switch: L10StartShuttleDeviation (off = level 10 as before). Every other level: the hook returns at once (nothing made, no id moves).
 using System;
 
 namespace OpenZ.Sim
@@ -20,7 +20,7 @@ namespace OpenZ.Sim
         public static bool L10StartShuttle = false;
         /// <summary>Red: the intro's rest point (tile x, tile y, heading deg; 0 = east, 90 = south).</summary>
         public static readonly int[] L10RedShuttleSpot = { 55, 102, 68 };
-        bool l10Wanted; int[] l10Spot; Team l10Team;
+        bool l10Wanted; Team l10Team;
         public ZObject L10FortShuttle { get; private set; }
         public string L10ShuttleWhy { get; private set; } = "";
         public int L10ShuttlesMade { get; private set; }

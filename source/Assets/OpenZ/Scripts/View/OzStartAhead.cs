@@ -1,22 +1,22 @@
-                                                                                                                                        
-                                                                      
-                                                                                                                                     
-                                                                                                                                      
-                                          
-                                                                                                                               
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                          
-                                                                                                                   
-                                                                                                                  
-                                                  
+
+// OpenZ (GPL-3.0)
+// the level done before its first picture, behind the loading screen.
+// What held the first seconds down: three jobs of the level's start ran one slice a frame under the first shot of the start flyover,
+//  - the ending's prewarm (OpenZEnding.Prewarm): one building a frame (its ruin, rubble and chunks made ahead, the first of each kind
+//    50 to 150 ms), then its warm render;
+//  - the nuke's prewarm (OpenZNukePrewarm): about two thousand methods compiled in 4 ms slices, five objects, its warm render;
+//  - the land beyond the jungle's rim (OzL16Outskirts.BuildSliced): about a second of work in 6 ms slices over about a hundred frames.
+// Each kept single frames short, but together they held seconds 2 to 5 at 18 to 52 frames a second with frames of 100 to 160 ms. The
+// distance rule's first collect is not one of them: it runs in the level's first frame, before the first picture (the one long "frame"
+// of a start trace is the loading itself: the first frame after a level loads is counted from the loading screen's last frame).
+// Now, on a start this is for (Levels, a blue start; RedToo for a red one), each job's first step runs where it ran (its Start) and the
+// rest runs in the level's first frame, after the flyover has placed its camera, the low look is on and the distance rule has collected
+// (execution order 218), before that frame's picture: the loading screen stays up a little longer and every frame after it is the
+// game's own. A job's own slices go on at once; the first frame inside a routine it waits on (a warm render that must be drawn once) and
+// any wait go back to the frames from there, as before. Every job does the same work in the same order; the land beyond the rim is ready
+// with the first picture (it stands back under the low shots as before), so nothing drawn changes while the flyover runs.
+// A red start and the other levels: exactly as before (each job is its own routine over the frames).
+// Play check: return OpenZ.OzStartAhead.Status();
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
@@ -36,7 +36,7 @@ namespace OpenZ
         public static bool RedToo;
         /// <summary>The most the first frame may give the jobs (ms); past it the rest goes back to the frames.</summary>
         public static float MaxMs = 6000f;
-                                                                                                                                                     
+        /// <summary>A full garbage collection after the jobs, still before the first picture (the jobs leave their building lists behind).</summary>
         public static bool CollectAfter = true;
         /// <summary>The sounds that began with the level (the jungle, the briefing window's opening crackle) wait while the jobs run, so they
         /// go on with the first picture as they did before (the jobs are one stretch of work: no frame and no other script runs in it).</summary>
@@ -52,7 +52,7 @@ namespace OpenZ
         readonly List<Job> queue = new List<Job>();
         readonly StringBuilder parts = new StringBuilder();
         bool pumped, rimOnly;
-                                                                                                      
+
         const float RimBudgetMs = 1200f;
         int holdFrame = -1;
         float holdSeconds;
@@ -117,7 +117,7 @@ namespace OpenZ
             d.queue.Add(job);
         }
 
-                                                                                                                                    
+        /// <summary>The engine's own waits that are routines too (WaitUntil, WaitWhile, a request): the frames keep them.</summary>
         public static bool IsWait(object o) => o is CustomYieldInstruction;
 
         void Awake() { I = this; }

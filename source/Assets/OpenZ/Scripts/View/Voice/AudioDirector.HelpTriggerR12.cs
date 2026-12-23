@@ -1,33 +1,33 @@
-                                                                                                                                            
-                                                                                                 
+
+// OpenZ (GPL-3.0)
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                         
-                                                                                                                                              
-                                                                                                                                             
-                                                                                        
-                                                                                                                       
-                            
-                                                                                                                                                       
-                                                                                                                                            
-                                
-                                                                                                                                                  
-                                                                         
-                                                                                     
-               
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                              
-                         
-                                                                                                                                               
-                                    
-                  
+    /// <summary>
+    /// Version 1.5 final_fixes_r12: WHEN a call for help (the cry vo_under_attack_repeat, or the plain vo_under_attack of the same episode)
+    /// may go out on Alan's radio voice.
+    /// Cause: round 5 (help_line_r5, A4) let a watched episode keep its one cry up to 25 s, also after its leader fell, waiting for the radio
+    /// (shut 30-60 s after any call, other voices first), and let it cry by the episode's START state (heavy fire and losing people). So the
+    /// cry often came seconds after the squad was dead or the enemy was already beaten.
+    /// Now a call goes out only while ALL of this holds, looked at every HelpLookEvery s and at the moment it is said:
+    /// <list type="bullet">
+    /// <item>the group still has a living member (the members known at the trouble + every member hit since; a squad whose leader fell counts);</item>
+    /// <item>it was hit in the last HelpHitFresh s, and one of the enemies that hit it in the last HelpAttackerWindow s is still alive (the
+    /// duel is not won);</item>
+    /// <item>it goes out within HelpMaxWait s of the trouble (first look HelpFirstDelay s after the hit), else the episode ends unsaid (a watched
+    /// one gives its gap back; the next hit may start a new one);</item>
+    /// <item>a cry only while the fire is heavy NOW (not by the start state).</item>
+    /// </list>
+    /// A watched trouble = under heavy fire AND (losing people OR the hit unit under HelpLowHealth of its health: losing a duel). A watched call
+    /// skips the radio's long shut gap (it has its own HelpWatchedGap) but never talks over another voice. One call per episode, then the
+    /// group is quiet HelpGroupQuiet s (never twice in a row for the same fight). If the group falls while its call plays, the line fades out
+    /// in HelpCutFade s.
+    /// Counters, HelpRecords and the sound log lines "HELP said" / "HELP dropped: ..." / "HELP cut" are what the Play check counts. View only:
+    /// the simulation is untouched.
+    /// </summary>
     public partial class AudioDirector
     {
         public static float HelpFirstDelay = 0.25f, HelpLookEvery = 0.1f, HelpMaxWait = 1.5f, HelpHitFresh = 2.5f, HelpAttackerWindow = 3f,
@@ -37,7 +37,7 @@ namespace OpenZ
         /// delay from the trouble to the call (s); calls said while the group or every enemy on it was already down (0 by construction).</summary>
         public static int HelpSaidR12, HelpDropGone, HelpDropWon, HelpDropQuiet, HelpDropLate, HelpDropOther, HelpCutR12, HelpSaidDead, HelpSaidWon;
         public static float HelpLastDelay = -1f, HelpMaxDelay;
-                                                                                                                                                                   
+        /// <summary>Checks: one line per call said: "t=..s group #id delay ..s members alive N enemies alive N watched ...", the newest last (200 kept).</summary>
         public static readonly List<string> HelpRecords = new List<string>();
 
         sealed class HelpSpeaking { public DistressEp ep; public AudioClip clip; public bool cutting; }

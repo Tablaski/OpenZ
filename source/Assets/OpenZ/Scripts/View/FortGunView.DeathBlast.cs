@@ -1,49 +1,49 @@
-                                                                                                                                                      
+// OpenZ (GPL-3.0)
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                         
-                                                                   
-       
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                         
-                                                                        
-       
-                                                                                                                                           
-                                                                                        
-                            
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                        
-                                                                     
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                   
-                                                              
-                                                                                                                                         
-                                                                                 
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                         
-                                                                                    
-                                                                                                                    
-                                                                                                            
-                                                                                                 
-               
-                                                                                                                                       
-                                                                                                                              
-                  
+
+    /// <summary>
+    /// View only: the rules, the gun's health, the toss path, its
+    /// landing, the trees under it and the break-up are untouched.
+    ///
+    /// Why run 9's MegaBlast (FortGunView.MegaBlast.cs, kept as it is) did not read: its fireball is the table blast of a BUILDING (s 2.15,
+    /// about a heavy tank's death, the size of the fort's own shells landing next to it), and a building blast is never an air burst, so its
+    /// ground light, shock rings, outer / echo rings and LEG fire clouds are laid on the terrain UNDER the fort's roof, inside the fort; its
+    /// point (0.8 m over the ring foot) is inside the turret head, which rises along that same line from the next frame; its "exp_fort"
+    /// sound id is no event of the sound table (AudioDirector drops it, and with the director up the CombatAudio fallback is skipped), so
+    /// only the heavy bank's one boom plays, the same boom as every heavy shell; its camera shake asks the shared gate without "always",
+    /// so the killing shells' own kicks of the last 2.5 s hold it back.
+    ///
+    /// Now, on the frame the cannon is thrown off a STANDING fort (StartToss, once per cannon; a cannon that goes with its fort is left to
+    /// the fort's fall: the nuke strike or the collapse, and run 9's blast, as before):
+    /// <list type="bullet">
+    /// <item>the camera first: one strong kick (<see cref="DeathKickPx"/> px at the 1080 px reference, OpenZFxShake.Kick: on screen only,
+    /// smaller the further the camera is, the SCREEN SHAKE and CALM SCREEN settings decide, not held back by the gate's pause) and an
+    /// after-kick of <see cref="DeathAfterKickPx"/> px at <see cref="DeathAfterKickAt"/> s; under a second in all (the nuke's rumble is
+    /// 14 px over 3.6 s, the fort's death 8.6 px over 3.4 s);</item>
+    /// <item>the second explosion type's BIG look (OpenZFxPlayer.Exp2Air, Exp2Kind.Big, the air form: nothing of it on the ground under
+    /// the roof) sized <see cref="DeathBlastU"/> m (the heavy tank's is 4.8, the shuttle's 6.2-6.8), its foot on the roof at the turret
+    /// ring, so the white core and the orange body come up round the cannon on the frame it is thrown: white core, orange billows,
+    /// red halo, spikes, hundreds of sparks, embers, dark metal debris, maroon smoke and its orange light, with its own fire roar,
+    /// debris rain, shrapnel tinks and metal landings;</item>
+    /// <item>under it the table blast of a big vehicle (s <see cref="DeathBlastTableS"/>, the heavy tank's 2.1; up on the roof it is the
+    /// air-burst form: dark smoke, sparks, embers, fire clouds round it);</item>
+    /// <item><see cref="DeathChunks"/> metal chunks thrown out over the walls, <see cref="DeathSecondaries"/> burning pockets bursting on
+    /// the roof round the fireball in its first half second (exp2 Small, each with the medium blast's satellite boom), roof fire for
+    /// <see cref="DeathRoofFireSec"/> s (the wrecked mount's own fire and smoke, FortGunMount, go on after it), a dark smoke column for
+    /// <see cref="DeathColumnSec"/> s, and fire then smoke trailing the flying cannon (<see cref="DeathTrailFireSec"/> /
+    /// <see cref="DeathTrailSmokeSec"/> s): it reads as thrown by the blast;</item>
+    /// <item>the sound: the heavy vehicle death boom pitched down for the bigger gun (the "vdeath" heavy bank) and,
+    /// <see cref="DeathRumbleDelay"/> s later, the deep rumble of the big shells (the heavy bank pitched to
+    /// <see cref="DeathRumblePitch"/>), on top of the toss whoosh and run 9's heavy boom.</item>
+    /// </list>
+    /// Not the nuke: no white-out, no mushroom, no ground shock dome, no nuke sound, no long rumble. Switch <see cref="DeathBlastOn"/>
+    /// (off = as before this kit). Hook: one line in StartToss (FortGunView.cs), before the toss sound and run 9's MegaBlast.
+    /// </summary>
     public partial class FortGunView
     {
         /// <summary>Switch: the massive blast of a cannon shot off its standing fort (on). Off = run 9's blast alone, as before.</summary>
@@ -52,8 +52,8 @@ namespace OpenZ
         public static float DeathBlastU = 7.2f, DeathBlastBaseLift = 0.25f, DeathBlastTableS = 2.6f, DeathBlastTableRadius = 6.5f;
         /// <summary>The boom (x the heavy bank's gain, its pitch), the rumble (x the heavy bank's gain, its pitch, its delay s).</summary>
         public static float DeathBoomGain = 1f, DeathBoomPitch = 0.82f, DeathRumbleGain = 0.85f, DeathRumblePitch = 0.68f, DeathRumbleDelay = 0.12f;
-                                                                                                                                    
-        public static float DeathKickPx = 26f, DeathAfterKickPx = 13f, DeathAfterKickAt = 0.22f;                                                                                                                                             
+        /// <summary>The camera: the kick and the after-kick (px at the 1080 px reference), when the after-kick comes (s).</summary>
+        public static float DeathKickPx = 26f, DeathAfterKickPx = 13f, DeathAfterKickAt = 0.22f;
         /// <summary>The burning pockets: how many, when (s), their size (x U), how far out on the roof (x U).</summary>
         public static int DeathSecondaries = 3;
         public static float DeathSecondaryFrom = 0.1f, DeathSecondaryTo = 0.55f, DeathSecondaryU = 0.34f, DeathSecondaryOut0 = 0.35f, DeathSecondaryOut1 = 0.75f;
@@ -62,15 +62,15 @@ namespace OpenZ
         /// <summary>Smoke column (s, puff every s, climb m/s), roof fire (s), fire / smoke trailing the flying cannon (s).</summary>
         public static float DeathColumnSec = 6f, DeathColumnEvery = 0.09f, DeathColumnRise = 1.8f, DeathRoofFireSec = 2.5f, DeathTrailFireSec = 0.55f, DeathTrailSmokeSec = 2.0f;
 
-                                                                                                                                   
+        // ------------------------------------------------------------------ counts (the Unity proof reads them: DeathBlastReport)
         public static int DeathBlasts, DeathBlastExp2, DeathBlastFallbacks, DeathBlastLeftToFort, DeathBlastKicks, DeathBlastAfterKicks, DeathBlastBooms, DeathBlastRumbles,
             DeathBlastSecondaries, DeathBlastChunks, DeathBlastColumnPuffs, DeathBlastRoofFlames, DeathBlastTrailPuffs;
         public static float LastDeathBlastAt = -100f, LastDeathBlastU;
         public static Vector3 LastDeathBlastPos;
         public static bool LastDeathBlastKick, LastDeathBlastBoom, LastDeathBlastExp2;
 
-                                                                                                                                            
-                                                                               
+        /// <summary>StartToss (FortGunView.cs), on the frame the cannon is thrown: <paramref name="at"/> = tossFrom, the turret ring's foot
+        /// on the roof, the cannon still seated there in this frame.</summary>
         void DeathBlast(Vector3 at)
         {
             if (!DeathBlastOn || Fort == null) return;
@@ -144,7 +144,7 @@ namespace OpenZ
             if (ad && DeathRumbleDelay > 0f) ad.Schedule(DeathRumbleDelay, Rumble); else Rumble();
         }
 
-        //                                                                                                                                     
+        //
         /// <summary>Throws the cannon of the index-th standing fort as if it were shot off (TestToss: the view only, the rules' gun stays alive).
         /// False when there is no such fort.</summary>
         public static bool DeathBlastTest(int index = 0)
@@ -159,7 +159,7 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                      
+        /// <summary>One line of every count of this kit (and of run 9's blast and the toss), for the proof.</summary>
         public static string DeathBlastReport() =>
             $"fort gun death blast: on {DeathBlastOn}, blasts {DeathBlasts} (exp2 Big {DeathBlastExp2}, fallbacks {DeathBlastFallbacks}, left to the fort's fall {DeathBlastLeftToFort}), " +
             $"kicks {DeathBlastKicks} + after-kicks {DeathBlastAfterKicks} (shake setting {(OzShakeGate.SettingOn ? "on" : "off")}), booms {DeathBlastBooms}, rumbles {DeathBlastRumbles}, " +

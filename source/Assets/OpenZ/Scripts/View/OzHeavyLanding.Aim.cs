@@ -4,16 +4,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                             
-                                            
-                  
+    /// <summary>
+    /// A wreck top (the turret of a tank or of a gun, the fort's cannon) flies a scripted arc and lands in a pose that is known before it lands.
+    /// The arc used to end at a fixed height (a turret's pivot 0.35 m over the ground, the cannon's renderer box 0.2 m in), so on the landing
+    /// frame a turret lying on its side was drawn up to a metre and more in the ground and the landing fit lifted it out in 0.08 s (a jump), and
+    /// the cannon's break-up lifted all its pieces as one out of the ground on that frame. <see cref="AimGap"/> measures, before the flight, how
+    /// far the real lowest vertex of the piece would lie over the ground (+) or in it (-) if it were drawn at `at` turned `rot`: the same
+    /// points the landing fit uses (each readable mesh's used vertices, else its box corners counted 15 cm higher), the ground from a 0.5 m
+    /// lattice for all of them and the exact probe (ZGame.GroundY) for the 24 lowest. The caller moves the arc's end by it. Nothing is moved
+    /// here and nothing is kept. View only.
+    /// </summary>
     public partial class OzHeavyLanding
     {
         /// <summary>Calls (Play check).</summary>

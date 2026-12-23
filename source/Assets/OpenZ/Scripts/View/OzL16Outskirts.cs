@@ -1,37 +1,37 @@
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                          
-                                                                                  
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                         
-                                    
-                                                                                                                                    
-                                                                                                                                        
-                                                           
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                   
-                                                                                                                                    
-                                            
-                                                                                      
-                                                                                              
-                                                                                                                                   
-                                       
-                                                                                                                                       
-                                                                                                                                 
-                                 
-                                                                                                             
-                                                                         
-                                                                                                                               
-                                                                                                                          
-                                                    
+
+
+
+
+// OpenZ (GPL-3.0)
+// Later the same day, after two rejected tries.
+// The map and its rim (the first GroundMargin metres outside it) stand on a plateau; beyond the rim the level had only the flat ground
+// skirt far below and thousands of trees with no ground under them, and the canyons that run off the map ended in a cut face. Now:
+//  - the ground goes on beyond the rim at the rim's own heights, as a coarser height grid (Cell metres): gentle rolls, a few swamp
+//    pools (the level's own swamp water), and a canyon that runs off the map keeps its floor for a while and then rises gently and fades
+//    out, so nothing ends in a cut;
+//  - it is drawn with the rim floor's own material (the jungle floor the player sees round the map, laid by world position), so the
+//    slow tone drift farther out so its tiles do not show;
+//  - about two in five tree cells beyond the rim stay as groves, standing on that ground (the ground also rises under any landmark
+//    part whose foot stands higher); the others are not drawn (fewer trees, fewer triangles). Round 5 (OzL16Outskirts.Trees.cs): the
+//    level's big far jungle beyond the rim's edge is not drawn any more; the groves hold the playable map's own trees at their own size.
+//    Round 5b (OzL16Outskirts.FarLook.cs): far away (the widest zoom) they and the rim ring's own trees draw a far tree shape made from
+//    their own near shape, inside the cells' own far meshes. Round 5d (OzL16Outskirts.RimFix.cs): none of those trees is drawn any
+//    more; outside the map stand only the map's own full-model plants at their own size (every crown at most 0.35 of a factory), at
+//    every zoom as they are, as close together as the map's own edge jungle allows within round 4's cost. Round 5e
+//    (OzL16Outskirts.RimEdge.cs): the map's edge plants on its cliff tops and rims are drawn as such full models too, and the start
+//    flyover and the endings show the same;
+//  - beyond Reach metres a flat plain at the land's mean height runs out to the haze;
+//  - the widest zoom on this level is MaxHeight (the other levels keep RtsCamera.ZoomWidest);
+//  - the far pyramid at half its size, the land under each landmark's whole foot, the flume ends' rocks at the map's own sizes and
+//    seated (OzL16Outskirts.Props.cs);
+//  - the landscape beyond the rim: relief, the far land, ground colours, the map's own small plants, groves and rocks, drawn instanced
+//    (OzL16Outskirts.Landscape.cs); made bolder: knolls, hills, swamps, forest patches, reeds, thickets, stronger ground colours
+//    (OzL16Outskirts.Bolder.cs).
+// The land is made a few milliseconds per frame (during the start flyover, which hides all of this anyway; on a blue start all of it
+// in the level's first frame, before its first picture: OzStartAhead.cs, owner items 86 / 142); it appears in one step
+// when it is ready. While the flyover's low-shot look is on (OzL16FlyoverFlora.LowLookOn: its own far land) all of this stands
+// back, so the flyover is exactly as before. Inside the map nothing changes. Drawn only: no rule reads it. Level 16 only.
+// Play check: return OpenZ.OzL16Outskirts.Status();
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -47,8 +47,8 @@ namespace OpenZ
         /// <summary>Off = the level as in 1.1 (for a before / after count); set before the level starts.</summary>
         public static bool On = true;
         /// <summary>The widest camera height on this level (m; RtsCamera.ZoomWidest = 200 elsewhere).</summary>
-        public static float MaxHeight = 165f;                                                                                                          
-                                                                                                                                                          
+        public static float MaxHeight = 165f;
+        /// <summary></summary>
         public static float NorthCut = 30f, SouthGive = 12f, SideCut = 28f;
         /// <summary>The land beyond the rim: its cell (m), its reach beyond the rim's edge (m), how far it starts under the rim (m).</summary>
         public static float Cell = 4f, Reach = 250f, Inset = 6f;
@@ -61,18 +61,18 @@ namespace OpenZ
         /// <summary>The rim floor's texture tile (m: its uv is the world position over this, as on RIM2_Floor) and the slow tone drift
         /// over the wide land (a share of the brightness; none at the rim's edge).</summary>
         public static float RimTile = 16f, ToneDrift = 0.07f;
-                                                                                                                                          
-                                                                                                                                      
-                                                                                           
+        /// <summary>
+        /// rim floor's texture (tints of its colour: deep moss, dry grass, bare earth), none at the rim's edge; and the small plants'
+        /// share kept beyond the rim (more ground cover than the groves' trees).</summary>
         public static Color PatchMoss = new Color(0.74f, 0.93f, 0.70f), PatchDry = new Color(1.13f, 1.06f, 0.76f), PatchEarth = new Color(0.86f, 0.74f, 0.60f);
         public static int PlantPct = 70;
-                                                                                                                                            
-                                                                                                                                              
-                                                               
+        /// <summary>Round 4 : a mist that hugs the land beyond the
+        /// rim: its height over the ground (m), its strength far out (alpha), where it starts and where it is full (m beyond the rim's edge).
+        /// Nothing of it lies over the playable map.</summary>
         public static float MistOver = 1.4f, MistMax = 0.5f, MistFrom = 10f, MistFull = 170f;
         public static Color MistTone = new Color(0.70f, 0.76f, 0.72f);
-                                                                                                                                        
-                                                                                                                                    
+        /// <summary>Round 4 : the ends of the rim's
+        /// waterfall beds beyond the rim get the level's own rock formations, and the tree cells this near them (m) stay.</summary>
         public static float FlumeKeep = 40f, FlumeDip = 2.5f;
         /// <summary>The two raised waterfall flumes of the north side end at the plateau's edge here (x, z; measured in Play: the flume
         /// mesh cannot be read in the game and their dip in the rim's heights is too shallow to find them reliably).</summary>
@@ -81,12 +81,12 @@ namespace OpenZ
         /// <summary>Groves: the share of the tree cells beyond the rim kept (per cent), and none farther out than this (m).</summary>
         public static int GrovePct = 40;
         public static float GroveOut = 240f;
-                                                                                                                                             
-                                                                                                                                          
-                                                                                               
+        /// <summary>Milliseconds per frame for making the pictures: during the flyover, when the level starts without one, and on a start as
+        /// moment later instead, in one step as before; a red start is not changed).</summary>
+
         public static float SliceMs = 6f, SliceMsNoFlyover = 40f, SliceMsBlue = 6f;
-                                                                                                                                               
-                                               
+        /// <summary>Counters: cells not drawn, groves kept, rim samples that found ground, triangles, water cells, raised feet, build time (ms
+        /// of work, frames it took).</summary>
         public static int CellsHidden, Groves, EdgeSamples, EdgeHits, Triangles, WaterCells, Rises, BuildFrames;
         public static float BuildMs;
 
@@ -334,8 +334,8 @@ namespace OpenZ
         // ------------------------------------------------------------------ the land
         static float N(float x, float z, float scale, float ox, float oz) => Mathf.PerlinNoise(x / scale + ox, z / scale + oz) * 2f - 1f;
 
-                                                                                                                                          
-                                                                                                                                               
+        /// <summary>Where the rim's own heights give way to the land at s along the rim's edge: two slow waves round the plateau, so some
+        /// </summary>
         float FadeLength(float s)
         {
             float a = Mathf.PerlinNoise(s / 70f + 3.7f, 0.31f), b = Mathf.PerlinNoise(s / 23f + 9.2f, 0.77f);

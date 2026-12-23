@@ -2,28 +2,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                              
-                                       
-                            
-                                                                                                                                             
-                                                                                                       
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                          
-                                                
-               
-                                                                                                            
-                  
+
+    /// <summary>
+    /// While the overlay is open the rest of the
+    /// interface is hidden exactly as the hide key does it (OpenZHud.SetVisible(false): the HUD canvas, the unit overlay, the tooltip, an open
+    /// production window), so a click reaches only the overlay; when it closes the interface comes back exactly as it was (hidden before with
+    /// the hide key: it stays hidden).
+    /// <list type="bullet">
+    /// <item>The overlay's own panels (every "Cheat..." node under the HUD root: both team columns, the empty row, the dragged icon, the fog
+    /// panel) get a nested canvas of their own, so they stay drawn while the HUD canvas is off.</item>
+    /// <item>OpenZHud.IsOverUi answers for these panels while the HUD is hidden (<see cref="Over"/>), so a press on them never reaches the map
+    /// (PlayerInput) and no hidden HUD button or the hidden minimap takes it (OpenZHud's hover pass and OpenZMinimap read hudVisible).</item>
+    /// <item>A menu (pause, end screen, a question) or the first-person view closes the overlay as before; the interface it hid comes back
+    /// once that is gone (the pause menu leaves an interface it did not hide as it was). The hide key while the overlay is open shows the
+    /// interface and closes the overlay.</item>
+    /// </list>
+    /// <see cref="HidesHud"/> off = as before (the overlay over the HUD; it closes when the HUD is hidden).
+    /// </summary>
     public partial class OzCheatSpawner
     {
         /// <summary>N16: the rest of the interface hidden while the overlay is open (on).</summary>
         public static bool HidesHud = true;
-                                                                                                         
+        /// <summary>N16 proof counters: the interface hidden by the overlay, given back by it.</summary>
         public static int HudHides, HudRestores;
         bool hidHud, hudWas, hudRestorePending;
         const string CheatPrefix = "Cheat", GhostName = "CheatGhost";
@@ -60,7 +60,7 @@ namespace OpenZ
         /// hide key); off: as before (the interface hidden, or a menu).</summary>
         bool HudCloses() => HidesHud ? (hud.Modal || OzFpsView.On || hud.hudVisible) : (!hud.hudVisible || hud.Modal);
 
-                                                                                                                                           
+        /// <summary>Every "Cheat..." panel under the HUD root on a nested canvas of its own (drawn while the HUD canvas is off).</summary>
         void OwnCanvases()
         {
             if (!HidesHud || !hud || !hud.Root) return;

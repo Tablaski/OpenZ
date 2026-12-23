@@ -3,36 +3,36 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                                
-                                                             
-                                                                                                                                              
-                                                                                                                                           
-                                                                           
-                            
-                                                                                                                                                      
-                                                                                                                                                
-                                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                        
-                                                                                                                                                     
-                                                                                                       
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                              
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                               
-                                           
-               
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                                
-                                                                      
-                  
+
+    /// <summary>
+    /// View only; the sim is never read for
+    /// it beyond what UnitView already draws, never written.
+    /// <para>The heavy tank (v1 and v2), the Mammoth and the Bizon: the hull with its turret (NOT the tracks, links, wheels, sponsons or side
+    /// plates: the planted running gear, View/UnitView.GroundGear.cs, puts them on the ground after this) rocks on a damped spring about a
+    /// pivot at the hull's middle, at the height of the track tops:</para>
+    /// <list type="bullet">
+    /// <item>START from a standstill (stood at least <see cref="StandS"/> s): every bit of drawn speed gained in the first <see cref="StartWindowS"/>
+    /// s pushes the spring (a force from the acceleration, as inertia does): the nose lifts, the hull pitches back, then settles with one small
+    /// opposite swing (<see cref="Hz"/> Hz, damping <see cref="Damp"/>: peak about 0.17 s after the push, under a tenth of it about 0.6 s later).</item>
+    /// <item>FULL STOP (the drawn speed down to rest after it drove at least <see cref="MinDriveS"/> s): the speed it still carried a moment
+    /// before (its top speed, let down by <see cref="RecentDecay"/> m/s every second: a hard stop throws it, a long slow roll-out hardly) pushes
+    /// it the other way at once: the nose dips, the rear lifts, then it settles.</item>
+    /// <item>Size: <see cref="DegPerMps"/> degrees per m/s of speed gained or lost (the drawn speed at 1x game speed), at most <see cref="MaxDeg"/>.
+    /// Backing up: the same, mirrored (a reverse start dips the nose, a reverse stop lifts it).</item>
+    /// <item>Nothing while it cruises, turns in place, slows without stopping or speeds up again without having stood (no input then); the
+    /// drawn speed is low-passed (<see cref="SpeedTau"/> for the push, <see cref="FastTau"/> for telling moving from standing: the stop's push
+    /// lands as the hull comes to rest, not after) and both ends have hysteresis, so it never jitters.</item>
+    /// <item>Nothing while the ram / crush owns the tank (the rules' ram state, the drawn lunge, the Bizon's crush ride) or while it is the one
+    /// rammed: what swings eases out over <see cref="OwnedFadeS"/> s and no start / stop counts until <see cref="AfterRamS"/> s after the ram.
+    /// A vehicle emptied this frame (EXIT, sniped) stands still at once (as its other springs: View/UnitView.QuietStop.cs). No wreck (UnitView
+    /// does not sync a dying unit).</item>
+    /// </list>
+    /// <para>Where: UnitView.Sync, right after ApplyRecoil and before GroundGearAfter (one line in View/UnitView.cs): the root (hull + turret)
+    /// is turned like the shot's rock (View/HeavyRecoil.cs); GroundGearAfter then keeps the hull's bottom from going below where it rests on its
+    /// tracks (it rocks about the end that touches, never into the tracks or the ground) and puts every gear node back on the ground, so the
+    /// tracks stay exactly where they were. Planted gear only (TrackGround on): with it off nothing is drawn (the tracks would tip too).</para>
+    /// Switch <see cref="On"/> (off = as before, nothing of it runs).
+    /// </summary>
     public static class OzHeavyInertia
     {
         /// <summary>The switch.</summary>
@@ -93,7 +93,7 @@ namespace OpenZ
         float hiX, hiV, hiSpeed, hiFast, hiStand, hiDrive, hiStartAge = -1f, hiStartSign, hiStartSum, hiRecent, hiRecentSign = 1f, hiGate = 1f, hiAfter;
         bool hiMoving, hiInit, hiPivotOk; Vector3 hiPivotL;
 
-                                                                                                                  
+        /// <summary>Proof (sheets / Play check): the inertia pitch drawn this frame (deg, + = nose up).</summary>
         public float HeavyInertiaNow { get; private set; }
 
         /// <summary>UnitView.Sync, right after ApplyRecoil, before GroundGearAfter (one line in View/UnitView.cs): the spring moves on and its

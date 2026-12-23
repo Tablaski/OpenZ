@@ -2,28 +2,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                   
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                             
-                                       
-                                                                                                                                           
-                                                  
-                                                                                                                                             
-                             
-                                                                                                                                            
-                                                                                    
-                                                                                                                                             
-                                                                                         
-                  
+    /// <summary>
+    /// 1.2 (the k86c leftover, v1 AND v2 and any later mech model: one walk code, every number read from the model's own legs): a standing
+    /// foot must stay where it landed (under 5 cm / 5 deg) also when the drawn body walks fast while it turns. The Play proof after k86c
+    /// (mech v2 menu 3, L02) still measured standing feet moving 10-16 cm, and the stance monitor named the two causes: (a) "over-stretch
+    /// drag" at 2.8-4.3 m/s: the body outran the standing leg before the other foot had landed, and the walk's guards act only at 0.95 / 0.98
+    /// of the reach: at 30 fps one frame of a 4 m/s body is 13 cm, so the far foot was dragged for the last frame or two; (b) "hip roll
+    /// limit": turning, the standing foot ended 34-48 deg out of its leg's plane (the hip rolls 30 at most), so the drawn ankle missed its
+    /// spot by 6-35 cm, also in a slow turn on the spot with the other foot in a long 0.55 s swing. Both are a TIME problem: a guard must act
+    /// before the limit, by how fast the standing leg is closing on it. Now (<see cref="Ahead"/>):
+    ///  * THE BUDGET of a standing foot: the time until its hip passes the reach the drag guard keeps (1.05 x the walk's horizontal reach)
+    ///    at the hip's speed away from the foot (the body's move, raw and smoothed, plus the body's turn about its centre), or until its leg's
+    ///    roll passes <see cref="AheadRoll"/> x MaxRoll at the rate it grows; minus <see cref="AheadFrames"/> frames (a foot lifts the frame
+    ///    after the other one landed);
+    ///  * WHO STEPS: with both feet down, a foot whose budget is shorter than one swing of the other foot steps now (the one that runs out
+    ///    first), without the short landing rest;
+    ///  * THE SWING lands within the budget of the foot that carries the body: its arc and its aim kept, only faster (never under the walk's
+    ///    own 0.05 s floor);
+    ///  * A SWINGING SOLE never goes under the ground under it (<see cref="SwingSoleClear"/>): its sole is lifted to stand on the ground at
+    ///    the place and tilt it is drawn at, not only at the two ends of the swing.
+    /// Walking at normal speed and standing are as before (the budgets are long: nothing changes). View only. Switches: <see cref="Ahead"/>,
+    /// <see cref="SwingSoleClear"/> (off = the walk as before, statement for statement).
+    /// </summary>
     public partial class MechWalk
     {
         public static bool Ahead = true, SwingSoleClear = true;

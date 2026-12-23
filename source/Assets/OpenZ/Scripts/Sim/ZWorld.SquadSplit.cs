@@ -2,16 +2,16 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                             
-                                                                                                                                
-                                                                                                                    
-                                                            
-                  
+    /// <summary>
+    /// OpenZ deviation DV98 (a squad member left far behind becomes a squad of his own). A robot squad whose member stands farther
+    /// than <see cref="SquadSplitPx"/> from every other member of his squad (about one screen at the standard camera) is split:
+    /// that member leaves the squad and is a single robot from then on, with his own orders, health and grenades; the others stay one
+    /// squad. When the one left alone is the leader, the first member of the others leads them (the hand-over the rules make when a
+    /// leader dies). Nothing is created or removed: every count of robots stays the same; the number of squads grows by one.
+    /// Checked once a second of game time; at most one split per squad and check. Zod has no such rule (a squad stays one squad
+    /// until its members die), so a member that was held back could stretch the squad's frame across the whole map.
+    /// Static switch like the other deviations (off = Zod).
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV98 switch (off = Zod: a squad stays together whatever the distance).</summary>
@@ -27,9 +27,8 @@ namespace OpenZ.Sim
         {
             if (!SquadSplitDeviation || Time < nextSquadSplitCheck) return;
             nextSquadSplitCheck = Time + 1.0;
-            for (int i = 0; i < Objects.Count; i++)
+            foreach (var l in UnitObjects)
             {
-                var l = Objects[i];
                 if (l.Kind != ZKind.Robot || l.Leader != null || l.Minions.Count == 0 || l.Destroyed || l.KillAt >= 0) continue;
                 var alone = FarMember(l);
                 if (alone != null) SplitFromSquad(l, alone);

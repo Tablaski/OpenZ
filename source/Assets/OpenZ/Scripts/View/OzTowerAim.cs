@@ -5,26 +5,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                             
-                                                                                         
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                             
-                                                                                     
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                               
-                                                                                                                                             
-                                                                                                                     
-                  
+
+    /// <summary>
+    /// that are on forts. the projectlies either fly to tower floor on ground or they fly up to sky and then down.. they should be attacking
+    /// View only: the rules are untouched.
+    /// <para>Cause: the rules aim every shell, rocket and grenade at a point of the map (ZMissile x, y: the target's centre + Zod's lead and
+    /// scatter), and CombatView draws it to that point ON THE TERRAIN (PxGround). A fort tower gun is drawn on its tower top (TowerMounts:
+    /// about 9 m up and up to 3.7 m from its sim footprint), so the drawn round flew to the ground inside the fort / at the tower's foot, and
+    /// the arcing ones (shells with a drop, rockets, grenades) climbed and fell onto that ground point; the blast was drawn there too. A
+    /// missed rifle / laser round was bent down to the ground (HitSurface.MissGround). The flying shuttle had the same problem and is solved
+    /// by OzShuttleAim (the aim lifted to the drawn hull, misses past it into the sky): this class is the same for tower guns, hooked into the
+    /// same calls, so every weapon gets it (CombatView MissileFired / MissileExploded / DrawShot misses, UnitAim and RobotWeaponPose through
+    /// OzShuttleAim.AirAim, the salvo extras through OzShuttleAim.SalvoEndY).</para>
+    /// <para>The rule: the rules' aim point's offset from the gun's own sim centre (lead + scatter), halved and at most <see cref="SpreadM"/>,
+    /// is carried over to the drawn gun's middle (<see cref="Middle"/>): every round at a standing tower gun bursts inside Zod's blast radius
+    /// of it (scatter +-16 px = +-2 m against a 40-50 px radius), so every round is drawn ending on or at the gun. A missed bullet / bolt
+    /// passes the gun <see cref="MissNear"/> .. <see cref="MissFar"/> m from its middle and flies on into the sky (OzShuttleAim.MissPast;
+    /// IsSkyMiss: no puff in mid-air). Salvo extras burst on the fort's top under them, else in the air beside the gun.</para>
+    /// <para>Counts for the Play proof (<see cref="Recording"/>): per weapon the drawn rounds, their end height over the ground, their end's
+    /// distance from the gun's middle, misses into the sky, blasts and low blasts (View/OzTowerShotProof.cs).</para>
+    /// </summary>
     public static class OzTowerAim
     {
         /// <summary>The gun's middle over its seat (m, before the tower draw scale): UnitView.AimPos's 1.0 m.</summary>
@@ -106,18 +106,18 @@ namespace OpenZ
         }
         public static int SalvoUp;
 
-                                                                                                     
+        // ------------------------------------------------------------------ the Play proof's counts
         public sealed class Probe
         {
             public string key; public int shots, hits, misses, inSky, ends, endsOnGun, endsLow, blasts, blastsOnGun, blastsLow;
             public float minH = 999f, maxH = -999f, sumH, worstGun;
         }
-                                                                                                
+        /// <summary>Proof switch: count every drawn round at a tower gun (test only).</summary>
         public static bool Recording;
         public static readonly Dictionary<string, Probe> Probes = new Dictionary<string, Probe>();
         public static readonly StringBuilder Lines = new StringBuilder();
         static int lineCount;
-                                                                                                                                                            
+        /// <summary>A drawn end this near the gun's middle (m) is "on the gun"; this low over the ground (m) is "low" (the tower top is ~9 m up).</summary>
         public const float OnGunM = 2.5f, LowM = 4f;
         public static void ProbeReset() { Probes.Clear(); Lines.Clear(); lineCount = 0; Missed = 0; SalvoUp = 0; }
         static Probe P(string key) { if (!Probes.TryGetValue(key, out var p)) Probes[key] = p = new Probe { key = key }; return p; }
@@ -140,7 +140,7 @@ namespace OpenZ
             Line($"{Time.time:F2} {p.key}#{(a != null ? a.Id : -1)} {(e.flag ? "HIT " : "MISS")} from {Over(from):F1} m up; end {h:F1} m over the ground, {dg:F2} m from the gun{(sky ? ", in the sky" : "")}");
         }
 
-                                                                                                                                                       
+        /// <summary></summary>
         public static void NoteBolt(ZObject a, ZObject t, Vector3 from, Vector3 end)
         {
             if (!Recording || !On(t, out var v)) return;
@@ -178,7 +178,7 @@ namespace OpenZ
             if (h < LowM) p.endsLow++;
         }
 
-                                                                      
+        /// <summary>The proof's table: one line per weapon.</summary>
         public static string ProbeText()
         {
             var sb = new StringBuilder();

@@ -6,13 +6,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                       
-                  
+    /// <summary>
+    /// 1.2 item 6 (View/OzUnitEditor.cs; ARCHITECTURE module P2; spec E010-E049, E213, E215, sections 8 and 9.6): the Unit editor's
+    /// bottom controls, camera and floor. Added by OzUnitEditor.Awake (the camera and the floor start at once, before the first frame);
+    /// Build makes the HUD parts once the HUD has its Root: the counts plate with the BACKGROUND gear and its popover (top left), the
+    /// empty field's hint, the play bar, the zoom / compass control and the ONE-row dock (bottom). The layout follows the canvas size,
+    /// the other panels' insets, H and the dock's state (UI/OzUeBottomLayout.cs); the dock reports the bottom inset of the free field.
+    /// </summary>
     public sealed class OzUeControlsRoot : MonoBehaviour
     {
         public static OzUeControlsRoot I { get; private set; }
@@ -112,17 +112,17 @@ namespace OpenZ
             if (I == this) I = null;
         }
 
-                                                                                                                          
-                                                                                         
+        // ------------------------------------------------------------------------------------------------ counted checks
+        /// <summary>The canvas sizes of spec 2.1 (the screens they come from).</summary>
         public static readonly (float cw, float ch, string screen)[] CheckSizes =
         {
             (1920f, 1080f, "1920x1080"), (1607f, 904f, "1366x768 with the 0.85 pixel floor"), (1807f, 859f, "1536x730 (a 1920 screen at 125 %)"),
             (1920f, 1080f, "1600x900"), (1920f, 1080f, "2560x1440"), (1728f, 1080f, OzProofWords.Screen1610),
         };
 
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                    
+        /// <summary>P2's counted check (menu 2 Counted Check in edit mode, and in Play): the bottom band laid out at the six canvas sizes of
+        /// spec 2.1 with the stats box open (one dock row, the same dock rect in every tab, the spec's numbers at 1920 x 1080 within 2 u, no
+        /// overlap, nothing under the stats box), the shaders, the new icons, and in Play the live parts.</summary>
         public static int SelfCheck(StringBuilder log)
         {
             if (log == null) log = new StringBuilder();
@@ -162,10 +162,10 @@ namespace OpenZ
                               $"A36 team switch {tw} ({OzUeBottomLayout.TeamBigText:0.#} u labels, cells {d.teamCells[0]:0.#} / {d.teamCells[1]:0.#} / {d.teamCells[2]:0.#} u) over the count row {cwl}, the same left edge and width, 2 u or more free in the {d.plate.h:0} u plate, before the tabs {at}");
                     if (s.cw == 1920f && s.ch == 1080f && s.screen == "1920x1080")
                     {
-                        float platCells = d.platMidTile.w + d.platHighTile.w + 2f * d.tileGap + d.boxTile.w + d.tileGap;                                                                                                                     
-                                                                                                                                                                             
-                                                                                                                                                    
-                                                                                                                                                                 
+                        float platCells = d.platMidTile.w + d.platHighTile.w + 2f * d.tileGap + d.boxTile.w + d.tileGap;   // 1.5 ue_boxes: + the BOX cell                     // 1.3: the two ramp platforms' cells, as their labels measure
+                        // 1.5 ue_bar_r2 (tracker A13) re-specified E040 to leave the zoom control its place beside the dock (tiles down to 40 u). 1.5 kit ue_bottom_left_r10
+                        // (FAILS A36): the zoom control is the BACKGROUND popover's VIEW row, the dock keeps the full tiles: centred at y 996, 72 u
+                        // high, inside the canvas, 48 u tiles (the spec's 437,996 1046x72 + every cell added since: the medium tank, the extras, 1.5's 10 tiles)
                         f += line(log, Mathf.Abs(d.plate.x - (s.cw - d.plate.w) * 0.5f) < 0.01f && Mathf.Abs(d.plate.y - 996f) <= 2f && Mathf.Abs(d.plate.h - 72f) <= 2f && d.plate.w <= s.cw - 2f * OzUeBottomLayout.Gap + 0.01f && Mathf.Abs(d.tile - OzUeBottomLayout.TileStd) < 0.01f,
                                   $"E040 dock at 1920 x 1080: {d.plate}, tiles {d.tile:0} u (A36: centred, y 996, 72 u high, inside the canvas, the full {OzUeBottomLayout.TileStd:0} u tiles: the zoom control is no longer beside it)");
                         f += line(log, Near(p, 424f, 950f, 638f, 38f), $"E021 play bar at 1920 x 1080: {p} (spec 424,950 638x38)");

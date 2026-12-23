@@ -1,7 +1,7 @@
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                  
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit l10_u4 (Unity step U4): the air of level 10 as seen by the land, the ice
+// and the sky. Northern lights (effects spec 14: the curtain and ramp pictures of the effects kit, set as globals by View/OzL10Weather.cs)
+// in the sky, their soft light drifting over the snow and their reflection in the ice; the storm's spindrift on the ground (spec 3, the
+// ground layer). Every global is 0 / unset on the other levels and with the switch OzL10Weather.On off, so nothing changes there.
 #ifndef OZ_L10_AIR_INCLUDED
 #define OZ_L10_AIR_INCLUDED
 
@@ -61,7 +61,7 @@ half3 OzL10AuroraUV(float2 uv)
     return colour;
 }
 
-                                                                                                                                       
+// the sky between elevation 12 and 50 deg (spec 14); squash < 1 lifts a steep reflection into the band (the ice under the game camera)
 half3 OzL10AuroraSky(float3 dir, float squash)
 {
     if (_OzL10Aurora.x <= 0.001) return 0;
@@ -97,7 +97,7 @@ half3 OzL10AuroraGround(float2 xz)
     return OzL10AuroraUV(float2(u, v)) * (_OzL10Aurora.x * _OzL10Aurora.w);
 }
 
-                                                                                                                                           
+// spindrift on the ground (spec 3): the sheet at a 16 m tile slid along the wind at half its speed; brighter wisps, a little shade between
 half OzL10DriftGround(float2 xz)
 {
     if (_OzL10Wx.x <= 0.01) return 1;

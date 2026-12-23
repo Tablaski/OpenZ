@@ -1,23 +1,23 @@
-                                                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                 
-                                                                                                                                
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                       
-                                   
-                                                                      
-                                                                                                 
-                                                            
-                                                                                                                                   
-                                                                                             
-                                                                                                                                         
-                                                                                                                                       
-                                                                      
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                        
+
+// OpenZ (GPL-3.0)
+// The loading bar's per-frame log.
+// (View/OzLoadBarPlayCheck.cs, menu OpenZ/1.5/Checks/Loading Bar). Not armed (the default): no object is made, nothing changes.
+// Armed, one object that lives across the scene switch records every frame from a loading screen's start (OpenZMainMenu.LoadBarRun: DEPLOY or
+// UNIT EDITOR) until AfterSeconds after the level's first picture: the time, the frame's length, the bar's value and words, the phase (menu,
+// let-in, level). It prints them as ONE log entry at the end (no log call per frame, so the frames it measures stay as they are) with:
+//  BACK   the bar never goes back;
+//  FULL   the bar never shows 100 % before the level's first picture;
+//  HOLD   the picture the level's first frame stands on shows at most 80 %, with its step words;
+//  STILL  no other stretch over 1.0 s without a bar change;
+//  WARM   (the Play check, levels) the level's warm list ran on this screen and the bar went through its share (45-72 %) in steps;
+//  SOUND  the done sound plays once, on the let-in frame, never on the frame of a step tick;
+//  FREEZE (r8b, critic round; the owner's 15 Nov case) the bar never stands still more than FreezeMaxS (1.0 s) while the loading picture
+//         shows, the level's first frame included. Step 1 cannot meet it (the first frame is one engine frame of 6-10 s): a start that
+//         passes every bar rule but FREEZE is KNOWN-FAIL, never PASS;
+//  MAXFRAME (kit loading_bar_real_r8, the A24 target, reported apart from PASS) the longest frame while the loading picture shows (the click
+//         to the level's first picture, the long first frame included) at most MaxFrameTargetMs; and the long frame's split (OzStartSplit);
+// and the long frame (the level's first frame: the engine's scene activation, every Awake and Start, the start work ahead, the first picture).
+// Measures only: nothing drawn, heard or simulated changes. The Play check also saves the hold's picture and the level's first picture.
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -34,8 +34,8 @@ namespace OpenZ
         public const string Arg = "-oz-loadbar-log";
         /// <summary>Records every loading screen from now on.</summary>
         public static bool Armed { get; private set; }
-                                                                                                                                                     
-                                                                                          
+        /// <summary>Play check only: the folder the hold's picture and the level's first picture go to (hold_/first_&lt;CaptureName&gt;.png) and the
+        /// rows (rows_&lt;CaptureName&gt;.csv); empty = the log only (the exe).</summary>
         public static string CaptureDir = "", CaptureName = "";
         /// <summary>Seconds recorded after the level's first picture.</summary>
         public static float AfterSeconds = 3f;
@@ -183,7 +183,7 @@ namespace OpenZ
             else if (nMenu > 0) longestOther = Mathf.Max(longestOther, rows[nMenu - 1].t - rows[segStart].t);
             bool okBack = !back, okFull = !full, okHold = holdBar >= 0f && holdBar <= 0.805f && !string.IsNullOrEmpty(holdLabel)
                 && (!honestRun || holdTip.IndexOf("A FEW SECONDS", System.StringComparison.Ordinal) >= 0), okStill = longestOther <= 1.0f;   // r8b: the hold's words expect the wait
-            bool okFreeze = finalStill >= 0f && finalStill <= FreezeMaxS;                                                                               
+            bool okFreeze = finalStill >= 0f && finalStill <= FreezeMaxS;                                         // r8b FREEZE: the owner's 15 Nov case
             // WARM: frames with the level's warm list running (0 < warm < 1) and frames with the bar inside the warm list's share
             float lo = OpenZMainMenu.LoadBarShareScene + 0.01f, hi = OpenZMainMenu.LoadBarShareScene + OpenZMainMenu.LoadBarShareWarm - 0.01f;
             int warmFrames = 0, bandFrames = 0;

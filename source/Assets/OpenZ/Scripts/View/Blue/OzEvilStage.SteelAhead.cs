@@ -1,11 +1,11 @@
-                                                                                                                               
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                        
+
+
+// OpenZ (GPL-3.0) - version 1.2, the evil HQ: its steel pictures (OzEvilStage.SteelTex.cs) drawn ahead, off the game's frames.
+// The HQ stage (the blue scenes and the battlefield screen's comms card) drew its five steel pictures (the deck, the grating, the wall
+// panels, the console front, the hazard stripes) on the frame it was first built: about 0.6 s of work, so the first blue start of a session
+// thread from the first scene of the game on (the pixel maths needs no engine object); when the stage is built, only the pictures are made
+// from those pixels (a few milliseconds). The pictures are the same, pixel for pixel (the same surfaces, the same noise seed). If the
+// ahead (switched off, or it failed), it draws them itself as before. Switch: <see cref="SteelAhead"/>.
 using System.Threading;
 using UnityEngine;
 
@@ -13,7 +13,7 @@ namespace OpenZ
 {
     public sealed partial class OzEvilStage
     {
-                                                                                                                                                                   
+        /// <summary></summary>
         public static bool SteelAhead = true;
         /// <summary>The worker's own time for the five pictures' pixels (ms; not on any frame).</summary>
         public static float SteelAheadMs => aheadMs;

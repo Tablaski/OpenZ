@@ -1,20 +1,20 @@
-                                                                                                                   
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                   
-                                                                                                                                
-                                                                                                                              
-                                                                                             
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                   
-                                                                                           
-                                                                                                                              
-                                                                                                                                 
-                                                                                                                              
+// OpenZ (GPL-3.0) - 1.5 kit issue8_linux_settings (GitHub issue 8): the Linux player's settings get a safety copy.
+// Why: on a player's Fedora PC (1.4 Linux build) the engine looked for its settings file in ~/.config/unity3d/unknown/unknown/ on a
+// start with -screen-* arguments (not in ~/.config/unity3d/OpenZ/OpenZ/), and on another start "all settings were reset to high".
+// The engine picks that folder before any game code runs, so the game cannot choose it: it can only notice, say so and repair.
+// What this file does, in the built Linux player only (Windows keeps its settings in the registry, the Mac in a plist: untouched):
+//  1. Finds the file the engine really writes: a fresh number is saved (oz_store_alive_v1) and looked up in the candidate files
+//     ($XDG_CONFIG_HOME or ~/.config, then /unity3d/<company>/<product>/prefs and /unity3d/unknown/unknown/prefs).
+//  2. Keeps a safety copy of that file: openz_settings_copy.xml in the game's folder (beside OpenZ.x86_64) or, when that folder
+//     cannot be written, in ~/.config/openz/. Refreshed when the engine's file changed (looked at every 20 s, when the window
+//     loses focus and at the quit). A copy is never replaced by an empty or unreadable file.
+//  3. At the start, before any setting is read: a safety copy or another settings file of this game that is NEWER than the engine's
+//     file gives its oz_* values back (the last session wins); an older one only fills in values the engine's file does not have,
+//     and only on a start whose file never saw this code. The engine's own keys (Screenmanager ..., unity. ...) are never touched.
+//  4. One Player.log line says where everything is: "[OpenZ Settings] store (Linux): ...".
+// Then, on every platform, View/OzSlowChipStart.cs runs (the first start on a slow graphics chip), after the values are back.
+// Nothing here changes a rule, a picture or a sound. NOT proven on a real Linux machine (made on Windows): every step is guarded
+// and leaves the settings as the engine loaded them when anything is not as expected. Check: Editor/OzV15Issue8LinuxCheck.cs.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -32,7 +32,7 @@ namespace OpenZ
         public const float LookEvery = 20f;
         const string Tag = "[OpenZ Settings]";
 
-                                                                                                                                                    
+        /// <summary>One line of the engine's Linux settings file: &lt;pref name="oz_x" type="int"&gt;1&lt;/pref&gt; (strings are base64).</summary>
         public struct Row { public string name, type, text; }
 
         /// <summary>The saved settings as this file needs them (the engine's PlayerPrefs; the check uses a table).</summary>
@@ -105,7 +105,7 @@ namespace OpenZ
             return n;
         }
 
-                                                                                                                                                        
+        /// <summary>The user's configuration folder as the engine works it out: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.</summary>
         public static string ConfigRoot(string xdg, string home)
         {
             if (!string.IsNullOrEmpty(xdg) && xdg[0] == '/') return xdg.TrimEnd('/');
@@ -144,7 +144,7 @@ namespace OpenZ
         static DateTime copiedAt = DateTime.MinValue;
         static bool hooked;
 
-                                                                                                                               
+        /// <summary>The file the engine writes ("" = not found, or not the Linux player) and the safety copy in use.</summary>
         public static string EngineFile => engineFile;
         public static string CopyFile => copyFile;
 

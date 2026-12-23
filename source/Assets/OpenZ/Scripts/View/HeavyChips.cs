@@ -4,15 +4,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                  
-                                                                       
-                  
+
+    /// <summary>
+    /// View only: CombatView calls <see cref="OnBlast"/> for every MissileExploded after the
+    /// IM1 surface point is known. A heavy shot (tough rocket, tank / field gun / howitzer shell, missile cannon / launcher) that bursts
+    /// on a vehicle or cannon knocks the nearest small real part off the model (RobotPopDeath.KnockOff: the part vanishes and a copy is
+    /// flung away from the blast, smoke trail, metal tear at the hit point, clang when it lands; at most 3 per unit, 3 in 5 hits) and
+    /// always throws a few gunmetal / team-colour chips; on a building it throws concrete chunks with a crumble. Grenades, debris
+    /// missiles and light guns never do. Nothing here touches the sim.
+    /// </summary>
     public static class HeavyChips
     {
         public static bool Enabled = true;

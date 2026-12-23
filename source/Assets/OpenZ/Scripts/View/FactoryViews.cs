@@ -6,24 +6,24 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                        
-                                                                                                                            
-                                                            
-                                                                                                                        
-                                                                                                                        
-                                                                                                                     
-                                                                                                                     
-                  
+    /// <summary>
+    /// Owner of the factory rigs (FactoryView): builds one per fort / robot factory / vehicle factory that has a static
+    /// view, routes the Sim events (UnitBuilt, CannonStored; destruction / revival / capture are read from the ZObject each
+    /// frame) to them, ticks them after the Sim ran, stages
+    /// new units after UnitView placed them, draws the vent smoke (instanced FxLit puffs, the FxManager smoke look) and
+    /// resolves factory sounds against Resources/OpenZ/Sfx (missing ones are logged once for the sound coverage check).
+    /// Execution order 70: Update sees this frame's Sim events before CombatView (50) clears them in LateUpdate, and
+    /// LateUpdate runs after UnitView (60). Boots itself in every level scene (ZGame present); see README_IMPORT.md.
+    /// </summary>
     [DefaultExecutionOrder(70)]
     public class FactoryViews : MonoBehaviour
     {
         public static FactoryViews I { get; private set; }
         /// <summary>Set false (e.g. in ZGame.Awake) to add FactoryViews / RallyPoints by hand instead of the auto boot.</summary>
         public static bool AutoBoot = true;
-                                                                                                                           
-                                                                                                                                 
-                                                                                                  
+        /// <summary>Audio hook for the audio manager / manifest: (event key, building, position). Keys: factory_door_open,
+        /// factory_door_close, factory_unit_out, factory_hum_on / factory_hum_off (Zod's single shared factory loop), rally_set.
+        /// While anything is subscribed, FactoryViews plays none of its default sounds.</summary>
         public static event System.Action<string, ZObject, Vector3> AudioEvent;
 
         [Header("Door timing (sim seconds)")]
@@ -180,7 +180,7 @@ namespace OpenZ
             DrawPuffs();
         }
 
-                                                                                                                               
+        // ------------------------------------------------------------------ smoke (instanced, FxLit like FxManager's "smoke")
         class Puff { public Vector3 p, v; public float age, life, s0, s1; public Quaternion rot; }
         class PuffPool { public Material mat; public readonly List<Puff> puffs = new List<Puff>(); public readonly Matrix4x4[] mats = new Matrix4x4[MaxPuffs]; public readonly float[] alpha = new float[MaxPuffs]; public readonly MaterialPropertyBlock mpb = new MaterialPropertyBlock(); }
         const int MaxPuffs = 200;
@@ -286,7 +286,7 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ sounds
-                                                                                                                       
+
         // bld_door_close, ui_rally_set) with the shooter project's clips that exist today as stand-ins
         static readonly Dictionary<string, string[]> Candidates = new Dictionary<string, string[]>
         {

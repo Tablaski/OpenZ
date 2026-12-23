@@ -2,28 +2,28 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                        
-                                                                                                                            
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                      
-                                                                                                                               
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                 
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                             
-                                                                 
-                  
+    /// <summary>
+    /// OpenZ deviation DV102 (version 1.1, the fort run): robots of a human player ordered into the ENEMY fort through its door run in,
+    /// fast, one after the other, without stumbling. Zod walks an ENTER_FORT robot to the gate's exit point and then inside
+    /// (zobject.cpp:2774-2913); DV34 (ZObject.BoardingNB.cs) already lets a robot sprint through every unit, without dodging or turning
+    /// off to fight, within FortRushRadius (112 px, 7 tiles, straight distance) of that point and inside the gate. A crowd of several
+    /// squads still converged on the one exit pixel under the spacing layer before that ring: its members queued, side-stepped and gave
+    /// way to each other on the tiles before it (counted: about five heading reversals per body on the Desert with eight squads).
+    /// DV102 adds a WIDE RING for a robot of a HUMAN team on an ENTER_FORT order of an enemy fort, still walking to the gate: the way
+    /// left along its own path to the exit point is at most FortRunRadius (256 px, 16 tiles; along the path, so a robot behind a wall or
+    /// across a swamp is not "near" before its way really is). Outside DV34's ring, in the wide ring:
+    /// - it passes through units of its OWN team and they through it (no spacing, queue, side-step or "make way" between them,
+    ///   ZPathing.FortRunPair); it never steps aside from a shell (DodgeMissile) and is never sent out of a vehicle's way (ZYield);
+    /// - towards ENEMY units everything stays as today: spacing, side-steps round them, being run over; it keeps its own speed (the
+    ///   sprint stays DV34's last 7 tiles: counted, a sprint from 16 tiles brought the whole column to the door at once and drew the
+    ///   fort's fire onto it, so the first robot in the gate was shot more often on the Jungle).
+    /// In both rings, every 0.1 s, it runs straight at the farthest point of its way (the exit point at the end) whose straight line is
+    /// CLEAR: Zod's own DirectPathPossible (walls, rocks, buildings, with the body's margin), no water under or beside the line, and not
+    /// slower than its path to that point (each stretch weighted by its ground as Zod's search weighs it: road 1 / 1.689, water 1 / 0.7,
+    /// the jungle swamp double for robots). So no jog of the tile grid makes it turn back and forth, and it keeps its path round water.
+    /// Computer teams keep DV34 alone (their attacks stay as strong as before, like DV35's human-only rule).
+    /// Off (Zod exact, the parity rows): DV34 exactly as before.
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV102: the way left along its path to the fort gate's exit point (px) within which a human team's robot on an

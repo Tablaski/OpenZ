@@ -3,22 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                   
-                                                                                                                                           
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                             
-                                    
-                                                                                                                                                   
-                                                                                                                                             
-                                                                                                                                                    
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                                        
-                  
+
+    /// <summary>
+    /// View only; the sim, its timing, paths and pick boxes are unchanged.
+    /// Cause: the exit grow (View/UnitView.ExitGrow.cs) fitted a new vehicle to the door by its WIDTH only, against door widths of 3.0 m (vehicle
+    /// factory) and 3.2 m (fort), and never below 62 % of its size. The gates the game draws are narrower and lower (measured on their meshes,
+    /// <see cref="ExitDoors"/>): the vehicle factory's frame is 2.75 m wide and 1.76 m high over its sill, the fort's gate tunnel 2.54 m wide;
+    /// every vehicle is taller than 1.76 m (2.5 to 4.3 m), so turrets, launchers and antennas went through the lintel and the wider v2 hulls
+    /// through the jambs, v1 alike.
+    /// Now, for a vehicle leaving a modelled gate straight along its axis: its drawn box at full size (every renderer, antennas included, measured
+    /// once at the bind in the door's own frame: front, rear, each side, top) is fitted to the gate's whole visible profile (the hall's last
+    /// part, the frame, the recess / tunnel and the ramp walls: width AND height, each segment with its own air), so it starts just small enough to
+    /// pass every part of it; then every frame its largest scale that still keeps the box inside each segment it overlaps (at its drawn place,
+    /// lateral offset included) is the ceiling, and it grows up to that ceiling smoothly (the old rate), never shrinking: it grows as its tail
+    /// clears the frame and the recess, and is full size once it is out. A model swapped later (a new v2) is measured the same way at run time.
+    /// Doors without a modelled gate, a gate left at an angle and the repair bay keep the width fit as before. Switch: <see cref="ExitDoors.Enabled"/>.
+    /// </summary>
     public static class ExitDoors
     {
         /// <summary>The switch (off = the width-only door fit as before).</summary>
@@ -29,8 +29,8 @@ namespace OpenZ
         /// <summary>No lintel over a segment (open to the sky).</summary>
         public const float Open = 1e6f;
 
-                                                                                                                                                  
-                                                                                                                                                      
+        /// <summary>One slab of a gate along its exit path, in prefab-root metres of the building (+z = out of the door): from z0 to z1 the clear
+        /// half width (both sides of the door axis x = 0), the lintel's underside (Open = none) and the floor the units are drawn on there.</summary>
         public struct Seg
         {
             public float z0, z1, half, top, floor;
@@ -61,17 +61,17 @@ namespace OpenZ
             new Seg(7.90f, 9.95f, 2.535f, Open, 0.50f),
         };
 
-                                                                                                                                                
-                                                                                                                                                    
-                                                                                                                                                     
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                     
-                                                                                                                                                     
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                        
+
+        /// <summary>
+        /// The fit now keeps a hull out of what the game camera can SEE, not out of every part of the gate, measured
+        /// roof is 2.36 to 2.47 m, over the hall's last part 2.53 m and more. A hull part over the lintel inside the frame block or the roof slab is
+        /// inside solid geometry that no camera above sees: the lintel becomes the roof line (2.36 m over the frame, 2.50 m over the hall). A hull
+        /// may reach <see cref="SideGiveM"/> into a door post (the post's top covers it from the game camera; its front face shows the hull's edge
+        /// passing close to it); the hall's walls behind the posts take the posts' width. The fort's gate tunnel runs inside the solid wall (its top
+        /// 6.3 m and more): its walls and ceiling are seen by no camera; the outer mouth (its face toward the camera, + <see cref="SideGiveM"/>) and
+        /// the ramp's open walls stay. Hulls taller than the factory's roof (the MLRS, the mech, the crane) still shrink to pass under it: drawn
+        /// bigger they would show through the roof. The hull's drawn place is still kept between the gate's real walls (<see cref="Walls"/>:
+        /// centred when it is wider). Off (<see cref="SeenOnly"/> false) = the fit as before.</summary>
         public static bool SeenOnly = true;
         public const float SideGiveM = 0.20f;
         public static readonly Seg[] VehicleFactorySeen =
@@ -91,7 +91,7 @@ namespace OpenZ
             new Seg(7.90f, 9.95f, 2.535f, Open, 0.50f),
         };
 
-                                                                                                                                                           
+        /// <summary>The profile of a gate kit's key (GateKitView.Key), null for a door without one: what the camera sees (2 Nov), or every part.</summary>
         public static Seg[] Of(string gateKey) => gateKey == "vehicle_factory" ? (SeenOnly ? VehicleFactorySeen : VehicleFactory) : gateKey == "fort" ? (SeenOnly ? FortSeen : Fort) : null;
         /// <summary>The gate's real walls (the hull's drawn place is kept between them while it is held on the door axis).</summary>
         public static Seg[] Walls(string gateKey) => gateKey == "vehicle_factory" ? VehicleFactory : gateKey == "fort" ? Fort : null;
@@ -138,13 +138,13 @@ namespace OpenZ
         bool exitProfiled; ExitDoors.Seg[] exitSegs, exitWalls; Transform exitGate;
         float exitFront, exitBack, exitLeft, exitRight, exitTop;
 
-                                                                                                                                      
+        /// <summary>Proof: true while this exit is fitted by a gate profile; the gate's building transform and its profile.</summary>
         public bool ExitProfiled => exitProfiled && exitGrowing;
         public Transform ExitGate => exitGate;
         public ExitDoors.Seg[] ExitSegs => exitSegs;
 
-                                                                                                                                                   
-                                                           
+        /// <summary>ExitDoorFit, first: the building's modelled gate and the hull's real drawn box take over the fit. False = no gate profile here
+        /// (the width fit below runs as before).</summary>
         bool ExitFitBind()
         {
             exitProfiled = false; exitSegs = null; exitWalls = null; exitGate = null;

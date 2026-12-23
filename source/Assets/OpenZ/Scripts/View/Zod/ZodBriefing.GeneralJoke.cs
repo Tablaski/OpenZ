@@ -1,12 +1,12 @@
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                               
-                                                                                                                                
-                                                                                                                                
-                                                                                                                         
-                                                                                                             
-                                                                                                           
+// OpenZ (GPL-3.0)
+// "COMMANDER ZOD" shows as usual; ~2 s after the window opens a small cartoon robot hand (the real BS-01 grunt glove in team red,
+// holding an amber marker: antics_props_v1 sprites, 3 poses) slides in, scribbles a strike through COMMANDER (stroke by stroke,
+// fill mask from strike_order.png, marker scribble), writes a hand-lettered GENERAL above it (11 strokes in writing order from
+// general_order.png, a marker squeak on every pen-down after a hop), slides out; then Zod clears his throat ("Ahem.", zod_ahem,
+// on his own voice source: his mouth curve plays, ducked like his lines) in a gap before his first word (the briefing's preroll
+// is extended by exactly the joke's length, so nothing talks over anything). From then on this mission every plate reads
+// GENERAL ZOD and every speaker label GEN ZOD (ZodComms.General); later transmissions never replay the joke.
+// Play check: return OpenZ.ZodBriefing.DebugJoke();  (the timeline of the last joke, window-open relative)
 using System.Text;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -21,10 +21,10 @@ namespace OpenZ
         // timeline (s from the window opening): glove in, strike, hop, GENERAL, out, Ahem
         public static float JokeGloveIn = 2.0f, JokeEnterS = 0.3f, JokeHopS = 0.15f, JokeExitS = 0.3f, JokeAhemGap = 0.12f, JokeAfterAhem = 0.2f;
         public static bool JokeEnabled = true;
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                         
-                                                                       
+        /// <summary>
+        /// zigzag height as a share of its sprite's aspect height (it spans the middle of the caps, so COMMANDER still reads, crossed out);
+        /// GENERAL's lowest ink row as a share of its sprite height (general_ink.png alpha bbox: y 48..240 of 288) and the clear gap (u)
+        /// between that ink and the top of COMMANDER's caps.</summary>
         public static float JokeStrikeSquash = 0.6f, JokeGeneralInkBottom = 0.84f, JokeGeneralGap = 2.5f;
 
         [System.Serializable] class PathPt { public float t, x, y; public bool down; }
@@ -61,7 +61,7 @@ namespace OpenZ
             return ahemAt + ahem.length + JokeAfterAhem;
         }
 
-                                                                                                                                          
+        /// <summary>Builds the overlay on the open Zod window (the Name plate) and starts the clock (the perf's preroll clock).</summary>
         void JokeBegin(Perf p, float lead)
         {
             joke = null;
@@ -72,7 +72,7 @@ namespace OpenZ
             var j = new Joke { start = p.t, sDef = L.strike, gDef = L.general, ahem = lib.Clip(AhemId) };
             j.strikeAt = JokeGloveIn + JokeEnterS; j.generalAt = j.strikeAt + L.strike.duration_s + JokeHopS;
             j.outAt = j.generalAt + L.general.duration_s; j.ahemAt = j.outAt + JokeExitS + JokeAhemGap; j.end = j.ahemAt + j.ahem.length;
-            var win = comms.Window; var np = comms.NamePos;                                                                                  
+            var win = comms.Window; var np = comms.NamePos;                                            // caps centre-left of "COMMANDER ZOD"
             float cap = 0.727f * comms.NameLabel.FontSize;
             var meas = Hud.Label(win, "_JokeMeasure", "COMMANDER", comms.NameLabel.FontSize, Color.clear, 0.1f);
             float wordW = meas.preferredWidth; Object.Destroy(meas.rectTransform.gameObject);
@@ -143,7 +143,7 @@ namespace OpenZ
                 var tl = tip - j.tips[pose];
                 j.glove.rectTransform.anchoredPosition = new Vector2(tl.x, -tl.y);
             }
-                                                                                                                                 
+            // Ahem: on Zod's own voice source (his mouth curve "zod_ahem"), then the line's clip goes back before his first word
             if (!j.ahemOn && t >= j.ahemAt && j.ahem)
             {
                 j.ahemOn = true; voice.Stop(); voice.clip = j.ahem; voice.volume = VoiceGain(); voice.Play();

@@ -1,41 +1,41 @@
-                                                                                                          
-                                                                                                                        
-  
-                                                                                                                                          
-                                                                         
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                           
-                      
-                                                          
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                  
-                                                                               
-                                                                                                                                         
-                                                                                     
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                              
-                                                                                                                                          
-                                                                              
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                 
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                       
-                                                                                 
+
+// OpenZ (GPL-3.0) - version 1.6, kit l10_shuttle_prints (6 Dec 2026). View only: no rule reads this file.
+//
+// WHAT: every playable shuttle that lands on level 10's snow presses its four pads into the snow, and the prints stay where the feet were
+// after it lifts off, so an empty landing site shows where a ship stood.
+// HOW (the same snow as the tracks): level 10 keeps ONE trail picture of the snow (View/OzL10Trails.cs: R depth, G packed, B bank; the
+// snow ground Shaders/OzL10Snow.shader pushes its dense mesh down / up by it, shades the trench and packs the bottom). The tanks' treads,
+// the tyres and the robots' feet are drawn into it as stamps with the stamp shader Hidden/OpenZ/L10TrailStamp (min pass: trench, max
+// pass: packed snow and banks). This file draws the shuttle's own stamps into that same picture with that same shader, after the trails
+// of the frame (order 121 > 120), so the prints ARE the ground: no decal, no z-fighting, nothing floating on a slope, lit and night-graded
+// as the snow itself.
+// THE STAMPS (made in code once a match, from the model):
+//  - PAD: each pad's print in the pad's real outline (the leg's own mesh: its sole seen from above, its convex outline as a radius per
+//    direction about its middle), a packed floor, a steep wall, a lumpy raised rim of pushed-up snow and a few broken crust clods.
+//    Two depths: STANDING (floor PadStandDepthM under the pad: the drawn pad stands on the ground, so the floor stays hidden under it
+//    while the rim shows the pad sunk in) and LEFT (floor PadDepthM: laid as the pads leave the ground at a take-off, the true print).
+//  - SKID: at a touchdown a short streak behind each pad in the direction the ship still moved (shallow copies of the pad's print one
+//    after another, the newest clearing the older rim inside it: a groove with side berms), and a ploughed heap of snow in front.
+//    A crash landing: the streak runs from where each pad touched to where it came to rest (the slide), capped at SkidMaxCrashM.
+//  - WASH: at a touchdown a light ring of blown-away powder under the engines: a shallow scour with a lumpy, streaky deposit ring
+//    (no particles: the downwash's own landing puffs are the dust, unchanged).
+//  - DRAG: at a take-off, once the ship has moved off (or after DragWaitSec), loose snow dragged out of each print toward where it went:
+//    the rim bitten through on that side and a short tongue of loose snow and clods.
+// LIFE: the trail picture keeps everything for the whole match (OzL10Trails), so the
+// prints do too. A min / max picture cannot pile up: a second landing on the same spot gives the same print (min of the same depth),
+// never a deeper one. Work cap: MaxSitesPerMatch landing sites a match, StampsPerFrame quads a frame (the rest wait a frame).
+// ONLY ON SNOW: only where the trail picture lives (OzL10Trails.Live: level 10), never on a repair station's deck, and per pad only where
+// the tracks print too (TrackMarks' surface: none on water / the fords' ice).
+// THE INTRO FILM IS NOT TOUCHED: no stamp while the briefing holds the level (AudioDirector.HoldStartLines, ZodBriefing.BriefingActive,
+// OzL10BriefingStage.Staged), none before the rules' first tick (ZWorld.Time > 0: the sim waits during a briefing), none from a ship a
+// film moves (FilmOn) or from a stage copy. The film's own pad trenches (OzL10BriefingStage.Real) are unchanged.
+// FIX ROUND after check exe 17: the snow shader multiplies every trail height by the ground's snow-depth factor (OzL10Snow.shader
+// OZL10Deep: 0.15 on roads and packed lanes, 1 in deep snow) and the red start ship stands on the road, so the prints were 3 cm there
+// (white on white by day). The ground's own snow-depth picture is now read once (the map ground material's _SnowDepth, the shader's
+// decode) and each print is pressed for the ground it lies on: its stamp heights are divided by that factor's class and soft-limited
+// at the trail picture's own range (CodeMaxM), so on a road the prints use the deepest relief the shader can show, in deep snow the
+// numbers below are metres as they are. Wider sloped inner wall (shaded), wider rim, longer drag, a streaky wash ring.
+// Switch On (false = nothing drawn; the ships and the trails exactly as before).
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -82,9 +82,9 @@ namespace OpenZ
         public static float FallbackPadR = 0.5f;
         public static int MaxSitesPerMatch = 120, StampsPerFrame = 48;
 
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                   
+        // ---------------------------------------------------------------------------------------------------- proof (the look hook reads these)
+        /// <summary>Landing sites printed this match, pad prints laid (standing + left), skid copies, heaps, wash rings, drags, stamps drawn,
+        /// ships skipped (deck, film), pads skipped (water / no snow), frames that drew.</summary>
         public static int Sites, PadPrints, PadLeft, Skids, Heaps, Washes, Drags, Stamps, SkippedShips, SkippedPads, DrawFrames;
         /// <summary>Fix round exe 17: touchdowns and lift-offs seen (any ship, also where nothing printed), the snow-depth picture read
         /// (true) or not (then the class comes from TrackMarks' surface), the last site's snow-depth factor and class (0 road / packed,
@@ -438,7 +438,7 @@ namespace OpenZ
                       $"mean radius {SoleMeanR:F2} m ({SoleMinR:F2} .. {SoleMaxR:F2}); ground snow depth {(DeepRead ? $"read ({depthW} x {depthH})" : "not read: classes from the track surface")}");
         }
 
-                                                                                                          
+        /// <summary>The stamps for ground class k (made at its first use; again after Rebuild).</summary>
         Set Need(int k)
         {
             k = Mathf.Clamp(k, 0, 2);

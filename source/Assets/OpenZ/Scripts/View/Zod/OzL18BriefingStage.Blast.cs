@@ -35,14 +35,14 @@ namespace OpenZ
         /// <summary>A hull in the water goes up this many seconds after it met it (0 = it only sinks, SinkSeconds long): the blast's strength, and how
         /// long after the blast the hull is still drawn inside its fireball.</summary>
         public static float SinkBlastAfter = 0.45f, SinkBlastStrength = 0.36f, SinkBlastHide = 0.12f;
-                                                                                                                                                 
+        /// <summary>Play check: intact decks that are a stretched model (never an owner picture). (The blasts' camera shake: Look.cs.)</summary>
         public static int StretchedDecks;
         /// <summary>The smoke pillars: puffs a second, puff size (m), life (s), rise (m/s), colour.</summary>
         public static float PillarRate = 7f, PillarSize = 5.5f, PillarLife = 9f, PillarRise = 4.6f;
         public static Color PillarColor = new Color(0.15f, 0.14f, 0.14f, 0.55f); public static Vector3 PillarWind = new Vector3(3.0f, 0f, -0.6f);
         /// <summary>The cloud: the game's mushroom at this scale (0 = none), this long after the middle bridge's first charge; as red it lives this long (s).</summary>
         public static float MushroomScale = 0f, BlueMushroomScale = 0f, MushroomDelay = 0.30f, RedMushroomLife = 24f;
-                                                                                                                                                                                                   
+        /// <summary>Red: the cloud the three look at: the approved COLUMN explosion on the middle bridge's far (north) stump, this long after the flight's first frame (below 0 = none).</summary>
         public static float RedCloudAt = 0.30f;
         /// <summary>The paint of a thrown hull: scorched this much at the launch, this much a second later (it burns as it flies; never a black slab).</summary>
         public static float CharAtLaunch = 0.12f, CharLater = 0.6f;
@@ -88,7 +88,7 @@ namespace OpenZ
                 foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
                 var ls = go.transform.lossyScale; float lo = Mathf.Min(Mathf.Abs(ls.x), Mathf.Min(Mathf.Abs(ls.y), Mathf.Abs(ls.z))), hi = Mathf.Max(Mathf.Abs(ls.x), Mathf.Max(Mathf.Abs(ls.y), Mathf.Abs(ls.z)));
                 if (lo > 1e-4f && hi / lo > 1.05f)
-                {                                                                                                                                           
+                {   // the long bridge family is not in the project: this deck is a shorter model pulled long (fine for timing work, NEVER an owner picture)
                     StretchedDecks++;
                     Debug.LogWarning($"[OpenZ L18 briefing] STRETCHED DECK at x {sp.c.x:F0}: the intact bridge model is scaled {ls.x:F2} x {ls.y:F2} x {ls.z:F2} (the long city bridge family is missing): do not record the hero shot before level18_assets has the long bridge");
                 }
@@ -169,7 +169,7 @@ namespace OpenZ
                 else
                 {
                     if (Crossed(RedCloudAt, forward))
-                    {                                                                                                                                        
+                    {   // the cloud: a ball of fire that climbs into a tall column of rolling heads with fire inside (the approved explosion, its own sound)
                         var at = StumpPoint(sp, true);
                         var cloud = OzUeBlastFx.Begin(OzUeBlasts.Column, at, 1807, OzUeBlasts.StagesOf(OzUeBlasts.Column, 0));
                         if (cloud) cloud.Beat(0, at);
@@ -247,10 +247,10 @@ namespace OpenZ
             chunks.RemoveAll(g => !g);
         }
 
-                                                                                                                                                                
+        // ------------------------------------------------------------------------------------------------ fire, smoke, water (the approved explosion channels)
         static Vector3 RingDir() { float a = Random.value * Mathf.PI * 2f; return new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)); }
         static readonly Color WaterWhite = new Color(0.95f, 0.97f, 0.98f), WaterGrey = new Color(0.74f, 0.82f, 0.85f), SootC = new Color(0.16f, 0.15f, 0.14f), BurntC = new Color(0.46f, 0.38f, 0.31f);
-                                                                                                              
+        /// <summary>Black smoke of burning fuel (the approved explosions' soot): k 0 = the darkest.</summary>
         static Color Soot(float k) => Color.Lerp(new Color(0.105f, 0.098f, 0.092f), new Color(0.27f, 0.25f, 0.23f), k);
 
         /// <summary>The smoke that stands over a broken span: dark heads rolling up from its two stumps, leaning with the wind (a formula of the
@@ -271,7 +271,7 @@ namespace OpenZ
                 return;
             }
             if (since < 0.35f || since > ColumnSeconds || dt <= 0f) return;
-                                                                                                                                                   
+            // seconds only. After ColumnLateFrom they give way (by ColumnLateTo) to plain smoke that is thinner, lives half as long and goes with
             // seconds only. After ColumnLateFrom they give way (by ColumnLateTo) to plain smoke that is thinner, lives half as long and goes with
             // the wind: every puff rises, thins and is gone; nothing dense hangs over a stump.
             float late = Mathf.InverseLerp(ColumnLateFrom, ColumnLateTo, since); bool plain = z.HasChannel("ueb_dust");
@@ -336,7 +336,7 @@ namespace OpenZ
         /// falling spray, a little mist and ONE soft, broken ring of foam that widens and is gone in under a second. No line circle.</summary>
         void WaterJet(Vector3 at, float s, float delay = 0f)
         {
-                                                                                                                                            
+
             if (OzWaterSplash.Jet(at, s, delay, OpenZFxCatalog.RippleColorFor(OzCity.BridgeGame))) { Foam(at, 1.3f * Mathf.Sqrt(Mathf.Max(0.05f, s)), delay); return; }
             var z = OpenZFxPlayer.I;
             if (!z || !z.isActiveAndEnabled || !z.HasChannel("ueb_spray")) return;

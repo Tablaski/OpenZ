@@ -1,13 +1,13 @@
-                                                                                                                        
-                                                                                                                     
-                                                                                                                        
-                                                                                                                         
-                                                                                                                         
-                                             
-                                                                                                                          
-                                                                                                                      
-                                                                                                                        
-                                                                                                                       
+// OpenZ/NightWash (night_v2): the light a small building lamp throws on its own wall and the ground below it, without a
+// real Light (no budget, no shadow maps). Same technique as OpenZ/NightPool: the renderer is a unit cube (-0.5..0.5,
+// NightMeshes.Cube) centred on the lamp and scaled to its reach; every scene pixel inside it is rebuilt from the camera
+// depth texture and lit like by a small point lamp facing the cube's +z (the wall normal): smooth range window, N.L with
+// a soft wrap (normal from the depth-reconstructed position), a forward lobe (a bulkhead lamp lights what is in front of
+// and below it). Two passes, like NightPool:
+//   "WashLight" (UniversalForward): Blend DstColor One -> dst * (1 + light): the lit wall keeps its own colour and detail
+//   "WashGlow"  (SRPDefaultUnlit):  Blend One One      -> a faint additive share so near-black surfaces still show it
+// Per renderer (MaterialPropertyBlock): _Color (HDR lamp colour x intensity x switch level x flicker). Needs the camera
+// depth texture (PC_Renderer has it on). Queue Transparent-19: after the opaque world and NightPool, before the glows.
 Shader "OpenZ/NightWash"
 {
     Properties

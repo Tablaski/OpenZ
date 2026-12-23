@@ -4,11 +4,11 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                         
-                                                                              
-                  
+    /// <summary>
+    /// Version 1.1, item 378: drives OzTankWreck's main-thread share (reading the baked fragments, building the pieces' meshes, a little each
+    /// frame) and, a few seconds after a level is running, makes the break-ups of the tanks on the map (OzTankWreck.WarmAll) so a tank's
+    /// death never waits for its cut. One hidden object per level. View only.
+    /// </summary>
     public class OzTankWreckRunner : MonoBehaviour
     {
         static OzTankWreckRunner one;

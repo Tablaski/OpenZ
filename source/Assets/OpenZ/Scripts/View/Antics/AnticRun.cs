@@ -19,7 +19,7 @@ namespace OpenZ
         public readonly AnticKind Kind;
         public readonly float StartedAt;
         public bool Finished { get; private set; }
-                                                                                                                                                            
+        /// <summary>The current clip state; "start" before the first Tick (a cancel on the start frame read steps[-1] and threw in the log line).</summary>
         public string Step => step < 0 ? "start" : step < steps.Count ? steps[step].state : "end";
         public float Age => Time.time - StartedAt;
         public bool PosesLegs => Kind == AnticKind.Sunbed;

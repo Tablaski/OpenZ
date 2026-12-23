@@ -1,21 +1,21 @@
-                                                                                                                                   
+// OpenZ (GPL-3.0)
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                  
-                                                                                                                                     
-                  
+
+    /// <summary>
+    /// (SPACE or the PLAY / PAUSE button, View/OzUeControls.cs SetPlaying) gets the level's pause look: the TACTICAL PAUSE's soft dark vignette
+    /// with a little less colour (View/OzTacticalPause.cs: the same numbers, VignetteIntensity 0.42, VignetteSaturation -30, VignetteExposure
+    /// -0.18, the same URP post volume kind (UI/OzUi.cs OzPost) at the same priority 54, eased in and out over the same EaseSec 0.3 s with
+    /// the same SmoothStep). View only: the pause itself (the game's paused flag, the time scale 0 at once, what keeps working) is exactly as
+    /// before. Before the kit the editor's pause had no look at all: the tactical pause stays idle in the playground (it has its own PLAY /
+    /// PAUSE), the pause menu is not there (the editor owns Esc), and the playground's floor (View/OzUeFloor.cs Grade) takes the camera's whole
+    /// post chain back out of its colours every frame, so a pause volume alone would have left the floor (most of the screen) undimmed: while
+    /// this look is on, the floor takes back only the grade WITHOUT it (<see cref="BaseGrade"/>).
+    /// One per Unit editor (added by OzUnitEditor.Awake on its object); gone with the editor (the volume with it). Never in a level.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class OzUePauseLook : MonoBehaviour
     {
@@ -56,10 +56,10 @@ namespace OpenZ
             if (I == this) I = null;
         }
 
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                                         
-                                               
+        /// <summary>View/OzUeFloor.cs Grade: while the look is on, the camera's volume stack evaluated WITHOUT it into <paramref name="into"/>
+        /// (the floor takes only that grade back out, so the pause's vignette and dim show on the floor as on everything else). The look's
+        /// weight is put back at once (the camera evaluates its own stack when it renders, after this). False = the look is off: use the
+        /// camera's stack as before.</summary>
         public static bool BaseGrade(VolumeStack into, Transform trigger, LayerMask mask)
         {
             if (!I || I.post == null || into == null) return false;

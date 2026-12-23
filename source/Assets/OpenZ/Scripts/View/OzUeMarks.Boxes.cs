@@ -4,15 +4,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                   
-                                                                                                                                         
-                                                                                                                                                
-                                                                     
-                  
+
+    /// <summary>
+    /// box or it is picked, an INK outline round its foot (on the box under it, or the floor), its health bar over its top and its words
+    /// "BOX  hp / max HP" over "Ctrl + right-click attacks it"; a hit box shows its bar alone; with "Name labels on every unit" the other boxes
+    /// show "BOX". Drawn where the hologram is drawn (its fall too).
+    /// </summary>
     internal sealed partial class OzUeMarks
     {
-                                                                                                                                                      
+        /// <summary>Checks (the last frame): box outlines drawn, the word lines of the box pointed at or picked (2 = both), its first line.</summary>
         internal static int BoxOutlines, BoxWords;
         internal static string LastBoxTop;
         readonly List<ZObject> boxes = new List<ZObject>();

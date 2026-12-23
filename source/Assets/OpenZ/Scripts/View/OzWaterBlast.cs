@@ -2,23 +2,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                             
-                            
-                                                                                                                                  
-                                                                                                                     
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                        
-                                                                               
-               
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                     
-                                                                                                                      
-                  
+
+    /// <summary>
+    /// View only: the rules never read it. What a rocket, missile, shell, grenade or bullet does when it lands in the water:
+    /// <list type="bullet">
+    /// <item>white water thrown up: a crown that opens outward and a column behind it (soft lit puffs of the water_fx channels of
+    /// <see cref="OzWaterSplash"/>), broken into droplets that arc and fall back with gravity, a little mist;</item>
+    /// <item>a BLAST STAMP in the water itself (Shaders/OpenZWaterBlast.hlsl, read by both water shaders): a dark smooth blast hole for
+    /// half a second, crests that spread outward, move apart and fade (the water's own slope, so its own light and glints; uneven,
+    /// broken, never a closed even line), an uneven foam patch that erodes into drifting flecks;</item>
+    /// <item>small late stamps where the thrown water comes down again.</item>
+    /// </list>
+    /// It replaces the flat ring particles (the m12_ripple band: up to three closed pale rings 3 to 8 m in radius per blast) for
+    /// everything that goes through OpenZFxPlayer's blast and impact code. Sized by the blast's strength s (a bullet small, a rocket
+    /// medium, a missile / heavy shell / MLRS bigger). The flash, sparks, light, camera kick and every sound are the caller's, unchanged.
+    /// A stamp is stateless: the water works out its age from the time it was dropped, nothing is updated per frame.
+    /// <see cref="On"/> false = every caller draws its rings as before (a test aid for BEFORE pictures, never saved).
+    /// </summary>
     public static class OzWaterBlast
     {
         /// <summary>Test aid, never saved: false = the flat rings as before this kit.</summary>
@@ -124,8 +124,8 @@ namespace OpenZ
             Emitted++;
         }
 
-                                                                                                                                    
-                                                                                                                          
+        /// <summary>A blast on the water at `flat` (the drawn surface), strength s (the blast code's own s), drawn `delay` s later.
+        /// False = not drawn (<see cref="On"/> off, or no effect player): the caller draws its rings as before.</summary>
         public static bool Blast(OpenZFxPlayer z, Vector3 flat, float s, float delay = 0f)
         {
             if (!On || !Ensure(z)) return false;
@@ -199,10 +199,10 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                    
-                                                      
+        /// <summary>A piece landing in the water at `at` (the drawn surface): one small stamp instead of the flat ring(s) of strength s
+        /// (the caller's droplets and sound stay). Several rings asked for at one spot in one moment (a landing drew up to three) = one
+        /// stamp, the first. No free place = no mark (a living stamp is never cut for a piece of debris). False = switched off: the
+        /// caller draws its ring as before.</summary>
         public static bool Landing(Vector3 at, float s)
         {
             if (!On) return false;
@@ -215,18 +215,18 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                      
+        // ------------------------------------------------------------------------------------------------ 1.5 kit water_rings_rest_r6
+        // crests that spread outward as the water's slope and fade, foam flecks that erode, a brief dark hole for a heavy one; sized by the object.
+        /// <summary>1.5 kit water_rings_rest_r6: a LAP = a piece, a wreck or a container lying in the water, lapping or breaking the surface, or
+        /// a bubble of a sinking hull: reach = LapReachPerM x the object's size (m) between LapReachMin and LapReachMax, faint (LapSlope,
+        /// LapFoam), LapLife s. It takes a free small place only while more than LapKeepFree of the twelve stay free and fewer than
+        /// LapMaxAlive laps live (landing pieces and bullets come first; a lap left out = no mark, counted in RestLeftOut).</summary>
+
         public static float LapReachPerM = 0.5f, LapReachMin = 0.6f, LapReachMax = 1.8f, LapLife = 1.6f, LapSlope = 0.22f, LapFoam = 0.25f;
         public static int LapKeepFree = 4, LapMaxAlive = 3;
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                                              
+        /// <summary>1.5 kit water_rings_rest_r6: a HEAVY one = a harbour wreck or an L18 container broken and sinking, a Bizon plunging in:
+        /// reach = HeavyReachBase + HeavyReachPerS x s (s = the old splash's strength) between 1.2 m and HeavyReachMax, its slope and foam
+        /// growing with s, a brief dark hole (HeavyHole x how heavy). A free blast place first, else a free small one; a living stamp is never cut.</summary>
         public static float HeavyReachBase = 0.8f, HeavyReachPerS = 2.2f, HeavyReachMax = 5.5f, HeavySlopeSmall = 0.35f, HeavySlopeBig = 0.5f,
             HeavyFoamSmall = 0.45f, HeavyFoamBig = 0.7f, HeavyHole = 0.6f;
         /// <summary>Checks of the rest stamps: laps drawn, heavy ones drawn, left out (no free place, or the lap budget full).</summary>
@@ -245,8 +245,8 @@ namespace OpenZ
             return at;
         }
 
-                                                                                                                                             
-                                               
+        /// <summary>A lap (see LapReachPerM) at `at` of an object `sizeM` metres across. False = switched off (<see cref="On"/>): the caller
+        /// draws its ring as before.</summary>
         public static bool Lap(Vector3 at, float sizeM)
         {
             if (!On) return false;

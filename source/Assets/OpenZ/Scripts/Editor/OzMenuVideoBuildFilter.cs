@@ -9,18 +9,18 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                                  
-                                                       
-                                                                                                                                         
-                                                                                                               
-                                                                                                                                        
-                                                                                                                       
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                        
-                                                                                                                                    
-                  
+    /// <summary>
+    /// 1.3 item 31 (GitHub issue 2): each build carries only the menu flybys its player can play. Resources are always packed, so
+    /// without this every build would carry both sets:
+    ///  * a Linux build leaves out the H.264 .mp4 flybys (the 8 full clips and item 23's 8 light copies, about 470 MB): the Linux player
+    ///    cannot decode H.264. It plays the VP8 copies &lt;name&gt;_vp8.webm (UI/OzMenuVideo.cs, LinuxSuffix);
+    ///  * every other build (Windows, Mac) leaves out the VP8 copies: those players play the .mp4 as in 1.2. Nothing they show changes.
+    /// How: just before the build the files are moved (AssetDatabase.MoveAsset: same GUIDs, same import settings) from
+    /// Assets/OpenZ/Resources/OpenZ/Menu to Assets/OpenZ/MenuVideoParked (not a Resources folder, nothing refers to them, so the build
+    /// does not take them), and moved back as soon as the build returns: by the build script (OpenZLinuxBuild), else at the first editor
+    /// update after the build, else at the next editor start or script reload. Every move is written to
+    /// Library/OpenZ_menu_video_parked.txt at once, so a crash in the middle leaves an exact list to move back. Nothing is deleted.
+    /// </summary>
     [InitializeOnLoad]
     public sealed class OzMenuVideoBuildFilter : IPreprocessBuildWithReport, IPostprocessBuildWithReport
     {
@@ -34,7 +34,7 @@ namespace OpenZ.EditorTools
 
         public int callbackOrder => -100;                                                                    // before the other build hooks
 
-                                                                                                   
+        /// <summary>The files this platform's build leaves out (project-relative paths).</summary>
         public static List<string> LeftOut(BuildTarget target)
         {
             bool linux = target == BuildTarget.StandaloneLinux64;
@@ -106,7 +106,7 @@ namespace OpenZ.EditorTools
             return back;
         }
 
-                                                                                                                   
+        /// <summary>The build record line: which menu flybys the finished build holds (from its report).</summary>
         public static string Audit(BuildReport rep)
         {
             int mp4 = 0, vp8 = 0; long mp4B = 0, vp8B = 0;

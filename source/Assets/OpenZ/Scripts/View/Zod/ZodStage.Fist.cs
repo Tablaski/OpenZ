@@ -1,11 +1,11 @@
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                             
+// OpenZ (GPL-3.0)
+// The red-button insert uses a SEPARATE bronze hand-and-forearm prop, not his
+// rigged / retargeted arm. A properly closed armoured fist modelled in the hammer-fist pose (rounded bevelled plates: four knuckle
+// caps, curled finger plates, the thumb wrapped over the index and middle finger, a dorsal plate, a wrist cuff, a vambrace with a
+// ridge and rivets), wrist bent toward the pinky so the forearm rises steeply (about 50 deg) behind it. In the insert it swings
+// down into frame from above around its elbow, the pinky side (the bottom of the fist) lands flat on the cap at SlamHit, bounces a
+// little, rests on the pressed cap, then lifts and leaves the frame up and back before the cut to the wide shot. His own right arm
+// stays in its animation pose (lowered, out of the insert) while the prop is on. PropFist = false restores the IK arm press.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -216,8 +216,8 @@ namespace OpenZ
 
         void HideFist() { if (fistRoot) fistRoot.gameObject.SetActive(false); fistWhoosh = false; }
 
-                                                                                                                                       
-                                                                                                                               
+        /// <summary>
+        /// in the insert (shadows only, so the console keeps his shade), so the prop arm never reads as a third arm.</summary>
         public static bool HideBodyInInsert = true;
         Renderer[] bodyRs; UnityEngine.Rendering.ShadowCastingMode[] bodyModes; bool bodyHidden;
 
@@ -243,7 +243,7 @@ namespace OpenZ
         public static Vector3 PropInsert = new Vector3(0.50f, 0.27f, 0.07f);
         public static float PropInsertAim = 0.10f, PropInsertFov = 40f;
 
-                                                                                                       
+        /// <summary>Proof: the prop state (swing angle, gap over the cap top in mm, active).</summary>
         public string FistStatus() => "fist prop " + (PropFist ? "ON" : "off") + (fistRoot && fistRoot.gameObject.activeSelf ? " shown" : " hidden") +
                                        ", swing " + FistAngle.ToString("F1") + " deg, gap over cap " + (FistGap * 1000f).ToString("F0") + " mm, body " + (bodyHidden ? "hidden (shadows only)" : "drawn");
     }

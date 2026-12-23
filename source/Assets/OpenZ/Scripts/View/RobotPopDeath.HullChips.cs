@@ -1,14 +1,14 @@
-                                                                                                                                       
-                                                                                                                                      
-                                    
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                    
-                                                                                                                                 
-                                                                                                                                     
-                                                  
+
+
+// OpenZ (GPL-3.0)
+//  * Colour: a chip's colour went into the renderer-wide property block, but the glow fade of thrown pieces (OzGlowFade.Dim, called on the
+//    first frame because TeamLit declares _OZTeamGlow) writes a block for material slot 0, which wins over the renderer-wide one: the chip
+//    was drawn with the piece material's own white. Now every chip's values sit in the slot-0 block, which Dim reads and keeps.
+//  * Texture: the chip carries the struck part's own material and paint block, its texture taken round the point that was hit (the
+//    struck triangle's texture point and scale), painted face out, the broken sides and back dark (vertex colours).
+//  * Sizes: one big chunk, two medium pieces, the rest small flakes, all chunky (thickness at least about a third of the width).
+//  * Start: on the surface at the burst point, thrown out along that surface's normal (towards the shooter's side), fanned sideways.
+// View only: no rule of the game reads any of it.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -21,18 +21,18 @@ namespace OpenZ
         /// part at the hit point, the gunmetal / team colour of the piece material).</summary>
         public static int HullChipsThrown { get; private set; }
         public static int HullChipsTextured { get; private set; }
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                             
+        /// <summary>1.5 kit chips_rts_read (review FAIL 12: at the RTS camera the chips read as tiny dark specks): every chip's size x ChipScale
+        /// (one chunk 0.6-0.8 m, two pieces 0.4-0.55 m, flakes 0.2-0.3 m), thrown a little slower (ChipSpeedK); the torn sides and back lighter
+        /// worn metal (no black specks face down); a hit with no TeamLit triangle within 0.6 m takes the hull's nearest one within FarReach m
+        /// (its armour texture, never the plain piece colour). Same pieces, same count, same pool.</summary>
         public static float ChipScale = 1.85f, ChipSpeedK = 0.85f, FarReach = 3f;
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                   
+        /// <summary>1.5 last_small_fixes (final eye pass): the chip's window on the struck
+        /// part's texture is ChipUvK x its size there, at most ChipUvMax of the texture (the heavy's albedos are 81-91 % near-black atlas space
+        /// and gunmetal: a wide window drew mostly black), and stays near the hit point.</summary>
         public static float ChipUvK = 0.3f, ChipUvMax = 0.02f, ChipUvJitter = 0.25f;
         public static int HullChipsFar { get; private set; }
         static float hullReach = 0.6f;
-                                                                                                                                               
+        /// <summary>The last throw, for the Play check: where it burst, the surface normal used, the struck part's name ("" = none).</summary>
         public static Vector3 LastHullAt, LastHullNormal;
         public static string LastHullPart = "";
         public static readonly List<HullChipNote> LastHullChips = new List<HullChipNote>();
@@ -186,8 +186,8 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                             
-                                                                                                                                                         
+        /// <summary>
+        /// just above and inside the hit (the deck edge / upper side the RTS camera sees), when there is one within reach; else the hit's own.</summary>
         public static int HullChipsUpper;
         public static float UpperUp = 0.55f, UpperIn = 0.35f;
         static bool UpperPaint(Transform root, Vector3 at, ref MeshRenderer src, ref int slot, ref Vector2 huv, ref float uvPerM)

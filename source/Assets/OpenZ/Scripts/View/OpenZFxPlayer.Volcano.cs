@@ -1,5 +1,5 @@
-                                                                                                                                                      
-                                                                                                    
+// OpenZ (GPL-3.0) - version 1.3, level 7: the two particle pools of the eruptions (LV_CONTRACT.md section 6), built only on a map with lava, never in
+// OpenZFxCatalog.Channels. How each is drawn and why: OzVolcano.cs, top comment, and LV4/README.md.
 using UnityEngine;
 
 namespace OpenZ

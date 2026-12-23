@@ -1,31 +1,31 @@
-                                                                                                                                                       
+// OpenZ (GPL-3.0) - version 1.5 kit los_fog: the MAYHEM fog's line-of-sight map ("seen now"). Plain C#, no Unity, never read by the rules (view only).
 using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                      
-                                                                                                                                                     
-                                                                                                                                                      
-                                                                                                                                
-                            
-                                                                                                                                                   
-                                                                                                                                                       
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                          
-                                                                                                                                                
-                                                                                                                                                
-                                                                         
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                  
-               
-                  
+
+
+    /// <summary>
+    /// The fog's reveal map (<see cref="OzFowMask"/>) is explore-once; this
+    /// map is what the player's side sees NOW, on the same grid (a byte a metre, <see cref="OzFowMask.CellPx"/> Zod px a cell).
+    /// <list type="bullet">
+    /// <item>A round (View/OzFogOfWar.Los.cs: about 20 a second, its stamps spread over the frames of the round): <see cref="Begin"/>, every sight
+    /// circle of the player's side (its units, buildings and flags with the reveal's SightPx, and each standing radar's 48 m circle at its radius now)
+    /// with <see cref="Stamp"/> into a buffer of its own (from the exact Zod px centre with a float radius: no whole-cell steps when a unit moves;
+    /// 255 inside, down to 0 over a soft edge of <see cref="RampCells"/> cells whose half way point lies where the reveal's does, the sight radius
+    /// - 1.5 m), then <see cref="End"/>: that buffer becomes <see cref="Target"/>.</item>
+    /// <item><see cref="Held"/>: the target with a short hold: a cell goes up with it at once, and goes down only after it has stayed lower for
+    /// <see cref="HoldRounds"/> rounds (0.3 s), then follows it. A unit that turns, shuffles in a crowd or is missed for a round while the list
+    /// changes leaves its edge as it was: no breathing, no blink.</item>
+    /// <item><see cref="Shown"/>: what is drawn and what the units' hiding reads. It follows <see cref="Held"/> both ways, linear in time: up over
+    /// <c>upSeconds</c> (0 to 255), down over <c>downSeconds</c> (255 to 0); a cell only ever moves toward its goal, never past it. The shader's
+    /// smootherstep of the value turns the linear ramp into an eased fade, so the line-of-sight fog comes back softly after a unit died or left.</item>
+    /// <item>Bounded work: a whole-radius circle comes from a cached kernel (its centre to the nearest quarter metre: per row the inner run
+    /// filled at once and the soft edge's bytes max-blitted, no arithmetic per cell; made once per radius and quarter); a radar circle while it
+    /// grows is worked out per cell. The round's hold walks the box of cells that are or were seen, skipping 8 settled cells at once; the easing
+    /// walks per row only the span of cells still moving. No allocation after the kernels in use are made.</item>
+    /// </list>
+    /// </summary>
     public sealed class OzFowSeen
     {
         /// <summary>The soft edge of a line-of-sight circle (cells = metres): from fully seen to not seen over this width.</summary>
@@ -67,12 +67,12 @@ namespace OpenZ
         /// <summary>The target value at a Zod px point (the last complete round).</summary>
         public byte TargetAtPx(int px, int py) => Target[CellY(py) * W + CellX(px)];
 
-                                                                                                                 
+        /// <summary>Starts a round (its stamps go into a buffer of their own until <see cref="End"/>).</summary>
         public void Begin() { bAny = false; }
 
-                                                                                                                                                    
-                                                                                                                                                    
-                                                                                                                                                        
+        /// <summary>Stamps a sight circle of a whole radius of <paramref name="radiusPx"/> Zod px round the Zod px point (cx, cy) into the round (a
+        /// max-blit): the centre taken to the nearest quarter metre, the circle from a cached kernel of that radius and quarter (per row: its span,
+        /// the inner run filled at once, the soft edge's bytes; made once, on first use). The units, buildings, flags and full radar circles.</summary>
         public void Stamp(int cx, int cy, int radiusPx)
         {
             if (cx < 0 || cy < 0) { Stamp(cx, cy, (float)radiusPx); return; }
@@ -151,15 +151,15 @@ namespace OpenZ
             return k;
         }
 
-                                                                                                                                                  
+        /// <summary>The soft edge's byte at distance d (cells) from the centre of a circle whose edge ends at <paramref name="outer"/>.</summary>
         static byte Ramp(float outer, float d)
         {
             float v = (outer - d) * (255f / RampCells);
             return v >= 255f ? (byte)255 : v <= 0f ? (byte)0 : (byte)(int)(v + 0.5f);
         }
 
-                                                                                                                                                
-                                                                                                                                                             
+        /// <summary>Stamps a sight circle of a FRACTIONAL radius of <paramref name="radiusPx"/> Zod px round the Zod px point (cx, cy) into the
+        /// round (a max-blit), worked out per cell from the exact centre: a radar circle while it grows (its edge moves smoothly, never in steps).</summary>
         public void Stamp(int cx, int cy, float radiusPx)
         {
             Stamps++;
@@ -195,8 +195,8 @@ namespace OpenZ
             if (sx1 >= 0) Join(ref bx0, ref by0, ref bx1, ref by1, ref bAny, sx0, sy0, sx1, sy1);
         }
 
-                                                                                                                                                
-                                      
+        /// <summary>Ends a round: its stamps become <see cref="Target"/>, the hold steps once, the cells whose held value moved away from Shown
+        /// join the easing.</summary>
         public void End()
         {
             Rounds++;
@@ -237,9 +237,9 @@ namespace OpenZ
             hAny = nx1 >= 0; if (hAny) { hx0 = nx0; hy0 = ny0; hx1 = nx1; hy1 = ny1; }
         }
 
-                                                                                                                                                  
-                                                                                                                                                   
-                                          
+        /// <summary>Moves Shown toward Held for a frame of <paramref name="dt"/> seconds: up 255 over <paramref name="upSeconds"/>, down 255 over
+        /// <paramref name="downSeconds"/> (whole bytes, the rest carried to the next frame, so the speed is exact at any frame rate). Returns true
+        /// when a cell changed.</summary>
         public bool Ease(float dt, float upSeconds, float downSeconds)
         {
             if (dt > 0f)

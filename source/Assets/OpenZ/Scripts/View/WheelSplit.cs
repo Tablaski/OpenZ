@@ -3,22 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                      
-                                                                                                                                   
-                                                                                                                            
-                                                                                                                              
-                                                                                                                             
-                                                                                                                                
-                                                                                                                            
-                                                                                                                           
-                                                                                                                                            
-                                                                                                                
-                                                                                                                                 
-                                                                                                
-                  
+
+
+
+    /// <summary>
+    /// imported meshes (m06_apc.glb 19164 verts / m07_crane.glb, one primitive, ONE welded vertex island: the tyres are fused into
+    /// the body), so VehicleMotion found no WheelSpin_ / Wheel_ node and only rocked the whole model.
+    /// <para>Fix (view only, once per source mesh, shared by every APC / crane): the wheels are cut out of the mesh at spawn. Each
+    /// fit + wheel_split.py renders, preview/split_*): a triangle belongs to wheel w when its centroid is inside the cylinder
+    /// (radius Cut, |z| inside the tyre slab) and every vertex within Cut x VertexSlack of the axis. A cylinder is symmetric
+    /// under its own rotation, so the spinning wheel always fills exactly the hole it was cut from (checked offline at 22.5 deg
+    /// steps). The body keeps every other triangle and its original bounds (TeamPaint's panel / accent band stay where they
+    /// were); each wheel becomes a child "WheelSpin_OZ_n" of the Model node, pivot on the axle, local x = the root's x, so
+    /// a clone of the model's material named *_wheels with the accent band off (no team paint on tyres).</para>
+    /// <para>GLB -> Unity mesh space: glTFast negates x; both signs are tried and the one that finds the measured wheels is used
+    /// (at least 60 % of the offline triangle count), else nothing is cut (logged once).</para>
+    /// </summary>
     public static class WheelSplit
     {
         public static bool Enabled = true;
@@ -89,13 +89,13 @@ namespace OpenZ
         }
         static readonly int AccentFromId = Shader.PropertyToID("_AccentFrom"), AccentToId = Shader.PropertyToID("_AccentTo");
 
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                               
-                                                                                                                                  
+        /// <summary>
+        /// APC / crane tyre is an open shell (54-70 open edges along the upper tread where it was fused to the arch, an open inner
+        /// hub) and TeamLit culls back faces, so the ground showed through it. The flight mesh (cached per cut wheel, also used by the
+        /// living wheels when <see cref="ClosedLiving"/>): axle = the smallest bounds axis through the wheel's own origin (the cut
+        /// re-based it on the axle); triangles with a vertex beyond the cut radius x 1.02 (the arch horns) are dropped; every open
+        /// boundary loop is fan-filled (tread openings as a tent at the loop's own radius, hub openings flat), so the shell is
+        /// closed; 2 submeshes: 0 rubber (outer), 1 hub (centroid inside 0.5 r and the hub caps). `r` = the cut radius.</summary>
         public static Mesh FlightMesh(Mesh w, out float r)
         {
             r = 0f;
@@ -247,9 +247,9 @@ namespace OpenZ
         static readonly Dictionary<Material, Material[]> tyreMats = new Dictionary<Material, Material[]>(), burntMats = new Dictionary<Material, Material[]>();
         static readonly int UnitShadeId = Shader.PropertyToID("_UnitShade");
 
-                                                                                                                                       
-                                                                                                                               
-                                                                                                           
+        /// <summary>
+        /// no sheen (_UnitShade.w 1 = TeamLit's matte opt-out: no smoothness add, no raised highlight cap, no env gloss, never
+        /// "bare metal"). burnt = the wreck's burnt rubber / scorched hub; else the living tyre.</summary>
         public static Material[] TyreMats(Material like, bool burnt)
         {
             if (!like) return null;
@@ -318,7 +318,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                     
+        /// <summary>Stats for the Play proof: vehicles split, wheels made.</summary>
         public static int Vehicles { get; private set; }
         public static int WheelsMade { get; private set; }
 
@@ -469,7 +469,7 @@ namespace OpenZ
             return cut;
         }
 
-                                                                                                                                          
+        /// <summary>Wheel index per triangle (w = 2 x wheel + side, side 0 = +z), -1 = body. Same rule as tools/wheel_split.py.</summary>
         static int[] Classify(Vector3[] v, int[] tri, Spec spec, float sx)
         {
             int n = tri.Length / 3; var owner = new int[n];

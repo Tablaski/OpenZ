@@ -4,26 +4,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                     
-                                           
-                            
-                                                                                                                        
-                                                                                                                                      
-                                                                                                                                          
-                                                                       
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                      
-                                                
-               
-                  
+    /// <summary>
+    /// Version 1.1 item 386.
+    /// View only. Crew figures (the jeep driver, the hatch commanders of the light / medium / heavy tank, the
+    /// MLRS, the APC's lone driver, the crane's cab driver) are NOT children of their vehicle: BoardingView poses them in world space
+    /// every frame on the seat / hatch anchors, which ARE children of the hull. A vehicle born inside a factory or a fort is drawn
+    /// smaller and grows back while it rolls out (UnitView.ExitGrow: ExitScaleNow 0.62 .. 1); the anchors shrank with the hull, the
+    /// figure kept its full size, so the driver stuck out of the jeep (head and shoulders too big and too high, hands off the wheel)
+    /// until the hull was full size again.
+    /// <list type="bullet">
+    /// <item>Size: every frame, before anything is posed, each rig's crewScale = its full value x its hull's grow share
+    /// (<see cref="HullGrow"/>). The seat / hatch anchors and the figure now shrink about the same hull, so every point of the figure
+    /// sits where it sits at full size, scaled with the hull, in every frame of the roll-out. A vehicle that is not growing has the share
+    /// 1 (the old sizes, unchanged); guns never grow (share 1).</item>
+    /// <item>Place: FactoryViews (execution order 70, the same as this component's) pushes a new unit's hull back into the hall in its
+    /// LateUpdate (FactoryView.StageExits). When that ran after the crew was posed, the crew stood at the hull's sim point, metres ahead
+    /// of the drawn hull. FactoryView.Place now reports each push (<see cref="FollowHull"/>): a crew already posed this frame moves with
+    /// its hull; a crew not posed yet is posed later from the pushed hull anyway. Children of the hull (APC / shuttle benches) follow
+    /// by themselves and are left alone.</item>
+    /// </list>
+    /// </summary>
     public partial class BoardingView
     {
         /// <summary>K386 on (true): the crew grows with its hull and follows the factory's push. False only for the check's BEFORE
@@ -35,12 +35,12 @@ namespace OpenZ
 
         readonly Dictionary<Rig, float> k386Full = new Dictionary<Rig, float>();
 
-                                                                                                                                          
-                                                                                                                       
+        /// <summary>The hull's drawn size against its full size: UnitView.ExitScaleNow while a new vehicle rolls out of the building that
+        /// made it (factory, fort; the repair bay and a drop inside a footprint take the same path), else 1.</summary>
         static float HullGrow(Rig r)
         {
             if (r == null || !r.view || r.obj == null || r.obj.Kind != ZKind.Vehicle) return 1f;
-            float k = OzVehicleScaleTest.Of(r.view), s = r.view.ExitScaleNow;                                                                                                                      
+            float k = OzVehicleScaleTest.Of(r.view), s = r.view.ExitScaleNow;                          // 1.3 item 36: x the owner's vehicle scale test (View/OzVehicleScaleTest.cs; 1 for players)
             return Mathf.Clamp(k != 1f ? s * k : s, 0.05f, 1f);
         }
 
@@ -86,8 +86,8 @@ namespace OpenZ
             /// <summary>The anchor (seat: where the hips belong; hatch: the root the commander's pose asks for now) and the drawn point
             /// (the hips bone / the figure's root), world.</summary>
             public Vector3 anchor, drawn;
-                                                                                                                                         
-                                                                                                                                               
+            /// <summary>The figure's world size, the size its hull asks for now (crewBase x full crewScale x fit x grow: the right size,
+            /// whatever <see cref="K386On"/> says), the hull's grow share, the figure's height at full size (m), the full crewScale.</summary>
             public float size, wantSize, grow, heightFull, fullScale;
             /// <summary>The figure's hips and head top in the hull's own space (constant while the hull grows when the crew grows with it).</summary>
             public Vector3 hipsInHull, headInHull;

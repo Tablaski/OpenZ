@@ -7,7 +7,7 @@
 //  - The bed fades when the end screen comes, on both the played and the skipped path.
 //  - From the cut on the shot shows the far blast only: the fort wave's ground band and its air refraction are made for the high game camera. From this low lens the band is a white stripe over the ground and the refraction doubles the cans, so its renderers go off from the cut. The rocks' see-through holes for the units behind them go off too: those units are out of the picture. The blast's heat shimmer goes off too: it reads the picture from before the painted sky is drawn, a grey disc round the cloud from this low lens. So does the fireball's hole in the fog, every frame: made for ground under the high camera, here it would open the sky behind the cloud (the cloud's own column and ball, ZodBriefing.EndingHold.cs, keep its haze right). The painted sky is full on the cut's first frame.
 //  - The clips go by the scene's clock, the voice's own samples, not by frame time: a long frame cannot put one robot behind the other or both behind the line. All clips load before the cut.
-                                                                                                                                                            
+//  - Row 50 (the owner on the first record): the water shows a little of what lies under it near the robots, their hips and thighs, so they read as sitting
 //    in water (OpenZL07TubSeeThru.shader, a second draw of the water: the water itself goes to the first transparent slot, so the opaque picture and the depth
 //    texture hold what is under it, and it throws no shadow on that). The steam is soft: faded where it comes near anything (soft particles on the depth
 //    texture, so the water's surface no longer cuts its puffs in half), lit by the scene's own lights at night, a little thinner, a little higher. Alan's can is
@@ -91,7 +91,7 @@ namespace OpenZ
             Show(true); SetWalker(false); SetArm(false);
             if (armLight) armLight.enabled = false; if (rockLight) rockLight.enabled = false;
             var up = root.Find("LavaUplight"); var upLight = up ? up.GetComponent<Light>() : null; if (upLight && s.upPower > 0f) upLight.intensity = s.upPower;
-            TickShapes(-99f);                                                                                                                                                             
+            TickShapes(-99f);                                                                                 // a skip inside "See?" leaves the point on, and the can goes into that hand
             var a = Find("alan"); var b = Find("brad");
             var st = FindFirstObjectByType<ZodStage>(); float alanMul = st ? st.alanScale : 1.19f;
             if (EndBody(a, end.alanBody)) EndCan(a, end.alanCan, 1f / Mathf.Max(0.01f, alanMul));
@@ -117,7 +117,7 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ row 50: the water and the steam of this ending
-                                                                                                                            
+        /// <summary>The material that keeps OpenZL07TubSeeThru in the build, as M_L07_LegHot does for its shader.</summary>
         public const string SeeThruRes = "OpenZ/L07Cut/M_L07_TubSeeThru";
         /// <summary>The first slot after the opaque picture is taken: in this ending the water itself is drawn there, its see-through just after it.</summary>
         const int WaterQueue = 2501;

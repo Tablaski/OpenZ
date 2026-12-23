@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                         
-                  
+    /// <summary>
+    /// 1.2 item 6 (View/OzUnitEditor.cs): the editor's own colour tokens (design spec 3.2; the set colours are P3's OzUeSets.Colour) and
+    /// the team words and colours as the player SEES them. The YOUR TEAM COLOUR option can draw the red side blue (TeamColors.Shown):
+    /// every RED / BLUE word and team colour in the editor goes through these, never a hard-coded "RED".
+    /// </summary>
     public static class OzUeUi
     {
         public static readonly Color PlayGreenTop = new Color32(0x8A, 0xF0, 0xA8, 255), PlayGreenMid = new Color32(0x3F, 0xCF, 0x6C, 255),
@@ -29,9 +29,9 @@ namespace OpenZ
         public static Color Ring(Team t) { t = TeamColors.Shown(t); return t == Team.Red ? RingRed : t == Team.Blue ? RingBlue : RingNeutral; }
         /// <summary>The team glow (red #FF6A4D, blue #6F9BFF; neutral = its ring colour), by the SHOWN colour.</summary>
         public static Color Glow(Team t) { t = TeamColors.Shown(t); return t == Team.Red ? GlowRed : t == Team.Blue ? GlowBlue : RingNeutral; }
-                                                                                      
+        /// <summary>"RED", "BLUE" or "NEUTRAL" as drawn (TeamColors.Shown).</summary>
         public static string TeamWord(Team t) { t = TeamColors.Shown(t); return t == Team.Red ? "RED" : t == Team.Blue ? "BLUE" : "NEUTRAL"; }
-                                                                                 
+        /// <summary>"Red", "Blue", "Neutral" (sentence case) as drawn.</summary>
         public static string TeamWordSentence(Team t) { t = TeamColors.Shown(t); return t == Team.Red ? "Red" : t == Team.Blue ? "Blue" : "Neutral"; }
         /// <summary>The team's UI mark colour (OzUi.Mark), as drawn.</summary>
         public static Color TeamColor(Team t) => OzUi.Mark(t);

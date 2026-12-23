@@ -14,7 +14,7 @@ namespace OpenZ
         /// its age dt short of its real age; its splash distance gets the same dt of flight added (measured from its spawn point).</summary>
         void EmitSmooth(Jet j, int emit, float dt, float now, float speed, float life, float sideMax, Vector3 perp, float fa, float fe, float splashAt)
         {
-            float rate = OzPyroJetSmooth.StreakNow ? Mathf.Clamp(OzPyroJetSmooth.JetRate, 0.05f, 1f) : 1f;                                                                                  
+            float rate = OzPyroJetSmooth.StreakNow ? Mathf.Clamp(OzPyroJetSmooth.JetRate, 0.05f, 1f) : 1f;   // checker 6 Dec: no streaks (MOTION BLUR option off) = today's count and light
             j.sAcc += emit * rate;
             int n = Mathf.FloorToInt(j.sAcc); j.sAcc -= n;
             if (n <= 0) return;                                                                 // the interval runs on: the next emission covers it

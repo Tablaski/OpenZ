@@ -5,13 +5,13 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                          
-                                                                                                                           
-                                                                                                                              
-                                                                                                                             
-                                                                        
-                  
+
+    /// <summary>
+    /// One badge per destroyed bridge that is waiting for its auto repair
+    /// (OpenZ rule: 120 s), screen-space so it stays crisp at any zoom, fading out when the rebuild starts. Drawn with the UI
+    /// kit (guide 9.9 world overlays): the small production ring (track + segmented fill + cap), the kit wrench glyph in INK
+    /// and a GM_950 time chip (m:ss, tabular); no amber in world space.
+    /// </summary>
     [DefaultExecutionOrder(200)]   // world-linked badges reproject after the camera moved (RtsCamera, Update)
     public class BridgeRepairBadges : MonoBehaviour
     {
@@ -20,7 +20,7 @@ namespace OpenZ
         Canvas canvas; Sprite ringSprite; CanvasScaler scaler;                               // endgame_ui_v1: the canvas follows the UI SCALE
         static Vector2 RefRes => new Vector2(1920f, 1080f) / Mathf.Clamp(OzText.UiScale, OzText.ScaleMin, OzText.ScaleMax);
         const int Segments = 12;
-                                                                                         
+        /// <summary>ZF23 proof counter: repair-station countdown badges shown.</summary>
         public static int RepairCountdowns;
 
         void Start()
@@ -45,6 +45,11 @@ namespace OpenZ
                 // ZF23: the repair station's countdown (Zod's flat 5 s, ZObject.RepairTime) uses the same badge while it repairs
                 bool station = o.Type == "repair" && o.Kind == ZKind.Building;
                 if (!o.IsBridge && !station) continue;
+                if (OzFogOfWar.Covers(o))
+                {
+                    if (badges.TryGetValue(o.Id, out var hidden)) hidden.rt.gameObject.SetActive(false);
+                    continue;
+                }
                 bool down = station ? o.RepairingUnit && !o.Destroyed : o.Destroyed && o.DoAutoRepair;
                 badges.TryGetValue(o.Id, out var b);
                 if (!down && b == null) continue;

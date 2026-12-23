@@ -1,5 +1,5 @@
-                 
-                                                                                              
+
+
 using System;
 using UnityEngine;
 
@@ -34,8 +34,8 @@ namespace OpenZ
             AudioClip track = clips[0];
             if (clips.Length > 1)
             {
-                                                                                    
-                                                                               
+
+
                 var pcm = new float[frames * channels];
                 for (int i = 0; i < clips.Length; i++)
                 {

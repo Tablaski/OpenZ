@@ -12,21 +12,21 @@ using System.Runtime.InteropServices;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                
-                                                                                                                                 
-                                                                                                                                  
-                  
+    /// <summary>
+    /// 1.3: the project's company name became OpenZ, and Unity builds the save folder and the settings place from that name. What a
+    /// build or an editor left under the old name is copied here once, at the first start: files when the new folder holds none of the
+    /// game's own, settings when the new place holds none of the game's own. The old place is left alone, nothing is overwritten and
+    /// nothing is asked. Runs in the one start slot no other hook uses (AfterAssembliesLoaded): the first read of a setting is
+    /// OzWeakPcOptions.Boot, BeforeSplashScreen. Settings go through PlayerPrefs, so the engine's own copy of them stays right.
+    /// Windows reads the registry, Linux the prefs file of the old folder. A Mac keeps settings under the bundle id, which never
+    /// carried the company, so there is no file to read and only the folder moves. Unity's own values (screen, session ids) stay.
+    /// </summary>
     public static class OzHomeMove
     {
         public const string Done = "oz_home_moved";
         /// <summary>FNV-1a of the old company name: the name itself stays out of the game, its dll and the public source.</summary>
         public const uint Old = 0x07B73C39;
-                                                                                                                                      
+        /// <summary>The engine's or this session's own, already in the new folder at the first start, and not worth a copy.</summary>
         static readonly string[] EngineOwn = { "Player.log", "Player-prev.log", OzCrashLog.Marker, "prefs", "Unity" };
 
         internal sealed class Pref { public string name, s; public int i; public float f; public char kind; }
@@ -61,7 +61,7 @@ namespace OpenZ
             return h;
         }
 
-                                                                                                                                     
+        /// <summary>The old home next to this one: its folder's name hashes to <see cref="Old"/>. Null when there is none.</summary>
         static string FindOld(string now)
         {
             string product = Path.GetFileName(now), root = Path.GetDirectoryName(Path.GetDirectoryName(now));

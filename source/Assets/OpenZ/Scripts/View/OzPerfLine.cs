@@ -1,18 +1,18 @@
-                                                                                                                                        
-                                                                                                                
-                                                                                                                                       
-                                                                                                 
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                       
-                                                                                             
-                                                                                              
-                                                                                                                                    
-                                                                                 
-                                                                                                                                   
-                                                                                           
-                                                                                                                          
+
+// OpenZ (GPL-3.0)
+// nothing is drawn, nothing is saved, the rules are only read. Three kinds of Player.log lines, in normal play:
+//  * at every level start: "[OpenZ Perf] machine: ..." (graphics card, graphics API, video memory, processor, threads, memory, screen,
+//    preset, frame rate limit), so a player's log says on which card and processor the game ran;
+//  * once a real minute while a level runs: "[OpenZ Perf] minute N ...": fps (average and the worst 1 % frame), the frame split into
+//    main thread / render thread / graphics card / wait for the screen, the rule ticks of a frame and their time, physics steps, draw
+//    batches, units / objects / unit views, the path and approach searches and the pathing rebuilds of the minute, and a processor speed
+//  * a frame over 250 ms: "[OpenZ Perf] long frame ..." with its split (at most 30 a level).
+// Next to it the rules' own per-minute split (Sim/ZRuleProf.cs, "[OpenZ RuleTick] minute N").
+// 1.3 item 38 (log only): the minute line also gives the garbage made a frame, the collections of the minute, the managed heap, and
+// the unit overlay's and the mouse hover's time a frame (View/OzPerfNumbers.cs).
+// Dev / test runs only: -oz-simprint writes the world's fingerprint every 100 ticks ("[OpenZ SimPrint]"), so two builds of the exe
+// (Mono and IL2CPP, plan step b) can be compared tick for tick on the same computer match.
+// OzFrameTimes: the engine's frame timing figures, captured once a frame for the FPS COUNTER chip and this line together.
 using System;
 using System.Diagnostics;
 using System.Globalization;
@@ -211,6 +211,7 @@ namespace OpenZ
               .Append(" (").Append(w.ApproachTiles - tiles0).Append(" tiles); ");
             if (p != null) sb.Append("rebuilds: zones ").Append(p.ZoneBuilds - zones0).Append(", lanes ").Append(p.lanesBuilds - lanes0).Append(", reach ").Append(p.Reach.Rebuilds - reach0).Append("; ");
             sb.Append("cpu loop ").Append(F(cpuMs, "0.000")).Append(" ms (best this run ").Append(F(cpuBest, "0.000")).Append("); preset ").Append(OzQuality.Name).Append(", limit ").Append(GameBoot.CapFps)
+              .Append(", active target ").Append(Application.targetFrameRate).Append(", vsync ").Append(QualitySettings.vSyncCount)
               .Append(HeatGuardRuntime.HeldFps > 0 ? ", heat guard holds " + HeatGuardRuntime.HeldFps : "");
             sb.Append(" stalls>50/100/200ms ").Append(slow50).Append('/').Append(slow100).Append('/').Append(slow200);
             if (maxFrame > 0) sb.Append(" worstMs=").Append(F(maxFrame,"0.0"));

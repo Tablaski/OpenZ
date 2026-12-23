@@ -4,39 +4,36 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                      
-                                                                                                                        
-       
-                                                                                                                     
-                                                                                                                         
-                                                                                                                        
-                                   
-                                                                                                                         
-                                                                                                             
-                                                                                                                    
-                                                                                                                        
-                                                                                                                     
-                                                                                                                         
-                                        
-                                                                                                                               
-                                                                                                                        
-                                                                                                                                             
-                                                                               
-                                                                                                                                       
-                                                                                                                     
-                                                                                                                       
-                                                                                                                                   
-                                                                                                                           
-                                                                                                                          
-                                                                                                                       
-                                                                                                                        
-                                                                                                     
-                  
+
+
+    /// <summary>
+    /// One per unit view, added by UnitView.Bind.
+    ///
+    /// Zod has no turn-before-fire delay: the server fires on its cooldown only (zobject.cpp:2102-2213 never reads a
+    /// direction) and the client SNAPS the turret / robot direction to the target (zvehicle.cpp:140-153 SetAttackObject,
+    /// vlight.cpp:119-126, cgatling.cpp:193-197 + 246-258, zcannon.cpp:30-43, zrobot.cpp:139-143). So the sim stays 1:1
+    /// and the view does the work:
+    ///  * pre-aim: the gun tracks the sim's AttackObject, the target of an Attack / Agro waypoint, or the exact unit the
+    ///    sim's next passive check will engage (first enemy in World.Objects order within attack range, like
+    ///    CheckPassiveEngage, zobject.cpp:1603-1853), so the barrel is already on target when the first shot comes;
+    ///  * a shot that arrives while the gun is still off target is HELD (UnitAim.HoldShot from CombatView) and replayed
+    ///    through CombatView.Replay the moment the muzzle is aligned (or after a short cap), so every tracer, flash,
+    ///    rocket and shell leaves the real muzzle toward the target; missiles fly the remaining flight time so the sim's
+    ///    detonation time is untouched;
+    ///    pitch joint about the barrel's hinge, 3 iterations) with an eased slew per unit type; the pitch follows range
+    ///    OpenZFxPlayer.Launch, which flies the sim delay / gameSpeed), recoil
+    ///    kick, gatling / jeep / mech barrels spin up while firing and spin down after, MLRS rockets leave the rack;
+    ///  * robots: the body turns to the target fast and eased (UnitView asks AdjustBodyYaw); the torso (Spine, Spine1,
+    ///    elevation, 3 iterations) and WeaponHold (order 80) lays the rifle / bazooka exactly along TryAimDirection (yaw +
+    ///    pitch, ballistic for rockets); without WeaponHold the solve points the weapon muzzle itself; moving robots that
+    ///    are shooting walk forward with a torso twist, or strafe / back-pedal when the target is behind (Locomotion);
+    ///  * idle turrets step around like Zod's (45 deg per second, APC 0.2 s: vlight.cpp:119-134, cgatling.cpp:229-236).
+    /// Runs in LateUpdate after UnitView (60) placed the unit and after the Animator wrote the pose.
+    /// </summary>
     [DefaultExecutionOrder(62)]
     public partial class UnitAim : MonoBehaviour                                                    // KH2: + View/UnitAim.Hero.cs (the heroes' torso and face)
     {
-                                                                                                                           
+        /// <summary></summary>
         public static int MlrsAxisFixed;
         /// <summary>Zod's idle turret scan (45 deg steps). Off = idle turrets face the hull front.</summary>
         public static bool IdleScan = true;
@@ -82,9 +79,9 @@ namespace OpenZ
 
         static bool IsRocket(string t) => t == "tough" || t == "light" || t == "missile_launcher" || t == "missile_cannon";   // CombatView.MissileFired
 
-                                                                                                                              
-                                                                                                                                     
-                                                                  
+
+        /// <summary>Model yaw for UnitView (front direction offset). The imported gatling / howitzer / missile cannon face +x
+        /// (a cannon that was not split into a turret).</summary>
         public static float ModelYaw(GameObject go, ZObject o, float def)
         {
             if (o == null || o.Kind != ZKind.Cannon) return def;
@@ -123,14 +120,14 @@ namespace OpenZ
         readonly List<Held> held = new List<Held>(); float nextRelease;
         static CombatView combat;
 
-                                                                                                                           
+
         public static int StatShots, StatHeld, StatTimeouts; public static float StatMaxError, StatSumError;
         public int Shots { get; private set; }
         public int HeldCount { get; private set; }
         public float MaxHoldMs { get; private set; }
         public float MaxFireError { get; private set; }
-                                                                                                                                               
-                                                                                                                                
+        /// <summary>
+        /// staged line-up (squad members included) from the level's other units instead of mixing both in one header.</summary>
         public class ShotStat { public string Type, WorstHow = ""; public Team Owner; public ZKind Kind; public int Shots, Held, Timeouts, Snaps; public float MaxHoldMs, MaxErr, SumErr; }
         public static readonly Dictionary<int, ShotStat> StatById = new Dictionary<int, ShotStat>();
         public static string StatWorstWho = "";
@@ -298,7 +295,7 @@ namespace OpenZ
         // ------------------------------------------------------------------ public hooks (UnitView / CombatView / GrenadeFx)
         /// <summary>Muzzle of the gun that fires next (vehicles: round-robin twin barrels / MLRS tubes), robots: rifle or bazooka.</summary>
         internal Transform ActiveBarrel => !robot && slot>=0 && slot<muzzles.Count ? muzzles[slot].t : null;
-
+        /// <summary>Muzzle of the gun that fires next (vehicles: round-robin twin barrels / MLRS tubes), robots: rifle or bazooka.</summary>
         public bool TryMuzzle(out Vector3 p)
         {
             if (robot && rMuzzle) { p = rMuzzle.position; return true; }
@@ -358,8 +355,8 @@ namespace OpenZ
             return hasAimDir && Target(out point,out bool arc,out _,out _) && !arc;
         }
 
-                                                                            
-                                                                                 
+
+
         internal bool BeginAimPose()
         {
             if (!robot) return false;
@@ -521,13 +518,13 @@ namespace OpenZ
             if (grenade && !robot) return false;
             var p = missile ? OzShuttleAim.AirAim(t, GroundAt(e.x, e.y) + Vector3.up * 0.25f, e.value) : t != null ? AimPointOf(t) : holdPoint;   // DV118: up to the flying shuttle
             if (missile && BoardingView.HatchExitAimAt(t, out var hatchShellAim)) p = hatchShellAim;           // 1.4 DV171 final fix: a held shell, rocket or grenade at a driver climbing out of a tank: aimed at his figure, as AimPointOf (View/BoardingView.VehicleExit.cs)
-            bool ballistic = missile && !grenade;
+            bool ballistic = missile && !grenade && !obj.UsesClassicMissileLauncher;
             float T = missile ? Mathf.Max(0.05f, e.value) : 0f, g = ballistic ? ProjectileGravity(wtype, IsRocket(wtype)) : 0f;
             float flightReal = T / Speed;
-            float maxWait = grenade ? Mathf.Min(0.3f, 0.3f * flightReal) : missile ? Mathf.Min(0.8f, 0.6f * flightReal) : robot ? 0.5f : 0.35f;                                                                     
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                             
+            float maxWait = grenade ? Mathf.Min(0.3f, 0.3f * flightReal) : missile ? Mathf.Min(0.8f, 0.6f * flightReal) : robot ? 0.5f : 0.35f;
+
+            // A gun rig waits up to 90 % of the shell's flight (1.5 s cap; the shell then
+            // flies the rest faster so it still lands on the sim's detonation) and up to 0.8 s for a hitscan burst, instead of 60 % / 0.35 s
             if (!robot && HasRig) maxWait = missile ? Mathf.Min(1.5f, 0.9f * flightReal) : 0.8f;
             if (!robot && missile) maxWait = Mathf.Max(0.25f, maxWait);                              // task_aim_wait_cap: vehicle / cannon shell cap floor 0.25 s (short flights)
             bool urgent = !missile && (t == null || t.Destroyed);                                // kill shot: its death plays this frame
@@ -539,6 +536,21 @@ namespace OpenZ
                 Count(eu, 0f, false, "kill shot, no hold"); Mark(p, ballistic, T, g); return false;
             }
             float err0 = ErrorTo(p, ballistic, T, g, grenade);
+            // A classic MLRS salvo cannot shorten its visible flight without changing its constant rocket speed.
+            // Field howitzers keep their displayed shot on the same clock as the reload across crew changes.
+            if (obj.UsesClassicMissileLauncher)
+            {
+                Count(ErrorTo(p, ballistic, T, g, grenade), 0f, false, "classic salvo");
+                Mark(p, ballistic, T, g);
+                return false;
+            }
+            if (ballistic && obj.Kind == ZKind.Cannon && obj.Type == "howitzer" && obj.Ejectable)
+            {
+                if (err0 > slew.tol && Snap(p, ballistic, T, g)) err0 = ErrorTo(p, ballistic, T, g, grenade);
+                Count(err0, 0f, false, "howitzer shot, no hold");
+                Mark(p, ballistic, T, g);
+                return false;
+            }
             if (robot && missile && !grenade && view.StanceHoldsFire) err0 = 180f;                    // robot_models_v2: the Tough still lowers the tube (tough_prepare)
             if (held.Count == 0 && err0 <= slew.tol) { Count(err0, 0f, false, "on target, no hold"); Mark(p, ballistic, T, g); return false; }
             held.Add(new Held { e = e, point = p, at = Time.time, maxWait = maxWait, ballistic = ballistic, grenade = grenade, T = T, g = g });
@@ -605,8 +617,8 @@ namespace OpenZ
         {
             var e = h.e;
             float waited = Time.time - h.at, Tn = Mathf.Max(0.05f, h.T - waited * Speed), err = ErrorTo(h.point, h.ballistic, Tn, h.g, h.grenade);
-                                                                                                                                          
-                                                                                                                                    
+            // A shot released by its wait cap while the gun is still off target snaps the gun onto it first
+
             if (err > slew.tol && !view.Dying && Snap(h.point, h.ballistic, Tn, h.g)) err = ErrorTo(h.point, h.ballistic, Tn, h.g, h.grenade);
             CountHeld(err, waited, err > slew.tol, h.maxWait);   // 1.4 speed-up 2 (perf_garbage): the same row; its text made only when kept (View/UnitAim.NoGarbage.cs)
             if (e.type == ZEventType.MissileFired) e.value = Mathf.Max(0.05f, e.value - (Time.time - h.at) * Speed);   // same detonation time
@@ -684,7 +696,7 @@ namespace OpenZ
                 if (obj.MissileSpeed > 0)
                 {
                     float dx = t.CenterX - obj.CenterX, dy = t.CenterY - obj.CenterY;
-                    ballistic = true; g = ProjectileGravity(wtype, IsRocket(wtype));
+                    ballistic = !obj.UsesClassicMissileLauncher; g = ballistic ? ProjectileGravity(wtype, IsRocket(wtype)) : 0f;
                     T = Mathf.Max(0.05f, Mathf.Sqrt(dx * dx + dy * dy) / obj.MissileSpeed);         // zdamagemissile.h CalcExplodeTime
                 }
             }
@@ -719,12 +731,9 @@ namespace OpenZ
             return null;
         }
 
-        OzFarUnits.Slot ozFarAim; bool ozScanDue;                                                       // 1.6 kit perf16_far_units (View/OzFarUnits.cs)
         void Update()
         {
             if (!view || obj == null || game == null) return;
-            if (OzFarUnits.HoldScan(view)) { ozScanDue = true; return; }                                // 1.6 kit perf16_far_units: a far unit's target scan waits; its first awake frame scans
-            if (ozScanDue) { ozScanDue = false; nextScan = 0f; }
             if ((nextScan -= Time.deltaTime) > 0) return;
             nextScan = 0.25f;
             predicted = view.Dying ? null : Predict();
@@ -736,11 +745,9 @@ namespace OpenZ
             if (!view || obj == null) { enabled = false; return; }
             if (view.Reacting) return;                                                                 // deaths_mech_v1: knocked down (the torso solve would twist the fall)
             if (view.Dying) { FlushHeld(); return; }                                                   // its last shots still leave the gun
-            if (OzFarUnits.Skip(ref ozFarAim, view, held.Count > 0, out float ozStep)) return;   // 1.6 kit perf16_far_units: a far gun turns on every 4th frame with the skipped time (never with shots held); off = Time.deltaTime
-            if (ozScanDue && !OzFarUnits.HoldScan(view)) { ozScanDue = false; nextScan = 0.25f; predicted = view.Dying ? null : Predict(); }   // 1.6 kit perf16_far_units: woken: its target scan now, before the gun turns
-            if (QuietStep(ozStep)) return;                                                    // vehicle_exit_jump part B: nobody inside (EXIT, sniped): the gun stands still and quiet from this frame (View/UnitAim.Quiet.cs)
-            if (RamLockStep(ozStep)) return;                                                  // 1.5 quick fix 14d (gate B10): rammed by a Mammoth: the turret locked on the hull through the flip (View/UnitAim.RamLock.cs)
-            float dt = ozStep;   // 1.6 kit perf16_far_units
+            if (QuietStep(Time.deltaTime)) return;                                                    // vehicle_exit_jump part B: nobody inside (EXIT, sniped): the gun stands still and quiet from this frame (View/UnitAim.Quiet.cs)
+            if (RamLockStep(Time.deltaTime)) return;                                                  // 1.5 quick fix 14d (gate B10): rammed by a Mammoth: the turret locked on the hull through the flip (View/UnitAim.RamLock.cs)
+            float dt = Time.deltaTime;
             VeteranMarks.AimSlew(obj, ref slew, ref vetBaseSlew, ref vetSlewOn);                       // veterancy_v1 DV12: veterans x1.35 slew
             if (robot) SolveRobot(dt);
             else
@@ -816,7 +823,7 @@ namespace OpenZ
                     Pose(gy, gp, 0f);
                     var yawAxis = yawJ.t.parent.TransformDirection(yawJ.axisL);
                     if (muzzles.Count > 1)
-                    {                                                                                                                     
+                    {
                         // around): solving for the NEXT muzzle made a multi-barrel turret jump by the pods' side offset on every shot. The
                         // yaw now points the muzzles' mean at the target (pitch still per barrel); a single barrel is unchanged.
                         // K433 (item 432): with the target behind, the barrels' errors fell on both sides of +-180 and their mean was about 0:

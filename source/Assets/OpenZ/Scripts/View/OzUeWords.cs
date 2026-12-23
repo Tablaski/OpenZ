@@ -4,27 +4,27 @@ using System.Text;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                        
-                                                                                          
-                                                                                                                                 
-                                                                                                                              
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor, View/OzUePlace.cs Words): where the drop preview's words go (the line "GRUNT  x5  (15 robots)" and,
+    /// while a tile is armed, the hint under it, each on its dark plate), in canvas units from the canvas bottom. The words keep clear of
+    /// every see-through model and its member ring (lo .. hi: the preview's lowest and highest point on the screen) and also of the
+    /// squad's range ring (dashed 6 / 5, radius = the unit's range: its polyline on the screen) and that ring's metres label, and of the
+    /// blast ring of a unit whose shot bursts (solid INK 30 %, radius = its blast: part of the preview itself, so lo .. hi reach round it
+    /// and "under / over the models" is under / over it too). Tried in order, the first that stays inside the free field (over the play
+    /// bar and the dock, under the top bar and the arm bar) and touches neither the range ring's line, its label nor the blast ring:
+    ///   1 under the models (inside a range ring that is larger than the preview),  2 under the whole preview, its range ring included,
+    ///   3 over the models,  4 over the whole preview, its range ring and label included.
+    /// None of them clear: under the models, over them when the play bar or the dock is in the way (the rule before this check).
+    /// Pure (no engine): the counted check (menu 2) runs SelfCheck, the kit's words model runs this same code off the engine.
+    /// </summary>
     public static class OzUeWords
     {
         /// <summary>Canvas u: words to the preview, line plate to hint plate, the clear margin round the plates.</summary>
         public const float Gap = 8f, Between = 2f, Margin = 2f;
 
-                                                                                                                                         
-                                                                                                                                        
-                                                                
+        /// <summary>A placement: the line plate's bottom (the hint plate sits Between under it), the words' lowest and highest edge, the
+        /// rule taken (1 .. 4 as the class says, 0 = none was clear), over the models or under them, clear of the range ring, its label
+        /// and the blast ring, inside the free field.</summary>
         public struct Plan { public float lineBottom, low, top; public int choice; public bool over, clear, fits; }
 
         public static readonly string[] ChoiceWords =
@@ -126,11 +126,11 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ counted check
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                       
-                                 
+        /// <summary>Menu 2 (and the words model off the engine): the place rule on seven previews drawn from the Play proof's pictures:
+        /// a long-range squad (its ring far round the models), a short-range squad (its ring just under the models), a preview near the
+        /// play bar, one whose ring is just over the models (its metres label too), a drop with no range ring, one with no clear place
+        /// at all (the rule before), and a light tank whose blast ring reaches past its models. One PASS / FAIL line each; returns the
+        /// FAIL lines.</summary>
         public static int SelfCheck(StringBuilder log)
         {
             if (log == null) log = new StringBuilder();
@@ -151,7 +151,7 @@ namespace OpenZ
             fails += Case(log, "a preview by the play bar, its ring just over the models (and its metres label)", Place(170f, 300f, xs, ys, n, 937f, 343f, 977f, 361f, cx, halfW, ph, true, floor, top), 4);
             // 5 an empty vehicle (no range ring): under the models
             fails += Case(log, "a drop with no range ring (an empty vehicle)", Place(500f, 640f, xs, ys, 0, 0f, 0f, -1f, -1f, cx, halfW, ph, true, floor, top), 1);
-                                                                                          
+            // 6 no clear place (a very small free field): the rule before, and it says so
             n = Ellipse(cx, 220f, 140f, 120f, 96, xs, ys);
             var p6 = Place(150f, 290f, xs, ys, n, 0f, 0f, -1f, -1f, cx, halfW, ph, true, floor, 300f);
             bool ok6 = p6.choice == 0 && p6.over && Math.Abs(p6.lineBottom - (290f + Gap + ph + Between)) < 0.01f;

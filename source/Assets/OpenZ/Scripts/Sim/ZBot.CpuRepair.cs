@@ -3,42 +3,42 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                              
-                                                                
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                   
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                             
-                                      
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                                   
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                              
-                                                                                                             
-                  
+    /// <summary>
+    /// 1.2 item 13, deviation DV137 "the computer repairs its strongest damaged vehicle". Zod's computer sends a damaged vehicle to its
+    /// repair station only when its order round happens to pair the two (the mutual-nearest match of zbot.cpp, with attack_to set, no way
+    /// back), which is rare. With DV137 a computer player that owns a repair station sends, once every <see cref="ZWorld.CpuRepairEverySec"/>
+    /// game seconds (x 1.3 on Easy, K434), its strongest damaged vehicle there and brings it back, exactly as the player's R key does:
+    ///  * who: its own heavy tanks first, then missile launchers, then shuttles, else a medium tank (the mech); within a kind the one
+    ///    that has lost the most hit points, then the lower id. At least <see cref="ZWorld.CpuRepairMinLost"/> of its hit points must be
+    ///    lost (no trip for a scratch). Left out: a unit already on a repair trip (its own planner's or the R key's), a squad member, a fort
+    ///    defender, a member of a strike group that forms or marches (DV107), a vehicle whose order cannot be replaced (a force move, a
+    ///    fort entry past its first stage), a vehicle in a fight (hit by an enemy in the last <see cref="ZWorld.CpuRepairCalmSec"/> game
+    ///    seconds, or firing at a target now: pulled out under fire it would seldom reach the station), a guard of the defend orders (DV136),
+    ///    a ship on a run of the shuttle plan or a squad of it (DV138), a shuttle whose repair order the shuttle rule refused (that rule off,
+    ///    no pilot, no deck point; tried again a period later);
+    ///  * where: its nearest own repair station (squared distance between the centres, then the lower id) that the vehicle can drive to
+    ///    (the bot's own map regions) and whose waiting spot it can stand on (DV62 waits 40 px out of the entrance, a test of the tiles only:
+    ///    a cannon nearer than the movement layer's spacing keeps every vehicle off that spot, so the trip's approach would give up there and
+    ///    the vehicle drive back unrepaired; the Jungle's gun beside the bay of its north station); a shuttle flies to any own station with a
+    ///    deck point. A station whose bay the last trip could not get into (the trip's own approach gave up while the station still stood:
+    ///    its waiting spot blocked) is taken again only when no other one is left, for one period;
+    ///  * how: the R key's own order through the command layer, the waypoint UNIT_REPAIR {station, x = its centre - 8, y = its centre,
+    ///    attack_to off}: the same sim repair trip (queue spot, the bay, the pad of DV62, healed to full, out again), followed in the same
+    ///    order by a MOVE back to the point where the vehicle stood when it was sent (attack_to off): the drive back the R key gets from
+    ///    DV62 for a human team, here given in the order itself (DV62 computes a human vehicle's way back from where it stood when its
+    ///    repair waypoint last began, which the movement layer's step-asides can move; the order's own point cannot move). Its way into the
+    ///    bay blocked, the vehicle drives back all the same. A shuttle takes the UNIT_REPAIR waypoint alone (its own flight there, the deck,
+    ///    the flight back, item 271);
+    ///  * on the way: the vehicle is held (<see cref="ZObject.CpuRepairHeld"/>): the computer's order rounds and its idle rules (Zod's
+    ///    planner, DV56, DV37, DV72, DV60, DV70) leave it alone until the trip is over: back where it was (or standing, its waypoints done,
+    ///    after a fight of its own on the way back), destroyed, lost to the other side, or after <see cref="ZWorld.CpuRepairMaxTripSec"/>
+    ///    game seconds (longer for a far station: <see cref="ZWorld.CpuRepairTripSlackSec"/> + <see cref="ZWorld.CpuRepairTripDriveFactor"/> x the
+    ///    straight drive there and back at the vehicle's own speed). Then the planner finds it idle and gives it its next order as usual.
+    /// One trip at a time per computer player; the next one at the earliest a period after the last one was sent; with no station or no
+    /// damaged vehicle of those kinds the clock waits. Deterministic: sim time and the object list order only, no random draw (neither the
+    /// server's rand nor the bot's own), so lockstep and replays stay in step and the switch off leaves every tick as it was.
+    /// Needs DV62 (the pad repair, ZWorld.RepairInPlaceDeviation); off in 'Zod exact'. Headless default off.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV137: the computer repairs its strongest damaged vehicle (Sim/ZBot.CpuRepair.cs). The game sets it at every start, off in
@@ -59,8 +59,8 @@ namespace OpenZ.Sim
         /// <summary>DV137: a vehicle hit by an enemy less than this many game seconds ago is in a fight and is not sent (nor one firing at a target now).</summary>
         public const double CpuRepairCalmSec = 4.0;
 
-                                                                                                                                          
-                                                                                                                                               
+        /// <summary>Checks and reports only (never the game): the switch off until the result is disposed, then as it was. A Play session
+        /// leaves the switch on in the editor; the parity report, the Deviations block and the computer's own checks take this hold.</summary>
         public static IDisposable CpuRepairOff() => new CpuRepairOffHold();
         sealed class CpuRepairOffHold : IDisposable
         {
@@ -106,7 +106,7 @@ namespace OpenZ.Sim
         public readonly List<CpuRepairTrip> CpuRepairLog = new List<CpuRepairTrip>();
         /// <summary>DV137: the vehicle on a repair trip now (-1 = none).</summary>
         public int CpuRepairUnitId => crActive ? crTrip.unitId : -1;
-                                                                                                          
+        /// <summary>DV137: the trip under way (valid while <see cref="CpuRepairUnitId"/> >= 0).</summary>
         public CpuRepairTrip CpuRepairNow => crTrip;
         /// <summary>DV137: the game time from which the next trip may be sent (-1 = before the first look).</summary>
         public double CpuRepairNextAt => crNextAt;

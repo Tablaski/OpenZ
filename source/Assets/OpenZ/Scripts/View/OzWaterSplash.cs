@@ -2,23 +2,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                      
-                            
-                                                                                                                                       
-                                               
-                                                                                                                      
-                                                                                                                                   
-                                 
-               
-                                                                                                                      
-                                                                                                              
-                  
+    /// <summary>
+    /// 1.5 kit water_fx_1_5: the look of a water splash (view only: the rules never read it). A splash reads as WATER, never as
+    /// thin straight streaks: a thick rounded column of soft lit puffs that rises fast and falls back, broken at the top and sides
+    /// into clusters of round droplets that arc and fall, a foam patch on the surface that spreads and fades, and mist drifting off.
+    /// Every part is drawn by the game's own particle pipeline (OpenZFxPlayer channels): soft feathered edges, a soft fade where it
+    /// meets the water or a bank (depth fade), lit by the scene's light (dark at night, warm near a fire), and drawn out along its
+    /// path only while it moves fast (the motion smoothing of every view-facing puff), so a slow droplet stays round.
+    /// <list type="bullet">
+    /// <item><see cref="Jet"/>: the tall column of a blast in the water (the level 18 briefings' bridge charges); the same heights and
+    /// times as the column it replaces.</item>
+    /// <item><see cref="Drops"/>: what a piece, a wreck, a turret or a body throws up when it comes down on the water
+    /// (OzWaterLanding); the same speeds and times as the droplets it replaces, plus a small crown, the foam and a little mist for
+    /// the larger pieces.</item>
+    /// </list>
+    /// The channels are made the first time a splash asks for them, on the scene's own effect player, and go with it.
+    /// <see cref="On"/> false = the splashes as before (a test aid for before / after pictures, never saved).
+    /// </summary>
     public static class OzWaterSplash
     {
         /// <summary>Test aid, never saved: false = every caller draws its splash as before.</summary>
@@ -81,8 +81,8 @@ namespace OpenZ
             Emitted++;
         }
 
-                                                                                                                                        
-                                                                                                                                                  
+        /// <summary>A tall column of water thrown up from the surface at `at` (s 1 = 11 to 13 m tall, in the air for about a second and
+        /// a half, as the column it replaces). False = not drawn (no effect player, or <see cref="On"/> off): the caller draws its own.</summary>
         public static bool Jet(Vector3 at, float s, float delay, Color water)
         {
             if (!Ready(out var z)) return false;

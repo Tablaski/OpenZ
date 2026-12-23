@@ -1,7 +1,7 @@
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                       
+// 1.2 item 6, View/OzUnitEditor.cs: the TABLE tool (DESIGN_SPEC E140-E148; owner 6h: "the table ... added to C as optional tools"): every
+// unit and every stat of the set in use in one sheet over the lower field (nothing else moves; the field dims), build time first. The
+// header: the set switch, DELTAS VS (a small +/- % chip under every value), "Only units on the field", the legend, CLOSE. A head click
+// sorts high first, again low first, again game order. With Custom in use every value is an input. T or Esc closes it.
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -21,7 +21,7 @@ namespace OpenZ
         }
 
         public const float Top = 140f, HeaderH = 52f, HeadH = 56f, GroupH = 18.5f, RowH = 32f, RowDeltaH = 40f, UnitMinW = 200f, SlideSec = 0.22f;
-                                                                                                                           
+        /// <summary>The unit cell's name starts here: the picture (6 + 26), 8 u, the "i" badge (15), 8 u (E145).</summary>
         public const float NameX = 64f;
         public const int Prio = 10;
         /// <summary>The header and the head row stand over the rows scrolled under them.</summary>
@@ -29,7 +29,7 @@ namespace OpenZ
         static readonly string[][] Groups =
         {
             new[] { "ROBOTS", "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot" },
-            new[] { "VEHICLES", "jeep", ZHovercraft.Type, "light", "medium", ZMTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc", "missile_launcher", "crane" },   // DV145 the medium tank (Sim/ZMTank.cs)
+            OzUeStats.VehicleGroup,
             new[] { "GUNS", "gatling", "gun", "howitzer", "missile_cannon" },
             new[] { "SPECIAL", OzUeLiveStats.Heroes, ZGeneralBike.Type, ZEvilZod.Type, OzUeLiveStats.Shuttle },   // DV161: his row of the big table (Sim/ZEvilZod.cs)
         };
@@ -59,15 +59,16 @@ namespace OpenZ
             Make();
         }
 
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                               
+        /// <summary>The 14 stat columns' width (E143: clamp(64, 0.04 CW, 80) u, 76.8 at 1920), never under the widest head or unit line
+        /// at 12 u with its 6 u right pad and 2 u to spare (the game's font is wider than the prototype's: no head is cut or shrunk,
+        /// owner 6k), narrower only when 15 columns would not fit the canvas. The checks use it too.</summary>
         internal static float ColumnWidth(float canvasW, OzText probe, float unitW)
         {
             float need = 0f;
             if (probe != null)
                 foreach (var d in OzUeLiveStats.Defs)
                 {
+                    if ((int)d.stat >= 14) continue;
                     probe.FontSize = 12f; probe.Tracking = 0.06f; need = Mathf.Max(need, probe.WidthAt(d.head));
                     probe.Tracking = 0f; need = Mathf.Max(need, probe.WidthAt(d.unitLong));
                 }
@@ -76,17 +77,17 @@ namespace OpenZ
             return col;
         }
 
-                                                                                                                                         
-                                                                                                                                 
-                                                                                                                                  
-                                            
+
+        /// <summary>The unit column (E145: 200 u), never under the picture, the "i" badge, the longest unit name at 12 u caps 0.08 and a
+        /// two-digit on-field chip after it (6 u gap, 5 u padding each side, 4 u to the edge): the game's font is wider than the
+        /// The checks use it too.</summary>
         internal static float UnitWidth(OzText probe)
         {
             float need = 0f;
             if (probe != null)
             {
                 probe.FontSize = 12f; probe.Tracking = 0.08f;
-                foreach (var id in OzUeLiveStats.Units) need = Mathf.Max(need, probe.WidthAt(OzUePlayground.FullName(id)));
+                foreach (var id in OzUeStats.SelectableUnits) need = Mathf.Max(need, probe.WidthAt(OzUePlayground.FullName(id)));
                 probe.Tracking = 0f;
                 need += 6f + probe.WidthAt(OzText.Tab("88")) + 10f + 4f;
             }
@@ -351,10 +352,10 @@ namespace OpenZ
                 order.Sort((a, b) =>
                 {
                     var ca = OzUeSets.Cell(a.id, st, use); var cb = OzUeSets.Cell(b.id, st, use);
-                    if (!ca.HasNumber && !cb.HasNumber) return Array.IndexOf(OzUeLiveStats.Units, a.id).CompareTo(Array.IndexOf(OzUeLiveStats.Units, b.id));
+                    if (!ca.HasNumber && !cb.HasNumber) return Array.IndexOf(OzUeStats.SelectableUnits, a.id).CompareTo(Array.IndexOf(OzUeStats.SelectableUnits, b.id));
                     if (!ca.HasNumber) return 1; if (!cb.HasNumber) return -1;
                     int k = sortDir < 0 ? cb.value.CompareTo(ca.value) : ca.value.CompareTo(cb.value);
-                    return k != 0 ? k : Array.IndexOf(OzUeLiveStats.Units, a.id).CompareTo(Array.IndexOf(OzUeLiveStats.Units, b.id));
+                    return k != 0 ? k : Array.IndexOf(OzUeStats.SelectableUnits, a.id).CompareTo(Array.IndexOf(OzUeStats.SelectableUnits, b.id));
                 });
                 foreach (var g in groupRows) g.gameObject.SetActiveFast(false);
                 foreach (var r in order) { Place(r, y, rh); y += rh; }

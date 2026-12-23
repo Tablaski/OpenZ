@@ -1,12 +1,12 @@
-                                                                                                                              
-                                                                                                                                  
-                                                           
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                   
-                                                                                                                    
+
+// OpenZ (GPL-3.0)
+// The nuke transmission.
+//  - OpenZVoiceV3 (after Rachel's explanation) calls PlayNuke(onSlam): one random line of the group "nuke" (never the same as last
+//    time), in the in-game corner window, the same live field transmission as the v2 lines (static open, hand-held camera, bursts).
+//  - The beat fx "slam" (zod_beats.json, SlamHit s before the last word) cuts the feed to the insert of his fist on the big red
+//    button (ZodStage.Slam); SlamHit s later the button bottoms out: the clunk (Resources/OpenZ/Zod/Sfx/zod_button_slam) plays and
+//    onSlam launches the strike (OpenZNukeStrike.LaunchNow), so the bomber appears because Zod pressed the button.
+//  - Never in bot matches, test mode, capture takes or automated checks, never over another Zod line (CanPlayNuke).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -29,9 +29,9 @@ namespace OpenZ
         /// <summary>Seconds from PlayNuke to the button hit at most (window preroll + the latest slam beat + the wind-up).</summary>
         public static float NukeLeadSeconds => I ? I.linePreroll + I.MaxSlamTime() : 3.5f;
 
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                    
+        /// <summary>Opens the nuke transmission; onSlam runs when the fist hits the button (or never, if the line has no slam beat:
+        /// the caller launches when Zod stops speaking). avoidWord (REVIEW): skip lines containing it when another line is left
+        /// (Rachel just said "Launching the nuke": Zod never says it again). False = Zod cannot talk now.</summary>
         public static bool PlayNuke(Action onSlam, string avoidWord = null)
         {
             if (!CanPlayNuke) return false;
@@ -44,7 +44,7 @@ namespace OpenZ
             return ok;
         }
 
-                                                                                                                                                    
+        /// <summary>REVIEW: ZodLibrary.Pick("nuke") (never the last line, same PlayerPrefs key) without the lines that contain avoidWord.</summary>
         string PickNuke(string avoidWord)
         {
             if (string.IsNullOrEmpty(avoidWord)) return lib.Pick("nuke");
@@ -76,7 +76,7 @@ namespace OpenZ
             return m > 0f ? m : 3f;
         }
 
-                                                                                                                                            
+        /// <summary>DoFx "slam": the cut to the insert (in a signal burst) and the fist; the clunk + launch come SlamHit s later.</summary>
         void DoSlam(ZodFx f)
         {
             comms.Glitch(0.55f, 0.12f);                                                                     // the cut hides in a burst
@@ -145,9 +145,9 @@ namespace OpenZ
             Debug.Log($"[ZodCameo] nuke: the fist hit the red button (clunk frame {Time.frameCount}, cap-contact frame {ZodStage.ContactFrame})");
         }
 
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                               
+        /// <summary>
+        /// heavy table-bang thud (sd_seat_thud_a), a metal clunk (sd_door_heavy_close_b) and a short low boom ("heavy", pitched 0.8),
+        /// 2D on Zod's voice level, and a small stage kick on the impact (ZodStage.Kick: CALM SCREEN tones it down).</summary>
         AudioSource thumpSrc;
         void SlamThump()
         {

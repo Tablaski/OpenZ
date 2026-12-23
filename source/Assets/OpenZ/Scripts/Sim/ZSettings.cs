@@ -5,11 +5,14 @@ using System.Globalization;
 namespace OpenZ.Sim
 {
     /// <summary>One unit's settings block (zsettings.h:17-44), ints and doubles typed like Zod.</summary>
+    [Serializable]
     public sealed class ZUnitSettings
     {
         public string name;
         public int group_amount, move_speed, attack_radius, attack_damage_radius, attack_missile_speed, build_time;
         public double attack_damage, attack_damage_chance, attack_speed, attack_snipe_chance, health, max_run_time;
+        public double flame_burst_seconds = ZFlameTank.BurstSeconds;
+        public double flame_cooldown_seconds = ZFlameTank.CooldownSeconds;
 
         // zsettings.cpp:292-330
         public void CensorNegatives()
@@ -28,14 +31,14 @@ namespace OpenZ.Sim
         public int Damage => (int)(attack_damage * ZConst.MAX_UNIT_HEALTH);    // zobject.cpp:183
     }
 
-                 
-                                                                                                                                         
-                                                                                                                            
-                  
+    /// <summary>
+    /// Parses default_settings.txt exactly like zsettings.cpp (key=value, "unit.&lt;name&gt;.&lt;field&gt;", "building.*", "map_item.*",
+    /// "global.global.*"), then applies CensorSettings (zsettings.cpp:332-390). Every raw key is kept in <see cref="Raw"/>.
+    /// </summary>
     public sealed class ZSettings
     {
         public static readonly string[] Robots = { "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot" };   // electrobot_v1 DV45: OpenZ's seventh robot (not in Z)
-        public static readonly string[] Vehicles = { "jeep", "light", "medium", ZMTank.Type, "heavy", "apc", "missile_launcher", "crane" };   // DV145 the medium tank (Sim/ZMTank.cs)
+        public static readonly string[] Vehicles = { "jeep", "light", "medium", ZMTank.Type, ZFlameTank.Type, "heavy", "apc", "missile_launcher", "crane" };   // DV145 the medium tank (Sim/ZMTank.cs)
         public static readonly string[] Cannons = { "gatling", "gun", "howitzer", "missile_cannon" };
 
         public readonly Dictionary<string, ZUnitSettings> Units = new Dictionary<string, ZUnitSettings>();
@@ -73,6 +76,7 @@ namespace OpenZ.Sim
             }
             ZEvilZod.Fill(s);                                                        // DV161: EvilZod's row, made from the rows of the text (Sim/ZEvilZod.cs)
             ZMTank.FillIfMissing(s);                                                 // DV145: a settings text without the medium tank's row gets the derived one (Sim/ZMTank.cs)
+            ZFlameTank.Fill(s);
             ZBigTanks.Fill(s);                                                       // 1.5 DV180 / DV181 (kit new_tanks): the Mammoth's and the Bizon's rows from the heavy, light and medium tank rows (Sim/ZBigTanks.cs)
             ZMechHp.Apply(s);                                                        // DV147: apply the OpenZ mech preset when enabled (Sim/ZMechHp.cs)
             ZGatlingBuff.Apply(s);                                                   // DV170: the gatling's range x 1.10 (120 -> 132 px), damage per shot x 1.15 while its switch is on (Sim/ZGatlingBuff.cs)
@@ -136,7 +140,7 @@ namespace OpenZ.Sim
             foreach (var n in new[] { "grunt", "psycho", "sniper", "pyro", "laser", "jeep", "gatling", "electrobot" }) Units[n].CensorNonMissileUnit();   // electrobot_v1: a direct hit
             foreach (var n in new[] { "tough", "light", "medium", ZMTank.Type, "heavy", "missile_launcher", "gun", "howitzer", "missile_cannon" }) Units[n].CensorMissileUnit();   // DV145 the medium tank (Sim/ZMTank.cs)
             foreach (var n in ZBigTanks.Types) if (Units.TryGetValue(n, out var bigRow)) bigRow.CensorMissileUnit();   // 1.5 DV180 / DV181: shell tanks (Sim/ZBigTanks.cs)
-            Units["apc"].CensorMissileUnit(); Units["crane"].CensorMissileUnit();                                                              
+            Units["apc"].CensorMissileUnit(); Units["crane"].CensorMissileUnit();          // "non weapon" block calls CensorMissileUnit in Zod
             foreach (var n in Cannons) Units[n].move_speed = 0;
             foreach (var u in Units.Values) u.CensorNegatives();
             if (agro_distance < 0) agro_distance = 0; if (auto_grab_vehicle_distance < 0) auto_grab_vehicle_distance = 0;

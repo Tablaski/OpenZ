@@ -7,22 +7,22 @@ using Object = UnityEngine.Object;
 
 namespace OpenZ
 {
-                 
-                                                                                                                            
-                                                                                                                            
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                 
-                                                                                                                                 
-                  
+
+
+    /// <summary>
+    /// Whenever this ring shows for a gun (a selected gun of any team, a fort's
+    /// tower gun, the gun being placed: AttackRangeRings.Placement), the cells inside its range that the rules refuse to fire into
+    /// because something stands in the way are laid on the ground under the ring: a slight darkening (blindDarkDay, a touch less
+    /// by night) and a faint dotted line from the gun along each sector's sides (much finer and fainter than the ring's dots), no
+    /// marks. The shape is OzBlindSectorsCore's: the union of the wedges the rules' own tile lines leave behind each blocker, exact
+    /// at every cell centre (the counted checks). It bursts out with the ring (the ring's radius), holds and fades with it (the
+    /// ring's alpha, the placement's dim included), drawn in the overlay family (OpenZ/Overlay: depth tested, polygon offset, no depth
+    /// write) as the lowest ground mark (its own queue, before the placement zone, the empty markers and the ring's dots) on the ground
+    /// (ZGame.GroundY: terrain, decks, craters, sampled on a 1 m lattice that a placed gun's tile steps keep, re-sampled while it shows).
+    /// While a ring shows, a cheap test of its box (OzBlindSectorsCore.Signature) redraws the sectors the moment a tree is felled or a
+    /// rock, hut or building is destroyed or rebuilt; a placed gun's sectors follow its spot. Guns that fire over obstacles (the
+    /// howitzer) only get the shadows of what still stops them (rocks, trees, huts, map objects: Zod's barrier rule). View only.
+    /// </summary>
     public partial class AttackRangeRings
     {
         [Header("Blind sectors: where a gun cannot fire, shown with its ring")]
@@ -56,7 +56,7 @@ namespace OpenZ
         readonly List<OzBlindSectorsCore> spareCores = new List<OzBlindSectorsCore>();
         Material blindMat;
 
-                                                                                                                                    
+        /// <summary>Rings that drew blind sectors this frame / their blind cells' sectors (for the checks and the proof).</summary>
         public int BlindShown { get; private set; }
         int blindFrame = -1;
 
@@ -204,7 +204,7 @@ namespace OpenZ
             }
             // the side lines: a pale tint with a little of the team colour (the ring's ground-disc colour)
             Team team = r.team;
-            Color tc = team == Team.Red ? TeamColors.DiscRed : team == Team.Blue ? TeamColors.DiscBlue : TeamColors.DiscEmpty;
+            Color tc = TeamColors.Disc(team);
             float mx = Mathf.Max(1f, Mathf.Max(tc.r, Mathf.Max(tc.g, tc.b)));
             var pale = new Color(0.93f, 0.95f, 1f);
             var lc = Color.Lerp(pale, new Color(tc.r / mx, tc.g / mx, tc.b / mx), blindLineTeam);
@@ -346,10 +346,10 @@ namespace OpenZ
             for (int d = 0; d < b.nDots; d++) { int vb = b.nFill + d * DotV; float y = b.dotP[d].y; for (int k = 0; k < DotV; k++) b.v[vb + k].y = y; }
         }
 
-                                                                                                                    
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                                   
+        // ------------------------------------------------------------------ audit (Play mode, for the proof steps)
+        /// <summary>For every gun on the map (the neutral ones with their table range, as the gun being placed): its sectors made as a
+        /// ring makes them, every cell inside its range: the rules' verdict (OzBlindSectorsCore.Refused: range, EngageBarrierBetween,
+        /// the line of sight for direct fire) against the drawn mesh at the cell centre. violations = the cells that differ (must be 0).</summary>
         public static string AuditBlind(out int violations)
         {
             violations = 0;

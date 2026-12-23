@@ -1,4 +1,4 @@
-                                                                                                                            
+
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,14 +11,14 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                           
-                                                                                                                          
-                                                                                                       
-                                                                                                                     
-                                                                                                                     
-                                                                              
-                  
+
+    /// <summary>
+    /// (Depth Texture ON, Opaque Texture ON, Opaque Downsampling NONE on every pipeline asset in use), the texture import
+    /// settings (ripple normal map, L02 flow map), and the two material presets in place (GUIDs kept):
+    /// M_Water = L02 warm Maldives turquoise (flow map along the river), M_Water_Harbour = L17 approved muddy olive.
+    /// "Check" reports every requirement, the flow map orientation against the WAT_Water mesh, cameras that override
+    /// the opaque / depth textures, and the heat-shimmer global in Play mode.
+    /// </summary>
     public static class OpenZWaterV3
     {
         const string MatEnv = "Assets/OpenZ/Materials/Env";
@@ -63,7 +63,7 @@ namespace OpenZ.EditorTools
             if (mat == null) { Debug.LogWarning("[OpenZ] Water v3: M_Water_Harbour.mat missing"); return; }
             Undo.RecordObject(mat, "L17 water on v2");
             mat.shader = sh;
-            V2Harbour(mat);                                                                                     
+            V2Harbour(mat);
             mat.renderQueue = -1;
             EditorUtility.SetDirty(mat); AssetDatabase.SaveAssets();
             Debug.Log("[OpenZ] Water v3: M_Water_Harbour is on OpenZ/WaterStylizedV2 with the approved v2 values");
@@ -161,8 +161,8 @@ namespace OpenZ.EditorTools
             m.SetVector("_FlowRect", flow ? FlowRectL02 : new Vector4(0, 0, 1, 1));
         }
 
-                                                                                                                               
-                                                                                     
+        /// <summary>L02: warm Maldives turquoise (clear sandy shallows, turquoise, teal middle), fitted to the game's own warm
+        /// light (T19 frames) - see README_IMPORT.md "Colour calibration".</summary>
         static void L02(Material m)
         {
             C(m, "_ShallowColor", 0.377f, 1f, 1f, 1f);
@@ -187,7 +187,7 @@ namespace OpenZ.EditorTools
             F(m, "_RippleShade", 0.8f);
             F(m, "_FlowDirection", 90f);
             F(m, "_FlowCycle", 8f);
-            F(m, "_AmbientStrength", 0.6f);                                                                           
+            F(m, "_AmbientStrength", 0.6f);
             F(m, "_ShadowStrength", 0.75f);
             C(m, "_SkyColor", 0.85f, 0.94f, 1f, 1f);
             F(m, "_ReflectionStrength", 0.6f);
@@ -221,8 +221,8 @@ namespace OpenZ.EditorTools
             Common(m, true);
         }
 
-                                                                                                                            
-                                                                                         
+        /// <summary>
+        /// v2 shader within 6/255 by day and night (tools/fit_l17_colours.py).</summary>
         static void L17(Material m)
         {
             C(m, "_ShallowColor", 0.298f, 0.29f, 0.188f, 1f);
@@ -281,7 +281,7 @@ namespace OpenZ.EditorTools
             Common(m, false);
         }
 
-                                                                                                                    
+        /// <summary></summary>
         static void V2Harbour(Material m)
         {
             C(m, "_ColorShallow", 0.298f, 0.29f, 0.188f, 0.75f); C(m, "_ColorDeep", 0.243f, 0.235f, 0.118f, 1f);
@@ -348,7 +348,7 @@ namespace OpenZ.EditorTools
                     var vs = mf.sharedMesh.vertices; var tr = mf.transform;
                     for (int i = 0; i < vs.Length; i += Mathf.Max(1, vs.Length / 600)) pts.Add(tr.TransformPoint(vs[i]));
                 }
-                                                                                                                  
+                // the material's own rect (README step 4 may have mirrored it: a negative size mirrors that axis)
                 Vector4 rect = mW.HasProperty("_FlowRect") ? mW.GetVector("_FlowRect") : FlowRectL02;
                 float Pct(Vector4 r)
                 {

@@ -1,9 +1,9 @@
-                                                                                                                                      
+// OpenZ (GPL-3.0) - version 1.6, kit xmas16_trees (player request, 3 Dec): on 24, 25 and 31 December and on 1 January of any year the
 // pines of every snow-biome level carry a few ornament balls and small warm lights.
 //
 // WHEN: the player's local date, read once when a level starts (IsXmasDate, a pure function of a date). WHERE: every level of the snow
-// biome, by the biome (OzFogBiomeLooks.BiomeOf(level, the map's planet) == Arctic: today level 10), never by a level id; a later snow
-// level gets it with no new code as long as its pines are the models of the spot table. The launch argument -ozxmas 1 / -ozxmas 0
+// biome when its pines use the models of the spot table. The fork's legacy SM10 keeps its established presentation.
+// The launch argument -ozxmas 1 / -ozxmas 0
 // forces it on or off in any build (the editor: the static field Force). No menu row, no text for players.
 //
 // THE LOOK: per pine a handful of glass balls in four classic colours (red, gold, silver, blue) with a small brass cap, and about twice
@@ -39,8 +39,8 @@ namespace OpenZ
     {
         /// <summary>The one switch.</summary>
         public static bool On = true;
-                                                                                                                                             
-                                              
+        /// <summary>-1 = the real date decides; 0 = never; 1 = always. Launch argument -ozxmas 0|1 (any build); in the editor set this field
+        /// before the level starts.</summary>
         public static int Force = -1;
 
         // ---- the numbers (plain statics; read at the level start, the light numbers every frame)
@@ -86,7 +86,7 @@ namespace OpenZ
         public const string BallMatRes = "OpenZ/FX/Winter/Xmas/M_XmasBall", BulbMatRes = "OpenZ/FX/Winter/Xmas/M_XmasBulb", GlowMatRes = "OpenZ/FX/Winter/Xmas/M_XmasGlow";
 
         // ------------------------------------------------------------------ the date
-                                                                                
+        /// <summary>24, 25 and 31 December and 1 January of any year.</summary>
         public static bool IsXmasDate(DateTime d) => (d.Month == 12 && (d.Day == 24 || d.Day == 25 || d.Day == 31)) || (d.Month == 1 && d.Day == 1);
 
         /// <summary>The small test of the date rule: the four days in three years (a leap year among them) and the days beside them.</summary>
@@ -120,7 +120,7 @@ namespace OpenZ
                 argsRead = true;
                 try
                 {
-                    var a = Environment.GetCommandLineArgs();                                                                                                             
+                    var a = Environment.GetCommandLineArgs();                                          // any build, the release exe too: the owner looks at it on any day
                     for (int i = 0; i + 1 < a.Length; i++)
                         if (string.Equals(a[i], "-ozxmas", StringComparison.OrdinalIgnoreCase)) Force = a[i + 1].Trim() == "0" ? 0 : 1;
                 }
@@ -198,7 +198,8 @@ namespace OpenZ
             foreach (var b in ballBatches) b.n = 0;
             foreach (var b in bulbBatches) b.n = 0;
             active = false; Trees = TreesShown = Balls = Lights = DrawCalls = Rebuilds = PinesWithoutTable = 0;
-            bool snow = OzFogBiomeLooks.BiomeOf(g.level, g.World.Map != null ? g.World.Map.planet : null) == OzFogBiomeLooks.Arctic;
+            bool snow = g.level != "SM10"
+                && OzFogBiomeLooks.BiomeOf(g.level, g.World.Map != null ? g.World.Map.planet : null) == OzFogBiomeLooks.Arctic;
             var now = DateTime.Now; bool day = IsXmasDate(now), want = Force >= 0 ? Force > 0 : day;
             ActiveNow = snow && want;
             LastWhy = (snow ? "snow biome, level " + g.level : "not a snow level (" + g.level + ")") + ", " + now.ToString("yyyy-MM-dd") + (day ? " a Christmas day" : " no Christmas day")
@@ -246,7 +247,7 @@ namespace OpenZ
                 + (PinesWithoutTable > 0 ? "; " + PinesWithoutTable + " pine models without a spot table stay bare" : ""));
         }
 
-                                                                                                                                                         
+        /// <summary>A copy for this match (the asset in Resources keeps the shader and its instancing variant in builds and is never written).</summary>
         static Material LoadMat(string res, ref Material held)
         {
             var m = held ? held : (held = Resources.Load<Material>(res)); if (!m) throw new InvalidOperationException("material Resources/" + res + " not found");

@@ -3,26 +3,26 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                               
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                               
-                                                                                                                                                                     
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                           
-                                                                                       
-                  
+
+    /// <summary>
+    /// Cause: the L17 map parks the red medium tank (85,34) with its
+    /// centre exactly on the red fort's exit point (Zod GetBuildingCreationMovePoint, fort_back LocY - 16); Zod has no unit collision, so
+    /// there it never mattered, but with the OpenZ spacing (ZPathing) the new robots force-move into a parked vehicle they may not touch
+    /// (pass-through 1 s, pushed back out, 20+ s). The L02 head start parked its mech 1 tile from the red gate, and four L17 car-park
+    /// vehicles stand straight in front of their factory doors. Three parts, all deterministic (object order, no random draw):
+    ///  1. parking: at world creation every vehicle that stands in a building's exit lane (the line from its creation point through its
+    ///     exit point and <see cref="ExitLaneReach"/> px on, <see cref="ExitLaneHalf"/> px each side + the chassis radius) or in a tight
+    ///     slot (a 1-tile corridor or a pocket between it and a wall, a building, a rock or another vehicle, where a squad gets wedged)
+    ///     moves to the nearest parking spot outside every lane with <see cref="ParkRing"/> tiles of free room all round, same
+    ///     robot-reachable area, off roads where possible; the OpenZ head start parks by the same rule. Vehicles stay empty / crewed exactly as before (DV32 / DV3).
+    ///  2. spawns: a robot squad whose exit point is taken by a parked vehicle, a cannon or an idle vehicle steps out of the door (the exit
+    ///     line, just outside the building) and walks (path finding) to the nearest free exit cell instead; a unit already outside that is
+    ///     stuck on its exit move against such a blocker is sent to the nearest free cell (ZStuckGuard) instead of passing through it.
+    ///  3. empty vehicles stay hard obstacles of the pathing layer (ZPathing.Static: gate spacing, detours, DV36) and every side of a
+    ///     parked vehicle is reachable (part 1), so a robot ordered to board walks to the side it comes from and gets in (Zod's Enter).
+    /// Switch: <see cref="ExitLanesDeviation"/> (ZGame: PlayerPrefs oz_exit_lanes, default on, off in 'Zod exact'); static default off, so
+    /// the parity rows and headless tools keep Zod's map positions unless they opt in.
+    /// </summary>
     public sealed partial class ZWorld
     {
         public static bool ExitLanesDeviation = false;
@@ -32,24 +32,24 @@ namespace OpenZ.Sim
         public const int ExitLaneHalf = 24;
         /// <summary>Free tiles all round a parked start vehicle.</summary>
         public const int ParkRing = 2;
-                                                                                                                                            
-                                                                                                                        
+        /// <summary>A fort's gate face kept clear (review round 1): the fort's whole front width, this many tiles deep in front of its gate
+        /// side; no parked vehicle within <see cref="ParkRing"/> tiles of it (not only the 3-tile exit lane).</summary>
         public const int GateFaceDepth = 5;
         /// <summary>No parked vehicle box within this many tiles of a water tile (shoreline keep-out: a hull never hangs over the bank).</summary>
         public const int ShoreRing = 1;
 
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                        
+        /// <summary>DV66: decor the sim does not know (street lamps, signs, hydrants, bins: the view's Environment/DEC_* props), as discs
+        /// (x, y, r) in Zod px, set by ZGame before ZWorld.Create for the map file <see cref="ParkingKeepOutMap"/>: a vehicle is never
+        /// parked on one (a lamp post through a tank). Empty = none (headless tests unless they load a list).</summary>
         public static List<(int x, int y, int r)> ParkingKeepOut = new List<(int, int, int)>();
         public static string ParkingKeepOutMap;
 
-                                                                                                                                                       
+        /// <summary>DV66 statistics / proof: start vehicles moved off exit lanes or out of tight slots at creation (id, from tile, to tile).</summary>
         public readonly List<(int id, string type, int fx, int fy, int tx, int ty)> ExitLaneMoves = new List<(int, string, int, int, int, int)>();
         /// <summary>DV66 statistics: new squads sent to another exit cell; stuck exit moves redirected to a free cell.</summary>
         public int ExitCellRedirects, ExitStuckRedirects, DoorSqueezes, WedgeEscapes;
-                                                                                                                                          
-                                                                                         
+        /// <summary>A taken door (review round 1): how far across the door (px from the exit line) the squad may step out instead: a fort
+        /// gate opening is ~3.2 tiles wide (half ~26 px), a factory door ~1.5.</summary>
         public const int FortDoorHalf = 28, FactoryDoorHalf = 12;
 
         static bool ExitLine(ZObject b, out int cx, out int cy, out int ex, out int ey)
@@ -58,8 +58,8 @@ namespace OpenZ.Sim
             return b.Kind == ZKind.Building && b.GetCreationPoint(out cx, out cy) && b.GetCreationMovePoint(out ex, out ey);
         }
 
-                                                                                                                                            
-                                                                         
+        /// <summary>A fort's gate face (px, half-open): the fort's full front width, <see cref="GateFaceDepth"/> tiles deep on the side its
+        /// exit point lies (Zod GetBuildingCreationMovePoint).</summary>
         public static bool GateFace(ZObject b, out int x0, out int y0, out int x1, out int y1)
         {
             x0 = y0 = x1 = y1 = 0;
@@ -72,7 +72,7 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                             
+        /// <summary>A box (px, half-open) comes closer than <paramref name="margin"/> px to some fort's gate face.</summary>
         public bool NearGateFace(int bx0, int by0, int bx1, int by1, int margin)
         {
             foreach (var b in Objects)
@@ -83,7 +83,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                           
+        /// <summary>A body of radius r centred on (x, y) reaches into some building's exit lane.</summary>
         public bool InExitLane(double x, double y, double r)
         {
             foreach (var b in Objects)
@@ -98,10 +98,10 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                                            
-                                                                                                                                           
-                                                                                               
-                                                                                                            
+        /// <summary>A 2x2 tile parking box at (tx, ty) (start parking only: world creation and the head start): vehicle-passable dry tiles,
+        /// no water within <see cref="ShoreRing"/> tile (off the shoreline), <see cref="ParkRing"/> tiles of robot-passable room all round
+        /// with no building, unit (the map's start robots included) or map item in it, outside
+        /// every exit lane and at least <see cref="ParkRing"/> tiles from every fort's gate face.</summary>
         public bool ParkingFree(int tx, int ty, ZObject self, string type)
         {
             int r = ParkRing;
@@ -118,7 +118,7 @@ namespace OpenZ.Sim
             int x0 = (tx - r) * 16, y0 = (ty - r) * 16, x1 = (tx + 2 + r) * 16, y1 = (ty + 2 + r) * 16;
             foreach (var o in Objects)
             {
-                if (o == self || (o.Destroyed && o.Kind != ZKind.Building)) continue;                                                                                                                                                              
+                if (o == self || (o.Destroyed && o.Kind != ZKind.Building)) continue;   // vehicles, cannons, buildings, items; review round 1: also the map's start robots (they stand there at 0:00, never a squad pressed against a parked hull)
                 if (o.LocX < x1 && x0 < o.LocX + o.WidthPix && o.LocY < y1 && y0 < o.LocY + o.HeightPix) return false;
             }
             if (ParkingKeepOut.Count > 0 && ParkingKeepOutMap == Map.file)
@@ -224,8 +224,8 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                                         
-                                                            
+        /// <summary>A unit standing at (x, y) would be inside the gate spacing (the separation's own limit) of a unit that does not make
+        /// way (<see cref="ExitBlocked"/>'s set).</summary>
         bool DoorTaken(ZObject u, int x, int y)
         {
             foreach (var o in Objects)
@@ -249,8 +249,8 @@ namespace OpenZ.Sim
             o != u && !o.Destroyed && o.KillAt < 0 && o.IsUnit && o.Leader != u && !(u.Leader != null && (o == u.Leader || o.Leader == u.Leader)) &&
             (ZPathing.Static(o) || (o.Kind == ZKind.Vehicle && o.Waypoints.Count == 0));
 
-                                                                                                                                           
-                                                                                                                             
+        /// <summary>Nearest free cell around unit u (half-tile steps, up to maxTiles): passable, not in a building, outside the spacing of
+        /// every unit that does not make way, not taken by another squad (review round 1: the way out of a wedge).</summary>
         public bool NearestFreeCell(ZObject u, int maxTiles, out int fx, out int fy)
         {
             fx = u.CenterX; fy = u.CenterY; double best = double.MaxValue;
@@ -284,7 +284,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                           
+        /// <summary>(x, y) lies inside a building's box (bridges excluded) or within r px of it.</summary>
         bool InBuilding(int x, int y, int r)
         {
             foreach (var b in Objects)
@@ -292,8 +292,8 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                                        
-                                                                                                                           
+        /// <summary>Nearest free cell to the exit point (ex, ey) of the line (cx, cy) -> (ex, ey): outward and sideways in 1-tile steps
+        /// up to 4 tiles, a passable tile for u, not blocked (<see cref="ExitBlocked"/>), in u's reachable area.</summary>
         public bool FreeExitCell(ZObject u, int cx, int cy, int ex, int ey, out int fx, out int fy, bool straight = false)
         {
             fx = ex; fy = ey;
@@ -308,11 +308,11 @@ namespace OpenZ.Sim
                     int px = (int)Math.Round(ex + ux * s * 16 + nxv * k * 16), py = (int)Math.Round(ey + uy * s * 16 + nyv * k * 16);
                     double cost = s * s + k * k + (k < 0 ? 0.01 : 0);
                     if (cost >= best) continue;
-                    if (CellTaken(u, px, py)) cost += 100;                                                                                                                         
+                    if (CellTaken(u, px, py)) cost += 100;                                   // review round 1: the NEXT free cell, not the one the last squad stands on / walks to
                     if (cost >= best) continue;
                     int tx = px >> 4, ty = py >> 4;
                     if (!Path.TilePassable(tx, ty, robot) || Map.ClassAt(tx, ty) == ZClass.DeepWater || (!robot && Map.ClassAt(tx, ty) == ZClass.Water)) continue;
-                    if (ExitBlocked(u, px, py) || InBuilding(px, py, ZPathing.Radius(u) + 2)) continue;                                                                
+                    if (ExitBlocked(u, px, py) || InBuilding(px, py, ZPathing.Radius(u) + 2)) continue;   // review round 1: never a cell inside the fort / factory box
                     if (straight && LineTaken(u, u.CenterX, u.CenterY, px, py)) continue;          // a FORCE_MOVE goes there in a straight line: not past a hull
                     if (comp >= 0 && Pathing.Reach.Comp(tx, ty, robot, false) != comp) continue;
                     best = cost; fx = px; fy = py;
@@ -320,9 +320,9 @@ namespace OpenZ.Sim
             return best < double.MaxValue;
         }
 
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                             
+        /// <summary>DV66: a new vehicle's exit move ends with its whole box this far (px) clear of the building's box. Zod: the vehicle
+        /// factory is 4 x 5 tiles (bvehicle.cpp:17-18) and its exit point lies 96 px down, 16 px below the box, so a 32 px vehicle ends
+        /// the FORCE_MOVE (zserver.cpp:1614-1621) with its tail flush in the door and turns there.</summary>
         public const int VehicleExitClearPx = 12;
         /// <summary>DV66 statistics: vehicle exit points moved out along the exit line.</summary>
         public int VehicleExitExtends;
@@ -343,9 +343,9 @@ namespace OpenZ.Sim
             return u.HeightPix >> 1;
         }
 
-                                                                                                                      
-                                                                                                                                       
-                                                                              
+        /// <summary>Moves a new vehicle's exit point (ex, ey) out along the exit line until its box clears b's box by
+        /// <see cref="VehicleExitClearPx"/> (at most 3 tiles): only onto tiles a vehicle may stand on, clear of other buildings and of
+        /// units that do not make way; otherwise Zod's point stays.</summary>
         void VehicleExitPoint(ZObject b, ZObject u, int cx, int cy, ref int ex, ref int ey)
         {
             double dx = ex - cx, dy = ey - cy, l = Math.Sqrt(dx * dx + dy * dy); if (l < 1e-6) return;
@@ -369,9 +369,9 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                        
-                                                                                                                                       
-                                                                                    
+        /// <summary>BuildingCreateUnit hook: the new robot squad's exit. Zod: one FORCE_MOVE (a straight line) to the exit point. DV66:
+        /// when a parked vehicle / cannon / idle vehicle takes the exit point, the squad steps out of the door (on the exit line, just
+        /// outside the building) and walks to the nearest free exit cell.</summary>
         void AddExitWaypoints(ZObject b, ZObject u, int cx, int cy, int ex, int ey)
         {
             if (ExitLanesDeviation && u.Kind == ZKind.Vehicle) VehicleExitPoint(b, u, cx, cy, ref ex, ref ey);   // the whole hull out of the door before any turn
@@ -389,9 +389,9 @@ namespace OpenZ.Sim
             if (!FreeExitCell(u, cx, cy, ex, ey, out int fx, out int fy))
             { u.Waypoints.Add(new ZWaypoint { mode = WpMode.ForceMove, refId = -1, x = ex, y = ey }); return; }   // no free cell at all: Zod's exit (the guard's fallback)
             if (DoorTaken(u, thx, thy))
-            {                                                                                                                              
-                                                                                                                                         
-                                                                                                                    
+            {   // review round 1: the door point itself is taken (a hull left on the gate, flush with the wall): the next free spot across
+                // the door's width (a fort gate is ~3 tiles wide, a hull 2), on the free cell's side first; the squad walks out there in
+                // a straight line through the opening (Zod's FORCE_MOVE), then to the free exit cell (path finding)
                 double nxv = -uy, nyv = ux; int sgn = (fx - thx) * nxv + (fy - thy) * nyv >= 0 ? 1 : -1;
                 int half = b.IsFort ? FortDoorHalf : FactoryDoorHalf; bool ok = false; int dxo = thx, dyo = thy;
                 for (int k = 4; k <= half && !ok; k += 2)

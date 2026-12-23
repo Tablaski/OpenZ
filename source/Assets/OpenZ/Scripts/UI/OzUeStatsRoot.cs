@@ -32,7 +32,7 @@ namespace OpenZ
         Vector2 builtCanvas; UeBoxLayout builtLayout;
         bool dirtyValues = true, dirtyCounts = true, dirtyView = true, dirtyArt = true;
         float nextRefresh, nextLive;
-                                                                   
+        /// <summary>Counts for the checks and the proof.</summary>
         public static int Builds, Rebuilds, Resizes, Refreshes;
 
         void Awake()
@@ -88,7 +88,7 @@ namespace OpenZ
             dirtyView = true;
         }
 
-                                                                                                                                                 
+        /// <summary>Builds the box, the table, the card, the hover card and the tooltips on the editor's layers (once the HUD exists).</summary>
         public void Build(OzUnitEditor ed)
         {
             if (built) return;
@@ -125,7 +125,7 @@ namespace OpenZ
             Debug.Log(Log + "stats box built at " + builtCanvas.x.ToString("0") + " x " + builtCanvas.y.ToString("0") + " u (box " + builtLayout.w.ToString("0.#") + " x " + builtLayout.h.ToString("0.#") + (builtLayout.compact ? ", compact rows" : "") + ")");
         }
 
-        UeBoxLayout CurrentLayout() => UeBoxLayout.For(OzUnitEditor.CanvasSize, OzUeInsets.Get(UeSide.Top), OzUeInsets.Get(UeSide.Bottom));
+        UeBoxLayout CurrentLayout() => UeBoxLayout.ForTab(OzUnitEditor.CanvasSize, OzUeInsets.Get(UeSide.Top), OzUeInsets.Get(UeSide.Bottom), OzUeStats.CurrentTab);
 
         void BuildPanels()
         {
@@ -204,12 +204,12 @@ namespace OpenZ
             dirtyValues = dirtyCounts = dirtyArt = true;                                     // a view shown again refreshes everything once
         }
 
-                                                                                                                                       
-                                                                                                                               
+        // ------------------------------------------------------------------ checks (edit mode: menu 2 Counted Check; Play: the proof)
+        /// <summary>The module's counted checks; returns the number of FAIL lines written to the log (0 = all PASS).</summary>
         public static int SelfCheck(StringBuilder log) => UeStatsChecks.Run(log);
     }
 
-                                                                                                                        
+    // ==================================================================== the box shell (E050-E058, E060 picked strip)
     internal sealed class UeBoxShell
     {
         /// <summary>Priorities where the box's parts overlap: rows of a list, the badges and inputs in a row, the fixed parts (heads, feet,
@@ -221,15 +221,16 @@ namespace OpenZ
         UeSeg tabs, sets; OzUeScope scope;
         HudButton tableBtn, hideBtn, railHot, unpick;
         Image[] railEdge;
-        RectTransform strip; OzText stripBlue, stripRed, stripPicked, stripHint;
+        RectTransform strip, statControls; OzText stripBlue, stripRed, stripPicked, stripHint;
         internal OzUeStatsList List; internal OzUeInspector Inspector; internal OzUeObjectPanel Objects; internal OzUeBalance Balance;
         string shownKey;
+        internal HudButton TabButton(OzUeStats.Tab tab) => tabs.Hots[(int)tab];
         int pickedBlue = -1, pickedRed = -1;
 
         public void Build(RectTransform parent, OpenZHud hud, UeBoxLayout L)
         {
             this.hud = hud; this.L = L;
-                                                                                 
+            // ---- E050 the box: an "md" plate with its olive header band (E051)
             Box = OzUeGfx.Node(parent, "OzUeStatsBox", L.x, L.y, L.w, L.h);
             Hud.Plate(Box, "md", L.header);
             hud.AddBlocker(Box);
@@ -238,13 +239,14 @@ namespace OpenZ
             var probe = Hud.Label(Box, "Probe", "", 12, OzUi.Ink, 0.10f, OzStyle.Plain);
             float t1 = Mathf.Max(68.5f, probe.WidthAt("STATS") + 24f), t2 = Mathf.Max(88.8f, probe.WidthAt("BALANCE") + 24f);
             UnityEngine.Object.Destroy(probe.gameObject);
-            tabs = UeSeg.Make(Box, "Tabs", 12f, by, 28f, new[] { "STATS", "BALANCE" }, new[] { t1, t2 }, 12f, 0.10f, PFix);
-            tabs.Hots[0].OnClick = c => OzUeStats.SetTab(OzUeStats.Tab.Stats);
-            tabs.Hots[1].OnClick = c => OzUeStats.SetTab(OzUeStats.Tab.Balance);
+            tabs = UeSeg.Make(Box, "Tabs", 12f, by, 28f, new[] { "STATS", "BALANCE", "DYNAMICS", "TESTING" }, new[] { t1, t2, 100f, 87f }, 12f, 0.10f, 50);
+            for (int i = 0; i < tabs.Hots.Count; i++) { var tab = (OzUeStats.Tab)i; tabs.Hots[i].OnClick = c => OzUeStats.SetTab(tab); }
+            OzUeSideTip.Add(tabs.Hots[2].Rt, "Dynamics: live tank and robot dodge, boost and physical profiles. This tab widens for comfortable editing.", OzUeSideTip.Place.Side, 50, Box);
+            OzUeSideTip.Add(tabs.Hots[3].Rt, "Testing: HP, immortality, circular damage, damage numbers and kill/death/success counters.", OzUeSideTip.Place.Side, 50, Box);
             OzUeSideTip.Add(tabs.Hots[0].Rt, "Stats: all units, or the picked unit", OzUeSideTip.Place.Side, PFix, Box);
             OzUeSideTip.Add(tabs.Hots[1].Rt, "Balance: one stat for every unit as bars of the four sets (B)", OzUeSideTip.Place.Side, PFix, Box);
             // ---- E053 TABLE, E054 hide
-            hideBtn = OzUeGfx.Button(Box, "Hide", ">", L.w - 10f - 28f, by, 28f, 28f, HudButtonStyle.Normal, PFix, 14f, 0f);
+            hideBtn = OzUeGfx.Button(Box, "Hide", ">", L.w - 10f - 28f, by, 28f, 28f, HudButtonStyle.Normal, 50, 14f, 0f);
             hideBtn.OnClick = c => OzUeStats.SetBox(false);
             OzUeSideTip.Add(hideBtn.Rt, "Hide the stats box (I)", OzUeSideTip.Place.Side, PFix, Box);
             tableBtn = OzUeGfx.Button(Box, "Table", "TABLE", L.w - 10f - 28f - 8f - 62f, by, 62f, 28f, HudButtonStyle.Normal, PFix);
@@ -252,15 +254,16 @@ namespace OpenZ
             OzUeSideTip.Add(tableBtn.Rt, "Table: every unit, every stat, over the field (T)", OzUeSideTip.Place.Side, PFix, Box);
             // ---- E055 the set switch: four equal cells, names in mixed case
             float sw = L.w - 22f, cw = sw / 4f;
-            sets = UeSeg.Make(Box, "Sets", 11f, L.setTop, OzUePlan.CellH(L.compact), new[] { "OpenZ", "ZodEngine", "Z-Wiki", "Custom" }, new[] { cw, cw, cw, cw }, 12f, 0.03f, PFix);                                                                    
+            statControls = OzUeGfx.Node(Box, "StatControls", 0, 0, L.w, L.h);
+            sets = UeSeg.Make(statControls, "Sets", 11f, L.setTop, OzUePlan.CellH(L.compact), new[] { "OpenZ", "ZodEngine", "Z-Wiki", "Custom" }, new[] { cw, cw, cw, cw }, 12f, 0.03f, PFix);   // 24 u (compact 20): the line under it says which stats are used
             for (int i = 0; i < 4; i++)
             {
                 var s = OzUeSets.All[i];
                 sets.Hots[i].OnClick = c => OzUeSets.Use(s);
                 OzUeSideTip.Add(sets.Hots[i].Rt, OzUeSets.LongName(s) + "|The field here uses this set, every unit, both teams|Levels: OpenZ, or your saved Custom stats if you pick Custom on the level screen", OzUeSideTip.Place.Side, PFix, Box);
             }
-            scope = OzUeScope.Build(Box, L, PFix);                                                                                                                                                   
-                                                          
+            scope = OzUeScope.Build(statControls, L, PFix);                                                          // "In use here: Custom. Levels: OpenZ, or Custom on the level screen." (UI/OzUeScope.cs)
+            // ---- E056 the body: the views swap in place
             Body = OzUeGfx.Node(Box, "Body", 0, L.bodyTop, L.w, L.h - L.bodyTop);
             BuildStrip();
             List = new OzUeStatsList(); List.Build(this);
@@ -304,7 +307,7 @@ namespace OpenZ
             strip.gameObject.SetActive(false);
         }
 
-                                                                                                                           
+        /// <summary>The picked strip shows while units are picked (both teams), over the list and the inspector.</summary>
         public bool StripShown => OzUeStats.CurrentTab == OzUeStats.Tab.Stats && OzUePick.Picked.Count > 0;
         public float StripH => StripShown ? L.strip : 0f;
 
@@ -381,7 +384,8 @@ namespace OpenZ
             if (OzUeStats.CurrentTab == OzUeStats.Tab.Balance) return View.Balance;
             switch (OzUePick.Kind)
             {
-                case UeInspect.Type: case UeInspect.Unit: case UeInspect.EmptyHardware: return OzUePick.InspectedId != null && OzUeLiveStats.Known(OzUePick.InspectedId) ? View.Inspector : View.List;
+                case UeInspect.Type: case UeInspect.Unit: case UeInspect.EmptyHardware:
+                    return OzUeLiveStats.Known(OzUePlayground.GameUnitType(OzUePick.InspectedId)) ? View.Inspector : View.List;
                 case UeInspect.Flag: case UeInspect.Obstacle: case UeInspect.Crate: case UeInspect.Platform: return View.Objects;
             }
             return View.List;
@@ -389,6 +393,11 @@ namespace OpenZ
 
         void ShowView()
         {
+            bool laboratory = OzUeStats.LaboratoryTab;
+            statControls.gameObject.SetActiveFast(!laboratory);
+            Body.gameObject.SetActiveFast(!laboratory);
+            tableBtn.Rt.gameObject.SetActiveFast(!laboratory);
+            if (laboratory) { CloseDropdown(); return; }
             var v = Which();
             RefreshStrip();
             float top = StripH;
@@ -402,7 +411,7 @@ namespace OpenZ
 
         public void Refresh(bool values, bool counts, bool art)
         {
-            if (!Box || !Box.gameObject.activeInHierarchy) return;
+            if (!Box || !Box.gameObject.activeInHierarchy || OzUeStats.LaboratoryTab) return;
             if (values) PaintSets();
             RefreshStrip();
             if (List.Shown) List.Refresh(values, counts, art);
@@ -417,7 +426,9 @@ namespace OpenZ
             if (!Box) return;
             if (Box.gameObject.activeInHierarchy)
             {
-                tabs.Tick(); sets.Tick();
+                tabs.Tick();
+                if (OzUeStats.LaboratoryTab) return;
+                sets.Tick();
                 bool strip = StripShown;
                 if (strip != strip_) { strip_ = strip; ShowView(); }
                 else RefreshStrip();
@@ -436,7 +447,7 @@ namespace OpenZ
 
         public void TickLive()
         {
-            if (Box && Box.gameObject.activeInHierarchy)
+            if (Box && Box.gameObject.activeInHierarchy && !OzUeStats.LaboratoryTab)
             {
                 if (Inspector.Shown) Inspector.TickLive();
                 if (Objects.Shown) Objects.Refresh();
@@ -446,7 +457,7 @@ namespace OpenZ
         public bool StepBalance(int dir) => Balance != null && Balance.Step(dir);
         public bool CloseDropdown() => Balance != null && Balance.CloseList();
 
-                                                                                                                    
+        /// <summary>The unit's picture team: the picked unit's, else the dock's (neutral: the grey look).</summary>
         public static Team DockTeam => OzUeControls.Team;
 
         /// <summary>A row / tile press on a picture starts a drag when it travels (UeDrag).</summary>

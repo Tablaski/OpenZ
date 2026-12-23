@@ -5,22 +5,22 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                            
-                                                                                         
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                       
-                                                                                                                    
-                                                                                                                               
-                                                                                                                                
-                                                                                                                                   
+    // ============================================================================================================================
+    // unit_voices_v1: the per-type unit lines on top of AudioDirector's selection / order voices (see UnitVoices.cs for the rules).
+    // Hooks (apply.py): SelectionVoice -> UvSelect (speaker, running gag, a type line or the classic pools), PollInput's order voice
+    // -> UvOrder (a type move / attack / repair line or the classic pools), a refused order -> UvRefused (cannons asked to move,
+    // a crane asked to attack). Every line is an Alan line through SayImpl on alan_main, with the robot filter of that channel at
+    // runtime: the PA7 rule holds (the speaking line always finishes; a different event waits for it, at most 1.1 s after its end;
+    // a line of the same family is dropped), so no new line ever cuts a line mid-word. What to say is decided in UnitVoices
+    // (DecideSelect / DecideOrder, the same code the offline channel simulation checks):
+    //  - a quick re-click on the speaking unit stays silent while Alan talks (before and after a joke: nothing queues behind it);
+    //  - an order line is skipped while an order line speaks (right-click spam never chains lines) and while the speaking line has
+    //    more than unitOrderWaitMax s left (no late acknowledgement): an order line starts at most unitOrderWaitMax s after the click;
+    //  - at most one order acknowledgement every unitOrderGap s (right-click spam gets one answer, not one per click).
+    // A line counts as said (no-repeat history, the gag, the console proof) when it STARTS, not when it only waits.
+    // Proof in Play: the console says "[unit_voices] live: ..." once when the pools load and "[unit_voices] first <event>: ...
+    // (playing)" the first time each pool really plays.
+    // ============================================================================================================================
     public partial class AudioDirector
     {
         [Header("Unit voices (unit_voices_v1)")]
@@ -42,7 +42,7 @@ namespace OpenZ
         public bool unitVoicesLog = true;
 
         int uvSpeaker = -1;                                             // the unit that answered the last selection (keeps answering its orders)
-        ZObject uvOrderUnit;                                                                                                                   
+        ZObject uvOrderUnit;                                            // the unit that answers the order being voiced now (null: none picked)
         readonly Dictionary<string, List<string>> uvLines = new Dictionary<string, List<string>>();
         readonly Dictionary<string, SoundEventDef> uvLinesOf = new Dictionary<string, SoundEventDef>();
         readonly HashSet<string> uvFirst = new HashSet<string>();
@@ -108,9 +108,9 @@ namespace OpenZ
 
         enum UvSaid { Dropped, Playing, Waiting }
 
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                             
+        /// <summary>Says a type line (the take: Pick's "=line" filter) through SayImpl, so it never cuts the speaking line. Playing =
+        /// it started now; Waiting = it waits for the speaking line (PA7) and is committed only if it really starts; Dropped = the
+        /// same family speaks, cooldown or muted. gag = a joke's place in the running gag (UnitVoices.GagIndex when it was asked).</summary>
         UvSaid UvSay(string type, UnitVoices.Cat c, string line, int gag = -1)
         {
             if (string.IsNullOrEmpty(line)) return UvSaid.Dropped;
@@ -126,13 +126,13 @@ namespace OpenZ
         void UvWatch(string type, UnitVoices.Cat c, string line, string id, float t0, int gag)
         {
             string key = id + "|" + line;
-            if (uvWatchKey == key) return;                                                                                                 
+            if (uvWatchKey == key) return;                                                     // already watched (a re-asked waiting line)
             uvWatchKey = key;
             StartCoroutine(UvWatchPending(type, c, line, id, t0, key, gag));
         }
 
-                                                                                                                                     
-                                                                                                                                
+        /// <summary>A waiting line: committed when TickPendingAlan starts it; nothing when it is replaced by a newer waiting line or
+        /// expires (it never played, so it never enters the history, never advances the gag and never logs as proof).</summary>
         System.Collections.IEnumerator UvWatchPending(string type, UnitVoices.Cat c, string line, string id, float t0, string key, int gag)
         {
             string f = "=" + line;
@@ -160,7 +160,7 @@ namespace OpenZ
         const string BikeDeath = "vo_hero_generalbike_death";
         bool bikeFarewell, bikeSignOffPending;
 
-                                                                              
+
         // the director, so the wreck can vanish before the reply finishes.
         void BikeLost(ZObject u)
         {
@@ -252,10 +252,10 @@ namespace OpenZ
             return cands[UnityEngine.Random.Range(0, cands.Count)];
         }
 
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                   
+        /// <summary>SelectionVoice: picks the speaker (a quick re-click keeps the same one), runs the running gag and the type lines.
+        /// Returns the unit the classic pools should speak for, or null when this layer spoke (or stays silent on purpose).</summary>
+        /// <summary>SOUND-bundle Play proof (View/SoundBundleProof.cs, editor harness): the frame in which a harness selection counts as a
+        /// left-button click release (the harness cannot press the real mouse). -1 = never; nothing in the game sets it.</summary>
         public static int DebugClickFrame = -1;
         ZObject UvSelect()
         {
@@ -300,7 +300,7 @@ namespace OpenZ
         {
             uvOrderUnit = null;
             if (!unitVoices || input.Selection.Count == 0) return false;
-            if (RvOrder()) return true;                                                                                                                                                                         
+            if (RvOrder()) return true;                                                         // 1.2 item 25: a repair order: one of the sent vehicles says a repair line (Voice/AudioDirector.RepairLines.cs)
             var uv = Uv(); Rnd rnd = () => UnityEngine.Random.value;
             var took = new List<ZObject>();
             foreach (var o in input.Selection)
@@ -316,7 +316,7 @@ namespace OpenZ
             var w = u.Waypoints[u.Waypoints.Count - 1];
             bool crane = u.Kind == ZKind.Vehicle && u.Type == "crane";
             UnitVoices.Cat c;
-            if (crane) c = w.mode == WpMode.CraneRepair ? UnitVoices.Cat.Attack                                                                    
+            if (crane) c = w.mode == WpMode.CraneRepair ? UnitVoices.Cat.Attack                     // the crane's "attack" pool = its repair lines
                          : (w.mode == WpMode.Attack || attack) ? UnitVoices.Cat.Refuse : UnitVoices.Cat.Move;   // a crane sent at an enemy complains
             else c = w.mode == WpMode.Attack || attack ? UnitVoices.Cat.Attack : UnitVoices.Cat.Move;
             var pool = UvLines(u.Type, c);
@@ -325,12 +325,12 @@ namespace OpenZ
             switch (uv.DecideOrder(noWay, has, c == UnitVoices.Cat.Refuse, UvChannel(), () => rnd(), Time.unscaledTimeAsDouble))
             {
                 case UnitVoices.OrderAct.Nothing: return true;                                  // silent: spam / the unit still talks / no refuse pool
-                case UnitVoices.OrderAct.NoWay: return false;                                                           
+                case UnitVoices.OrderAct.NoWay: return false;                                   // the classic "No way!"
                 case UnitVoices.OrderAct.Refuse:
                 {
                     double now = Time.unscaledTimeAsDouble;
                     if (uv.RefuseFree(now) && UvSay(u.Type, c, uv.Pick(u.Type, pool, () => rnd())) != UvSaid.Dropped) uv.RefuseSaid(now);
-                    return true;                                                                                                      
+                    return true;                                                                // never "Let's get 'em!" from a crane
                 }
                 case UnitVoices.OrderAct.TypeLine:
                     if (UvSay(u.Type, c, uv.Pick(u.Type, pool, () => rnd())) != UvSaid.Dropped) return true;
@@ -369,8 +369,8 @@ namespace OpenZ
             Say(id);
         }
 
-                                                                                                                                           
-                                                                                               
+        /// <summary>A refused order (ui_order_invalid): cannons asked to move and a crane asked to attack complain (RefuseGap apart, never
+        /// behind an order line, never later than unitOrderWaitMax after the click).</summary>
         void UvRefused(bool attack)
         {
             if (!unitVoices || input.Selection.Count == 0) return;
@@ -391,8 +391,8 @@ namespace OpenZ
             if (pool.Count > 0 && UvSay(u.Type, UnitVoices.Cat.Refuse, uv.Pick(u.Type, pool, () => UnityEngine.Random.value)) != UvSaid.Dropped) uv.RefuseSaid(now);
         }
 
-                                                                                                                                    
-                                                                                                                            
+        /// <summary>Checks: a type line now (e.g. <c>return OpenZ.AudioDirector.DebugUnitLine("jeep", "idle");</c>) + the counters.
+        /// Same path as the game (SayImpl on alan_main): while Alan speaks, the line waits for him or is dropped.</summary>
         public static string DebugUnitLine(string type, string cat)
         {
             if (!I) return "no AudioDirector";
@@ -406,7 +406,7 @@ namespace OpenZ
             return $"{type} {cat}: \"{line}\" ({(r == UvSaid.Playing ? "playing" : r == UvSaid.Waiting ? "waits for the speaking line" : "dropped: Alan speaks the same family, cooldown or muted")}) ({pool.Count} lines) | {UnitVoices.Shared.Summary()}";
         }
 
-                                                                                                               
+        /// <summary>The check menu's live block: pools loaded per type + what was said this session.</summary>
         public static string UnitVoicesLiveReport()
         {
             if (!I) return "no AudioDirector";

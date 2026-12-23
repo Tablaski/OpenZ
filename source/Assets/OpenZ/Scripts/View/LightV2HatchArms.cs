@@ -2,17 +2,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                            
-                                                                                                                                     
-                                                                                                     
-                  
+    /// <summary>
+    /// 1.2 light tank v2 hatch driver (BoardingView.LightV2Hatch.cs drives it every frame from PlaceCommander): after WeaponHold (order 80)
+    /// put his weapon on the clip's own arms, (1) the lowest point of that weapon outside the hatch opening is measured (its mesh's box on a
+    /// 3 x 3 x 3 lattice, along the vehicle's up, from his root): the lift BoardingView needs next frame to keep it over the plate; (2) with
+    /// weight w his arms go IN: each upper arm, then each forearm, turned (shortest arc) to point down, a little in towards his hips
+    /// and forward (<see cref="UpperFwd"/> / <see cref="UpperIn"/>, <see cref="LowerFwd"/> / <see cref="LowerIn"/>, degrees from straight
+    /// down), so nothing of them passes the plate outside the opening while he rests, rises or sinks (the idle clip holds his hands
+    /// 10 to 20 cm outside it); on the way in / out his forearms pass up in front of his chest (<see cref="Arm"/>). (3) The midpoint of his
+    /// shoulders is measured for BoardingView, which centres it over the opening while his arms are in. A frame BoardingView did not
+    /// drive (he left the hatch: an exit, a corpse): the clip's own arms and his weapon drawn again.
+    /// </summary>
     [DefaultExecutionOrder(85)]
     public class LightV2HatchArms : MonoBehaviour
     {
@@ -85,10 +85,10 @@ namespace OpenZ
             Arm(lUp, lLo, lHand, front, axis); Arm(rUp, rLo, rHand, front, axis);
         }
 
-                                                                                                                                
-                                                                                                                                                
-                                                                                                                                               
-                                                         
+        /// <summary>One arm along the path: weight 0 the clip's arm, 0.5 the upper arm in and the forearm up towards his middle
+        /// (<see cref="MidElev"/> over the horizontal: his hand in front of his chest, inside the opening), 1 the upper arm and the forearm in.
+        /// Going out, his hands rise inside the opening first and then go out over the plate (a straight blend from arms-in to the clip's arms
+        /// swept his hands through the plate).</summary>
         void Arm(Transform a, Transform b, Transform c, Vector3 front, Vector3 axis)
         {
             if (!a || !b || !c) return;

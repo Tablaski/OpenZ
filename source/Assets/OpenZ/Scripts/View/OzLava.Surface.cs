@@ -1,5 +1,5 @@
-                                                                                                                                                                                       
-                                                                                                                                                                                  
+// OpenZ (GPL-3.0) - version 1.3, level 7, lava kit LV1: everything the surface needs that is not in OzLava.cs (LV_CONTRACT.md 3, 4, 5, 6). The fields, the 0.5 m drawn-lava grid every
+// Asks, the border sheets, the lava clock, the ramp. View only: reads the map, writes no sim state, uses no random. Runs only where OzLava boots, a map with lava.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -7,8 +7,8 @@ namespace OpenZ
 {
     public partial class OzLava
     {
-                                                                                                                                                                                      
-                                                                                                                                                                           
+        /// <summary>The ramp as it must be for the game's tone curve. Scene values, not the picture's bytes: ACES turns 253 168 41 pale yellow, so the core stop that displays as the
+        /// picture's core is 255 115 4 at gain 2 (proved by LV1/tools/inv_palette.py, set against captures in Play: change Gains and call OzLavaRampTable.Push).</summary>
         static readonly float[] LavaGains = { 1f, 1f, 1.2f, 1.15f, 1.25f };
         static readonly Color32 LavaCoreStop = new Color32(255, 92, 0, 255), LavaMoltenStop = new Color32(235, 38, 2, 255), LavaRedStop = new Color32(135, 18, 6, 255);   // deep red-orange, yellow only in the clumps
 
@@ -57,8 +57,8 @@ namespace OpenZ
             Shader.SetGlobalFloat(OzLavaIds.Lite, OzLavaFx.Lite ? 1f : 0f);
             FloodFields();
             BuildGrid();
-            if (OzLavaFx.Off) return;
-            if (!OzVolcanic.IsCaldera(game.level)) BuildBorders();
+            if (OzLavaFx.Off || !OzVolcanic.Is(game.level)) return;
+            BuildBorders();
         }
 
         partial void Lv1Tick(float dt, float t)
@@ -122,16 +122,15 @@ namespace OpenZ
         // ------------------------------------------------------------------ the drawn grid: the pockets file, then the map's tiles over it
         void BuildGrid()
         {
-            gx0 = -24f; gz1 = 24f; gRcp = 2f; gw = 432; gh = 536; gLavaY = lavaY;
-            bool ownGrid = OzVolcanic.IsCaldera(game.level);
-            if (ownGrid) { gw = map.width * 4 + 96; gh = map.height * 4 + 96; }
-            var ta = ownGrid ? null : Resources.Load<TextAsset>(PocketsRes); byte[] bits = null;
+            gx0 = -24f; gz1 = 24f; gRcp = 2f; gw = (map.width * 2 + 48) * 2; gh = (map.height * 2 + 48) * 2; gLavaY = lavaY;
+            bool authoredLayout = OzVolcanic.Is(game.level);
+            var ta = authoredLayout ? Resources.Load<TextAsset>(PocketsRes) : null; byte[] bits = null;
             if (ta != null && ta.bytes.Length > 20)
             {
                 var b = ta.bytes; gw = System.BitConverter.ToInt32(b, 0); gh = System.BitConverter.ToInt32(b, 4); gx0 = System.BitConverter.ToSingle(b, 8); gz1 = System.BitConverter.ToSingle(b, 12);
                 gRcp = 1f / System.BitConverter.ToSingle(b, 16); bits = b;
             }
-            else if (!ownGrid) Debug.LogWarning("[OpenZ] lava: " + PocketsRes + " missing, no border lava");
+            else if (authoredLayout) Debug.LogWarning("[OpenZ] lava: " + PocketsRes + " missing, no border lava");
             var g = new sbyte[gw * gh];
             for (int i = 0; i < g.Length; i++) g[i] = -1;
             float[] sum = new float[8]; int[] count = new int[4];                                         // x and z sums per border side, for FieldCentre

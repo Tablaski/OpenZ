@@ -28,14 +28,14 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                                 
-                                                                                                                                                     
-                                                                                                                                                
-                                                                                                                                                     
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                                     
-                                                                                                                    
+        /// <summary>1.4 FPS VIEW: the move order of an Alt + right-click on open ground at (x, y) (BuildWaypoint without a target, alt: attackTo
+        /// off) through SEND_WAYPOINTS, exactly as Flush sends it, without the voice and the order marker (it is sent again while the keys are held:
+        /// fix round 3, about one order per 2 tiles of a straight walk). fps_view_fix (d), 7 Nov 2026: the plain right-click was an attack-move
+        /// whenever no enemy stood within the unit's attack radius + agro distance at the moment of the order (ZWaypoint.Move(x, y, !NearHostiles)),
+        /// and an enemy coming into agro reach then put an ATTACK waypoint in front of the walk (ZObject.CheckAttackTo) that stops the unit dead
+        /// until the target dies (StopMove + Engage). Measured on the plain sim (kits/fps_view_fix/tools/harness, drive, L17): an APC with W held
+        /// past an enemy 0.00 m in 6 s; with attackTo off 9.50 m and 10 shots (11 standing). W is the player driving: the order always wins, and the
+        /// unit shoots on the way as every vehicle (Zod) and the walking-fire robots (DV57) do on a move.</summary>
         internal bool FpsMove(ZObject u, int x, int y)
         {
             if (u == null || W == null || !W.SendWaypoints(SideOf(u), u, new[] { BuildWaypoint(u, null, x, y, false, true) })) return false;
@@ -84,9 +84,9 @@ namespace OpenZ
             return h;
         }
 
-                                                                                                                                                     
-                                                                                                                                              
-                                                                                                                      
+        /// <summary>fps_view_sky (2c): the attack order an RTS right-click on h gives u (BuildWaypoint, no modifier keys) through SEND_WAYPOINTS, as
+        /// Flush sends it, without the voice and the order marker (a held button sends it again on a new target); false when that click would
+        /// not be an attack (an own, neutral or empty object: move, enter, repair) or the order is refused.</summary>
         internal bool FpsAttack(ZObject u, ZObject h)
         {
             if (u == null || h == null || W == null || game.paused || !u.InSightOrDash(h)) return false;

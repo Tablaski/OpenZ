@@ -8,26 +8,26 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                         
-                                               
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                           
-                      
-                                      
-                                                                             
-                                                                        
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                               
-                                                                                                            
-                                                                                                                                  
-                  
+    /// <summary>
+    /// K344 Play proof: the shuttle's kickflip easter egg (View/OzPlayableShuttle.Kickflip.cs), on Level 16 in Play (menu OpenZ/V1.1/Shuttle:
+    /// K344 Kickflip Proof (Level 16, Play), Editor/OzShuttleKickflipMenu.cs). The game's pointer is moved and clicked by queued input events
+    /// inside the game only (as the input self-test does: no desktop input), so the clicks go through PlayerInput exactly as a player's.
+    /// Counted PASS / FAIL lines and full-screen pictures from the normal RTS camera (uncropped). Set-up: the CPU teams removed, morning
+    /// (day clock 0.10, held), 60 fps. Stages:
+    ///  K1 a far double right-click (45 .. 60 m) with the camera at 70 m following the ship: armed by the gesture, the flip in the steady
+    ///     cruise, per frame no step in the drawn angle, its rate or acceleration; the frame (the click box) steady through it; the main
+    ///     jets' flare and the attitude puffs drawn; the five sounds (pop, roll, two puffs, catch); pictures at the pop, 90, 180, 270 deg,
+    ///     the catch;
+    ///  K2 the same at 35 m (closer);
+    ///  K3 a near double right-click (15 m): the order flies, nothing flips;
+    ///  K4 a slow double right-click (0.6 s apart), far: nothing flips;
+    ///  K5 at night (day clock 0.62): a far double right-click: the belly searchlights still point at the ground at 180 deg; lamp fix (review
+    ///     K344): in every frame of the flip each drawn beam cone and each lit real light (the belly lamps, the nose searchlight) measured
+    ///     against the ship's own model (View/OzShuttleKickflip.LampCheck.cs) in the drawn pose: none passes through the ship; the nose
+    ///     searchlight lit again after the catch; pictures at the pop, 90, 180, 270 deg and the catch (night);
+    ///  K6 a far double right-click and, in the pop, a new single order: eased back to level, never a step.
+    /// <see cref="Show"/> = K1 and K2 only, slowly, without checks: for the 60 fps clip. Output: <see cref="Folder"/>. Test only.
+    /// </summary>
     public sealed class OzShuttleKickflipProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -219,7 +219,7 @@ namespace OpenZ
                   ship.KickWhooshFired - whF0 == 1 && ship.KickWhooshFull - whFull0 == 1 && ship.KickWhooshCut == whCut0 && ship.KickWhooshDropped == whDrop0 && ship.KickWhooshVirtualFrames == whVirt0);
             if (night) Check($"{tag}: at night the belly searchlights still point at the ground at 180 deg ({down180} samples, lamp heads kept on aim {ship.KickGimbals - gim0} times)", down180 > 0 && downAt180 && ship.KickGimbals > gim0);
             if (lamps != null)
-            {                                                                                                                    
+            {   // lamp fix (review K344): no beam or real light through the ship; the nose searchlight lit again after the catch
                 yield return new WaitForEndOfFrame();
                 var nb = ship.KickLampBeam(OzKickflipLamps.Nose);
                 bool noseBack = nb && nb.enabled && ship.KickLampFade(OzKickflipLamps.Nose) >= 0.999f;
@@ -230,8 +230,8 @@ namespace OpenZ
             yield return WaitFor(() => s.ShuttleState == ZShuttleState.Landed, 30f);
         }
 
-                                                                                                                                               
-                                                                                                                                           
+        /// <summary>Lamp fix (review K344): the drawn beams and real lights of the belly lamps and the nose searchlight in the picture's pose,
+        /// each frame, against the ship's own model (OzKickflipShipModel: its triangles in the root space of the ship as drawn).</summary>
         sealed class LampWatch
         {
             readonly OzPlayableShuttle ship; readonly OzKickflipShipModel model; readonly OzKickflipShipModel.Probe[] probe = new OzKickflipShipModel.Probe[3];

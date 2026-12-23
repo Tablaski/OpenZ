@@ -4,24 +4,24 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                      
-                                                                                                                                       
-                                                                                                                                       
-                                                                           
-                                                                                                                                
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                         
-                                                                               
-                                                                                                                                    
-                                                                                                                                    
-                                                         
-                                                                                                                                  
-                                                                                                                                      
-                                                           
-                                                                                                                                   
+    // ============================================================================================================================
+    // K347: the SHUTTLE box of the battlefield screen (rule DV118; its state, words and rule: UI/OzShuttleStart.cs). The OPTIONS row
+    // SHUTTLE is gone: the level's own parked shuttle is an extra chosen here, like the extra vehicles of HEAD START.
+    //  * The third block of the deploy bar's row (UI/OpenZMainMenu.DeployBar.cs), a peer of DIFFICULTY and HEAD START: the same width,
+    //    its label with the key cap U, HEAD START's switch row (+1 SHUTTLE, ON / OFF, the switch) and its own short hint, on the bar's
+    //    shared label / row / hint lines, a hairline in the gap before it.
+    //  * Level 16 only: on EASY and MEDIUM it is live; on HARD the slot stays, locked (the disabled row "NOT ON HARD", the hint
+    //    "EASY · MEDIUM ONLY", label and key cap dimmed), so a click on HARD never moves a button under the mouse; between the two the
+    //    row's content cross-fades (0.16 s, ease out; CALM MODE: 0.12 s). Levels 2 and 17 have no slot: the block fades out (0.08 s),
+    //    then DIFFICULTY and HEAD START slide one slot towards DEPLOY (0.16 s); back on level 16 they slide first and the block fades in
+    //    once HEAD START has left its slot, so no text ever lies over another.
+    //  * ON by default, saved at once (oz_start_shuttle) and remembered like HEAD START. A click on the row or the key U toggles it
+    //    (ui_toggle_on / ui_toggle_off); the key where the box is not offered (HARD, other levels) answers ui_disabled. Its tooltip
+    //    opens centred over the block, 8 u over the bar.
+    // Hooks in OpenZMainMenu.cs: BuildDeployBar -> BuildDeployConsole -> BuildShuttleStart / BuildShuttleTip, RefreshDeployBar ->
+    // RefreshDeployConsole -> RefreshShuttleStart, Keys -> the key, BuildSelect's key hint row names the key; the OPTIONS row SHUTTLE
+    // is not built (OzShuttleStart.InOptions, both menus).
+    // ============================================================================================================================
     public partial class OpenZMainMenu
     {
         /// <summary>The SHUTTLE box's key on the battlefield screen (by its place on the keyboard, as H and T).</summary>
@@ -37,7 +37,7 @@ namespace OpenZ
         public static int ShuttleToggles { get; private set; }
         public static int ShuttleKeyRefused { get; private set; }
 
-                                                                                                                                           
+        /// <summary>BuildDeployConsole, before DIFFICULTY and HEAD START (they draw and take clicks over it while it fades out).</summary>
         void BuildShuttleStart(RectTransform p, OzDeployBar.Layout L)
         {
             float x = L.X(2, 3), bw = L.blockW, top = OzDeployBar.LineTop, rh = OzDeployBar.RowH, mid = rh * 0.5f;
@@ -74,7 +74,7 @@ namespace OpenZ
             ShowShuttle();
         }
 
-                                                                                                                                        
+        /// <summary>BuildDeployConsole, after HEAD START's tooltip: the SHUTTLE tooltip (HEAD START's plate, words and size).</summary>
         void BuildShuttleTip(RectTransform p)
         {
             shuttleTip = Hud.Node("ShuttleStartTip", p).Place(new OzRect(0, OzDeployBar.TipBottom - OzDeployBar.TipH, OzDeployBar.TipW, OzDeployBar.TipH));
@@ -136,7 +136,7 @@ namespace OpenZ
             shuttleHint.Set(box ? OzShuttleStart.HintOn : OzShuttleStart.HintOffFor(levels[focusCard].Id));   // K444: level 17's words with the box off (its car-park shuttle stays)
             shuttleHint.color = OzUi.A(box ? OzUi.Ink2 : OzUi.Muted, 1f - e);
             shuttleLockHint.color = OzUi.A(OzUi.Dim, e);
-            PlayBlueShuttleWords();                                                                                                                                                       
+            PlayBlueShuttleWords();                                                                          // 1.2 item 11: "NOT ON HARD" or "NOT AS BLUE" (UI/OpenZMainMenu.PlayBlue.cs)
         }
 
         /// <summary>A click on the row (only while the box is offered) or the key (where it is not offered: ui_disabled).</summary>
@@ -151,7 +151,7 @@ namespace OpenZ
             Debug.Log($"[OpenZ Menu] shuttle box: {(on ? "ON" : "OFF")} ({levels[focusCard].Id}, {OpenZDifficulty.Label(OpenZDifficulty.Choice)}: {(on ? "the shuttle stands by your fort" : "no shuttle")}; {OzShuttleStart.Pref} {(on ? 1 : 0)}, saved)");
         }
 
-                                                                                                                        
+        // ---------------------------------------------------------------- proof hooks (OzShuttleStartProof, Play only)
         public RectTransform ProofShuttleRt => shuttleRt;
         public RectTransform ProofShuttleRow => shuttleRow != null ? shuttleRow.Rt : null;
         public bool ProofShuttleRowLive => shuttleRow != null && shuttleRow.Interactable;
@@ -162,7 +162,7 @@ namespace OpenZ
         public float ProofShuttleLockK => shuttleLockK;
         public void ProofShuttleTipHover(bool on) => shuttleTipOn = on;
         public void ProofToggleShuttle(bool byKey) => ToggleShuttleStart(byKey);
-                                                                                                                                                 
+        /// <summary>What the block says: "ON / PARKED BY YOUR FORT", "OFF / NO SHUTTLE", or locked "NOT ON HARD / EASY · MEDIUM ONLY".</summary>
         public string ProofShuttleText => shuttleState == null ? "" : shuttleLockK > 0.5f ? OzShuttleStart.LockedRowFor(OpenZDifficulty.Choice) + " / " + shuttleLockHint.text : shuttleState.text + " / " + shuttleHint.text;
     }
 }

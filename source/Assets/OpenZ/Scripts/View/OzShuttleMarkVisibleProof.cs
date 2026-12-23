@@ -6,23 +6,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                           
-                            
-                                                                                                                                         
-                                                                                                       
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                     
-                                                               
-               
-                                                                                                                                         
-                                                                                                                  
-                  
+    /// <summary>
+    /// The readable landing mark's Play proof (rule DV118, OzShuttleShadow.Visible.cs), on level 16 in Play (menu OpenZ/V1.1/Shuttle:
+    /// Mark Visible Proof, Editor/OzShuttleMarkVisibleMenu.cs). Test only.
+    /// <list type="bullet">
+    /// <item>Four stretches of ground are found on the level by the drawn ground's own classes (TrackMarks.Surface): open GRASS, a ROAD,
+    /// loose SAND / dirt and WATER, each 12 m long with that ground all round, away from forts.</item>
+    /// <item>By day (clock 0.10) and at night (0.68) the ship flies each stretch at cruise from a run-up, the normal RTS camera at 70 m,
+    /// once NOT SELECTED and once SELECTED. Over the stretch's middle: a picture with the mark and one without it the next frame; the
+    /// mark's darkening = 1 - the mean luminance with / without inside the disc of 0.45 of its radius (the K256g2 proof's measure).</item>
+    /// <item>PASS lines: not selected by day 14 .. 27 % darker; selected by day 18 .. 32 % and at least 2 % darker than not selected on
+    /// the same stretch; at night 14 .. 40 % (dark ground: the same share reads as more); the red "cannot land" never lighter than the
+    /// dark mark (the strengths); NEVER GONE: every frame in the air (the ground share under 0.5, the proof's own hidden frames left
+    /// out) the mark is shown with a strength over 0.1.</item>
+    /// </list>
+    /// The ship cannot be shot down while it flies (its hit points raised and filled up, the other teams hold their fire: all given back
+    /// at the end). Output: <see cref="Folder"/> (mark_visible_log.txt and one full-screen 70 m picture per run).
+    /// </summary>
     [DefaultExecutionOrder(32100)]                                                                       // after the ships and their marks: the never-gone count reads this frame's mark
     public sealed partial class OzShuttleMarkVisibleProof : MonoBehaviour                                     // K419b: + View/OzShuttleMarkVisibleProof.K419.cs (the stretches)
     {

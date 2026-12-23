@@ -1,13 +1,13 @@
-                                                                                                                                                   
-                                                                      
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                    
-                                                                                                                                                     
-                                                                                                                                                     
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                    
+
+
+// Before: the Mammoth's and the Bizon's head lamps were the heavy tank's lamp data (lens 0.12 m, hot core 0.18 m, halo 0.85 m) on a bare glacis
+// socket whose normal points 61 deg up, so from the RTS camera (pitch 55) every front showed two full round discs that always faced the camera
+// (halo per side 2.27 m2 at every heading: 1.8 x the heavy tank's average, 2.8 x the light tank's).
+// Now: per side a small armoured twin-lamp housing on the glacis (measured on the game GLBs: kits/big_tanks_lamp_size/kit_tools/measure_housings.py,
+// proof/housings.txt) with two small hard lamps in its front face: glass r 0.040 m, glow lens 0.040 m, hot core 0.060 m, halo 0.36 m (42 % of 0.85),
+// facing forward 7 deg up like the family's lamps (so they fade when the tank looks away), slightly warm white. The haze beams, the real spot and
+// the pool start at the OUTER lamp of each pair only (headlight.sockets now decides which head lamps carry a beam; every other vehicle lists all
+// of its head lamps there, so nothing changes for them). Tail lamps, neon, markers, searchlight, beacon: unchanged.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -20,7 +20,7 @@ namespace OpenZ
         /// face z, the glacis top under the front face (measured on the hull mesh) and the glacis rise per metre backwards.</summary>
         public struct HeadHousing { public float x, zFront, yPlate, rise; public HeadHousing(float xx, float zf, float yp, float r) { x = xx; zFront = zf; yPlate = yp; rise = r; } }
 
-                                                                                                                                            
+        // measure_housings.py: Mammoth plate x 0.65..1.10 flat (barrels >= 0.88 m over it, a raised block from z -2.07 behind); Bizon plate
         // x 0.40..0.95 (a bevel from x 1.00), its front edge at z -3.225.
         public static readonly HeadHousing[] MammothHead = { new HeadHousing(0.85f, -2.267f, 1.538f, 0.555f), new HeadHousing(-0.85f, -2.267f, 1.538f, 0.555f) };
         public static readonly HeadHousing[] BizonHead = { new HeadHousing(0.82f, -2.987f, 1.894f, 0.55f), new HeadHousing(-0.82f, -2.987f, 1.894f, 0.55f) };
@@ -73,8 +73,8 @@ namespace OpenZ
             LampSpecsTuned++;
         }
 
-                                                                                                                                                   
-                                                                                                                                                      
+        /// <summary>VehicleLights.Build: does this head / eye lamp carry a haze beam, the real spot and the pool? The ones headlight.sockets lists
+        /// (every vehicle lists all of its head / eye lamps there except the big tanks, whose inner lamps glow only); no list = every lamp.</summary>
         public static bool BeamLamp(VLVehicle v, VLSocket s)
         {
             var ids = v != null && v.headlight != null ? v.headlight.sockets : null;
@@ -83,9 +83,9 @@ namespace OpenZ
 
         public static int HeadHousingsBuilt;
 
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                                                                      
+        /// <summary>Tank.Build: the two twin-lamp housings on the glacis, each a gunmetal block sunk 3 cm into the plate, a visor over the lamps, a
+        /// divider, per lamp a bezel and a dark glass (VehicleLights draws the glow on the glass). <paramref name="hullPart"/> = the Tank's own
+        /// Part(name, "hull", ...) with statik on: shown / hidden with the hull (the break-up), never children of the tank.</summary>
         public static void BuildHeadLamps(bool mam, Func<string, Mesh, Material, bool, Vector3, Quaternion, Vector3, GameObject> hullPart)
         {
             var H = NightMeshes.Housing(); var G = NightMeshes.DarkGlass();

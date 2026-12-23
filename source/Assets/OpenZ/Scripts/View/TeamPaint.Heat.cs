@@ -2,12 +2,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                       
-                  
+    /// <summary>
+    /// DV152, level 7 "Pyro Technics": the glow of a robot standing in lava. 0 = cold (every robot everywhere, always) .. 1 = melting.
+    /// Robot bodies only: TeamLit draws _OZHeat as a red-orange glow that is strongest at the feet (from the lava level _OZLavaY, a global
+    /// set by View/OzLava.cs) and climbs the body as the heat rises; above 1 in HDR, so the bloom picks it up. The value comes from the
+    /// simulation (ZObject.LavaHeat: lava HP lost / (that + HP left)), so the glow follows the robot's health; View/OzLava.cs sets it.
+    /// </summary>
     public partial class TeamPaint
     {
         static readonly int HeatId = Shader.PropertyToID("_OZHeat");

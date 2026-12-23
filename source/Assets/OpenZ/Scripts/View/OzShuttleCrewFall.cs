@@ -16,7 +16,7 @@ namespace OpenZ
     /// </summary>
     public sealed partial class OzShuttleCrewFall : MonoBehaviour
     {
-                                                                                                                                                         
+        /// <summary>Proof: bodies thrown (as ragdolls / scripted), landed, resting on a piece, pushed out of a piece, held apart at the start.</summary>
         public static int Thrown, Ragdolls, Scripted, LandedCount, OnPiece, PushedOut, HeldPairs, ReleasedPairs, InWater;
         public static readonly List<OzShuttleCrewFall> Last = new List<OzShuttleCrewFall>();
         public static float LastThrowAt = -1f;
@@ -131,7 +131,7 @@ namespace OpenZ
             if (!Landed)
             {
                 var land = GetComponent<OzBodyLanding>();
-                if ((land && land.landed) || (age > 0.3f && LowGap() < 0.25f)) { Landed = true; LandedAt = age; LandedCount++; FellM = startY - BodyPos.y; LandedNow(land); }                                                          
+                if ((land && land.landed) || (age > 0.3f && LowGap() < 0.25f)) { Landed = true; LandedAt = age; LandedCount++; FellM = startY - BodyPos.y; LandedNow(land); }   // K256k: its numbers, its thud if no contact asked one
             }
             DropWatch();                                                                                        // K256k: the top of its flight; a drop after a high landing heard
             if (!checkedRest && !rd.Frozen)

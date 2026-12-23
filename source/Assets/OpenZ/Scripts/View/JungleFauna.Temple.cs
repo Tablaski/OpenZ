@@ -3,26 +3,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                        
-                            
-                                                                                                                                      
-                                                                                                                                
-                                                                                            
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                       
-                                             
-                                                                                                                                      
-                                                                                                                          
-                                                                                                      
-               
-                                                                                                                                  
-                                                                                                                     
-                  
+    /// <summary>
+    /// Level 16: a few monkeys sit on the two stepped pyramids (4 on the big one, 3 on the small one), on the lower and middle steps,
+    /// never on the platform or the temple on top. Scenery like the level's other monkeys: no game object of the rules, no collider,
+    /// never a target. Places and ways: JungleTempleMonkeysData.cs (checked on the pyramid's own mesh).
+    /// <list type="bullet">
+    /// <item>SITTING: the tree monkeys' own sit / scratch and look-around takes, a new choice every 4 to 9 s; a unit within twice the
+    /// fright distance: it stops scratching and watches. On stone the tail does not hang down as from a branch: it is laid down
+    /// behind the rump and round its left side on the stone (<see cref="LayTail"/>).</item>
+    /// <item>FRIGHT (the tree monkeys' rule, measured from each seat): a walking robot within 9 m, a moving vehicle within 13 m, a
+    /// standing robot within 4.5 m, the shuttle near, a blast within 14 m. The whole pyramid's troop stands up (alarm call), one after
+    /// the other, and runs along its tread, hopping over the corner stones and plants on the way, to a place behind the pyramid the
+    /// camera cannot see; there it is not drawn. After 40 to 70 quiet seconds (no unit and no blast within 14 m of any seat) they come
+    /// back the same way, one by one.</item>
+    /// <item>NIGHT AND RAIN (OzJungleLife.Hushed): they leave the same way, quietly and slower, and come back a few seconds after the
+    /// day or the dry weather returns. A level that starts at night or in rain has them away from the first frame.</item>
+    /// <item>A pyramid that is damaged or destroyed: its monkeys run off and do not come back.</item>
+    /// </list>
+    /// Their sounds are the tree monkeys' events (alarm, chatter, scratch, landing); every one is a line of the sound log. Proof:
+    /// <see cref="TempleStatus"/>, <see cref="TempleMonkeyList"/>, the Play check Editor/OzL16TempleMonkeysCheck.cs.
+    /// </summary>
     public sealed partial class JungleFauna
     {
         /// <summary>Run speeds (m/s): away on fright, back, away for the night or the rain.</summary>
@@ -251,7 +251,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                   
+        /// <summary>Along its way point to point: running on the tread (the stone's height), hopping where the way says.</summary>
         void MoveOnWay(TApe a, float dt, bool vis)
         {
             bool back = a.st == TS.Back;
@@ -307,9 +307,9 @@ namespace OpenZ
             PoseFrames(a.rig, Loop(a.rig, RunA, RunB, a.t, back || a.quiet ? 0.8f : 1.2f), 0f, 0f);
         }
 
-                                                                                   
-                                                                                                                                    
-                                                    
+        // ------------------------------------------------------------------ proof
+        /// <summary>Checks: every pyramid monkey: where it is, what it does (0 sits, 1 alarm, 2 away, 3 gone, 4 back), its pyramid,
+        /// whether it is drawn, its seat.</summary>
         public static void TempleMonkeyList(List<Vector3> pos, List<int> state, List<int> temple, List<bool> drawn, List<Vector3> seat)
         {
             pos.Clear(); state.Clear(); temple.Clear(); drawn.Clear(); seat?.Clear();

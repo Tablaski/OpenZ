@@ -7,30 +7,30 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                                
-                                                                                                                                     
-                                                                                                                              
-                                                                                                                 
-                  
+
+
+    /// <summary>
+    /// audio_v2: BS.1770 loudness meter on the AudioListener rig, AFTER LegacyMixCompressor (component order = filter order), so it reads
+    /// what the player hears: momentary (400 ms), short-term (3 s), integrated (gated, since Reset), max momentary, sample peak, plus the
+    /// - Ctrl+Shift+F9 toggles a small read-out (top left). Command line -audiometer logs a line every 10 s to the player log.
+    /// - Probe(): the Play-mode level check (menu OpenZ/Audio/audio_v2 Level Probe, or -audioprobe in a build): freezes the sim
+    ///   (timeScale 0), puts the camera at the default 70 m view, fires one sound per category at the screen centre and compares the
+    /// The audio thread only sums K-weighted energy into 100 ms blocks; everything else runs on the main thread.
+    /// </summary>
     public class OzLoudnessMeter : MonoBehaviour
     {
         public static OzLoudnessMeter I { get; private set; }
         public bool showOverlay;
         [Tooltip("Log a loudness line every N s to the player log (0 = off; -audiometer sets 10)")] public float logEvery;
 
-                            
+        // ---- audio thread
         int rate; double b0s, b1s, b2s, a1s, a2s, b0h, b1h, b2h, a1h, a2h;
         readonly double[] st = new double[16];                        // per channel (max 4): shelf x1 x2 y1 y2 (high-pass state: hx / hy)
         double acc; int accN, blockN; float peakAbs;
         readonly object gate = new object();
         readonly Queue<(double e, float pk)> blocks = new Queue<(double, float)>();
 
-                           
+        // ---- main thread
         readonly List<double> win = new List<double>();                // 100 ms block energies, last 30
         readonly List<double> gatedM = new List<double>();             // momentary energies since Reset (integrated)
         public float Momentary { get; private set; } = -120f;
@@ -59,7 +59,7 @@ namespace OpenZ
         void OnDestroy() { if (I == this) I = null; }
 
         void Design(int sr)
-        {                                                                                                               
+        {   // loudness.py: RBJ high shelf (G 3.9998 dB, Q .7072, fc 1681.97 Hz) + RBJ high pass (Q .5003, fc 38.135 Hz)
             if (sr <= 0) sr = 48000;
             double A = System.Math.Pow(10, 3.999843853973347 / 40), w0 = 2 * System.Math.PI * 1681.974450955533 / sr, al = System.Math.Sin(w0) / (2 * 0.7071752369554196), c = System.Math.Cos(w0), sA = System.Math.Sqrt(A);
             double a0 = (A + 1) - (A - 1) * c + 2 * sA * al;
@@ -178,7 +178,7 @@ namespace OpenZ
             yield return Probe(null);
         }
 
-                                                                                                                                                      
+        /// <summary></summary>
         public IEnumerator Probe(string reportPath)
         {
             var game = ZGame.I; var ad = AudioDirector.I; var ca = CombatAudio.I; var rts = FindFirstObjectByType<RtsCamera>();
@@ -261,7 +261,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                     
+        /// <summary></summary>
         static string QcDir()
         {
             var d = new DirectoryInfo(Application.dataPath);

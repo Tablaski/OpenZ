@@ -6,17 +6,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                            
-                                                                                                                                    
-                                                                                                                                             
-                                                                                                              
-                                                                                                                                           
-                                                                                                                                                        
-               
-                                                                                                                                                         
-                  
+
+    /// <summary>
+    /// <list type="bullet">
+    /// <item><c>OpenZ.FogReadCheck.Shot(dir, "canal")</c>: freezes the game clock (Time.timeScale 0) and writes, of the SAME frame,
+    /// <c>canal_ON.png</c>, <c>canal_BANKSOFF.png</c> (haze only), <c>canal_ALLOFF.png</c> (atmosphere pass off) and <c>canal_units.json</c>
+    /// (screen boxes of the visible units), then restores the clock. tools\fog_ab_check.py reads them.</item>
+    /// <item><c>OpenZ.FogReadCheck.Scrub(dir, 0.84f, 0.95f, 0.005f)</c>: ON + BANKSOFF pairs along the time of day (the pop check).</item>
+    /// <item><c>OpenZ.FogReadCheck.Perf(12)</c>: 12 s alternating 2 s windows banks on / off, logs the mean GPU (FrameTimingManager) and CPU ms.</item>
+    /// </list>
+    /// Uses Atmosphere.DebugFog (A/B reference only, reset to 0 at the end). Busy flag: <c>FogReadCheck.Busy</c>; result line: <c>FogReadCheck.Last</c>.
+    /// </summary>
     public class FogReadCheck : MonoBehaviour
     {
         public static bool Busy { get; private set; }

@@ -1,11 +1,11 @@
-                                                                                                                                         
-                  
-                                                                                                                               
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                            
-                                
+// OpenZ (GPL-3.0) - version 1.1 items 214, 215: the ground under the fort blast's wave and under its thrown trees, out to the end of the
+// level's ground.
+// Inside the map: the effects' cached 0.5 m ground with the water's surface (OpenZFxPlayer.SurfaceY), as the ring used before.
+// Outside the map: that cache stops 2 m past the map's edge and answers its edge height further out, so the ring lay INSIDE the map
+// sides there (Level 16: the rock walls and the jungle rims). Where the level's ground collider (COL_Terrain) reaches past the map
+// (Level 16: its 24 m apron, which carries the rims' shape), the ground out there is read from that collider (one ray a point); past
+// its end there is no ground and the answer says so. A level whose collider ends at the map keeps the old answer out there.
+// Drawn only: no rule reads it.
 using UnityEngine;
 
 namespace OpenZ

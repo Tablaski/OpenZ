@@ -1,7 +1,7 @@
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                                  
-                                                                                                             
+
+// OpenZ (GPL-3.0)
+// View only: Scripts/Sim
+// is not touched and nothing here is read by the rules (the rules delete a destroyed vehicle at once; its wreck, its pieces and its thrown turret
 using System.Collections.Generic;
 using System.Diagnostics;
 using OpenZ.Sim;
@@ -9,34 +9,34 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                 
-                            
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                                
-                                           
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                                
-                                                                      
-                                                                                                                                                
-                                                                                                                                                          
-                                                                                                                                                   
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                                    
-                                                                              
-               
-                                                                                                        
-                  
+    /// <summary>
+    /// A wreck comes to rest only where something really holds it up; anything else keeps falling under gravity.
+    /// <list type="bullet">
+    /// <item>SUPPORT (<see cref="Under"/>): under a point, the highest of: the walk layer (terrain, bridge decks, the Unit editor floor and its
+    /// platforms' decks, seen from <see cref="AboveM"/> over the point), the level's ground (ZGame.GroundY), a destroyed bridge's standing deck
+    /// (OzCraneDeck: the crane repairs from it), and what stands still right under it (a rock, a wall, a building, a resting body; never a body
+    /// that still moves, never wreck debris, never water). One ray per point. Resting = its lowest drawn point within <see cref="TolM"/> of that.</item>
+    /// <item>HULLS (every vehicle wreck, <see cref="Hulls"/>; OzRammedWreckRest's rule, until now only for rammed or shoved wrecks): the dead
+    /// vehicle's hull is measured by <see cref="HullMeasure"/>: its points (<see cref="HullPoints"/>: about <see cref="HullPointBudget"/> real
+    /// mesh points over all its solid parts plus each part's 26 outermost points) against the support under EACH of them (a support grid under its
+    /// footprint, the points closest to their support, the step cells and what stands under it looked at exactly), so a slope, a deck edge or a
+    /// rock under one side is seen. In the
+    /// air it falls at 1 g; standing on an edge or a corner it tips over flat (over a drop it slides off the edge and falls on, still turning);
+    /// then it lies; it is measured again about twice a second (its support can go; a side it no longer stands on makes it tip). A hull that lies
+    /// stable on the ground at its death is left exactly as before. Water, lava, a body PhysX still flies, a ram turn-over or a crush ride that
+    /// still places it, the end-of-life sink: their own rules.</item>
+    /// <item>FLIPPED HULLS (the DV17 flip, and in the Unit editor every vehicle that falls with its platform): WreckContact froze the body when
+    /// it slept or after 6 s wherever it was; now it hands the hull to the same rest (<see cref="FlipFrozen"/>, with the speed it was falling at).</item>
+    /// <item>PIECES (<see cref="Pieces"/>): WreckPieces froze a piece (kinematic, colliders off) when it slept, after 8 s or 1.5 s before its end,
+    /// wherever it was. Now it stops only when supported (<see cref="PieceMayFreeze"/>); unsupported it is woken and simulated on, and after
+    /// <see cref="PieceGraceS"/> more it is brought down (<see cref="OzWreckDrop"/>: straight down at 1 g from the speed it had, turned onto its
+    /// nearest face on the way when the fall is longer than <see cref="FlattenFromM"/>, a clank on a hard landing, the water rule at a water
+    /// surface). A stopped piece is measured again every <see cref="WatchEveryS"/> (<see cref="PieceWatch"/>): its support gone, it falls. These
+    /// pieces are this rule's alone (<see cref="Owns"/>: DebrisAudit's guard no longer wakes them, so two falls never act at once); the sink at its
+    /// end, from its life or from the live cap, waits for its landing.</item>
+    /// </list>
+    /// Switches: <see cref="On"/> (off = exactly as before), <see cref="Hulls"/>, <see cref="Pieces"/>.
+    /// </summary>
     public static class OzWreckGround
     {
         public static bool On = true, Hulls = true, Pieces = true;
@@ -48,20 +48,20 @@ namespace OpenZ
         /// share is under 8: the 8 corners of its own mesh box), plus each sampled part's 26 outermost points (exact for a hull lying on a face, an
         /// edge or a corner).</summary>
         public static int HullPointBudget = 2000;
-                                                                                                                                                    
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                                
-                                                                    
+        /// <summary>The support grid under a hull's footprint (<see cref="HullMeasure"/>): about CellsAim cells (never smaller than CellMinM, never
+        /// more than CellsMax); a support step between two cells beside each other is more than SlopeK x the cell + 5 cm (about 24 deg); exact
+        /// looks: the RefineN points closest to their estimated support, at most StepRefineMax in the step cells, at most ObstacleMax over what
+        /// stands under it (looked for from ObstacleBelowM under its lowest point; small = at most ObstacleSmallM each way; a big one within
+        /// ObstacleBandM of its edges; one look per ObstacleCellM part); a point within ContactM of its support stands on it (the tip-over). A
+        /// hull that only dropped straight down since its last measure uses it again, less the drop, while it is more than ReuseAboveM over its
+        /// support and the measure is at most ReuseS old.</summary>
         public static int CellsAim = 36, CellsMax = 64, RefineN = 10, StepRefineMax = 96, ObstacleMax = 64;
         public static float CellMinM = 0.3f, ContactM = 0.06f, SlopeK = 0.45f, ObstacleBelowM = 1f, ObstacleSmallM = 1.5f, ObstacleBandM = 0.5f, ObstacleCellM = 0.35f, ReuseAboveM = 1.2f, ReuseS = 0.2f;
         /// <summary>Over a drop (the support under its middle lower than the edge it turns on by more than EdgeDropM + EdgeDropK x the distance):
         /// it slides off the edge, gaining EdgeSlideAcc m/s per second (at most EdgeSlideMax m/s).</summary>
         public static float EdgeDropM = 0.3f, EdgeDropK = 0.5f, EdgeSlideAcc = 4f, EdgeSlideMax = 5f;
 
-                                              
+        /// <summary>Proof counters.</summary>
         public static int HullsWatched, HullFalls, FlipHandovers, PiecesHeldUp, PieceDrops, PieceWatchDrops, PieceWaterHandovers, Landings, Thumps, Flattened,
             Retips, EdgeSlides, EdgeFalls, SpinsStopped, RetiresDeferred, AuditSkips, Measures, Reused;
         public static float MaxHullFallM, MaxPieceDropM, MaxDropSpeed;
@@ -84,7 +84,7 @@ namespace OpenZ
         // ------------------------------------------------------------------ the cost meter (the checks: its worst frame, its mean, its rays)
         static long mTicks, mWorst, mTotal, mRaysTotal; static int mFrame = -1, mRays, mRaysWorst, mDepth, mFrom;
         static readonly List<long> mFrames = new List<long>(16384);
-                                                                                                                        
+        /// <summary>Checks: keep every frame's time of this rule (for <see cref="MeterP99Ms"/>; off in play).</summary>
         public static bool MeterRecord;
         static void Roll()
         {
@@ -180,12 +180,12 @@ namespace OpenZ
 
         static bool Readable(Renderer r, Mesh m) => m && m.isReadable && m.vertexCount > 0 && !(r is SkinnedMeshRenderer);
 
-                                                                                                                                                       
-                                                                                                                                                     
-                                                                                                                                                     
-                                                                                                                                                    
-                                                                                                                                                      
-                                                                                                
+        /// <summary>OzRammedWreckRest.Points: the hull's points in the root's frame (inv = world to root) from its solid parts (solid = its own test).
+        /// EVERY solid part (the old list stopped after 2400 points = the first two or three parts), within a budget: a readable part gets its share
+        /// of <see cref="HullPointBudget"/> by its vertex count as an even pick of its real points, plus its 26 outermost points; a part whose share
+        /// is under 8 (a track link): the 8 corners of its own mesh box (it turns with the part); an unreadable mesh the same; a skinned part or no
+        /// mesh: the corners of its drawn box, as before. A Bizon about 2,800 points, a Mammoth about 2,700 (the kit's first round: 25,500 / 21,300).
+        /// A mesh's picks are kept (made again when its box changes: a crushed copy).</summary>
         public static void HullPoints(List<Renderer> rs, System.Predicate<Renderer> solid, Matrix4x4 inv, List<Vector3> pts)
         {
             long t0 = T0();
@@ -285,8 +285,8 @@ namespace OpenZ
 
         static Vector3 Corner(int c) => new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1);
 
-                                                                                                               
-                                                                       
+        // ------------------------------------------------------------------ the hull's measure (one per hull)
+        // shared scratch (the main thread measures one hull at a time)
         const int GridCap = 128, Levels = 5, Sub = 3, HitCap = 8, ObCap = 1024, LookCap = 512, PickCap = GridCap * Sub * Sub * Levels;
         static Vector3[] wp = new Vector3[4096]; static float[] est = new float[4096]; static int[] wpCell = new int[4096], seenAt = new int[4096]; static int seenStamp;
         static readonly float[] cLow = new float[GridCap], cTop = new float[GridCap], cSup = new float[GridCap], cGx = new float[GridCap], cGz = new float[GridCap], cLo = new float[GridCap], cHi = new float[GridCap];
@@ -298,24 +298,24 @@ namespace OpenZ
         static readonly Collider[] obs = new Collider[32];
         static readonly float[] obY = new float[ObCap]; static readonly int[] obI = new int[ObCap];
 
-                     
-                                                                                                                                                 
-                                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                        
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                                    
-                                                                                                           
-                      
+        /// <summary>
+        /// One hull's measure against the support under it (OzRammedWreckRest keeps one per hull). Its points (world) are put on a grid over its
+        /// footprint (about <see cref="CellsAim"/> cells). Under each cell's middle ONE ray from over the cell's highest point keeps every support
+        /// there (the walk layer, what stands still, the ground, a standing bridge deck); each point of the cell takes the one that holds IT (the
+        /// same rule as <see cref="Under"/>: the walk layer seen from AboveM over the point, what stands still only right under it). A cell whose
+        /// points stand over different supports (a rock or a deck top inside it), or whose support is a step away from the cell beside it (more
+        /// than a slope: a deck edge, a rock, a wall top), is a step cell; elsewhere the support under every point is estimated from its cell and
+        /// the slope to the cells beside it. Exact looks (one ray each): the <see cref="RefineN"/> points closest to their estimated support; in
+        /// every step cell, for each third of it each way and each support level around it, the point closest above that level (at most
+        /// <see cref="StepRefineMax"/>, the closest first); and what stands under its footprint (<see cref="Obstacles"/>: a rock, a block, a
+        /// wall, a platform; a small one all over, a big one near its edges, at most <see cref="ObstacleMax"/>). Gap = the smallest clearance
+        /// found (the first round: the 24 lowest points by height only). Contacts = the points within <see cref="ContactM"/> of their support (the
+        /// tip-over's edge); its middle = the mean of its points. The same pose on the next frame uses the measure again (the tip and the rest
+        /// share it); a hull that only dropped straight down since uses it too, less the drop, while it is more than <see cref="ReuseAboveM"/>
+        /// over its support and the measure is under <see cref="ReuseS"/> old (a fall: the support under every point is the same). Rays per
+        /// measure, measured offline on the Bizon and Mammoth (README): about 45-55 on flat ground, a slope or rolling ground, 75-150 at a rock, up
+        /// to about 190 at a deck edge (the first round's tip alone: 2,000-13,000 for a Bizon on an edge).
+        /// </summary>
         public sealed class HullMeasure
         {
             Vector3 atPos; Quaternion atRot; int atFrame = int.MinValue, atCount = -1; float atGap = float.NaN, atTime;
@@ -579,10 +579,10 @@ namespace OpenZ
                 return 0f;
             }
 
-                                                                                                                                                    
-                                                                                                                                                       
-                                                                                                                                                        
-                                                                                                                                                                    
+            /// <summary>What stands under its footprint (one box query, from <see cref="ObstacleBelowM"/> under its lowest point up to its top; the
+            /// walk layer and what stands still): a small one (at most <see cref="ObstacleSmallM"/> each way: a rock, a crate, a post) all over, a big
+            /// one (a block, a wall, a platform, a deck) only within <see cref="ObstacleBandM"/> of its edges (its middle is the grid's); the lowest of
+            /// its points over each <see cref="ObstacleCellM"/> part of it looked at exactly, the lowest first, at most <see cref="ObstacleMax"/> in all.</summary>
             static void Obstacles(Transform root, int n, float x0, float x1, float z0, float z1, float yLo, float yHi)
             {
                 if (ObstacleMax <= 0) return;
@@ -749,10 +749,10 @@ namespace OpenZ
             return gap <= TolM;
         }
 
-                                                                                                  
-                                                                                                                                                       
-                                                                                                                                                     
-                                                                                                                      
+        // ------------------------------------------------------------------ pieces (WreckPieces)
+        /// <summary>WreckPieces.Update, at the moment it would stop (asleep, its 8 s, or 1.5 s before its end): true = it may stop here. Supported (or
+        /// over water, lava, already held): yes. Unsupported: it is woken and simulated on; still unsupported after <see cref="PieceGraceS"/>, it is
+        /// brought down (<see cref="OzWreckDrop"/>) from the speed it has and may stop (the drop moves it).</summary>
         public static bool PieceMayFreeze(WreckPieces p, Rigidbody rb, ref float unsupAt)
         {
             if (!On || !Pieces || !p || !rb || rb.isKinematic) return true;
@@ -770,9 +770,9 @@ namespace OpenZ
             finally { T1(t0); }
         }
 
-                                                                                                                                                 
-                                                                                                                                                    
-                                                                                                                                                
+        /// <summary>WreckPieces.Update, a stopped piece, every <see cref="WatchEveryS"/>: its support gone (a deck, a body it lay on), it falls.
+        /// A piece the rock rule holds (it touches a rock) is left to that rule: it wakes it when its rock goes; a piece PhysX simulates again (the
+        /// rock rule woke it) and that still moves is PhysX's; one woken and asleep in the air is brought down from the speed it has.</summary>
         public static void PieceWatch(WreckPieces p, ref float at)
         {
             if (!On || !Pieces || !p || p.Fading) return;

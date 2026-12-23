@@ -5,23 +5,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                         
-                                                                                 
-                            
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                  
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                        
-                                   
-               
-                                                                                                          
-                  
+
+    /// <summary>
+    /// The rules send a repairing crane from the bridge's end to its MIDDLE and back (Zod's GetCraneCenter, brobot / bbridge.cpp). A destroyed
+    /// 3D bridge has no walk deck (ZGame.MakeWalkable builds one only for the intact and the damaged model), so the drawn crane took the river
+    /// bed's height: it sank into the standing stump, and in the middle the deck is gone (level 18's long bridges: 10 m of fallen deck).
+    /// VIEW ONLY (no rule, no timing, the crane's place in the rules unchanged):
+    /// <list type="bullet">
+    /// <item>height: over a destroyed bridge's STANDING deck (measured once per bridge on the destroyed model: up faces at the intact deck's
+    /// height, bin by bin from each end) the crane's five ground samples read the intact bridge's own walk surface (its deck and end ramps,
+    /// the WalkDeck of the intact model), so it drives up the ramp and stands on the deck;</item>
+    /// <item>place: the drawn crane stops on the deck with its front <see cref="EdgeClear"/> m before the broken edge (the end it came from)
+    /// and works from there (its arm reaches over the gap), kept whole on the deck across; while the rules' crane drives on to the middle and
+    /// back it waits there (no wheel turn), then follows it out. A sudden end of the hold (the bridge repaired meanwhile) eases back at
+    /// 3 m/s, never a jump.</item>
+    /// </list>
+    /// Only cranes (no other unit stands on a destroyed bridge: robots wade through the river as before).
+    /// </summary>
     public static class OzCraneDeck
     {
         public static bool On = true;

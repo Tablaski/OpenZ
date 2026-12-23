@@ -51,7 +51,7 @@ namespace OpenZ
 
         /// <summary>The statics held now, in the order they were first held.</summary>
         public static IReadOnlyList<string> Names => names;
-                                                                                                                                                    
+        /// <summary>The last RestoreAll: "name = value" per static, in the order restored (the Play proof compares it with its snapshot).</summary>
         public static IReadOnlyList<string> LastRestored => restoreLog;
 
         static string Show<T>(T v) => v == null ? "null" : v is float f ? f.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)

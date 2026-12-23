@@ -1,12 +1,12 @@
-                                                                                                                                         
-                                                                              
-                                                                                                                                   
-                                                                                                                              
-                                                                     
-                                                                                                                               
-                                                                                                                   
-                     
-                                                                                                                         
+// OpenZ (GPL-3.0)
+// the same file is also built and run on its own by the kit's off-line test).
+// A start job is a routine written for the frames: its plain yields (yield return null at its own level) are its slices, "the next
+// piece of work in the next frame". Run goes on through those at once. It steps into a routine the job waits on (yield return
+// SomeRoutine()), and it stops, keeping the rest for the frames, at:
+//  - a plain yield inside such a routine (a warm render: its objects must be drawn once in a frame, then moved, then removed),
+//  - any other yield (a wait for time, for the end of a frame, for a load; isWait tells which routines are waits),
+//  - the time limit.
+// Rest() is that rest as a routine for the frames: the yield it stopped at first, then on from there, exactly as before.
 using System;
 using System.Collections;
 using System.Collections.Generic;

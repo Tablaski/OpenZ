@@ -4,20 +4,20 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                             
-                                                         
-                                                                                                                                            
-                                                                
-                                                                                                                 
-                  
+
+    /// <summary>
+    /// unit face in the HUD's own style, for the shuttle's who-is-aboard (the card's type chip, its PILOT slot, the name chip over the ship).
+    ///  * a robot type: the production badge's own round face (OzBadgeArt face_&lt;type&gt;_&lt;team&gt;: the BS-01 portrait cut round, team
+    ///    colours, crisp size tiers), no square, no box;
+    ///  * a hero member (or the pair): his own portrait (View/OzHeroSquadView.MemberPortrait) cut round by the same disc (a Mask on a badge
+    ///    face's shape), so both read as the same kind of face.
+    /// Set only on a change (the caller keeps who it shows); the size tier follows the screen (OzPx.K) when set.
+    /// </summary>
     public sealed class OzRoundFace
     {
         public readonly RectTransform Rt;
         readonly Image disc; readonly Mask mask; readonly RawImage photo; readonly float size;
-                                                                                              
+        /// <summary>Proof: what the face shows ("grunt", "hero:brad", "" when off).</summary>
         public string Shows { get; private set; } = "";
 
         public OzRoundFace(Transform parent, string name, float size)
@@ -59,9 +59,9 @@ namespace OpenZ
             Rt.gameObject.SetActiveFast(true);
         }
 
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                 
+        /// <summary>1.5 (Discord 10 Nov, the vehicle card's DRIVER slot, UI/OpenZHud.DriverSlot.cs): a robot type's round face; a type the
+        /// production badge has no face for (the Electrobot: no factory builds it, so only the class glyph) shows its own card portrait
+        /// (UnitArt.Portrait) cut round by a grunt face's disc, as <see cref="Hero"/> does, instead of the bare glyph.</summary>
         public void RobotOrPortrait(string type, Team team)
         {
             if (!OzBadgeArt.FaceFor(type, team).StartsWith("face_glyph_")) { Robot(type, team); return; }

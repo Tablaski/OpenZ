@@ -1,9 +1,9 @@
-                                                                                                                             
-                                                                                                                                          
-                                                                                                                             
-                                                                                                                                       
-                                                                                                                          
-                                                                           
+// OpenZ (GPL-3.0) - Level 16 rain beyond the plateau (testing the free camera):
+// a splash or a drip beyond the plateau (the map and its 24 m rim) took the game's ground there, and the level has no collider out there:
+// it landed at height 0, under the land beyond the rim or floating over a dip or a pool. Now it lands on what is drawn there
+// (OzL16Outskirts.FarGround: the land, the water of its pools, in a low shot the flyover's far water). On the plateau nothing changes.
+// Also the Play check's counts of the rain itself: the streak layers against the view, the splashes against their ground.
+// Play check: return OpenZ.OzJungleWeather.I.FarSplashCheck(out _, out _);
 using UnityEngine;
 
 namespace OpenZ

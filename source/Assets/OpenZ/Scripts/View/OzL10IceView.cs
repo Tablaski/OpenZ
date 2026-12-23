@@ -4,25 +4,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                        
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                 
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                           
-                                          
-                                                                                                                                             
-                                                           
-                                                                                                                                                  
-                                                           
-                                                                                                                                               
-                                         
-                                                                                                                                                   
-                                                                                                                                                     
-                  
+    /// <summary>
+    /// Version 1.6, level 10 "The Wall", kit l10_ice (Unity step U6): what the player sees and hears of the ice crossing rule DV213
+    /// (Sim/ZWorld.Ice.cs). View only: it reads the slabs' state from the rules every frame and never writes into them.
+    ///   cracks     the effects kit's crack stamps (T_IceCrack_Set{A,B,C}_Stage3, set and quarter turns from the slab number, the same on every
+    ///              machine) drawn by the ice shader in slab space, growing from the load (growth 0.3 / 0.6 / 1 for stages 1 / 2 / 3 in 0.4 s),
+    ///              water in the cracks at stage 3; creak, crack, the groan loop while critical.
+    ///   break      the slab's tiles turn to open water in the ice shader (a broken edge), the modelled slab set (L10_IceSlab_Set*.fbx, 6 x 6 m,
+    ///              0.6 m thick) appears and its pieces tilt into the hole (toward a sinking hull) or away, drop, bob, drift and spin (scripted
+    ///              curves from the slab number, no physics); splash column and drops sized by the vehicle; bang, splash, hiss and gurgle,
+    ///              bubbles, slab clinks.
+    ///   sink       a vehicle with IceSunk (CombatView.Death hands it here): no explosion, no wreck; it drops, tips nose down 25 degrees and
+    ///              slides under in 2.2 s; bubbles to 6 s.
+    ///   refreeze   60 s grey slush skin, 100 s thin clear ice with the pieces frozen at their angles, 110-120 s the pieces sink away, then whole
+    ///              again (the rules' 120 s); faint pings.
+    ///   lamps      a marker pole with a lamp at each end of a crossing: green, amber (cracked), red blinking (critical or broken); a click on
+    ///              every colour change.
+    /// Shader globals (OzL10Ice.hlsl): _OzL10IceTiles (90 x 110: R hole, G thin new ice, B crack growth, A water in the cracks), _OzL10IceSlabIdx,
+    /// _OzL10IceSlabT (slab centre, size, set and turns), _OzL10IceStampA/B/C, _OzL10IceSlabsOn. Switch On (off = the U3 look, no ice events drawn).
+    /// </summary>
     [DefaultExecutionOrder(900)]
     public sealed partial class OzL10IceView : MonoBehaviour
     {
@@ -42,7 +42,7 @@ namespace OpenZ
             public Vector2 hc; public readonly Vector2[] poly = new Vector2[PolyN]; public bool polyOk;   // round 3: the hole (crack-star polygon)
         }
 
-                                                                                                                                              
+
         // its pieces are floes cut from that polygon, drawn by the game's ice shading (OzL10IceFloe.shader: see-through, sky sheen, blue-green
         // thickness rim, faded under the water line), tilted at most 35 degrees; small floes in the seams; a bigger splash. Switch Round3
         // (false = the round 2 slab set and square hole).
@@ -113,10 +113,10 @@ namespace OpenZ
             table.SetPixels(tp); table.Apply(false, false);
             Shader.SetGlobalTexture("_OzL10IceTiles", tiles); Shader.SetGlobalTexture("_OzL10IceSlabIdx", idx); Shader.SetGlobalTexture("_OzL10IceSlabT", table);
             stampHold = StampHold;
-            int stamps = BindStamps();                                                                                         
+            int stamps = BindStamps();   // FORD lane 2 Dec: the stamps are HELD by this view (see BindStamps: the white plate)
             Shader.SetGlobalVector("_OzFordGrid",new Vector4(W,H,0,0));
             Shader.SetGlobalFloat("_OzL10IceSlabsOn", 1f);
-            fxNoPlate = fx && FxNoPlate;                                                                                              
+            fxNoPlate = fx && FxNoPlate;
             Shader.SetGlobalVector("_OzL10FordFx", fx ? new Vector4(1f, FordBedShare, fxNoPlate ? 1f : 0f, 0f) : Vector4.zero);   // kit l10_ford_fx: the one switch, read by OzL10Ice.hlsl
             LookFields();
             if(game.level=="L09") OzL10IceSticks.TryAttach();
@@ -125,15 +125,15 @@ namespace OpenZ
             Debug.Log($"[OpenZ] L10 ice view: {slabs.Count} slabs, {lamps.Count} marker lamps, {stamps} crack stamps{(stampHold ? " (held)" : "")}, ice at y {iceY:F2}");
         }
 
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                           
+
+        // THE PLATE: the three crack stamps were loaded into a local and bound as shader globals only. A shader global is no
+        // reference for the engine's unused-asset sweep, and in a game started from the menu (DEPLOY) the sweep of the scene load runs AFTER
+        // this view has started (Player.log: "L10 ice view ... 3 crack stamps", then "Unloading 2320 unused Assets"): the stamps were
+        // unloaded, the crack star (OzL10Ice.hlsl) read an unbound texture (flat grey) and painted every cracked slab over its whole tile
+        // rectangle in the crack colour: black before 28 Nov, white since. A level loaded by the look hook sweeps first, so no look ever
+        // showed it. Now the view HOLDS the stamps (a static field is a reference), looks once a second whether all three still live (a
+        // lost one is loaded and bound again) and tells the shader (_OzL10IceStampsOk: without it the shader draws no crack star at all,
+        // never a fill). Switch StampHold (read at the level start; false = as before: nothing held, the shader not told).
         public static bool StampHold = true;
         public static int StampRebinds;
         static readonly Texture2D[] stampTex = new Texture2D[3];
@@ -225,7 +225,7 @@ namespace OpenZ
             var root = new GameObject("L10IceMarkers").transform; root.SetParent(transform, false);
             var groups = new Dictionary<int, List<int>>();
             for (int i = 0; i < n; i++) { int g = Find(i); if (!groups.TryGetValue(g, out var l)) groups[g] = l = new List<int>(); l.Add(i); }
-            if (StickFewOn) { StickMakeFew(root, groups); return; }                                                                                                                              
+            if (StickFewOn) { StickMakeFew(root, groups); return; }
             foreach (var l in groups.Values)
             {
                 var tilesOf = new List<int>(); foreach (int i in l) tilesOf.AddRange(slabs[i].s.Tiles);
@@ -266,7 +266,7 @@ namespace OpenZ
         void Update()
         {
             if (w == null || game == null || game.World != w) { Destroy(gameObject); return; }
-            StampStep();                                                   
+            StampStep();   // FORD lane 2 Dec: the crack stamps still live?
             if (fx) { UpdateFx(); return; }   // kit l10_ford_fx (OzL10IceView.FordFx.cs); below: the frame as before the kit
             float dt = Time.deltaTime; bool anyCritical = false; Vector3 critAt = Vector3.zero;
             foreach (var v in slabs)
@@ -372,7 +372,7 @@ namespace OpenZ
         void MakePoly(SlabView v)
         {
             ph = (uint)(v.s.Id * 2654435761u) ^ (uint)((v.s.Breaks + 1) * 40503u) ^ 0x9E3779B9u; if (ph == 0) ph = 1;
-            bool big = fx && FxHoleFill > 0f;                                                                                                 
+            bool big = fx && FxHoleFill > 0f;   // 30 Nov: the hole takes the slab (the hull must go down INTO it), see OzL10IceView.FordFx.cs
             float hx = v.sizeX * 0.5f, hz = v.sizeZ * 0.5f, keep = big ? 0.9f : 1.2f;
             var c = new Vector2(v.sinkAt.x, v.sinkAt.z);
             c.x = hx > keep ? Mathf.Clamp(c.x, v.centre.x - hx + keep, v.centre.x + hx - keep) : v.centre.x;
@@ -389,7 +389,7 @@ namespace OpenZ
                 if (!big) lim = Mathf.Min(lim, 1f / Mathf.Sqrt(d.x * d.x / (ex * ex) + d.y * d.y / (ez * ez)));
                 float r = big ? lim * Mathf.Lerp(FxHoleFill - 0.16f, FxHoleFill, PRnd()) : lim * (0.6f + 0.32f * PRnd());
                 if (big && fxNoPlate)
-                {                                                                                                                            
+                {
                     // young ice that closes it read as a tile-edged plate). Now: the slab's ellipse 12 % oversized, cut by the box, each point
                     // 78-100 % of that: the corners are cut round, no two points share a tile line, and a hull still goes down into it.
                     float exo = Mathf.Max(0.6f, hx * 1.12f), ezo = Mathf.Max(0.6f, hz * 1.12f);
@@ -425,7 +425,7 @@ namespace OpenZ
             v.pieces = go; v.parts.Clear();
             var c = v.hc; var split = new Vector2[PolyN];
             for (int j = 0; j < PolyN; j++) split[j] = Vector2.Lerp(c, v.poly[j], 0.38f + 0.17f * PRnd());
-            float top = iceY + (fx ? FxFloeRise : 0.06f);                                                                                                                                           
+            float top = iceY + (fx ? FxFloeRise : 0.06f);   // 30 Nov: the floes ride above the water sheet (at +0.06 less their drop they lay IN it: seen through the water = one slate-blue plate)
             var pts = new List<Vector2>();
             // outer floes: the polygon edge outside, the jagged split line inside
             for (int j = 0; j < PolyN; j++)
@@ -462,7 +462,7 @@ namespace OpenZ
         void AddFloe(SlabView v, List<Vector2> poly, float top, float thick, bool innerPiece, bool small = false)
         {
             var cen = Vector2.zero; foreach (var q in poly) cen += q; cen /= poly.Count;
-            float shrink = small ? 1f : fx ? FxFloeShrink : 0.8f;                                                                                 
+            float shrink = small ? 1f : fx ? FxFloeShrink : 0.8f;   // touch-up: wider gaps of dark water between the floes (30 Nov: FxFloeShrink)
             var loc = new Vector2[poly.Count]; for (int i = 0; i < poly.Count; i++) loc[i] = (poly[i] - cen) * shrink;
             var mesh = Prism(loc, thick);
             var t = new GameObject(small ? "Chip" : innerPiece ? "FloeInner" : "Floe").transform;
@@ -475,7 +475,7 @@ namespace OpenZ
             float deg = small ? 3f + 8f * PRnd() : innerPiece ? (v.hull ? 27f + 8f * PRnd() : 16f + 10f * PRnd()) : 5f + 11f * PRnd();
             deg = Mathf.Min(deg, MaxTiltDeg);
             float drop = small ? 0.04f + 0.05f * PRnd() : innerPiece ? (v.hull ? 0.35f + 0.2f * PRnd() : 0.12f + 0.08f * PRnd()) : 0.03f + 0.06f * PRnd();
-            if (fx) drop *= innerPiece ? 0.3f : 0.4f;                                            
+            if (fx) drop *= innerPiece ? 0.3f : 0.4f;   // 30 Nov: they tip, they do not go under
             var drift = small ? new Vector3(PRnd() - 0.5f, 0f, PRnd() - 0.5f) * 0.4f : away3 * (innerPiece ? 0.25f + 0.2f * PRnd() : 0.02f + 0.04f * PRnd());
             v.parts.Add((t, t.localPosition, t.localRotation, -axis, deg, drop, (small ? 0.05f : 0.035f) * (0.7f + 0.6f * PRnd()), 1.6f + 0.8f * PRnd(), drift, (PRnd() - 0.5f) * (small ? 40f : 12f), PRnd() * 6.28f));
         }

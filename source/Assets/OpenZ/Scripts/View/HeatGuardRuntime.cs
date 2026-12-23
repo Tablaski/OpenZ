@@ -3,29 +3,42 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                          
-                                                                                                                    
-                                                                                                                     
-                                                                   
-                  
+
+    /// <summary>
+    /// Reads the NVIDIA GPU temperature in the background. The optional in-game FPS cap is off by default.
+    /// </summary>
     public class HeatGuardRuntime : MonoBehaviour
     {
-                                                                                                                                      
+        /// <summary></summary>
         public static bool TakeMode;
+        public const string LimitPref = "oz_vk_thermal_fps_limit";
+        public const string LimitLabel = "THERMAL FPS LIMIT";
+        public const string LimitTip = "THERMAL FPS LIMIT|Off by default. When enabled, OpenZ caps the game at 30 FPS when the NVIDIA GPU reaches 90 °C and restores your selected limit below 85 °C. The GPU manages its own temperature separately.|";
+        static bool? limitEnabled;
+
+        public static bool LimitEnabled
+        {
+            get => limitEnabled ??= PlayerPrefs.GetInt(LimitPref, 0) != 0;
+            set
+            {
+                limitEnabled = value;
+                PlayerPrefs.SetInt(LimitPref, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
         static volatile int temp = -1;
         /// <summary>task_performance_pass: the last nvidia-smi reading (C), -1 in the editor / without NVIDIA tools (read by OzPerfProbe).</summary>
         public static int GpuTempC => temp;
         /// <summary>The lower frame cap the guard holds right now (0 = none): the FRAME RATE LIMIT row does not lift it.</summary>
         public static int HeldFps;
         static Thread worker;
-        static volatile bool stopping;                                                                                                       
-                                                                                                                                                                  
+        static volatile bool stopping;   // 1.5 kit player_reports_1111 P1: set at the quit's start (View/OzQuit.cs) and in OnApplicationQuit
+        /// <summary>The quit has started: the reading thread ends at its next wake and starts no new reading (no nvidia-smi while the game shuts down).</summary>
         public static void StopPolling() { stopping = true; }
         int level, lastLogged = -100;   // 0 normal, 1 warm, 2 hot
         float baseScale = 1f;
-                                                                                                                                      
-                                                                                                                                          
+        /// <summary>v1.3 (item 25 g): where the temperature comes from: "driver" (read inside the game from the graphics driver's own
+        /// library, no program started), "nvidia-smi" (the old way, a small program started every 2 s), or "" (none yet / off).</summary>
         public static volatile string Source = "";
         static bool windows;
 
@@ -79,21 +92,19 @@ namespace OpenZ
             if (TakeMode)
             {   // log every 5 C step; only a real emergency (88 C) costs frames
                 if (t / 5 != lastLogged / 5) { lastLogged = t; Debug.Log($"[OpenZ] heat guard (take, log only): GPU {t} C"); }
-                int w2 = t >= 88 ? 1 : t < 84 ? 0 : level;
+                int w2 = !LimitEnabled || t < 84 ? 0 : t >= 88 ? 1 : level;
                 if (w2 == level) return;
                 level = w2; HeldFps = level == 1 ? 45 : 0; OzFpsCap.ApplyLimit(HeldFps);   // task_endings_record_final: a -cap72 take keeps 72; 1.3 item 5: vsync off while the guard holds, back on with UNLIMITED (VSYNC)
                 Debug.Log($"[OpenZ] heat guard (take): GPU {t} C -> {(level == 1 ? "45 fps" : "60 fps")}");
                 return;
             }
-                                                                                                                                
-            // 60 fps cap, the heat is only logged; one emergency cap at 90 C (30 fps, back to 60 below 85 C)
-            int want = t >= 90 ? 2 : t < 85 ? 0 : level;
-            if (OzCapsHonest.HeatOff) want = 0;                                                  // 1.6 kit perf16_options: OPTIONS > GRAPHICS > HEAT GUARD 30 FPS OFF: no heat hold (View/OzCapsHonest.cs)
-            if (want == level) return;
-            level = want;
-            HeldFps = level == 2 ? 30 : 0;
+            // Keep tracking the temperature band while bypassed so the original guard resumes correctly.
+            level = t >= 90 ? 2 : t < 85 ? 0 : level;
+            int held = level == 2 && LimitEnabled ? 30 : 0;
+            if (HeldFps == held) return;
+            HeldFps = held;
             OzFpsCap.ApplyLimit(HeldFps);                                                      // 1.3 item 5: the same 30 on UNLIMITED (VSYNC) (vsync off while it holds), the player's own limit (or vsync) back below 85 C
-            Debug.Log($"[OpenZ] heat guard: GPU {t} C -> {(level == 2 ? "EMERGENCY 30 fps" : GameBoot.CapFps > 0 ? GameBoot.CapFps + " fps" : OzFpsCap.Vsync ? "UNLIMITED (VSYNC) again" : "no limit")} (render scale stays {baseScale})");
+            Debug.Log($"[OpenZ] heat guard: GPU {t} C -> {(HeldFps > 0 ? "EMERGENCY 30 fps" : GameBoot.CapFps > 0 ? GameBoot.CapFps + " fps" : OzFpsCap.Vsync ? "UNLIMITED (VSYNC) again" : "no limit")} (render scale stays {baseScale})");
         }
 
         void OnApplicationQuit()
@@ -105,15 +116,15 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                          
-                                                                                                                           
-                                                                             
-                  
+
+    /// <summary>
+    /// and the L02 head start PRESELECTED in the menu (the player still chooses there), test / bot-match / gate flags off,
+    /// exactly 60 fps (GameBoot, VSync off), heat guard log-only until 88 C.
+    /// </summary>
     public static class TakeFlag
     {
         public static bool On { get; private set; }
-                                                                                                                                 
+        // menu_exe_v1: no musicBefore: the music switch is a session override now (AudioDirector.SessionMusicOff), never written
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot()

@@ -6,62 +6,62 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                
-                                                                                                                                         
-                            
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                          
-                                                                                                                                        
-                                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                  
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                       
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                   
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                       
-                                                                                                                                           
-                                                                                                                                            
-                                                                        
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                                      
-                                                                                                                                         
-                                                                                                     
-               
-                  
+    /// <summary>
+    /// The playable shuttle's landing mark on the ground while it is up (rule DV118, view only): a soft, faint dark patch lying on the drawn
+    /// surface straight under the ship, the hint of where it can come down (not its sun shadow: in the air the ship casts none,
+    /// View/OzShuttleRealShadow.cs). The selection ring is drawn only while the ship stands on the ground (View/OzShuttleShadowRing.cs).
+    /// <list type="bullet">
+    /// <item>
+    /// The mark no longer lies on a lattice of SAMPLED heights (the ground, the water tiles, a fort,
+    /// the deck: everything else drawn stood over it and hid it, the water redrew the bed over it, its one plane jumped at every edge).
+    /// It is projected straight down onto WHATEVER IS DRAWN (OpenZ/ShuttleMarkDecal): each pixel of its footprint reads the scene depth,
+    /// so it lies on the drawn ground, rims and cliffs, roofs, forts, the station's deck / tower / beam / rams, crowns and bridges as they
+    /// are drawn this frame; over drawn water it lies on the water's surface (View/OzWaterSurface.cs) and is drawn after the water. At a
+    /// roof or cliff edge each part slides on with the ship: no plane, no step, no pop; never inside a building, never on a wall (faded
+    /// over 40 .. 50 degrees). Its size and softness follow the drawn surface under its middle, eased (critically damped,
+    /// <see cref="RefOmega"/>): never a step. Nothing above the ship's lowest drawn point is darkened (its own hull); it fades out over
+    /// <see cref="TopFadeM"/> under that point, and at a touchdown the top stays <see cref="LandLiftM"/> over the surface (no cut at landing). Every rule of
+    /// strength, colour, centre and cross-fade below is K256g's, unchanged. Without the scene depth (a camera without the depth texture)
+    /// or without the shader it falls back to K256g's lattice (logged once); <see cref="UseDecal"/> = false does the same.</item>
+    /// <item>WHEN (K256g): crossed with the ship's own shadow on the ship's ground share (OzPlayableShuttle.Touches.cs: 0 in the air .. 1
+    /// standing, eased over 0.5 s): the mark is drawn x (1 - k) and the ship's own shadow x k (smoothstepped), so at a touchdown the mark
+    /// eases out while the real shadow eases in, and the other way round at a take-off; never two full shadows.</item>
+    /// <item><see cref="MarkDay"/>
+    /// middle while it cruises slowly or hovers, <see cref="MarkNear"/> near a landing (coming down, low over the ground, or while the right
+    /// button aims a move for it at a place it can land), x <see cref="MarkFastK"/> at full speed (it fades as the ship flies fast); x
+    /// <see cref="MarkNightK"/> at night; eased (<see cref="MarkEaseSec"/>), never a jump. It no longer breathes with the hover bob.</item>
+    /// <item>SHAPE: an ellipse 3.5 m along the ship and 3.3 m across it, turned with the ship's eased heading, a little larger the higher it
+    /// is (the bob left out); fully dark out to half its radius near the ground, to 0.3 at 12 m (it softens with height).</item>
+    /// <item>
+    /// had moved 0.25 m (a 5-7 px step at the 70 m camera every 2-3 frames at cruise) and its size breathed with the bob. Now the grid is a
+    /// fixed lattice in the world (<see cref="CellM"/> cells, its heights sampled once per cell and kept while the cell stays under the
+    /// mark), and the ellipse is placed every frame by its uv from a smoothed centre (the ship's ground point after its final pose, the
+    /// drawn velocity fed forward, <see cref="CentreTau"/>): it glides with the ship, no step, no breathing. The alpha a lattice point gets
+    /// from the plane rule below eases (<see cref="AlphaEaseSec"/>), so a refit never pops.</item>
+    /// <item>WHERE IT CANNOT LAND: red (0.24, 0.03, 0.025, a darkening red, never a glow; at most 0.55 and x(1 - 0.6 night); both tints
+    /// x(1 - 0.88 night)) only as aiming feedback: while the right button aims a move for this ship (selected, in the air) at a place it
+    /// cannot land (SHUTTLE ORDERS = LANDABLE SPOTS ONLY: a place where it can never land, OzShuttleOrderAim; ANYWHERE: the old test with the
+    /// units, OzPlayableShuttle.LandableAt), for <see cref="RedHoldSec"/> after such an order was taken out of a click
+    /// (ZObject.ShuttleNoLandOrders), and for <see cref="RedHoldSec"/> from a refused landing of the rules (it hovers: a unit on the spot,
+    /// STOP over water, or ANYWHERE); never while it patrols. Into red over 0.25 s, back over 0.4 s; it bounces x1.0 -> x1.15 -> x1.0 every
+    /// 0.7 s and pulses 0.25 .. 0.55 (CALM SCREEN: 0.4 of that).</item>
+    /// <item>NEVER ON A WALL: drawn on the lattice laid on the drawn surface (the rendered ground, the water surface over open water, a
+    /// fort's roof, the repair station's deck while it comes down onto it), lifted 3 cm, but only within 0.6 m of ONE plane: seeded by the
+    /// surface under the hull's middle when that is flat enough, else by the flat band most of the mark lies on, then fitted through the
+    /// flat points near it (a gentle hillside keeps the whole mark). A point more than 0.4 .. 0.6 m off that plane, or steeper than 35 .. 40
+    /// degrees, has alpha 0 (soft edges), and so has a point whose fine slope (0.15 m round it) is over 50 degrees (40 .. 50 soft: the
+    /// foot of a bank, a wall or a roof edge; run 27D). Over open water it is drawn after the water (queue 2995), else in the shader's own queue. The
+    /// lattice moves on by whole cells (only the new cells are sampled) and is sampled again every second (a crater, a fallen fort). The
+    /// shader OpenZ/SoftGroundBlob (kept in builds by Resources/OpenZ/FX/M_OzSoftGroundBlob).</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzShuttleShadow                                                  // + OzShuttleShadow.Jitter.cs (the proofs' jitter count, frame-rate aware)
     {
         /// <summary>The landed selection ring's outer radius (m, its glow's outer edge; the band is the light tank's in metres:
         /// View/OzShuttleShadowRing.cs): inside the ship's selection frame (the twin: ring / frame <= 0.87 at the pulse peak, the light tank 0.92).</summary>
         public static float RingM = 3.0f;
-                                                                                                                                        
-                                                                                                                                                            
+        /// <summary>Proof: ring draws left out while airborne (OzShuttleShadowRing), frames drawn, red frames, lattice layouts; visible
+        /// lattice points off the plane (by more than 0.6 m) or on a steep wall (a fine test, over 50 degrees) in the last layout of any shuttle.</summary>
         public static int RingSkips, Frames, RedFrames, Rebuilds, WallVerts, WallVertsMax;
         public static float AlongM = 3.5f, AcrossM = 3.3f, Reach = 1.25f;
         public static Color Dark = new Color(0.03f, 0.035f, 0.03f), Red = new Color(0.24f, 0.03f, 0.025f);
@@ -78,18 +78,18 @@ namespace OpenZ
         public static float BobRefM = 0.7f;
         /// <summary>K256g, the mark's strength at its middle by day: cruising slowly or hovering; near a landing (coming down, low, a landing
         /// spot aimed); the factor at full speed; the night factor; the ease (s for the whole near-to-far change).</summary>
-        public static float MarkDay = 0.315f, MarkNear = 0.34f, MarkFastK = 0.90f, MarkNightK = 1.0f, MarkEaseSec = 0.35f;                                                                                  
-                                                                                                                                                
-                                                              
+        public static float MarkDay = 0.315f, MarkNear = 0.34f, MarkFastK = 0.90f, MarkNightK = 1.0f, MarkEaseSec = 0.35f;   // the readable mark (OzShuttleShadow.Visible.cs): 18 / 20 / 22 % darker by day
+        /// <summary>K256g: from this low (full) to this high (none) (m of the pads over the ground); "fast" from this share of
+        /// its top speed (none) to this one (full).</summary>
         public static float NearFullM = 3f, NearNoneM = 9f, FastFrom = 0.35f, FastFull = 0.9f;
         /// <summary>K256g: the lattice's cell (m); the centre's smoothing (s); the plane alpha's ease (s); a full new sampling every (s).</summary>
         public static float CellM = 0.5f, CentreTau = 0.04f, AlphaEaseSec = 0.25f, RefreshSec = 1.0f;
-                                                                                                                                          
-                                                                             
+        /// <summary>Proof: hide every shuttle shadow this frame (a picture with and without it); count the fine wall test at every layout
+        /// (four more surface samples a drawn point: proofs only).</summary>
         public static bool ProofHide, ProofWalls;
-                                                                                                                                         
-                                                                                                                                         
-                                                 
+        /// <summary>Proof (K256g): while it flies, the frame-to-frame change of the mark's drawn velocity (m per frame at 60 fps: 0 = it
+        /// glides at an even speed) and the same of the ship's own ground point: the worst and the sum (rms = sqrt(sum2 / n)); the cells
+        /// sampled (new or refreshed).</summary>
         public static float JitterMaxM, JitterSum2, ShipJitterMaxM, ShipJitterSum2; public static int JitterFrames, CellsSampled;
         const int Half = 13, N = 2 * Half + 1;
         /// <summary>K256g2: the mark projected onto what is drawn (false: K256g's lattice); the two passes' queues (the drawn surface at
@@ -102,8 +102,8 @@ namespace OpenZ
         /// pads stays marked to the end; the pads and the legs' lowest part may take the mark, as under a real hull), and the mark fades out
         /// over TopFadeM under the top instead of a hard cut (a part that the top passes goes soft, never in one frame).</summary>
         public static float LandLiftM = 0.45f, TopFadeM = 0.3f;
-                                                                                                                                       
-                                                                                                      
+        /// <summary>Proof (K256g2): frames drawn as the decal / as the lattice; switches to the lattice (and why, the last); the worst
+        /// change of the eased surface height and of the ellipse's radius in one frame (m).</summary>
         public static int DecalFrames, LatticeFrames, Fallbacks, KickLowFrames; public static string FallbackWhy = "";
         public static float RefStepMaxM, RadiusStepMaxM;
 
@@ -113,12 +113,12 @@ namespace OpenZ
         public float StrengthNow { get; private set; }
         public float Bounce { get; private set; }
         public bool Shown { get; private set; }
-                                                                                           
+        /// <summary>0 = the dark mark .. 1 = the red "cannot land" mark (eased).</summary>
         public float RedNow { get; private set; }
         /// <summary>Seconds since the last refused landing or order (large = none yet); the right-button aim over a blocked place.</summary>
         public float RefusedAgo => t - refusedAt;
         public bool CursorBlocked { get; private set; }
-                                                                                                                                          
+        /// <summary>K256g: the right button aims a move for this ship at a place it can land (the mark at its "near" strength).</summary>
         public bool Aimed { get; private set; }
         /// <summary>K256g: the ship's ground share (0 in the air .. 1 standing), set by the ship before each Step; the mark is drawn x (1 - its smoothstep).</summary>
         public float GroundShare { get; set; }
@@ -126,7 +126,7 @@ namespace OpenZ
         /// strength before that weight (the day / near / fast / night value, eased).</summary>
         public float MarkWeight { get; private set; }
         public float MarkStrength { get; private set; }
-                                                                                                                                        
+        /// <summary>What the plane lies on ("ground", "water", "roof", "deck", "none": nothing flat under it) and its height.</summary>
         public string PlaneKind { get; private set; } = "none";
         public float PlaneY { get; private set; }
         /// <summary>Lattice points drawn (alpha over 0.05) in the last layout.</summary>
@@ -243,10 +243,10 @@ namespace OpenZ
             return lo < float.MaxValue ? lo : (root ? root.position.y : 0f);
         }
 
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                  
-                                                                                                                                                         
+        /// <summary>
+        /// OzPlayableShuttle.KickPivot only at the end of its LateUpdate (KickflipDraw), after this step, so the level pose's bounds would
+        /// leave the rolled pods' and legs' lower ends (up to about 0.8 m lower) inside the box, on the mark. The flip's own pose
+        /// (OzPlayableShuttle.KickPose: the same rotation and offset) is put on every model part's mesh box (8 corners): the lower of the two.</summary>
         float KickLowY(float levelLow)
         {
             if (!ship || !root || hull == null) return levelLow;
@@ -273,7 +273,7 @@ namespace OpenZ
         }
 
         static float depthLook = -9f; static bool depthOk = true;
-                                                                                                                                                         
+        /// <summary>The scene depth is there for the decal (the pipeline's depth texture, the main camera's own setting), asked once a second.</summary>
         static bool DepthTextureOn()
         {
             if (Time.unscaledTime - depthLook < 1f) return depthOk;
@@ -285,9 +285,9 @@ namespace OpenZ
             depthOk = ok; return ok;
         }
 
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                               
+        /// <summary>K256g2: the ship is shot down (its dying drift, or the hand-over after the drawn kill: OzShuttleShadowHandOver): no
+        /// red, no aim; the mark's middle follows `at` with `vel` (m per real second), its box tops out at lowY (NaN: the ship's own lowest
+        /// drawn point). The caller sets <see cref="GroundShare"/> first (the mark is drawn x (1 - its smoothstep)).</summary>
         public void StepDown(float dt, Vector3 at, Vector3 vel, float lowY)
         {
             downMode = true; downAt = at; downVel = vel; downLow = lowY;
@@ -346,8 +346,8 @@ namespace OpenZ
             if (ProofWalls) DecalWalls(yaw, grow);
         }
 
-                                                                                                                                            
-                                                                                                                                                     
+        /// <summary>Proof (K256g2, ProofWalls): the decal's own rule on the sampled surface at the old 17 x 17 grid's points: drawn = alpha
+        /// over 0.05 (the wall fade on the fine slope, 0.15 m round the point); a wall = drawn on a slope over 50 degrees (0 by the rule).</summary>
         void DecalWalls(float yaw, float grow)
         {
             var rot = Quaternion.Euler(0f, yaw, 0f); var fwd = rot * Vector3.forward; var right = rot * Vector3.right;
@@ -392,8 +392,8 @@ namespace OpenZ
             return y;
         }
 
-                                                                                                                                                
-                                                                                                                                              
+        /// <summary>One frame (the ship's LateUpdate, after its pose). heightM = the ship's root over the ground (m), feetM = its pads over the
+        /// ground (m), noLand = hovering where it cannot land, alive = drawn at all. The ship sets <see cref="GroundShare"/> first.</summary>
         public void Step(float dt, float heightM, float feetM, bool noLand, bool alive)
         {
             if (!mr && !dr) return;
@@ -463,7 +463,7 @@ namespace OpenZ
             float yaw = ship ? ship.YawDeg : root.eulerAngles.y;
             if (useDecal)
             {   // K256g2: projected onto whatever is drawn (no lattice, no plane, no cache)
-                float low = downMode ? (float.IsNaN(downLow) ? HullLowY() : downLow) : KickLowY(HullLowY());                                                    
+                float low = downMode ? (float.IsNaN(downLow) ? HullLowY() : downLow) : KickLowY(HullLowY());
                 float shapeY = downMode ? low : rp.y - (ship ? ship.BobNow : 0f);
                 DrawDecal(tint, strength, yaw, shapeY, low, fdt);
                 Centre = new Vector3(cs.x, PlaneY, cs.y);
@@ -495,8 +495,8 @@ namespace OpenZ
         }
         float orderRefusedAt = -1e9f;
 
-                                                                                                                                           
-                                                                                                                                                           
+        /// <summary>Proof (K256g): the frame-to-frame change of the drawn velocity of the mark and of the ship's own ground point while it
+        /// flies (in m per frame at 60 fps), and their worst and summed squares; frames slower than 0.03 s and the pair after them are left out.</summary>
         void JitterNote(Vector2 shipP, float dt, ZObject o)
         {
             bool flying = o != null && o.ShuttleAirborne && (o.ShuttleState == ZShuttleState.Cruise || o.ShuttleState == ZShuttleState.Hover) && dt > 1e-4f;
@@ -515,9 +515,9 @@ namespace OpenZ
             lastC = cs; lastShipP = shipP; lastDt = dt; haveJ = true;
         }
 
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                                        
+        /// <summary>The right button aims a move for this ship (selected and in the air, the pointer on the map, not on the panels, not on a
+        /// unit), tested 10 times a second: over a place it cannot land (OzShuttleOrderAim.AimBlocked: never, with LANDABLE SPOTS ONLY; not
+        /// now, with ANYWHERE), held 0.15 s before it counts (no flicker over mixed ground); else <see cref="Aimed"/> (a landing spot aimed).</summary>
         bool CursorOverBlocked(ZObject o, float dt)
         {
             var mouse = Mouse.current; var g = ZGame.I;

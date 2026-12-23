@@ -5,29 +5,29 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                             
-                            
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                                 
-                                           
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                                                   
-                                                                                                   
-               
-                                                                      
-                  
+    /// <summary>
+    /// Level 18 "Bridge Game" (kit level18_containers), the view of DV201 (Sim/ZWorld.L18Containers.cs): the rusty shipping containers half sunk
+    /// and tilted in the level's water. View only: it reads the rules, it never writes them.
+    /// <list type="bullet">
+    /// <item>The containers are static scene objects made by menu OpenZ/L18 Bridge Game/22 (Environment/L18_Containers, one host per container
+    /// named "&lt;id&gt;_container", a child "Standing" with its LOD group and a hidden child "Wreck"). At the start each host is bound to its sim
+    /// object (by the footprint of the rule's table); a host without one ('Zod exact', a refused footprint) is hidden, so nothing stands in open
+    /// water the rules do not know.</item>
+    /// <item>Hit (its hit points fall): sparks, rust and paint flakes, a splash at the water line, a metal clang, the box shudders a little.</item>
+    /// <item>Destroyed (the rule's object is gone): the game's metal break-up and debris, rust and paint bits, a big splash and spray, the metal
+    /// crash and the debris splash; the standing box is swapped for its crushed wreck, which slumps lower over 3 s with bubbles and then stays,
+    /// mostly under the water (its top about 0.4 m over the surface, placed so by the menu: the tiles are open again, robots wade past its submerged hull).</item>
+    /// <item>While standing: water laps along its sides, and now and then the steel creaks.</item>
+    /// </list>
+    /// Boots itself on level 18 (as HarbourDetails does on level 17).
+    /// </summary>
     [DefaultExecutionOrder(74)]
     public class OzL18Containers : MonoBehaviour
     {
         public const string RootName = "L18_Containers";
         public static OzL18Containers I { get; private set; }
         public static bool AutoBoot = true;
-                                                                                      
+        /// <summary>Proof counters (the last level start and this session).</summary>
         public static int Bound, Hidden, Hits, Breaks;
 
         [Tooltip("seconds the wreck takes to slump to its rest")] public float slumpSeconds = 3f;
@@ -102,7 +102,7 @@ namespace OpenZ
                 var bounds = Bounds(st);
                 b.centre = bounds.center;
                 float bed = game.TerrainY(b.centre.x, b.centre.z);
-                deepest = Mathf.Max(deepest, bed - bounds.min.y);                                                                                                   
+                deepest = Mathf.Max(deepest, bed - bounds.min.y);   // level 18's water is 0.8 m deep: a half-sunk box sits deep in the silt (proof/bed_heights.txt)
                 b.standRot = st.localRotation;
                 if (wr) { b.wreckRest = wr.position; b.wreckFrom = b.wreckRest + Vector3.up * 0.9f; }   // the menu placed the wreck at its rest (its top wreckTopOverWater over the water)
                 b.lap = (float)rng.NextDouble() * 2f; b.creak = 10f + (float)rng.NextDouble() * 40f;
@@ -216,7 +216,7 @@ namespace OpenZ
             var fx = OpenZFxPlayer.I;
             FxManager.I?.Breakup(p + Vector3.up * 0.9f, "metal", 2.6f, 14, 1.1f);
             bits?.Burst(p + Vector3.up * 1.0f, 16, BRust, 3.4f, 0.11f, rng); bits?.Burst(p + Vector3.up * 1.1f, 12, Paint(b), 3.2f, 0.12f, rng); bits?.Burst(p + Vector3.up * 0.9f, 6, BSteel, 3.6f, 0.07f, rng);
-            if (fx) { if (OzWaterBlast.Heavy(p, 1.8f)) fx.SplashStamped(p, 1.8f); else { fx.Splash(p, 1.8f); fx.Ripple(p, 1.6f); } fx.DemolitionDust(p + Vector3.up * 0.4f, 3.2f, 2.2f, 0.5f); fx.Droplets(p + dir * 1.2f, 0.6f, 10); }                                                                                                                                                                          
+            if (fx) { if (OzWaterBlast.Heavy(p, 1.8f)) fx.SplashStamped(p, 1.8f); else { fx.Splash(p, 1.8f); fx.Ripple(p, 1.6f); } fx.DemolitionDust(p + Vector3.up * 0.4f, 3.2f, 2.2f, 0.5f); fx.Droplets(p + dir * 1.2f, 0.6f, 10); }   // 1.5 kit water_rings_rest_r6: the broken container: a heavy stamp (4.8 m of broken crests, flecks, a brief hole) + the splash's droplets; no 8.4 m / 7.4 m flat rings
             if (b.standing) b.standing.gameObject.SetActive(false);
             if (b.wreck)
             {
@@ -231,7 +231,7 @@ namespace OpenZ
             Debug.Log($"[OpenZ] level 18 container {b.id} destroyed (DV201): broke up, its wreck settles low in the water, its tiles are open again");
         }
 
-                                                                                 
+        /// <summary>Checks / proof clips only: one line per container.</summary>
         public string Report()
         {
             var sb = new System.Text.StringBuilder($"level 18 containers: bound {Bound}, hidden {Hidden}, hits {Hits}, breaks {Breaks}\n");

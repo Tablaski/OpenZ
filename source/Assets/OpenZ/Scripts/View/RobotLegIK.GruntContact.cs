@@ -192,4 +192,3 @@ namespace OpenZ
         bool newStride89;
     }
 }
-

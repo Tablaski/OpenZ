@@ -4,24 +4,24 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                         
-                  
+
+    /// <summary>
+    /// The leave question and the RESET
+    /// STATS confirm, two game-style windows (UI/OzUeWindow.cs, their plan UI/OzUeWinPlan.cs) on the editor's dialog layer over a 72 % dim.
+    ///  LEAVE THE UNIT EDITOR? (Esc when nothing else is open, or MAIN MENU at the top right). While Custom changes are not saved: the one
+    ///   line "Your Custom stats are not saved." and STAY (ESC) | LEAVE, SAVE &amp; LEAVE (the main button, ENTER). With nothing to save: no
+    ///   line, STAY (ESC) | LEAVE (the main button, ENTER). STAY (Esc, or a click on the dim) gives back exactly what ran: the field stands
+    ///   still while the question shows, a running fight runs on at its speed, a paused one stays paused. LEAVE drops the changes not
+    ///   saved (the Custom stats go back to the last save: View/OzUeSets.Reset.cs DropUnsaved) and goes at once, no second question (the
+    ///   line said it). SAVE &amp; LEAVE keeps the Custom stats as the profile the levels can play and writes openz_custom_stats.json with
+    ///   the field (View/OzUeFiles.cs), then goes; a failed write stays here with its toast. No reset here: RESET STATS is in the top bar.
+    ///  RESET ALL CUSTOM STATS? (RESET STATS in the top bar): the line "Every unit goes back to OpenZ's own numbers." and CANCEL (ESC, a
+    ///   click on the dim) | RESET (the main button, ENTER): every Custom value back to OpenZ's own numbers, the field on OpenZ, the saved
+    ///   Custom profile removed (the file is not changed: LOAD brings its values back). With nothing to reset, RESET STATS only says so.
+    /// While one shows the HUD is modal (OzUeHooks.SetModal: only its buttons react, the field takes no input). Sounds: ui_panel_open and
+    /// ui_panel_close, the HUD's click on every button, ui_confirm when the stats are saved or reset, ui_error when the file cannot be
+    /// written, ui_disabled when there is nothing to reset, the click for Enter; leaving plays the shell's ui_menu_back.
+    /// </summary>
     internal sealed class OzUeLeave
     {
         enum Mode { None, Leave, Reset }
@@ -30,13 +30,13 @@ namespace OpenZ
         internal const string NoSaveTip = "LEAVE|To the main menu. Changes you did not save are dropped|";
         internal const string SaveGoTip = "SAVE & LEAVE|Saves your Custom stats and the field, then the main menu|ENTER";
         internal const string ResetTip = "RESET|Every Custom value back to OpenZ's own numbers; your saved Custom stats are removed (the file stays)|ENTER";
-                                                                                                                                                    
+        /// <summary>The Play proof: the leave buttons do everything but leave, so the proof stays in the playground (only while it runs).</summary>
         internal static bool ProofHold;
         /// <summary>The popup check (View/OzUePopupCheck.cs, editor only) holds the leaves the same way while it runs.</summary>
         internal static bool CheckHold;
         static bool HoldNow => (ProofHold && OzUeProof.Running) || CheckHold;
-                                                                                                                                             
-                                                                              
+        /// <summary>Checks: questions and confirms shown, choices made, saves, resets and drops done, leaves held, cancels; the last choice;
+        /// the line the question showed last ("" when it had none).</summary>
         internal static int LeaveOpens, ResetOpens, Stays, Goes, Saves, ResetsDone, DropsDone, Held, Cancels;
         internal static string LastChoice, LastStatus;
 
@@ -201,8 +201,8 @@ namespace OpenZ
             else { OzUeToast.Show(error ?? "COULD NOT WRITE THE FILE.", true); AudioDirector.UI("ui_error"); }   // stays: nothing is lost
         }
 
-                                                                                                                                       
-                                                                                                                      
+        /// <summary>LEAVE: the changes not saved are dropped (the Custom stats are the last save again), then the main menu. No second
+        /// question: the window's line says the stats are not saved, and SAVE &amp; LEAVE stands beside it.</summary>
         void GoWithoutSaving()
         {
             if (mode != Mode.Leave) return;
@@ -230,8 +230,8 @@ namespace OpenZ
             Close(false, false);
         }
 
-                                                                                                                                          
-                              
+        /// <summary>Closes and goes to the main menu (the shell's Leave); while a proof or the popup check holds it, the field runs again
+        /// instead.</summary>
         void LeaveNow()
         {
             bool unpause = HoldNow;
@@ -240,7 +240,7 @@ namespace OpenZ
             leaveNow?.Invoke();
         }
 
-                                                                                                            
+        /// <summary>The Play proof's answer when its Enter key did not arrive: the same as Enter.</summary>
         internal void ProofEnter() => Enter();
 
         /// <summary>Enter: the main button (SAVE &amp; LEAVE with changes not saved, else LEAVE; RESET in the confirm).</summary>

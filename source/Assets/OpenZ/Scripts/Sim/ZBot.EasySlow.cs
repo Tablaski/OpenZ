@@ -3,30 +3,30 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                         
-                                                                                                                                         
-                                                                                               
-                            
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                                    
-                                                                                                         
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                       
-                                                                               
-                                                                                                                              
-               
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                            
-                  
+
+    /// <summary>
+    /// difficulty is Easy (ZBotDifficulty.Easy: human vs computer on EASY; MEDIUM and HARD play the Zod computer, ZBotDifficulty.Normal,
+    /// which never reaches a line below), every timer x <see cref="ZWorld.EasyDecisionSlow"/>:
+    /// <list type="bullet">
+    /// <item>THE ORDER ROUNDS (zbot.cpp's planner: which idle units leave the factories and the fort, for which flag, crate, empty vehicle,
+    /// repair station or enemy fort) run on a clock of their own: one look every AI_INTERVAL x EASY_AI_INTERVAL_SCALE x 1.3 = 2.6 s (was
+    /// 2 s), the round delays x 1.3 (13 / 16.25 / 26 / 39 s by the flag tier, was 10 / 12.5 / 20 / 30 s), the first round no sooner than
+    /// EASY_START_DELAY x 1.3 = 58.5 s (was 45 s). On the 2.6 s clock every gap between two rounds is exactly 1.3 x today's (13 / 18.2 /
+    /// 26 / 39 s, was 10 / 14 / 20 / 30 s), the first round 59.8 s (was 46 s): new units stand longer at their factory before they are sent.</item>
+    /// <item>THE FORT FINISH (DV60) is looked at on the same slower clock (every 2.6 s, was 2 s).</item>
+    /// <item>
+    /// window given up (was 2:00). A group that may leave stands at its fort 30 % longer: it leaves no sooner than its window's opening +
+    /// 1.3 x the time it took to get ready (all standing, or the end of its production cycle); nobody joins in that extra time (the units
+    /// built then are the planner's, as after a group left today); when the time is up it leaves as today's rule says (all standing, else
+    /// at its cycle's end on the slower clock; with too few members left the window is given up). A marching group looks at its target
+    /// every 6.5 s (was 5 s; on the rule's 1 s step that is every 7 s).</item>
+    /// <item>THE IDLE SWEEP (DV70): every 9:06 (was 7:00), a unit counts as forgotten after 117 s standing (was 90 s).</item>
+    /// </list>
+    /// NOT changed: production (what a factory builds and when: the 2 s production look and its 45 s start stay as they were), build times,
+    /// unit stats, every unit-level rule (targeting, firing, dodging, a unit's own AI, a strike group's march and pace), the Easy limits (2
+    /// units a round, 2 on hostile orders), the human's side, MEDIUM / HARD, computer vs computer. Deterministic: game time only, no random
+    /// draw. Switch <see cref="ZWorld.EasyCpuSlowerOn"/> (code switch, on): off = today's Easy computer tick for tick. Deviation row DV127.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>K434: the switch (code switch, on). Off = today's Easy computer, tick for tick. MEDIUM / HARD never read it.</summary>
@@ -34,8 +34,8 @@ namespace OpenZ.Sim
         /// <summary>K434: how much slower the Easy computer takes its big decisions (every delay x this, the decision rate / this).</summary>
         public const double EasyDecisionSlow = 1.3;
 
-                                                                                                                                             
-                                                         
+        /// <summary>K434: the idle sweep's (DV70) time scale: <see cref="EasyDecisionSlow"/> while an Easy computer plays here (of this team
+        /// when one is named), else exactly 1.</summary>
         internal double IdleSweepSlow(Team? team = null)
         {
             foreach (var b in Bots) if (!b.Ignored && b.EasySlowActive && (team == null || b.Team == team.Value)) return EasyDecisionSlow;
@@ -106,9 +106,9 @@ namespace OpenZ.Sim
             Log.Add($"{W.Time:F0}s {Team} DV107 strike group {sgGroup}: ready ({how}); the Easy computer stands {until - W.Time:F0} s longer (K434)");
         }
 
-                                                                                                                                             
-                                                                                                                                   
-                                                                           
+        /// <summary>K434, StrikeFormingStep: true while the extra time runs (the step ends there). When it is up the group leaves as today's
+        /// rule says: every building delivered and all standing, else at the end of its cycle on the slower clock; with fewer than
+        /// StrikeMinMembers members then the window is given up.</summary>
         bool SgEasyHolding(bool enough, bool delivered, bool allStand)
         {
             if (!SgEasyHeld) return false;

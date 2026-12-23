@@ -1,6 +1,6 @@
-                                                                                                                            
-                                                                                                                                             
-                                                                                                                      
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", kit l10_sticks_destructible: the ice view's side of the marker sticks
+// (View/OzL10IceSticks.cs): the 10 low sticks MakeLamps makes with switch OzL10IceSticks.FewLow (round 2), and two small doors into the view
+// for the breaking. No field of the view is set here and no frame of the view changes while no stick has been broken.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -8,14 +8,14 @@ namespace OpenZ
 {
     public sealed partial class OzL10IceView
     {
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                           
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                         
+
+        // Switch OzL10IceSticks.FewLow, read by MakeLamps when level 10 starts: true = MakeLamps hands over to
+        // StickMakeFew below (10 sticks, 1.30 m to the bulb top); false = MakeLamps exactly as before (28 poles of 2.2 m).
+        // The 10 were worked out offline from Resources/OpenZ/Maps/L10_grid.json with MakeLamps' own rules: one per crossing, five in the north
+        // half (blue fort) and five in the south half (red fort), the biggest crossings, every two at least 14.6 tiles apart, each on a land
+        // tile at an end of its lane, 1.6 tiles to the side. Eight stand exactly where MakeLamps put them; for the crossings of slabs 19-20 and
+        // 21 both of MakeLamps' ends lay on water tiles (its farthest-tiles rule took the channel's direction for the lane), so their stick
+        // stands at the lane's land end instead. A crossing is named by its lowest map slab number: a fixed table, the same every match.
         static readonly int[] StickSlab = { 1, 5, 6, 10, 13, 14, 17, 19, 21, 22 };
         static readonly float[] StickLand =   // the foot in tiles (x, y), as MakeLamps' land point
         {
@@ -26,8 +26,8 @@ namespace OpenZ
         const float StickHalfLow = 0.55f, StickBulbYLow = 1.19f, StickBulbDLow = 0.22f;
         static bool StickFewOn => OzL10IceSticks.FewLow;
 
-                                                                                                                                         
-                                                                    
+        /// <summary>MakeLamps with FewLow: one low stick for each of the 10 crossings of the table, built as MakeLamps builds its poles.
+        /// A crossing without a stick simply has no lamp.</summary>
         void StickMakeFew(Transform root, Dictionary<int, List<int>> groups)
         {
             foreach (var l in groups.Values)

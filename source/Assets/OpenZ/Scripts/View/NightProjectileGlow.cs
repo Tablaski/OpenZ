@@ -4,23 +4,23 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                           
-                                                                                                                                       
-                                                                                                                            
-                                                                                
-                            
-                                                                                                                         
-                                                                                                                 
-                                                                                                                                            
-                                                                             
-                                                                                                                         
-                                                                                     
-               
-                                                                                                             
-                                                                                                                            
-                                                                                             
-                  
+
+
+    /// <summary>
+    /// sparkle trails, muzzle flashes and their pooled lights: reused, untouched); at night this adds, in ONE additive draw
+    /// (OpenZ/VehicleGlow, mode 2 cores + mode 3 streaks, rebuilt every frame):
+    /// <list type="bullet">
+    /// <item>tank shells / cannon shells: a hot orange core at the base + a short glowing streak along the flight</item>
+    /// <item>rockets (bazooka, MLRS, missile cannon): a big exhaust-coloured core + a long exhaust streak</item>
+    /// <item></item>
+    /// <item>rifle / machine-gun / sniper tracers: a thin warm sleeve</item>
+    /// <item>grenades (FX port flights and GrenadeFx throws): a small red-orange fuse glow + an ember trail; never white
+    /// (the project rules "grenades never white": saturated colour, low gain)</item>
+    /// </list>
+    /// Scaled by NightGrade.NightK (DayNight): nothing by day unless dayShare > 0. Hooks (one-line patches):
+    /// OpenZFxPlayer.ProjectileDrawn / ShotTraced, GrenadeFx.FuseDrawn. No real lights (the budget is for the lamps and the
+    /// headlights; the FX port's muzzle / launch / impact flashes already light the ground).
+    /// </summary>
     [DefaultExecutionOrder(120)]   // after OpenZFxPlayer (110, StepProjectiles in LateUpdate) and GrenadeFx (101)
     public class NightProjectileGlow : MonoBehaviour
     {
@@ -28,11 +28,11 @@ namespace OpenZ
 
         [Range(0f, 4f)] public float gain = 1f;
         [Tooltip("Glow by day as a share of the night glow (0 = night only)")] [Range(0f, 1f)] public float dayShare = 0f;
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                           
+        /// <summary>
+        /// Rockets (MLRS, missile cannon, Tough bazooka, mech arm rockets) keep this share of their night
+        /// motor glow + exhaust streak by day, so the hot motor blooms in daylight too (shells, bolts, tracers stay night only).</summary>
         [Tooltip("Rocket motor glow by day as a share of the night glow")] [Range(0f, 1f)] public float rocketDayShare = 0.75f;
-                                                                                    
+        /// <summary>Proof: rocket glows pushed by day (NightK below 0.5).</summary>
         public static int RocketDayGlows;
         public bool shells = true, rockets = true, bolts = true, tracers = true, grenades = true;
         [Range(16, 512)] public int maxStreaks = 256;

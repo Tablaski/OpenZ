@@ -2,23 +2,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                              
-                                                                                                                                         
-                                                                                                                            
-                                                                                                                            
-                                                                                                                                   
-                                                                                                                       
-                                                                                                                             
-                                                                                                                                      
-                                                                                                                                   
-                                                                                  
-                  
+
+
+    /// <summary>
+    /// missile death is ERobotTurrent (erobotturrent.cpp:22-53): the body flips through the air for lifetime = 3.5 + 0.1 x (rand() % 10)
+    /// = 3.5-4.4 s, rising (sprite scale 1.3-3.3) and landing at a random spot within max_horz / max_vert = 100 px per axis
+    /// (erobotturrent.h:9). Before this, OpenZ threw the ragdoll with a ~1 s ballistic hop. Now the ragdoll launched on the
+    /// explosion frame (UnitView.Die, same frame as the blast and the death sound) flies Zod's time: a controlled ballistic arc of
+    /// T = Zod's lifetime (seeded per robot), apex H = rise x 1.7 m x (robot height / 3.5 m), landing distance D up to
+    /// <see cref="MaxLandM"/> AWAY from the blast centre, tumbling about one to two turns; gravity is reduced for the flight
+    /// (g' = 8 H / T^2 applied as an upward counter-acceleration on every bone) so the body lands at T, then real physics settles it.
+    /// (a knob). View only: the sim deleted the robot on the death tick like Zod.
+    /// </summary>
     public class RagdollFlight : MonoBehaviour
     {
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                                              
+        /// <summary>
+        /// Off: the blast throws the ragdoll with full
+        /// gravity (RobotRagdoll.Launch + RagdollFlail); Zod's 3.5-4.4 s sprite flight stays available as a switch.</summary>
         public static bool ZodFlight = false;
         public static float MaxLandM = 6f, ApexPerRise = 1.7f;
         public static int Flights { get; private set; }

@@ -2,13 +2,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                   
-                                 
-                  
+    /// <summary>
+    /// 1.2 item 6 (UI/OzUeControlsRoot.cs; spec E020): the empty field's hint, centred in the free field at 44 % of the field's height:
+    /// "DRAG UNITS UP FROM THE DOCK" and under it what else to do. It fades out (300 ms) once anything stands on the field and comes
+    /// back when the field is empty again. It also fades out while a drop is dragged or armed (OzUePlace.Busy): the arm bar and the
+    /// drop's own words under the preview say what to do then, and the preview with its rings and words stands where the hint was.
+    /// It never takes the mouse.
+    /// </summary>
     public sealed class OzUeFieldHint
     {
         public const string Line1 = "DRAG UNITS UP FROM THE DOCK";
@@ -48,7 +48,7 @@ namespace OpenZ
                 dirty = false;
                 bool any = false;
                 foreach (var o in OzUePlayground.Placed()) { if (o != null) { any = true; break; } }
-                wrecksHeld = !any && WrecksOnField();                                                                                                                                       
+                wrecksHeld = !any && WrecksOnField();
                 if (wrecksHeld) recheckAt = Time.unscaledTime + 1f;                                  // they can go without a field change (sunk, swept): looked at again every second
                 empty = !any && !wrecksHeld;
             }

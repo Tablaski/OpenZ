@@ -3,35 +3,35 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                         
-                                                                              
-                            
-                                                                                                                                      
-                                                                                                                                      
-                                     
-                                                                                                                                       
-                                                                                                                                       
-                                 
-               
-                                                                                                                              
-                  
+    /// <summary>
+    /// K402: the playable shuttle's CRASH landing (K256e, OzPlayableShuttle.Crash.cs) shakes the camera when it happens on screen. View only.
+    /// It is the game's own explosion shake (OpenZFxShake.Kick, the event kick of a building or a heavy shell landing): its strength falls
+    /// with the camera's distance (zoomed out = less, never under ShakeKickFarK), it decays like every impact (to a tenth in about 0.46 s),
+    /// it passes the one shake gate (OzShakeGate: the CAMERA SHAKE ON EXPLOSIONS option off = nothing, CALM MODE = nothing, the shared pause
+    /// between kicks) and it is drawn only while the crash is in the camera view (ShakeKickEdge of the view size outside the screen edge
+    /// still counts; further out = no shake at all). On top of that the strength falls with the crash's distance from the screen centre:
+    /// full at the centre, EdgeK of it at the screen edge and in that margin.
+    /// <list type="bullet">
+    /// <item>THE SLAM (the first ground contact, the low side's pads): a medium kick, SlamPx (1080 px reference), and with it the RTS
+    /// camera's own short jitter that the crash always had (OzShuttleTouchdown.Kick), scaled by the same screen factor, as the second
+    /// part of the same kick.</item>
+    /// <item>THE BOUNCE (the hull rebounds off the slam and its other side bangs down, 0.33 s later): a smaller kick, BouncePx, as the
+    /// second part of the slam's kick (not held back by the pause between kicks when the slam itself kicked; the switches and the view
+    /// test still apply).</item>
+    /// </list>
+    /// A normal landing never asks. Every request is counted and logged (Log, and OzShakeGate's own shake log) for the proof.
+    /// </summary>
     public static class OzCrashLandingShake
     {
-                                                                                                                                          
-                                                                                                            
+        /// <summary>The slam's and the bounce's peak (screen px at the 1080 px reference, the camera at its default height or nearer, the
+        /// crash at the screen centre); the strength left at the screen edge (x of the centre's).</summary>
         public static float SlamPx = 7f, BouncePx = 3f, EdgeK = 0.6f;
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                    
+        /// <summary>1.3 item 7 (DV154): the BIG crash landing's slam and bounce (px, as above: between a building's blast, 9 px, and the fort
+        /// shell's landing, 10.5 px; the bounce at the small-kick limit, 4.5 px) and its camera jitter (x the crash's own). The same gate: the
+        /// CAMERA SHAKE option and CALM MODE still turn it off, off screen there is none.</summary>
         public static float BigSlamPx = 10f, BigBouncePx = 4.5f, BigKickK = 1.4f;
-                                                                                                                                             
-                                                                                                                          
+        /// <summary>Proof: requests, kicks, refused by the gate (switch, calm mode, the pause between kicks), off screen; the last request's
+        /// screen factor, zoom factor and peak px (after both factors; 0 when it did not kick) and its verdict.</summary>
         public static int Asked, Kicks, Refused, OffScreen, Slams, Bounces, BigSlams, BigBounces;
         public static float LastScreenK, LastZoomK, LastPx;
         public static string LastVerdict = "none";

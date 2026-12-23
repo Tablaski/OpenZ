@@ -1,20 +1,20 @@
-                                                                                                                                           
-                                                                                                                                             
-                                                                                           
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                    
-                                                                                                                                         
-                                                                                                                                                
-                                                                                                                                 
-                                                                                                            
-                                                                                                                                              
-                                                                                                                           
+// OpenZ (GPL-3.0)
+// The hidden first-person view's entry and leave hooks for the
+// glows (View/OzFpsView.cs calls Entered at the entry and Left at the end of every leave):
+//  - Stop NaN: the owner's white blob has a BLACK pixel at its centre: the mark of one non-finite (NaN / infinite) HDR pixel that the night
+//    bloom (threshold 0.6 linear, intensity 2.0, scatter 0.80: FxV2/OpenZBloomDirector) spreads over a third of the screen. L02's game camera
+//    draws with Stop NaN off (L02_Desert.unity m_StopNaN: 0) and with SMAA (m_Antialiasing: 2, no history), and URP's bloom is made again every
+//    frame: a blob that STAYS after the leave needs a source that keeps drawing a broken pixel in the RTS view. So from the first entry of a
+//    level the game camera keeps its Stop NaN pass on until the camera goes away with its level (URP: a non-finite pixel becomes black before
+//    the post effects; a picture without one is the same to the bit; one cheap full-screen pass). Levels where the view is never used: no change;
+//  - the source named: the first RTS frame after the leave and 1 s later every enabled light and renderer and the sky's / fog's globals are
+//    scanned for non-finite values (NonFinite, one log line naming them); the scan changes nothing;
+//  - the huge star: every veteran star image (VeteranMarks.Star(): the promotion pop, the bar star, the portrait star) drawn bigger than
+//    StarMaxU canvas units (the biggest coded star is 34 u x 1.35 = 46 u) is not drawn while it is, from the leave for StarWatchSeconds (longer
+//    while one is found); its path, canvas, size, scale and place are logged once (StarLast), so the next play names the object;
+//  - Left: VehicleLights picks its real lights and cones for the RTS focus in the same frame (FpsLeaveNow).
+// Fixes (Play check only) false = the kit's view fixes off (Stop NaN, the star guard, the lamp sizing, the re-pick), as P before the kit, for
+// the check's owner repro pass. The RTS camera before the first entry, the flybys and every other camera: nothing changes.
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -60,8 +60,8 @@ namespace OpenZ
             data = d; NanWas = d.stopNaN; d.stopNaN = true; NanHeld = true;
         }
 
-                                                                                                                                               
-                                                                                   
+        /// <summary>OzFpsView.Leave (the RTS camera's pose, lens, HUD and focus already back): the lights re-picked for the RTS focus now; the
+        /// non-finite scans and the star guard start; Stop NaN stays on.</summary>
         public static void Left(Camera c)
         {
             Leaves++;
@@ -96,7 +96,7 @@ namespace OpenZ
                 var im = stars[i]; if (!im || !im.enabled || !im.gameObject.activeInHierarchy) continue;
                 float u = SizeU(im);
                 if (u <= StarMaxU) continue;                                                             // a NaN size fails this test too
-                im.enabled = false; StarHits++;                                                                                                                                            
+                im.enabled = false; StarHits++;                                                          // not drawn this frame (its owner may turn it on again: checked again next frame)
                 watchUntil = Mathf.Max(watchUntil, now + StarWatchSeconds);
                 if (named.Add(im.GetInstanceID()))
                 {
@@ -148,7 +148,7 @@ namespace OpenZ
             if (NonFinite.Count > n0) Debug.Log($"[OpenZ] fps_glow: non-finite values {when}: {string.Join(" | ", NonFinite.GetRange(n0, NonFinite.Count - n0))}");
         }
 
-                                                                                                                                                        
+        /// <summary>Stop NaN back to the camera's own value (the Play check's owner repro pass; a level change drops the held camera itself).</summary>
         public static void GiveBack()
         {
             if (NanHeld && data) data.stopNaN = NanWas;

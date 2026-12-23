@@ -105,7 +105,7 @@ namespace OpenZ
             ScorchDecals.Add(p, 1.8f, ScorchKind.Explosion);
             if (AudioDirector.Has(breakEvent)) AudioDirector.Fire(breakEvent, c, simId, 1f, 0.95f);
             else OzSoundLog.Add(logTag, breakEvent, null, "DROP no event", 0f, c);
-            L16Pyramid.Named(collapseEvent, (simId & 1) == 0 ? collapseA : collapseB, c, 0.8f);                                                   
+            L16Pyramid.Named(collapseEvent, (simId & 1) == 0 ? collapseA : collapseB, c, 0.8f);   // two takes, chosen by the hut (no random draw)
             LastBreak = name + " collapsed at " + Time.time.ToString("0.0") + " s";
             Debug.Log("[OpenZ] " + logTag + " hut " + LastBreak);
             if (ruin) StartCoroutine(RuinAway());

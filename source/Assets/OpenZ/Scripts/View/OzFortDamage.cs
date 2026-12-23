@@ -5,36 +5,36 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                                   
-                            
-                                                                                                                                                  
-                                                               
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                                                                 
-                                                              
-                                                                                                                                             
-                                                                                                                     
-                                                                                                                                          
-                                                                   
-                                                                                                                                          
-                                                                                                                                               
-                                                                                        
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                       
-                                                                                                                                     
-                              
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                   
-               
-                                                                                                       
-                  
+    /// <summary>
+    /// 1.5 fort_damage: the fort shows how hurt it is. View only: the sim's fort health is read, nothing is written to the sim, no random draw
+    /// of the sim, no change to any rule (deterministic-safe). Both fort types (front / back: one model, Z_fort's FortBase) and every team colour.
+    /// <list type="bullet">
+    /// <item><b>Damage D</b> = 1 - health / max health, eased (EaseSeconds) so a big jump plays as a quick sweep through the stages, never a cut.
+    /// At full health (D = 0) nothing of this is drawn.</item>
+    /// <item><b>Four stages</b> (health): 0 clean (100-90 %: only soot where hits land), 1 scorched + smoke (90-65 %: soot spreads, thin smoke,
+    /// the paint darkens a little), 2 cracked + parts missing + fire (65-30 %: cracks, then breaches where parts fall off, fires in the breaches),
+    /// 3 heavy ruin (30-0 %: more breaches, big pieces off the parapet, thick smoke, sparks, more fires). Every mark fades / grows in over about
+    /// a second, the paint's char eases; nothing pops.</item>
+    /// <item><b>Marks on the walls</b>: soot, cracks and breaches drawn by the game's own multiply decal shader (OpenZ/ScorchDecal) on grids
+    /// that follow the real wall (Resources/OpenZ/FortV2/fort_damage_sites.json, measured off the model by the kit's
+    /// tools/measure_fort_walls.py: 11 x 11 points a mark, 3.5 cm off the wall, faded at steps, cut where there is no wall). The atlas is
+    /// made here at the first fort (OzFortDamage.Atlas.cs).</item>
+    /// <item><b>Where</b>: hits steer it. A shell's blast (MissileExploded on the fort) soots the wall site nearest to it; a Pyro's flame
+    /// (Hitscan on the fort) soots the low sites facing the Pyro; new cracks and breaches go to the sooted sites near the latest hits. With no
+    /// hits (a test that sets the health) a fixed order seeded by the fort's id.</item>
+    /// <item><b>Parts fall off</b> (OzFortDamage.Chunks.cs): at every new breach and at the parapet steps, modelled concrete chunks of the game's
+    /// chunk library (ConcreteChunkLib, the fort death's own pieces) break out with dust, sparks and the crumble sound, fall with physics, knock
+    /// on landing (dust + sound), and lie as rubble at the foot; a few chunks stay embedded round each breach as its broken edge.</item>
+    /// <item><b>Sounds</b> (every visible action has one; all existing clips): crack = dst_structure_groan + dst_rock_chip; part breaks off =
+    /// dst_rock_crumble_medium; a big parapet piece = dst_collapse_medium; landings = dst_debris_concrete (big: dst_rock_crash_large);
+    /// a fire starts = OzSoundV3.Ignite, one dst_fire_loop per fort (not while OpenZDamageStates' own building loop plays); sparks =
+    /// ngt_lamp_spark.</item>
+    /// <item><b>Kept as it is</b>: OpenZDamageStates ZF24 (smoke from 50 %, the roof fire from 25 %), the Pyro's sticky fire and char, the
+    /// fort's death (BuildingBreaker), the gate rig, the tower guns. The paint's char is only ever raised by this view (never lowered below
+    /// what another system set). The fort falls: every mark goes at once (the death's blast covers it), the chunks pop out.</item>
+    /// </list>
+    /// Switch <see cref="Enabled"/> (code, on). Auto-boots in every level scene like FortAlarmBeacons.
+    /// </summary>
     [DefaultExecutionOrder(45)]   // LateUpdate after AudioDirector (40) and before CombatView (50), which clears the sim's events
     public partial class OzFortDamage : MonoBehaviour
     {
@@ -62,7 +62,7 @@ namespace OpenZ
         /// <summary>Recent hits steer new marks for this long (s).</summary>
         public static float HitMemory = 25f;
 
-                                                                                                
+        /// <summary>Proof counters (the Play check and the Editor preview read them).</summary>
         public static int Bound, StageSteps, CracksMade, BreachesMade, ParapetBreaks, FiresLit, SparkBursts, HitsSeen, SoundsPlayed;
         public static string LastLine = "";
 
@@ -253,7 +253,7 @@ namespace OpenZ
         void Step(Fort f, float dt)
         {
             var o = f.o;
-            if (FallStep(f)) return;                                                                                                                                                                                  
+            if (FallStep(f)) return;
             if (o.Destroyed && !f.fell) { Clear(f, true); f.dead = true; LastLine = $"fort damage: {o.Type} #{o.Id} fell: marks gone, chunks out"; return; }
             bool shown = f.view && f.view.activeInHierarchy && f.root;
             f.target = f.fell ? FallTarget(f) : o.MaxHealth > 0 ? Mathf.Clamp01(1f - o.Health / (float)o.MaxHealth) : 0f;   // 1.5 ending_fort_ruin: fallen = held, ruined = 1

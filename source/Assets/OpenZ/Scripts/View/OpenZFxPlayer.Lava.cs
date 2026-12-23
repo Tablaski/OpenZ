@@ -78,7 +78,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                           
+        /// <summary>A giant bubble's fountain: droplets straight up, about <paramref name="high"/> m, thrown over half a second.</summary>
         public void LavaSpout(Vector3 at, float high, int count)
         {
             if (lavaDrop == null) return;

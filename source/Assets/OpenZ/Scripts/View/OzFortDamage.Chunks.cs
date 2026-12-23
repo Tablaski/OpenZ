@@ -3,17 +3,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                           
-                                                                                         
-                  
+    /// <summary>
+    /// 1.5 fort_damage: parts falling off. The pieces are the game's modelled concrete chunks (ConcreteChunkLib: XS chips, S and M lumps with
+    /// broken faces, L slabs; the fort death's own library), in the level's concrete look (ConcreteChunkLib.ApplyLook) and one in six with the
+    /// owner's team band (SetTrim): never boxes. A piece breaks out of the wall just in front of it (never inside a wall), is thrown out and
+    /// down with a spin, collides with the ground only (BuildingBreaker's debris layer: pieces never hit each other), raises dust and knocks
+    /// on landing (dst_debris_concrete; an L slab: dst_rock_crash_large and a small shake), and lies as rubble: at the fort's foot it stays
+    /// (kinematic once asleep) until the fort falls; one that rolled further out pops out after 15-22 s (nothing left on the walkways). A
+    /// piece in water is handed to the shared water landing (OzWaterLanding). Caps: RubbleCap per fort (the oldest small one pops out first).
+    /// <para>The breach's broken edge: 3 S chunks set half into the wall round each breach (no physics, no collider), popping in under the
+    /// break's dust; they go with the breach (a heal in a test) or with the fort.</para>
+    /// </summary>
     public partial class OzFortDamage
     {
         public static int RubbleCap = 40;
@@ -27,7 +27,7 @@ namespace OpenZ
         Chunk Fall(Fort f, Site s, string cls, float spread, bool fromTop = false)
         {
             if (!ConcreteChunkLib.Load() || !f.root || RuinSkips(f, cls)) return null;   // 1.5 ending_fort_ruin: no chips and at most RubbleCap pieces in the ruin sweep
-            bool band = cls != "L" && f.o.Owner != Team.Neutral && f.rnd.Next(6) == 0;                                                                                                                   
+            bool band = cls != "L" && f.o.Owner != Team.Neutral && f.rnd.Next(6) == 0;                           // one in six wears the owner's band (Pick never gives a band chunk; v1.4 has no band L)
             var e = band ? ConcreteChunkLib.PickBand(f.rnd, cls) : ConcreteChunkLib.Pick(f.rnd, cls, true); if (e == null || !e.mesh) return null;
             var n = SiteN(f, s); var t = f.root.TransformDirection(s.t).normalized;
             var scale = ConcreteChunkLib.RandomScale(f.rnd, e.max_scale) * (cls == "L" ? 0.8f : 1f);
@@ -53,7 +53,7 @@ namespace OpenZ
             var rb = go.AddComponent<Rigidbody>();
             rb.mass = Mathf.Clamp(e.suggested_mass > 0f ? e.suggested_mass : 20f, 1f, 2500f);
             rb.linearDamping = 0.15f; rb.angularDamping = 0.6f; rb.maxAngularVelocity = 12f;
-            rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;                                                               
+            rb.interpolation = RigidbodyInterpolation.Interpolate; rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;   // as BuildingBreaker.Ruin (its "was ContinuousDynamic" fix)
             float out1 = fromTop ? Rand(f, 0.8f, 1.8f) : Rand(f, 1.0f, 3.0f);
             rb.linearVelocity = n * out1 + Vector3.up * (fromTop ? Rand(f, 0f, 0.8f) : Rand(f, 0.4f, 2.2f)) + t * Rand(f, -0.9f, 0.9f);
             rb.angularVelocity = Random.insideUnitSphere * Rand(f, 1.5f, 5f);

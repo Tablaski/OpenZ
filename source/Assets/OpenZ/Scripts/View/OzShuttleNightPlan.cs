@@ -1,36 +1,36 @@
-                                                                                                                                        
-                                                                                                                                             
+// OpenZ (GPL-3.0) - the playable shuttle's night lights (rule DV118, view only): their rules in plain numbers. Nothing of the engine is
+// used in this file, so the same code is also counted outside the editor. OzShuttleNightLights feeds it once a frame and draws what it says.
 using System;
 using System.Collections.Generic;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                            
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                      
-                                                                                                                  
-                                                                                                                                       
-                                                                                                                                        
-                                                                                       
-                                                                                                                                          
-                                                                                  
-                                                                                                                                          
-                                                                                                                         
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                      
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                       
-                                                       
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                         
-               
-                  
+    /// <summary>
+    /// What each of the shuttle's night lights does this frame, from the ship's state, the level's night share and the enemies around it.
+    /// <list type="bullet">
+    /// <item>NIGHT: every light is eased on and off with the level's night share (NightGrade.NightK): nothing burns by day, at dusk they
+    /// come up with the dark (fully lit from a night share of <see cref="FullAtNight"/>), at dawn they go down with it. Each light also
+    /// switches on and off softly (<see cref="UpSec"/> / <see cref="DownSec"/>, the fort searchlights' times).</item>
+    /// <item>(a) THE TWO LANDING LIGHTS under the hull: on while it comes down, while it is low in the air (under
+    /// <see cref="LowFeetM"/>: the take-off, a low hover, the landing), while it flies the last <see cref="ApproachM"/> to its landing
+    /// point, and for <see cref="AfterTouchSec"/> after the touchdown; aimed at the landing point while it comes down or flies in to it
+    /// (<see cref="LandingAtGoal"/>), else straight down. Off at cruise height.</item>
+    /// <item>(b) THE RAMP LIGHT over the back door: a warm light on the ramp and its foot while the ramp is down (the squad walking in or
+    /// out), coming up as the ramp opens and going down after it has shut.</item>
+    /// <item>(c) THE NOSE SEARCHLIGHT: on while it flies (pads over <see cref="NoseMinFeetM"/>); it sweeps the ground ahead in a slow arc
+    /// (<see cref="SweepDeg"/> to each side of the nose, one swing every <see cref="SweepSec"/> s, a little nod).</item>
+    /// <item>(d) THE LOCK: the nose searchlight takes the nearest enemy (robot, vehicle or gun) within <see cref="LockRangeM"/> and
+    /// <see cref="LockYawMax"/> degrees of the nose and follows it (the fort searchlights' tracking: they follow what they caught as
+    /// long as it stays in reach). When the beam is on it, it turns ALARMING: narrower (<see cref="NoseAngleDeg"/> to
+    /// <see cref="AlarmAngleDeg"/>), with a harder edge, red-amber, brighter, with a slow warning pulse (<see cref="PulseSec"/>), and a
+    /// short lock-on beep. When the enemy is gone (destroyed, out of reach, no longer an enemy, not drawn) it lets go and after a short
+    /// pause takes the next one or eases back to the calm white sweep. CALM MODE (no flashes or blinking): the colour, the narrow beam
+    /// and the beep stay, the pulse never runs.</item>
+    /// <item>GRAPHICS QUALITY LOW: fewer real lights (<see cref="RealLights"/>: one landing light and the nose searchlight light the
+    /// ground for real; the second landing light and the ramp light keep their glowing lens and the painted pool of light), and no
+    /// light shadows (<see cref="ShadowCandidate"/>: on HIGH and MEDIUM the nose searchlight may cast shadows, as the fort's do).</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzShuttleNightPlan                                                    // K256d2: + OzShuttleNightPlan.Cone.cs (the nose searchlight's clear cone)
     {
         /// <summary>The rules' flight states (the values of ZShuttleState).</summary>
@@ -74,10 +74,10 @@ namespace OpenZ
         {
             /// <summary>Game seconds of this frame (0 while paused).</summary>
             public float Dt;
-                                                                                                                                       
-                                                                                                                           
+            /// <summary>Real seconds of this frame (0 = not known: then <see cref="Dt"/>). The warning pulse never runs faster than in
+            /// real time (as the fort's alarm lights), so a higher game speed never turns it into a quick blink.</summary>
             public float RealDt;
-                                                                                                         
+            /// <summary>The rules' flight state (<see cref="Landed"/> .. <see cref="Hover"/>).</summary>
             public int State;
             public bool Airborne, Alive;
             /// <summary>The pads over what they would stand on (m).</summary>
@@ -88,7 +88,7 @@ namespace OpenZ
             public float RampOpen01;
             /// <summary>The level's night share (0 day .. 1 night).</summary>
             public float NightK;
-                                                                      
+            /// <summary>CALM MODE · NO FLASHES OR BLINKING.</summary>
             public bool Calm;
         }
 
@@ -96,15 +96,15 @@ namespace OpenZ
         /// of the nose) and the drop (degrees under the horizon) the drum needs to look at it.</summary>
         public struct Seen { public int Id; public float DistM, YawDeg, PitchDeg; }
 
-                                                                                                                  
-                                                                                                                 
+        // ------------------------------------------------------------------ what the caller hands in before Step
+        /// <summary>True: fill <see cref="Candidates"/> this frame (every enemy in view), before Step.</summary>
         public bool ScanDue { get; private set; } = true;
         public readonly List<Seen> Candidates = new List<Seen>(16);
         /// <summary>The followed enemy as the caller measured it this frame (LockSeen false = it is gone or not drawn).</summary>
         public bool LockSeen; public float LockDistM, LockYawDeg, LockPitchDeg;
 
-                                                                                            
-                                                                         
+        // ------------------------------------------------------------------ what Step says
+        /// <summary>The night share's gate (0 day .. 1 night).</summary>
         public float Night { get; private set; }
         /// <summary>Each light's wanted level and its eased level (0 .. 1, the night gate included).</summary>
         public float LandingTarget { get; private set; }
@@ -144,7 +144,7 @@ namespace OpenZ
         static float Toward(float v, float to, float step) => v < to ? Math.Min(to, v + step) : Math.Max(to, v - step);
         static float Delta(float a, float b) { float d = (b - a) % 360f; if (d > 180f) d -= 360f; if (d < -180f) d += 360f; return d; }
 
-                                                                                                                     
+        /// <summary>The night gate of a night share: 0 by day, eased up to 1 at <see cref="FullAtNight"/>.</summary>
         public static float Gate(float nightK) => Smooth01(nightK / Math.Max(0.01f, FullAtNight));
         /// <summary>A level eased toward its target: up in upSec, down in downSec (linear, as every night light).</summary>
         public static float Ease(float level, float target, float dt, float upSec, float downSec) =>
@@ -166,8 +166,8 @@ namespace OpenZ
             r = Lerp(CalmRgb[0], AlarmRgb[0], Alarm); g = Lerp(CalmRgb[1], AlarmRgb[1], Alarm); b = Lerp(CalmRgb[2], AlarmRgb[2], Alarm);
         }
 
-                                                                                                                                          
-                                                                                                    
+        /// <summary>One frame. Before it: when <see cref="ScanDue"/>, fill <see cref="Candidates"/>; while <see cref="LockId"/> >= 0, set
+        /// LockSeen / LockDistM / LockYawDeg / LockPitchDeg from that enemy as drawn now.</summary>
         public void Step(Frame f)
         {
             float dt = f.Dt > 0f ? f.Dt : 0f;

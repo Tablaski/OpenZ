@@ -4,21 +4,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                   
-                            
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                           
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                           
-                                              
-               
-                                                                                                             
-                  
+    /// <summary>
+    /// <list type="bullet">
+    /// <item>R17 "from opponent aside of sparks must start coming off those small chips also": at the Mammoth's ram and the Bizon's crush the
+    /// target sheds the game's own heavy-hit armour chips (RobotPopDeath.HullChips: the struck paint, they land, lie and sink) from the contact
+    /// point, a burst on the contact frame and a few small ones while the ram / crush grinds (<see cref="Chips"/>).</item>
+    /// <item>R19 "squeezed vehicle should look damaged burning wreck ... transitioning easing from normal to squeezed, not instant": the
+    /// Bizon-crushed target's paint burns toward the wreck's char, its hull sags crooked (dented) and small fires with dark smoke break out of
+    /// it, all eased with the squash as the tracks press it (<see cref="CrushLook"/>, called by OzCrushSquash every frame).</item>
+    /// <item>R20 "the enemy that is being rammed also needs to wobble slightly (not jitter)": the rammed / crushed target rocks on its
+    /// suspension from the contact frame: a damped spring about its ground centre, pushed in the ram's direction, decaying
+    /// (<see cref="OzImpactWobble"/>).</item>
+    /// </list>
+    /// Switches: <see cref="ChipsOn"/>, <see cref="WreckLookOn"/>, <see cref="WobbleOn"/> (off = as before).
+    /// </summary>
+
     public static class OzRamImpactLook
     {
         // The simulation locks the pair before the meshes touch. The view's actual
@@ -66,7 +66,7 @@ namespace OpenZ
         /// <summary>R19: the paint's char when flat (the wreck's own start: WreckFx.CharStart), the crooked sag when flat (deg), the beat of the
         /// fires (s), the squash at which the smoke starts / the flames start.</summary>
         public static float CrushChar = 0.66f, SagMaxDeg = 2f, BurnBeat = 0.22f, SmokeFrom = 0.12f, FlameFrom = 0.35f;
-                             
+        // statistics (proof)
         public static int ChipBursts, ChipsThrown, CrushLooks, BurnBeats, Ignites, WobbleKicks;
         public static float LastChipAt = -1f, LastFirstChipAt = -1f, MaxChar;
 

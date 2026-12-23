@@ -6,33 +6,33 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                              
-                                                                                                                          
-                                                                                                                        
-                                                                                                       
-                                                                                                                               
-                                                                                                                                
-                                                                                                                                     
-                                                                                                                            
-                                                                                                                             
-                                                                                                                      
-                                                                                                                               
-                                                                                                                               
-                                                                                                                              
-                                                                                 
-                                                                                                    
-                                                                                                                            
-                                                                                                                               
-                                                                                                                                
-                                                                              
-                                                                                                                             
-                                                                                                                                
-                                                                                                                            
-                                                                                                                               
-                                                                                                            
-                                                                                                                            
-                  
+
+
+    /// <summary>
+    /// View-side decor on L17 (no collider): the
+    /// fixtures and the two channel wrecks have no Zod object; the three harbour wrecks are drawn for their sim objects
+    ///   * Sewage outfalls set into the sloped concrete quay embankments: dirty water runs out of a rusty pipe mouth, down the
+    ///     slope and into the harbour / canal: a flowing ribbon, a splash, a foam ring, a boiling foam patch and a little mist,
+    ///     a wet stain on the concrete and a pouring loop. The rim stands <= 6 cm proud (units walk down that slope into the water).
+    ///   * Lit floor grates on the quays (a drain for every outfall + two more): a faint amber glow from the service tunnel
+    ///     below, stronger at night, with warm vapour catching the light; at night each grate (and a peeking hatch) offers a
+    ///     small amber point light to the same night budget, with the painted ground pool when no real light is free.
+    ///   * A line of small red floor lights along the harbour edge (north quay, pier edges, the canal through the pier): flush
+    ///     fixtures that blink gently in a slow travelling wave at night; every light is a real URP point light offered to the
+    ///     night package's light budget (NightBudgetShare) and lights the ground a little; the ones the budget does not grant
+    ///     keep a NightPool ground-pool impostor + halo, exactly like the lamps.
+    ///   * Maintenance hatches: now and then one lifts a crack (light from below, a puff, a clunk).
+    ///   * Old car wrecks half submerged: three in the open harbour water (HW*, each bound to its DV39 sim object: 1667 HP,
+    ///     explosives only, its 2 x 1 tiles blocked like a rock until it is destroyed) and two in the channels that run out to
+    ///     the sea past the rock band (W*, off the tile map, view only). Faded toy paint with one or two clean rust patches and
+    ///     a waterline band. Water laps around them; they creak now and then.
+    /// Everything is destructible: an explosion within its reach (PropBreakables rule 1.2 + 2.4 x strength) breaks a fixture
+    /// with chunks, sparks, glass and splashes and the matching sounds. A harbour wreck shows its sim hit points (a panel flies
+    /// off at 2/3 and 1/3, sparks and a clang on every hit) and breaks apart when the sim destroys it (CombatView hands the
+    /// Death over: <see cref="SimWreckDied"/>); a channel wreck takes 2-3 blasts. Broken: loose parts fly, the hull sinks with
+    /// bubbles and a tyre floats a while. Debris that lands eases flat over 0.3 s (never rests on an edge).
+    /// Placement: HarbourDetailsData.cs (tools/plan_l17.py + data/L17_details.json, README_IMPORT.md). Boots itself in L17.
+    /// </summary>
     [DefaultExecutionOrder(73)]
     public class HarbourDetails : MonoBehaviour
     {
@@ -107,10 +107,10 @@ namespace OpenZ
             toyMetal = DetailKit.ToyMat("L17D_Metal", 0.35f, 0.25f, 2f);
             toyConcrete = DetailKit.ToyMat("L17D_Concrete", 0.15f, 0f, 0f);
             toyWreck = DetailKit.ToyMat("L17D_Wreck", 0.22f, 0.1f, 2f);
-                                                                                                                                 
+
             // overlay (OpenZRust.hlsl): faded chipped paint, orange-brown rust patches with bare-metal rims, streaks down the sides,
             // more rust low on the body and on the roof, darker grime over the waterline (world y vs the harbour water)
-            if (toyWreck) { toyWreck.SetFloat("_Rust", wreckRust); toyWreck.SetFloat("_RustWaterY", waterY); toyWreck.SetFloat("_RustScale", 1f); }                                                                                                                                                                                                 
+            if (toyWreck) { toyWreck.SetFloat("_Rust", wreckRust); toyWreck.SetFloat("_RustWaterY", waterY); toyWreck.SetFloat("_RustScale", 1f); }
             bits = new DetailKit.Bits(new[] { new Color(0.9f, 0.08f, 0.05f), new Color(0.85f, 0.9f, 0.95f), new Color(0.5f, 0.24f, 0.1f), new Color(0.62f, 0.61f, 0.57f) });
             if (floorLights) BuildLights();
             if (outfalls) BuildOutfalls();
@@ -296,7 +296,7 @@ namespace OpenZ
             if (lights.Count == 0 || rimMesh == null) return;
             if (instDirty) RebuildInstances();
             var rp = new RenderParams(toyMetal) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true, worldBounds = lightBounds, layer = 0 };
-            bool inst = SystemInfo.supportsInstancing;                                                                                                                
+            bool inst = SystemInfo.supportsInstancing;   // no instancing (a batch run with no graphics): RenderMeshInstanced would throw every frame (as OzLavaDomes)
             if (rimN > 0 && inst) Graphics.RenderMeshInstanced(rp, rimMesh, 0, rimM, rimN);
             for (int g = 0; g < Groups; g++)
             {
@@ -328,8 +328,8 @@ namespace OpenZ
 
         void LateUpdate()
         {
-                                                                                                                             
-                                                                                                               
+            // REVIEW-FIX: the floor lights, grates and hatches all hold budget fixtures; never return early just because one
+            // kind is missing (floor lights off / not built) - the grate and hatch lights must still be driven
             if (!game || myFix.Count == 0) return;
             // the night package ranks our fixtures (NightBudgetShare, merged in NightLightBudget.Tick); without it (package not
             // imported) a small own ranking: the 8 burning fixtures that score best near the camera focus
@@ -699,7 +699,7 @@ namespace OpenZ
                 if (gl) { g.glow = gl.GetComponent<Renderer>(); if (g.glow) { g.glow.sharedMaterial = NightMeshes.Lens(); g.glow.shadowCastingMode = ShadowCastingMode.Off; } }
                 g.frame = DetailKit.Find(g.go.transform, "Frame");
                 g.flickT = 2f + (float)rng.NextDouble() * 8f; g.wisp = (float)rng.NextDouble() * 2f;
-                g.amber = NewAmber("grate_" + i, p, 2.8f);                                                                                         
+                g.amber = NewAmber("grate_" + i, p, 2.8f);                                        // REVIEW-FIX: the grate lights the quay at night
                 grs.Add(g);
             }
         }
@@ -768,7 +768,7 @@ namespace OpenZ
                 var gl = DetailKit.Find(h.go.transform, "Glow");
                 if (gl) { h.glow = gl.GetComponent<Renderer>(); if (h.glow) { h.glow.sharedMaterial = NightMeshes.Lens(); h.glow.shadowCastingMode = ShadowCastingMode.Off; h.glow.enabled = false; } }
                 h.next = hatchPeekEvery.x * 0.3f + (float)rng.NextDouble() * hatchPeekEvery.y;
-                h.amber = NewAmber("hatch_" + i, p, 2.4f);                                                                                      
+                h.amber = NewAmber("hatch_" + i, p, 2.4f);                                        // REVIEW-FIX: a peeking hatch lights the quay
                 hts.Add(h);
             }
         }
@@ -870,10 +870,10 @@ namespace OpenZ
                         var c = rot * new Vector3(sx * w.half.x, 0f, sz * w.half.y); lowest = Mathf.Min(lowest, c.y);
                         var c2 = rot * new Vector3(sx * w.half.x * 0.8f, 1.3f, sz * w.half.y * 0.6f); top = Mathf.Max(top, c2.y);
                     }
-                                                                                                                  
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                            
+                // Wreck waterline (the van used to sit ON the water): the waterline at about mid-door, i.e. wreckSubmerge
+                // (0.55) of the model's own height under the surface at the pivot (the base centre); the roof and the upper body stay
+                // out; a shallow bed just takes the wheels into the mud (under the murky water). Was: base 0.5 m under (~0.8 of 1.3 m out).
+
                 float hgt = ModelHeight(w.pivot, w.go);
                 float y = waterY - (finale ? .64f : wreckSubmerge) * hgt;
                 if (y + top < waterY + 0.45f) y = waterY + 0.45f - top;
@@ -906,9 +906,9 @@ namespace OpenZ
 
         static readonly Color WaterBand = new Color(0.36f, 0.37f, 0.24f);
 
-                                                                                                                             
-                                                                                                                            
-                                                                                                                                     
+        /// <summary>REVIEW-FIX (clean toy paint): the kit is the faded base colour + one or two clean rust patches; the only
+        /// "dirt" is ONE clean olive waterline band painted where the water really meets this wreck (its world height after
+        /// placement: the band 13 cm over the surface, a muted wet tone under it). Per-wreck mesh copies (vertex colours).</summary>
         void TintWaterline(Wreck w)
         {
             foreach (var mf in w.go.GetComponentsInChildren<MeshFilter>(true))
@@ -977,9 +977,9 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                     
+        /// <summary>DV39: the drawn wreck follows its sim object. Hit points lost -> sparks, a clang and a splash (a panel flies at
+        /// 2/3 and 1/3 of the hit points); destroyed or deleted -> it breaks apart and sinks (normally CombatView already handed the
+        /// Death over through <see cref="SimWreckDied"/>; this is the fallback). Read only: the view never writes the sim.</summary>
         void SyncSimWreck(Wreck w)
         {
             var o = w.sim;
@@ -995,8 +995,8 @@ namespace OpenZ
             HitWreckVisual(w, from, panel);
         }
 
-                                                                                                                                 
-                                                                                     
+        /// <summary>CombatView.Death (one line apply.py adds): a DV39 wreck died in the sim. True = handled (the caller plays no
+        /// generic prop break: no stone chunks and rock sound from a car).</summary>
         public static bool SimWreckDied(ZObject o, Vector3 from)
         {
             if (o == null) return false;
@@ -1067,7 +1067,7 @@ namespace OpenZ
             }
             w.sink = 0f;
             var p = new Vector3(w.pos.x, waterY, w.pos.z);
-            if (fx) { if (OzWaterBlast.Heavy(p, 1.6f)) fx.SplashStamped(p, 1.6f); else { fx.Splash(p, 1.6f); fx.Ripple(p, 1.4f); } fx.DemolitionDust(p + Vector3.up * 0.3f, 3f, 2f, 0.5f); }                                                                                                                                                                      
+            if (fx) { if (OzWaterBlast.Heavy(p, 1.6f)) fx.SplashStamped(p, 1.6f); else { fx.Splash(p, 1.6f); fx.Ripple(p, 1.4f); } fx.DemolitionDust(p + Vector3.up * 0.3f, 3f, 2f, 0.5f); }   // 1.5 kit water_rings_rest_r6: the broken wreck: a heavy stamp (4.3 m of broken crests, flecks, a brief hole) + the splash's droplets; no 7.4 m / 6.5 m flat rings
             FxManager.I?.Breakup(p + Vector3.up * 0.6f, "metal", 2.2f, 10, 0.9f);
             bits.Burst(p + Vector3.up * 0.7f, 14, BRust, 3.2f, 0.1f, rng); bits.Burst(p + Vector3.up * 0.8f, 8, BGlass, 3f, 0.05f, rng);
             if (playSounds)

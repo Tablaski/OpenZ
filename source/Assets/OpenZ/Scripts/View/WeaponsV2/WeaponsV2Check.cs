@@ -7,16 +7,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                 
-                                                                                              
-                  
+
+    /// <summary>
+    /// weapons_v2 Play-mode stage (menu OpenZ/Weapons v2/Stage Weapon Show, or WeaponsV2Check.Begin()): one RED squad of each robot
+    /// weapon (grunt, psycho, tough, laser, sniper) facing away from BLUE targets (three unkillable harmless heavy tanks as punching
+    /// bags, a killable blue grunt squad, snipers 8 tiles out for the long shot), Zod's passive engage only (no orders). The camera
+    /// grunt bolts + bolt sounds; psycho bursts / rounds per second / casings / MG sounds; laser bolts / zaps / sounds; sniper aimed
+    /// shots vs skipped rolls, kill shots, the visible cadence, the stances picked and reached, sight frames, crack + echo sounds;
+    /// Tough rockets, raise holds, the time from the sim's engage to the first rocket, how far the OLD spawn point (CombatView's
+    /// pre-WeaponHold muzzle) was from the tube's Muzzle socket; missing clips / FX channels.
+    /// </summary>
     public class WeaponsV2Check : MonoBehaviour
     {
         public static float Duration = 30f;

@@ -4,30 +4,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                               
-                            
-                                                                                                                                          
-                                                                                                                                    
-                                                                  
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                              
-                                                                                                                                         
-                                                                                                    
-                                                                                                                                       
-               
-                  
+    /// <summary>
+    /// DV108 hero squads, KH2: the Play measures of items 196 to 198 (made by the editor menus OpenZ/Hero Squad/Play: KH2 ...; nothing
+    /// in the game makes it). View only, read only: it looks at the drawn bones after every pass of the frame.
+    /// <list type="bullet">
+    /// <item><b>lie</b>: each hero lying on his lounger, every frame: the feet on their own sides of the body's middle (not crossed), the
+    /// ankles' gap, the two shins parallel (angle between them), each leg along the lounger (angle to the robot's front), each knee
+    /// above its hip-ankle line (bending up), the toes up.</item>
+    /// <item><b>drink</b>: each robot in a drink antic (heroes judged; grunts beside them printed as REF, not judged), every frame: each
+    /// foot's and each knee's step in the robot's own frame (cm); frames over 1 cm, split into the start (the step into the drink's first
+    /// frame and its first <see cref="DrinkStartSpan"/> s: the fade in), the drink, and the return to the standing idle (after the drink
+    /// ended: the cross-fade back and the held feet handed back, RobotLegIK.HeroHoldTail + HeroHoldOut; measured for at least
+    /// <see cref="DrinkTailMin"/> s and on while the hold's weight is above 0 or the animator still cross-fades). With StopWhenDrinksEnd
+    /// it finishes when no hero drinks any more and every hero's return to idle is measured.</item>
+    /// <item><b>aim</b>: each hero aiming (the torso aim has a target), every frame: the angle between his face and the target.</item>
+    /// </list>
+    /// </summary>
     [DefaultExecutionOrder(95)]
     public sealed class OzHeroKh2Probe : MonoBehaviour
     {
         public string Mode = "lie"; public float Seconds = 5f; public bool StopWhenDrinksEnd;
         float t0; bool seenDrink;
         public static readonly List<string> Last = new List<string>();
-                                                                                                                                                      
-                                                                                                                           
+        /// <summary>The toe bone's up share (ankle -> toe bone, normalised) a lying foot needs to count as "toes up" (the boots' toe bones sit low in
+        /// the boot: Alan's straight-up boot reads about 0.4, Brad's 0.7; a boot turned sideways reads about 0).</summary>
         public static float ToesUpMin = 0.25f;
         /// <summary>Drink: the first seconds of a drink counted as its start (the fade into it); after the drink a robot is measured for at
         /// least DrinkTailMin s and on while his held feet are handed back or the animator cross-fades, at most DrinkTailMax s.</summary>

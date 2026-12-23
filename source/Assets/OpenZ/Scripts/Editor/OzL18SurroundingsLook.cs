@@ -7,20 +7,20 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                                              
-                             
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                            
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                      
-                                                                        
-                                                                                                         
-                  
+    /// <summary>
+    /// 1.5 level 18 "Bridge Game", kit level18_surroundings, the steps after menu "4 Surroundings" (judged on Play frames at the RTS camera).
+    ///  5 Surroundings look:
+    ///    a) the eight ruin pieces are bleached-white models; beside the block shells, the border rock and the forts they were the brightest
+    ///       things in the picture. Their materials (Assets/OpenZ/Materials/L18/M_L18R_*, made by menu 4 with a white tint) get Tint, so they
+    ///       sit in the Car Park's weathered concrete family. Menu 4 writes white again: run this after it.
+    ///    b) the level's own water: with the Car Park's olive harbour water the river and the sea read as grass from above. Every water
+    ///       surface of the open level 18 scene (river, bridge spans, canal cuts, dock basins, sea, the far skirt) takes ONE material,
+    ///       Materials/Env/M_Water_L18 (the game's own water shader: darker and cooler, ripples and glints at every zoom, a foam line
+    ///       where it meets walls and banks). The Car Park's material file is only read, never written. View only: no rule, no wading change.
+    ///  6 Outer world model again: after a new L18_outer_v3.fbx the placed copy under Environment/CliffsV3 is replaced by a fresh one
+    ///    (as menu "Cliffs v3 / 2 Place" makes it); then menus 4 and 5.
+    /// Editor only. Menu 5 a changes material assets; 5 b and 6 change and save the open level 18 scene.
+    /// </summary>
     public static class OzL18SurroundingsLook
     {
         public static readonly Color Tint = new Color(0.80f, 0.775f, 0.72f, 1f);

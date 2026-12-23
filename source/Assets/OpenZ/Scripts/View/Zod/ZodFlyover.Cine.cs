@@ -1,19 +1,19 @@
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                           
-                                                      
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                       
-                                                 
-                                                                                                                                      
-                                                                                               
-                                                                                                                                       
-                                                                                                                               
-                                                                                                                     
-                                                                                                                                       
+
+
+// OpenZ (GPL-3.0)
+// The level-start briefing camera is a SHOT LIST now:
+//  - ZodShotList: one small data class per level (L02, L17; any other level uses the L02 list, every pose is relative to the map).
+//    A shot = subject + start / end framing (heading, pitch, distance or height), fov, nominal seconds, ease, and how it is cut in.
+//  - ZodFlyover resolves the list on the map at Begin (the map rect, both forts, the DayNight sun at the start time, the RTS start
+//    camera) into a start pose and an end pose per shot, and PlanCine fits it to Zod's transmission: the nominal lengths are scaled to
+//    the briefing length (GENERAL joke + line + tail), then every cut snaps to the nearest line break (a subtitle cue start, CutLead s
+//    before his next sentence) within CutSnap s.
+//  - Inside a shot there is ONE slow eased move (a push-in, a crane, an orbit of at most ~12 deg); shots are joined by hard cuts or a
+//    short dip to black (under Zod's window and the letterbox), never by a pan across the map.
+//  - The last shot eases into the RTS start camera exactly, so the hand-back has no jump; a skip (or a watchdog end) dips to black and
+//    cuts to it. The painted flyby sky (FlybySky) is wanted until the last shot starts, so it has faded and unloads as before.
+//  - The json beats' "shots" are ignored while the list flies. UseShotList = false brings the old orbit flight back.
+// Play checks: ZodFlyover.Status(), ZodFlyover.LastPlan, HoldShot / HoldU (freeze one shot for a frame), ZodCinePreview (camera only).
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -91,8 +91,8 @@ namespace OpenZ
         public ZodCineShotDef[] L02, L17;
     }
 
-                                                                                                                                        
-                                                                                       
+    /// <summary>The briefing shot list of one level (data). Shot order: the whole map, the sunrise, the enemy
+    /// fort, then our base easing into the RTS start camera (the hand-back).</summary>
     public sealed partial class ZodShotList                                                   // + ZodFlyover.L16.cs: L16, cut anchors, briefing room
     {
         public string level;
@@ -105,9 +105,9 @@ namespace OpenZ
             level = "L02",
             shots = new[]
             {
-                                                                                                                                  
-                                                                                                                                                     
-                                                                                    
+                // 1. the whole map from the east, high, front-lit by the sunrise behind the camera: a slow push and a 6 deg drift
+                //    sits ~40 % closer (less haze, real perspective over the mesas)
+
                 new ZodCineShotDef { name = "whole_map", subject = ZodCineSubject.WholeMap, seconds = 5f, yawA = -84f, yawB = -78f,
                     pitchA = 40f, pitchB = 40f, distA = 1.05f, distB = 0.94f, fovA = 50f, fovB = 50f, frameYaw = 2f },
                 // 2. low over the mesas into the low sun (bloom, painted dawn sky): a slow crane up, a short dip + wind swell into it
@@ -152,7 +152,7 @@ namespace OpenZ
         // ---------------------------------------------------------------------------------------- the tuned data file
         public const string JsonPath = "OpenZ/Zod/briefing_shots";
         static bool fileTried;
-                                                                                                                                               
+        /// <summary>The loaded data file (null = none); its shot lists replace L02 / L17 once per session (Play tuning edits those).</summary>
         public static ZodBriefingLookFile File { get; private set; }
 
         /// <summary>Loads Resources/OpenZ/Zod/briefing_shots.json once (ZGame.Awake and the first For): the start time, the morning warmth,
@@ -244,7 +244,7 @@ namespace OpenZ
         bool CineHomeBusy => cine != null && cineHanding && handT >= 0f;
 
         // ------------------------------------------------------------------------------------------------ begin / plan
-                                                                                                                                          
+        /// <summary>Begin: builds the level's shot list and puts the camera on the first frame. False = the orbit flight flies.</summary>
         bool CineBegin()
         {
             cine = null; cineHanding = false; handT = -1f; cineIdx = -1; whooshIdx = 0; cineT = 0f; cineClock = null; cineErr = 0f; cineErrOn = false;
@@ -387,8 +387,8 @@ namespace OpenZ
             return new CinePose { pos = pos, look = look, focus = new Vector3(focus.x, 0f, focus.z), fov = fov };
         }
 
-                                                                                                                                      
-                                                                                                                                                 
+        /// <summary>The low sunrise camera (the approved horizon shot's placement): LowMargin m inside the map edge behind `through`,
+        /// at `height` m (at least 28.5 m over the ground there: the cliff floor), `down` deg under the horizon, `slide` m dollied in.</summary>
         CinePose Low(Vector3 through, float yaw, float down, float height, float slide, float fov, Vector2 size)
         {
             var fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
@@ -444,7 +444,7 @@ namespace OpenZ
             {   // Zod's voice clock (timeSamples) steps in mix buffers (1024 samples = 21 ms at 48 kHz): used directly, the camera would
                 // stand still on about one 60 fps frame in five (judder). It runs on real time and eases towards his clock instead, never
                 // more than ClockLead s ahead of it (a pause freezes it with him) and jumps to it on a gap over ClockJump s.
-                                                                                                                                               
+                // error itself still stepped with the buffers (+-10 ms), so the easing passed a ripple on. It is eased through a slow mean first.
                 // error itself still stepped with the buffers (+-10 ms), so the easing passed a ripple on. It is eased through a slow mean first.
                 float run = cineT + dt, err = c - run;
                 bool jump = Mathf.Abs(err) > ClockJump;

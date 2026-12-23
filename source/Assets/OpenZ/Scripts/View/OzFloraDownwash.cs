@@ -3,21 +3,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                       
-                                                                                                                   
-                                                                                                                            
-                                                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                       
-                  
+    /// <summary>
+    /// A local downwash for the level's trees and plants (rule DV118's shuttle, view only): the plants within a radius of a point lean
+    /// OUTWARD from it and shake, strongest near the middle. The playable shuttle sets it every frame (<see cref="Set"/>); not refreshed,
+    /// it fades to nothing within 0.2 s. OzFloraWind hands it to the plant shader as two globals beside the level wind
+    /// (_OZDownwash = x, ground y, z, radius; _OZDownwash2 = strength, its own clock) and to its plain-number twin
+    /// (OzFloraWindMath.Wind.Dw*: zero = the plants' movement exactly as without it). Each plant mixes it from its own foot
+    /// (Shaders/OpenZFloraWind.hlsl OZFloraWind and its twin OzFloraWindMath.DownwashMix): kw = k (1 - smoothstep(0.35 R, R, distance)); stronger sway (+1.2 kw,
+    /// at most 2.1), the rain lean and leaf push turned outward (0.9 kw), the wind's way bent outward (2.5 kw) and a rotor buffet on the
+    /// gust with its own clock. A crown that the downwash first hits hard (kw over 0.5) rustles (shuttle_tree_rustle, at most one every
+    /// 0.6 s; its own sound name, so the night / rain hush of the level's leaf rustle does not apply).
+    /// </summary>
     public static class OzFloraDownwash
     {
         public static float FadeSec = 0.2f, RustleKw = 0.5f, RustleGap = 0.6f;
-                                                                                                  
+        /// <summary>Proof: rustles played, crowns hit hard now, the strength drawn now.</summary>
         public static int Rustles, HitNow;
         public static float K { get; private set; }
         public static float R { get; private set; }

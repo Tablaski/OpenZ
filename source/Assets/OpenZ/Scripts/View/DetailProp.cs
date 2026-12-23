@@ -6,22 +6,20 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                
-                                                                                       
-                                                                                                                           
-                                                                                            
-                                                                                                                                
-                                           
-                                                                                                                              
-                                                                                                                               
-                                                                                                                                
-                                                                                     
-                                                                                                                    
-                  
+
+
+    /// <summary>
+    /// View side only: a detail has no Zod object, the sim never sees it.
+    /// It takes damage from the same two view paths the other destructible decor uses:
+    ///   * shots: the sim's Hitscan segments in World.Events (DetailKit.ShotSegment, as DesertCritters reads them) passing
+    ///     within hitRadius of the prop's axis (1 point each; blastOnly props ignore them);
+    ///   * splash: FxManager.Exploded (PropBreakables' reach rule 1.2 + 2.4 x strength, + hitRadius) breaks it; up to 1.6 x the
+    ///     reach it takes half its health.
+    /// A hit wobbles the prop with a knock sound and a few bits; the break hides the body, throws the LOOSE_ parts (DetailKit
+    /// Chunks), bursts bits in the prop's own colours (DetailKit.Bits), raises dust, leaves a small scorch and shows the RUIN_
+    /// stump, plays the break sound and stops the idle loop. GLOW_ lamps glow at night and LIGHT_ empties are real night lights
+    /// offered to the night light budget (NightBudgetShare, as HarbourDetails does).
+    /// </summary>
     [DefaultExecutionOrder(74)]
     public class DetailProp : MonoBehaviour
     {
@@ -87,8 +85,8 @@ namespace OpenZ
         /// <summary>task_l17_fuel_banner: every damage call (amount, from, blast) BEFORE the DV67 sim check, so view-only looks (the
         /// banner's holes, tear and shred) follow shots and blasts on a sim-backed prop too. Never changes Hp.</summary>
         public event Action<DetailProp, float, Vector3, bool> Damaged;
-                                                                                                                                          
-                                                                                              
+        /// <summary>
+        /// fly (the banner's strips) or keep one back (<see cref="ReleaseLoose"/>).</summary>
         public event Action<DetailProp, Vector3> Breaking;
         /// <summary>task_l17_fuel_banner: a LOOSE_ part that left the prop on its own (the fallen flap) is not thrown again by the break.</summary>
         public void ReleaseLoose(Transform t)
@@ -120,10 +118,10 @@ namespace OpenZ
             return rtsCam;
         }
 
-                                                                                                                              
-                                                                                                                              
-                                                                                                                               
-                                                                                      
+        /// <summary>
+        /// RtsCamera.focus, not the camera (which sits 1.22 x height away: 85 m at the default 70 m), so the gate is the flat
+        /// distance to the rig (else the RTS focus, else the camera) under r, with p on screen. At h 70 a prop at the focus is
+        /// 0 m away (the old camera gates measured 85 m and stayed silent).</summary>
         public static bool NearListener(Vector3 p, float r)
         {
             Vector3 l;
@@ -179,7 +177,7 @@ namespace OpenZ
                 body.Add(r);
                 if (Base(r.name).StartsWith("GLOW_")) Glows.Add(r);
             }
-            foreach (var t in GetComponentsInChildren<Transform>(true))                                                                    
+            foreach (var t in GetComponentsInChildren<Transform>(true))       // all LIGHT_ empties (glowAtNight only says who drives them)
                 if (Base(t.name).StartsWith("LIGHT_")) Lights.Add(new DetailLight(t, lightColor, lightRange, lightIntensity, lightPriority, (id ?? "dtl") + "_" + (serial++)));
             nextOneShot = Time.time + UnityEngine.Random.Range(oneShotEvery.x, oneShotEvery.y);
             StartLoop();
@@ -520,7 +518,7 @@ namespace OpenZ
             {
                 nextOneShot = Time.time + UnityEngine.Random.Range(oneShotEvery.x, oneShotEvery.y);
                 var sp = SoundPos();
-                if (NearListener(sp, HearRange))                                                                                          
+                if (NearListener(sp, HearRange))                                               // review fix: the listener, not the camera
                 {
                     // The passport flyby passes the wheel at ear height. Keep its
                     // intermittent creak below the clerk without changing the map mix.
@@ -569,11 +567,11 @@ namespace OpenZ
         }
     }
 
-                                                                                                                         
-                                                                                                                  
-                                                                                                                 
-                                                                                                                          
-                                                                                        
+
+    // asset, so L02_Desert.unity embedded one and the Windows player crashed loading L02 ("level1 is corrupted").
+    /// <summary>One real night light of a detail (LIGHT_ empty): a point light offered to the night light budget
+    /// (NightBudgetShare, merged by NightLightBudget.Tick); without the night package a small own ranking near the camera
+    /// focus (DetailPropHub). Drive(k) sets how much it wants to shine (0-1).</summary>
     public sealed class DetailLight
     {
         public readonly Light Light; public readonly NightFixture Fix; public readonly float Intensity;
@@ -705,8 +703,8 @@ namespace OpenZ
             Budget(dt);
         }
 
-                                                                                                                                         
-                                                                                        
+        /// <summary>
+        /// Shot listeners such as the banner holes and the tumbleweeds told).</summary>
         public static void TestShot(Vector3 a, Vector3 b)
         {
             var list = DetailProp.All;

@@ -5,14 +5,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                       
-                                                                      
-                                                                                                                                                                                                                                                 
-                  
+    /// <summary>
+    /// Version 1.3 item 29 (units that answer an order but do not move): the player's move / attack click (PlayerInput.Flush) is looked
+    /// at again WaitSec of battle time later. Every unit it was sent to that has not got under way (2 px) by then is named once in
+    /// Player.log with its reason (ZObject.OrderStandWhy: a gun, stunned, waiting in traffic, the order refused by Zod's rules ...),
+    /// "SILENT" when it has none. One line per such order; nothing at all for an order every unit started or carries out from where it
+    /// stands (fires at its target in range, is at its spot already). View only: it reads the simulation and changes nothing. The time is the simulation's (a paused game waits).
+    /// </summary>
+
     public static class OzOrderWatch
     {
         public const double WaitSec = 1.0;
@@ -101,7 +101,7 @@ namespace OpenZ
         sealed class Order { public ZWorld w; public double at; public readonly List<Unit> units = new List<Unit>(); }
         static readonly List<Order> orders = new List<Order>();
 
-                                                                                                                                               
+        /// <summary>Statistics (checks / proofs): orders watched, orders that left units standing (logged), silent units among them.</summary>
         public static int Watched, Logged, SilentUnits;
 
         /// <summary>PlayerInput.Flush: the units the order was sent to (shuttles fly by their own plan: not watched).</summary>

@@ -1,21 +1,21 @@
-                                                                                                                         
+// OpenZ (GPL-3.0) - version 1.2, owner item 48: no Commander Zod on the battlefield screen while PLAY AS BLUE is ticked.
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                              
-                                                                      
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                        
-                                                                                           
-                                                                                                                                       
-                  
+
+    /// <summary>
+    /// COMMS · HQ window with CMDR ZOD and his portrait while PLAY AS BLUE was ticked). On the main menu scene MenuRules asks
+    /// <see cref="BlueCommsRules"/> before the commander's own rules:
+    ///  * the battlefield screen (view Select) with the PLAY AS BLUE box ticked and offered: a level line of the commander that is on the
+    ///    air fades out at once (0.3 s, as when the screen is left) and his window folds after it, no line of his starts and NO comms
+    ///    window is shown at all (1.2 item 65: an empty channel card read as a bug): the strip under the level cards stays empty, as it
+    ///    is between his lines, and nothing else on the screen moves (the tooltips keep their places, so nothing jumps when the box is
+    ///    clicked). The blue channel's card (ZodComms.OpenBlueCard, ZodComms.BlueCard.cs) is kept for blue's own scenes later, unused;
+    ///  * the box unticked, or the screen left: the commander's rules run again at once: his line for the level card the player clicked
+    ///    comes as it always did (a level's line is not used up while the box was ticked).
+    /// Not in a capture take, test mode or an automated check (as the commander's own lines). The main menu's greeting is not touched.
+    /// </summary>
     public sealed partial class ZodBriefing
     {
         bool blueCardOpen, blueHidden;
@@ -39,7 +39,7 @@ namespace OpenZ
         /// <summary>MenuRules, before the commander's own rules. True = the blue card owns the window this frame (his rules wait).</summary>
         bool BlueCommsRules(string view, float now)
         {
-            bool want = view == "Select" && menu && menu.CampaignRadio && OzPlayBlue.BoxOn && !GameBoot.TestMode && !Automated;
+            bool want = view == "Select" && !menu.ShowingAiMaps && OzPlayBlue.BoxOn && !GameBoot.TestMode && !Automated;
             if (want)
             {
                 if (perf != null)
@@ -88,11 +88,11 @@ namespace OpenZ
         }
 
 #if UNITY_EDITOR
-                                                                                                                           
+        /// <summary>Play proofs: the level lines may come again this session (as after a new start of the game).</summary>
         public static void ProofForgetQuips() => quipped.Clear();
 
-                                                                                                                                              
-                                                               
+        /// <summary>Play proofs: the level briefing skipped as the SPACE key does (the proof waits the 0.35 s the key needs first). False: no
+        /// briefing line runs that could be skipped.</summary>
         public static bool ProofSkipBriefing()
         {
             if (SkipHoliday()) return true;

@@ -10,7 +10,7 @@ namespace OpenZ.Sim
         Swim,       // a slow pass along its own stretch of water (decoration, 1.5 m/s)
         Warn,       // the warning: stands, the nose comes up, growl and bubbles
         Stalk,      // nose only, 4.5 m/s, the V wake
-        Rise,                                                                   
+        Rise,       // 0.2 s: head and back burst up (1.5 review R12: was 0.6 s)
         Lunge,      // 1.0 s: the bite falls 0.47 s in
         Thrash,     // 2.4 s: two rolls with the robot
         Drag,       // 1.33 s: under, tail last
@@ -49,35 +49,35 @@ namespace OpenZ.Sim
         public int croc, robot; public ZCrocState state; public double time; public float x, y; public byte what;
     }
 
-                 
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                    
-                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                
-                                                                                    
-                                                                                                                                          
-                                                                 
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                    
-                                                                                                                                    
-                                                                                                                                 
-                                                                          
-                                                                                                                              
-                                                                                                                                        
-                                                                   
-                  
+    /// <summary>
+    /// DV91 to DV94, level 16 "Jungle": crocodiles in the swamp. The original engine has no crocodile (refs/zod_engine/src: the only
+    /// hits are the missile cannon's "crockets"; the 1996 game's bite sound ships unused), so everything here is a deliberate OpenZ rule,
+    /// built like the run-over rule (ZWorld.RunOver.cs): its own switches, its own clock, counters, no random call.
+    /// <para>DV91 THE BITE. Crocodiles live at fixed places of the level table (ZCrocData) and only ever on water that is theirs:
+    /// "free water" of a point = its distance to the nearest tile that is not swamp (anything that closes a tile in the water counts as
+    /// shore: bridge, ruin, rock, tree) less 1 m for the rounded pool outlines, and never more than the distance to the nearest place
+    /// the level draws as dry (ZCrocData's mask). The animal's middle moves only where 2.4 m are free (its turning circle of 1.77 m
+    /// plus 0.6 m of water). A robot (never a vehicle, never on a bridge) that has waded for CrocWetSeconds without a break and stands in
+    /// ATTACK WATER can be picked: once a second per pool, one chance in four, one hunt per pool and CrocMaxHunts on the map. Attack
+    /// water = a place where the whole attack fits: the box 5.05 m ahead, 2.45 m behind and 2.45 m either side of the animal, turned
+    /// the way it faces, wholly on water, with the robot 2.08 m ahead of its middle. The hunt: the warning (1 s or more: first sign to
+    /// bite is never under 3.75 s), the nose-only stalk at 4.5 m/s (it turns away from banks and gives up after 6 s, or the moment the
+    /// robot is out of attack water), the rise (0.6 s) once the robot is within 2.7 m and 25 degrees and the box fits, the lunge:
+    /// 0.47 s in, the robot within the jaws' reach is taken: health 0, one robot per attack. Then the roll (2.4 s), the drag under
+    /// (1.33 s) and CrocCoolKill seconds of peace in that pool (10 s after a miss, 20 s when a blast within 4 m scared it off).
+    /// It cannot be shot. Both teams and the computer player are prey alike.</para>
+    /// <para>DV92 ROBOTS HURRY: a robot on a water tile within CrocHurryM of a hunting crocodile wades CrocHurryFactor times as fast (and
+    /// 2 s longer), stamina untouched (ZObject.RunSpeed).</para>
+    /// <para>DV93 ROBOTS LEAVE: a single robot or squad leader on a water tile with no order, not holding position, walks to the nearest
+    /// dry tile when a crocodile hunts within CrocFleeM or has picked its squad, and starts nothing by itself until the hunt is over
+    /// (+3 s, 20 s at most); any order ends that (ZObject.CrocFleeStep, CheckPassiveEngage).</para>
+    /// <para>DV94 THE SWAMP IS NO SHORT CUT: on this level a swamp tile weighs twice in the robots' path search, robots do not wade
+    /// round a bridge while a way over it exists, and an idle robot starts no walk of its own (flag, empty vehicle, crate) whose
+    /// straight line crosses more than CrocSwampTiles swamp tiles.</para>
+    /// Deterministic: game time and tick count, map px, object order, a hash of ids and ticks where the design says "chance".
+    /// OFF (each switch by itself; all off = the level without crocodiles) is the headless default; ZGame turns them on at every start.
+    /// Levels without a table (2 and 17) never run a line of this.
+    /// </summary>
     public sealed partial class ZWorld
     {
         public static bool CrocodileDeviation, CrocHurryDeviation, CrocFleeDeviation, CrocWaterCostDeviation;
@@ -129,8 +129,21 @@ namespace OpenZ.Sim
         double[] crocPoolCool; int[] crocPoolHunt; List<int>[] crocPoolTurnCells; double[] crocPoolAttackM2;
         double nextCrocCheck, nextCrocBeat; bool crocMapKnown, crocMap;
 
-                                                                                                    
-        public bool CrocMap { get { if (!crocMapKnown) { crocMapKnown = true; crocMap = Map != null && ZCrocData.For(Map.file) != null; } return crocMap; } }
+        /// <summary>This map has a crocodile table (level 16), whatever the switches say.</summary>
+        public bool CrocMap
+        {
+            get
+            {
+                if (!crocMapKnown)
+                {
+                    crocMapKnown = true;
+                    crocMap = Map != null && (Map.aiMap
+                        ? Map.planet == "jungle" && Array.IndexOf(Map.classes, (int)ZClass.Water) >= 0
+                        : ZCrocData.For(Map.file) != null);
+                }
+                return crocMap;
+            }
+        }
         /// <summary>DV94: the weight of a swamp tile in the robots' path search on this map (ZWorld.InitPathfinding).</summary>
         float CrocPathWaterCost() => CrocWaterCostDeviation && CrocMap ? CrocWaterCost : 1f;
         /// <summary>DV94: robots do not wade round a bridge while a way over it exists (ZPathing.BridgePath).</summary>
@@ -172,7 +185,7 @@ namespace OpenZ.Sim
             int w = Map.width, h = Map.height; cw = w * 4; ch = h * 4;
             var water = new bool[w * h];
             for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) water[j * w + i] = Map.ClassAt(i, j) == ZClass.Water && Path.TilePassable(i, j, true);
-            var drawn = ZCrocData.DrawnWater(cw, ch);
+            var drawn = Map.aiMap ? null : ZCrocData.DrawnWater(cw, ch);
             crocFree = new float[cw * ch];
             for (int k = 0; k < crocFree.Length; k++) crocFree[k] = -100f;
             const int reach = 5, dreach = 8;
@@ -262,7 +275,8 @@ namespace OpenZ.Sim
                 }
             for (int k = 0; k < crocAttack.Length; k++)
                 if (crocAttack[k]) crocPoolAttackM2[crocPoolOfTile[((k / cw) >> 2) * w + ((k % cw) >> 2)]] += 0.25;
-            // the animals of the table: each at its place when it may turn there, else at the nearest such place of the same pool
+            if (Map.aiMap) places = ConvertedCrocPlaces();
+            // Each animal starts where it can turn, or at the nearest safe spot in the same pool.
             for (int i = 0; i < places.Length; i++)
             {
                 double x = places[i].x, y = places[i].y;
@@ -278,6 +292,28 @@ namespace OpenZ.Sim
                 c.Until = Time + CrocRest(c, 0) * 0.5;
                 crocs.Add(c);
             }
+        }
+
+        ZCrocData.Place[] ConvertedCrocPlaces()
+        {
+            var places = new List<ZCrocData.Place>();
+            for (int pool = 0; pool < crocPools; pool++)
+            {
+                var cells = crocPoolTurnCells[pool];
+                if (cells == null || crocPoolAttackM2[pool] < 8) continue;
+                int best = cells[0];
+                foreach (int cell in cells)
+                    if (crocFree[cell] > crocFree[best]) best = cell;
+                float x = (best % cw) * 4 + 2, y = (best / cw) * 4 + 2;
+                for (int heading = 0; heading < 16; heading++)
+                {
+                    float radians = (float)(heading * Math.PI / 8);
+                    if (!CrocBoxFits(x, y, radians)) continue;
+                    places.Add(new ZCrocData.Place { x = x, y = y, heading = radians, kind = 1 });
+                    break;
+                }
+            }
+            return places.ToArray();
         }
 
         /// <summary>Free water (m) at a map px point, never more than it really is: the value of its 0.5 m cell less the point's distance
@@ -392,7 +428,7 @@ namespace OpenZ.Sim
                     best = Math.Min(best, Math.Sqrt(ddx * ddx + ddy * ddy));
                 }
             double f = best - CrocWobbleM;
-            var drawn = ZCrocData.DrawnWater(cw, ch);
+            var drawn = Map.aiMap ? null : ZCrocData.DrawnWater(cw, ch);
             if (drawn != null)
             {
                 int ci = (int)Math.Floor(xm / 0.5), cj = (int)Math.Floor(ym / 0.5);
@@ -485,8 +521,8 @@ namespace OpenZ.Sim
 
         bool CrocStartHunt(ZObject prey, int p)
         {
-                                                                                                                                        
-                                                                                                               
+            // the animal: the nearest one of the pool that is free and 5 to 16 m away; else the nearest free one comes up at the pool's
+            // farthest place within 16 m of the robot (the design)
             ZCroc pick = null, any = null; double bd = double.MaxValue, ad = double.MaxValue;
             foreach (var c in crocs)
             {
@@ -755,8 +791,8 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                       
-                                                                       
+        /// <summary>DV93: the hunting animal this robot (or its squad) must get away from: one that has picked it or one of its squad,
+        /// else the nearest within `within` px. Null = none.</summary>
         internal ZCroc CrocHuntFor(ZObject r, double within)
         {
             if (CrocHuntsActive == 0) return null;
@@ -778,13 +814,13 @@ namespace OpenZ.Sim
 
     public partial class ZObject
     {
-                                                                                                                                 
+        /// <summary>DV91: taken by a crocodile (the view's "eaten" death, no cry of the usual kind), and by which one.</summary>
         public bool Eaten; public int EatenBy = -1;
         /// <summary>DV91: game time since which this robot has waded without a break (-1 = on dry ground).</summary>
         public double CrocWetSince = -1;
         /// <summary>DV92: hurries until this game time (while it stands on a water tile).</summary>
         public double CrocPanicUntil = -1;
-                                                                                                     
+        /// <summary>DV92: the hunt its squad was told about (one line per squad per hunt).</summary>
         public int CrocHurryHunt = -1;
         /// <summary>DV93: starts nothing by itself until this game time; the pool it left.</summary>
         public double CrocWaryUntil = -1; public int CrocWaryPool = -1;

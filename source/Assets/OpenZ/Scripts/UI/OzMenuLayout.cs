@@ -1,20 +1,20 @@
 namespace OpenZ
 {
-                 
-                                                                                                                         
-                                                                                                                             
-                                                                                                                              
-                                                                                                                              
-                                                           
-                  
+
+    /// <summary>
+    /// Front-end numbers (UI_STYLE_GUIDE.md 9.14 main menu, 9.15 level select, 9.16 loading screen, and the kit mock-ups
+    /// kit_main_menu / kit_level_select), in canvas units on the 1080 u tall reference canvas, top-left origin. OzRects with
+    /// a TR / BR / TC anchor are measured on the 1920 u canvas and keep their distance to that edge on other widths (OzRect).
+    /// these numbers, so the offline preview IS this file.
+    /// </summary>
     public static class OzMenuLayout
     {
-                        
+        // @layout begin
         // ---- main menu (guide 9.14): left column
-        public const float MenuX = 110, EyebrowX = 112, EyebrowY = 150, EyebrowSize = 12;
-        public const float LogoY = 176, LogoPad = 40, LogoW = 517, LogoH = 187, UnderlineGap = 22;
-        public const float ItemY0 = 390, ItemStep = 62, ItemSize = 26, ItemHoverSize = 32, ItemShift = 10, ItemCapDY = 6;
-        public const float ItemHitDX = -20, ItemHitDY = -6, ItemHitW = 460, ItemHitH = 54;
+        public const float MenuX = 110, EyebrowX = 112, EyebrowY = 94, EyebrowSize = 12;
+        public const float LogoY = 112, LogoPad = 40, LogoW = 517, LogoH = 187, UnderlineGap = 22;
+        public const float ItemY0 = 376, ItemStep = 51, ItemSize = 26, ItemHoverSize = 32, ItemShift = 10, ItemCapDY = 6;
+        public const float ItemHitDX = -20, ItemHitDY = -6, ItemHitW = 460, ItemHitH = 50;
         public const float RailX = 61, RailW = 3, RailH = 46, RailDY = -2;
         public const float HintGap = 18, HintDY = 17, HintSize = 11;
         public const float FooterY = 1020, FooterSize = 9;
@@ -29,7 +29,6 @@ namespace OpenZ
         // side panels next to the list: options / controls (the pause menu's 460 x 560 plates) and credits
         public const float SideX = 620, SideY = 260, SideW = 460, SideH = 560;
         public const float CreditsX = 620, CreditsY = 150, CreditsW = 1000, CreditsH = 780, CreditsHeader = 44, CreditsPad = 28, CreditsBody = 13;
-        public const float CpuRowLabelY = 64, CpuRowY = 82, CpuRowH = 44, CpuRowHintY = 136;
 
         // ---- level select (guide 9.15)
         public const float SelEyebrowX = 120, SelEyebrowY = 92, SelTitleX = 118, SelTitleY = 116, SelTitleSize = 44;
@@ -56,6 +55,6 @@ namespace OpenZ
         // ---- loading screen (guide 9.16): content block at x 96, bottom 96
         public const float LoadX = 96, LoadTop = 716, LoadW = 460, LoadCap = 96;
         public const float LoadWordY = 740, LoadGoalY = 858, LoadMeterY = 896, LoadBarY = 918, LoadBarH = 5, LoadTipY = 944;
-                      
+        // @layout end
     }
 }

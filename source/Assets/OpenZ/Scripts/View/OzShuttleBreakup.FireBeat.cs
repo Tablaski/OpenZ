@@ -2,16 +2,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                   
-                                           
-                                                                                                                     
-                                                                                                             
-                  
+
+    /// <summary>
+    /// death from the ship's id, the piece's place in the break and its name, and the death's own wreck time (the break's seeded
+    /// numbers): its own start (0-0.6 s after the break's first burst), burn-out, beat rate, beat jitter, flame size, light strength,
+    /// light life and flicker. The wreck fire it lights where it comes to rest takes the same style. The ember rim on the cut edges
+    /// takes its own two waves (both were shared by every piece). Hooks: Burn() and Freeze() (OzShuttleBreakup.cs), LookStep's rim
+    /// flicker (OzShuttleBreakup.Look.cs).
+    /// Play check: the main fire measures the fires' light pulses once, ProbeAt s after the break, and logs one line
+    /// ("[OpenZ] wreck fires out of step: ..."); OzFireDesync.LastFires / LastR0 / LastLag / LastOk keep it.
+    /// </summary>
     public sealed partial class OzShuttleBreakup
     {
         /// <summary>Play check: fires whose start was staggered, beats recorded for the check, checks logged.</summary>

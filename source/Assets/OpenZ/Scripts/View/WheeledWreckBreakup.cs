@@ -4,16 +4,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                       
-                                                  
-                  
+
+    /// <summary>
+    /// View only.
+    /// Every wheeled vehicle death (jeep, APC, crane; the MLRS too, which is tracked in our model: parts only) tears 2-4 real parts of its
+    /// own model off as physics debris (WreckPieces.Single: clanks, settle, sink) and throws 1 wheel (a second one 30 %) that flies off
+    /// spinning and ROLLS (<see cref="RollingWheel"/>). What stays is a charred wreck with holes: the single-mesh imported APC / crane show
+    /// their baked wreck fragments (tyres stripped, OpenZWreckFragments) minus the torn ones, with a dark burnt core in each hole, and a
+    /// bare dark axle stub where a wheel was; a missing corner wheel lets that corner slump. Runs at the death, before the DV17 flip /
+    /// DV18 break (which then take what is left).
+    /// </summary>
     public static class WheeledBreakup
     {
         public static bool Enabled = true;
@@ -124,8 +124,8 @@ namespace OpenZ
             return null;
         }
 
-                                                                                                                                             
-                                                                                                                                               
+        /// <summary>The single-mesh imported APC / crane: the hull is shown as its baked fragments (tyres stripped, the whole model's bounds
+        /// so TeamPaint's accent band stays put), `want` of the `top` highest fragments are torn off and each hole gets a dark core.</summary>
         static int TearHull(UnitView v, Vector3 centre, int want, int top, int id, List<string> names)
         {
             var model = v.transform.Find("Model");
@@ -222,12 +222,12 @@ namespace OpenZ
             core.AddComponent<MeshRenderer>().sharedMaterial = WreckPieces.HoleMat(lk);
         }
 
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                       
+        /// <summary>
+        /// the L17 crop, the hole on the far side behind spikes) and light-grey wedge faces stayed on the charred hull. HoleFix: the first torn
+        /// top bin is the one on the camera's side, the remaining bins' triangles that poked into a torn bin (the jagged spikes: binned by
+        /// their centre, reaching into the hole) are clamped back to their own bin wall and drawn in the burnt core tone (a dark torn rim), the
+        /// cavity is deeper and darker than the rim, and the whole charred hull is matte (TeamLit _UnitShade.w 1: the bare-metal sheen on the
+        /// </summary>
         public static bool HoleFix = true;
         public static int RimTris, RimFrags, MatteFrags;
         static readonly int UnitShadeId = Shader.PropertyToID("_UnitShade");
@@ -328,7 +328,7 @@ namespace OpenZ
             return low;
         }
 
-                                                                                                                                                   
+        /// <summary></summary>
         public static void SetWreckSheen(Transform root, bool sheen)
         {
             var mpb = new MaterialPropertyBlock();
@@ -374,15 +374,15 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                          
-                  
+
+    /// <summary>
+    /// forward, rear wheels back) and a little out to the side, then ROLLS on Unity physics: a convex 16-sided cylinder collider on the
+    /// debris layer (rolls down slopes, bounces off rocks), rubber material (bounciness .32), a light gyroscopic righting torque while it
+    /// spins fast so it runs on its tread, faded out when it slows so it wobbles and falls flat. Sounds: a rubber bounce on every hard
+    /// contact (sd_tyre_bounce_a/b), the vehicle tyre roll loop while it rolls (veh_wheels_sand, asphalt on L17 and roads, volume and
+    /// pitch from its speed), a wobble-and-slap when it falls flat (sd_tyre_flat_a); into water = splash (dst_debris_splash) and it sinks
+    /// away. At rest 6-10 s later the usual pop puff + pop. At most <see cref="MaxRolling"/> at once; no gameplay effect.
+    /// </summary>
     public class RollingWheel : MonoBehaviour
     {
         public const int MaxRolling = 3;
@@ -403,7 +403,7 @@ namespace OpenZ
         static PhysicsMaterial TyreMat => tyreMat ? tyreMat : (tyreMat = new PhysicsMaterial("OZ_Tyre") { dynamicFriction = 0.9f, staticFriction = 1f, bounciness = 0.32f, bounceCombine = PhysicsMaterialCombine.Maximum, frictionCombine = PhysicsMaterialCombine.Maximum });
         static readonly Dictionary<int, Mesh> cyl = new Dictionary<int, Mesh>();
         public static int Burnt;
-                                                                                                                                                           
+        /// <summary></summary>
         public static float TyreGain = 1.33f;
 
         /// <summary>task_wheel_clip_fix: a thrown APC / crane tyre (WheelSpin_OZ*, cut from the fused imported mesh) becomes the closed

@@ -39,7 +39,7 @@ namespace OpenZ
             lo.rotation = rUp * r1 * f0;
         }
 
-                                                                                                                                                         
+        /// <summary>The hand to want (world), forearmShare of the turn about the forearm rolling the forearm, the rest turning the hand on it.</summary>
         public void TurnHand(Quaternion want, float forearmShare)
         {
             Vector3 axis = hand.position - lo.position;

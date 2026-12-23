@@ -3,26 +3,26 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                             
-                                                                                                                                                  
-                                                                                                                                                 
-                                                               
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                              
-                                                                         
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                    
-                                                                                      
-                  
+
+
+    /// <summary>
+    /// (a building, a flag, rocks, a closed tile, water, the map's edge band, or ground too near one of them for its 6 x 6 m pad), and there the
+    /// click only gave the red NO cursor and the refusal blip.
+    ///  * The rule (switch <see cref="ShuttleNearestLandingDeviation"/>: View/ZGame.cs on at every start, off in 'Zod exact'; headless default
+    ///    off): a HUMAN team's move order for its shuttle (one click, handed to <see cref="ShuttleOrdersFilter"/> by the view's PlayerInput, the
+    ///    option SHUTTLE ORDERS = LANDABLE SPOTS ONLY) whose landing point is a place where it can never land (<see cref="ShuttleNeverLands"/>,
+    ///    unchanged) goes to the NEAREST tile middle where it can (the same test) within <see cref="ShuttleNearestTiles"/> tiles of the clicked
+    ///    tile: whole tile offsets, nearest by dx*dx + dy*dy, ties by a fixed order (dy, then dx, both from low to high); the map's edge band
+    ///    and an own repair station are no such place. A place where no unit stands on its pad now (<see cref="ShuttleNearestClear"/>: no
+    ///    ground unit but the ship itself within the ship's outline radius + the pad's clearance + the unit's own radius) comes first; only
+    ///    when every such place within the radius has units on it, the nearest of those (the units walk away, as at any landing spot). That
+    ///    point replaces the order's landing point (the first move, or a route's last one, DV125); the rest of the order is as given. Nothing
+    ///    within the radius: refused as before (taken out of the click).
+    ///  * Unchanged: a click on a place where it can land (the order exactly as before); STOP, the repair order, ANYWHERE (no filter); the
+    ///    computer's orders (they never go through the filter: ZBot sends them with SendWaypoints; DV137 / DV138 untouched); the flight, the
+    ///    landing and the hover rules. Off: <see cref="ShuttleNearestRedirect"/> returns at its first line (not one field changes).
+    /// Deterministic: positions and a fixed list only, no random draw, no frame time.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV190 switch (off = the click filter refuses as before). The game sets it at every start (off in 'Zod exact'); headless default off.</summary>
@@ -84,7 +84,7 @@ namespace OpenZ.Sim
                 var (qx, qy) = ShuttleClamp(cx, cy);
                 if (qx != cx || qy != cy) continue;                                                           // the edge band: its middle may never stand there
                 if (ShuttleStationAt(cx, cy, s) != null) continue;                                             // an own repair station: no landing by surprise (its own order)
-                if (s.ShuttleRepairTarget < 0 && ShuttleNearestSureNever(cx, cy, s)) continue;                                                                              
+                if (s.ShuttleRepairTarget < 0 && ShuttleNearestSureNever(cx, cy, s)) continue;                 // the quick sure "never" (the full test would refuse it too)
                 if (ShuttleNeverLands(cx, cy, s, out _)) continue;
                 if (clearNow && !ShuttleNearestClear(cx, cy, s)) { if (held < 0) held = i; continue; }          // units on its pad now: the first such place kept
                 nx = cx; ny = cy; return 1;
@@ -95,11 +95,11 @@ namespace OpenZ.Sim
             return 1;
         }
 
-                                                                                                                                                      
-                                                                                                                                                     
-                                                                                                                                                     
-                                                                                                                                                                                   
-                                                                                                                                                    
+        /// <summary>DV190, a quick sure "never" before the full test (ShuttleNeverLands), the same answer, only faster: a sample point of the landing
+        /// rule's own 4 px grid round (cx, cy) nearer than the outline's inscribed circle + the pad's clearance (ShuttlePlanInM + ShuttleSpotClearM:
+        /// inside the outline + ShuttleSpotClearM at EVERY heading, so in the ship's part of the rule) on a rock or closed tile or off the map, or a
+        /// sample point of a building's or map item's box there (with DV128 a flag by its pole: the pole nearer than that + ShuttleFlagPoleM), makes the rule refuse every heading
+        /// (ZWorld.ShuttleSpotPart / ShuttleFairSpotPart, the ship's part). Not on a repair trip (its deck has its own rule: the caller).</summary>
         public bool ShuttleNearestSureNever(int cx, int cy, ZObject s)
         {
             double reachM = ZObject.ShuttlePlanRadiusM + ShuttleSpotClearM + 0.5, inM = ShuttlePlanInM + ShuttleSpotClearM, inR2 = inM * inM, inPx = inM * 8.0;

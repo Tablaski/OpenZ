@@ -3,21 +3,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                        
-                            
-                                                                                                                                                  
-                                                                                                                                                   
-                                                                                                                                           
-                                                                                                                                                  
-                                                                                                                                                          
-                                                                                                                                                    
-                                                                                                                  
-               
-                                                                                                                                               
-                                                                                                                               
-                  
+
+    /// <summary>
+    /// The drop preview (View/OzUePlace.cs Preview) stands on the very surface the drop will stand on:
+    /// <list type="bullet">
+    /// <item><see cref="OnSurface"/>: on a ramp platform (deck, ramp, rails) the rules' own height there (ZWorld.PlatformHeightM: the numbers the
+    /// walk deck is built from and the placed flag's pole foot, View/FlagView.Deck.cs DeckFoot), elsewhere what it was (the ground). The ring, the
+    /// flag's ghost, the see-through models and the words all take it; with no platform on the field nothing changes (every level).</item>
+    /// <item><see cref="DeckRay"/>: the pointer's point (FloorPoint) for a camera ray that passes through a platform but whose walk-collider pick
+    /// landed on the floor beyond it (the deck's walk surface not hit) is the ray's first point on the platform: the preview sits under the mouse.</item>
+    /// <item><see cref="FlagGhost"/>: the flag's ghost in the world, a pole of the flag's height with its pennant, standing on that surface, so the
+    /// preview shows the height it will stand at (the words already kept its room: Preview's tallM 3.6 m).</item>
+    /// </list>
+    /// The hovered platform's own marks (its footprint outline on the FLOOR, its bar and words) are not drawn while a tile is armed or dragged
+    /// (View/OzUeMarks.Platforms.cs): they lay on the drop's ring and their floor outline read as the preview at ground level.
+    /// </summary>
     internal sealed partial class OzUePlaceDriver
     {
         /// <summary>The flag ghost's pole (m): the room the drop's words keep for a flag (Preview's tallM).</summary>

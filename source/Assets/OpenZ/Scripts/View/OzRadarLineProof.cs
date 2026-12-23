@@ -6,25 +6,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                            
-                                                                                                                        
-                                                                                                 
-                                                                                                                                              
-                  
+    /// <summary>
+    /// 1.2 item 16 Play proof (View/OzRadarLine.cs): on any level in Play (menu OpenZ/V1.2/Radar: First vs Back Online Line Proof,
+    /// Editor/OzRadarLineMenu.cs). Set-up: the CPU teams removed (their orders would take the zones), the day clock held. The zones of
+    /// the level's two radars change owner through the game's own capture rule (ZWorld.AwardZone, as a robot touching the flag), so
+    /// FlagView plays the whole capture and asks for Rachel's line as in a match; the line is read from the sound log (the clip that
+    /// really played). Radar lines of one kind are 15 s apart in the game (AudioDirector.KindGap), so each step waits for that.
+    ///  A. first radar of the game, after a short tug of war (ours, the enemy's, ours again, 0.25 s apart, as when both sides touch
+    ///     the flag)                                     -> ann_radar_first, clip rachel_radar_online_first; the minimap gets its radar
+    ///  P. the second radar while the first one stands   -> ann_radar_online (Radar online. / Radar active.), never "back online"
+    ///  L. both radar zones taken by the enemy            -> "Radar lost." for us, no radar line for the enemy, the minimap loses its radar
+    ///  B. one radar taken back                           -> ann_radar_back_online, clip rachel_s3_radar_is_back_online
+    ///  R. a radar that is a ruin taken                   -> no radar line (it does nothing yet)
+    /// Counted PASS / FAIL lines and pictures (normal RTS camera, full screen, the minimap in the corner) in <see cref="Folder"/>. Test only.
+    /// </summary>
     public sealed class OzRadarLineProof : MonoBehaviour
     {
         public static string Report = "idle";
-                                                                                                                                       
-                                                                                     
+        /// <summary>
+        /// run time above the project; else a folder in the player's data.</summary>
         public static string Folder()
         {
             try

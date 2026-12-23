@@ -1,15 +1,15 @@
-                                                                                                                                               
-                                                                                                                                                   
-                                                         
-                                                                                                                                               
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                             
-                                                       
+
+
+// VIEW ONLY: no Sim file, no rule, no damage, no DV row.
+// FLAK (exp_v2_5, the air burst of a thrown turret / tank head) gets a SHORT smoke while the player plays (View/OzExpInGame.cs SmokeLife): its
+// dark cloud, its heart and its wisps go to three channels of their own (ueb_q_dust, ueb_q_cauli, ueb_q_haze). Each is the long channel
+// (ueb_dust, ueb_cauli, ueb_haze: Defs + Dress, made by the same code) on a life q times as long: its size and speed curves cut to the first q
+// of the long ones and the shader's clocks over life (flipbook, turn, boil, fire, age colour) slowed by q, so while a puff is seen it has the
+// same size, speed and look at the same second as in the long smoke: the burst, its cloud and its growth stay as they are; only the fade starts
+// sooner (the cloud and its heart stay whole for half their short life, then go on a smooth S down to nothing, no pop) and the wisps stop
+// sooner. The flash, the fire, the fragments, the dust on the ground, the sounds and the beats are as made. Every scene keeps the long smoke.
+// Not in Defs(): the twenty channels stay twenty (the Unit editor's counted check); made once per level (OzExpInGame's warm at its start) or
+// at the first short FLAK. No asset, no shader change.
 using UnityEngine;
 
 namespace OpenZ

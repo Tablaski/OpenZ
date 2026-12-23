@@ -3,17 +3,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                      
-                                                                                     
-                  
+    /// <summary>
+    /// K256e (FIX_LIST S5): a building's world badge (the production badge with its timer and TECH row, the level tag) is drawn on the UI,
+    /// so it lay OVER a flying shuttle's hull (the fort's "1:01 TECH VII" over the ship in the take-off strip). Now a badge fades to
+    /// <see cref="Under"/> of its alpha while a flying shuttle's drawn hull overlaps it on the screen (eased in <see cref="FadeSec"/>,
+    /// back as the hull leaves), so the ship reads above the building's badge. The ships' screen rects are measured once a frame (the
+    /// SH_ parts' bounds, projected). View only; nothing else changes for any badge.
+    /// </summary>
     public static class OzShuttleBadgeFade
     {
         public static float Under = 0.22f, FadeSec = 0.2f, Pad = 6f;
-                                                                                                                       
+        /// <summary>Proof: badge frames faded under a flying ship (at least half way), the badges faded now.</summary>
         public static int FadedFrames, FadedNow;
 
         static int frame = -1; static readonly List<Rect> hulls = new List<Rect>(4);
@@ -56,15 +56,15 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                
-                                                                                           
+        /// <summary>The alpha factor for badge <paramref name="id"/> whose screen rect (pixels, y up) is <paramref name="r"/>: 1 when no flying
+        /// ship's hull overlaps it, eased to <see cref="Under"/> while one does.</summary>
         public static float Alpha(int id, Rect r, float dt)
         {
             Measure(Camera.main);
             bool over = false;
             for (int i = 0; i < hulls.Count; i++) if (hulls[i].Overlaps(r)) { over = true; break; }
             float now = k.TryGetValue(id, out var v) ? v : 1f;
-            if (seen.TryGetValue(id, out var f) && f == Time.frameCount) return now;                                                                   
+            if (seen.TryGetValue(id, out var f) && f == Time.frameCount) return now;                       // asked twice in one frame: the same answer
             seen[id] = Time.frameCount;
             float target = over ? Under : 1f;
             now = Mathf.MoveTowards(now, target, (1f - Under) * Mathf.Max(0f, dt) / Mathf.Max(0.01f, FadeSec));

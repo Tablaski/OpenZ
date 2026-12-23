@@ -9,30 +9,30 @@ using Debug = UnityEngine.Debug;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                       
-                            
-                                                                                                                                        
-                                                                                                                                                    
-                                                                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                                    
-                                                                                                                                             
-                                                                                                                                     
-                                                                                                                                
-                                                                                                          
-                                                                                                                                    
-                                                                                                                             
-               
-                                                                                                                             
-                  
+    /// <summary>
+    /// Version 1.4, the optional FOG OF WAR (OPTIONS, ADVANCED: FOG OF WAR OFF by default / ON, UI/OzFogOfWarOption.cs, read once at the level start).
+    /// <list type="bullet">
+    /// <item>Rule of the view: the map starts covered. Every unit and building of the player's side (and every flag it holds) opens its
+    /// sight circle (<see cref="SightPx"/>), and what has been opened stays open for the rest of the match (explore-once, no grey re-cover).</item>
+    /// <item>1.4 radar circle (View/OzFogOfWar.Radar.cs): every standing radar of the player's side opens a circle of 48 m, growing from its building sight over 2.5 s with easing.</item>
+    /// <item>The reveal map (<see cref="OzFowMask"/>): a byte a metre over the whole level, stamped every <see cref="StampEvery"/> frames
+    /// for the units that moved to another cell, eased up over <see cref="RevealSeconds"/>, uploaded as a tiny R8 texture (56 KB on level 17).</item>
+    /// <item>The look (View/OzFogOfWar.Render.cs, Resources/OpenZ/FX/OzFogOfWar.shader; premium clouds since 5 Nov, layered cloud sheets
+    /// since round 4): on the player's RTS camera after the atmosphere and before the post effects, four stacked lit cloud sheets hit by
+    /// every view ray at full resolution in one pass (the scene depth only takes a sheet off an explored surface standing in front of it),
+    /// each fading on its own eased ramp of a smooth signed distance to the hiding line (made again only when the reveal map changed), so
+    /// the bank sinks layer by layer and every outline is a soft skin. Three styles (OPTIONS FOG LOOK: CLOUD SEA, CLOUD BANKS, MIST
+    /// LAYERS) with a mood for each planet chosen by the level (View/OzFogOfWar.Looks.cs); the testing panel switches style and planet for
+    /// the session (Panel.cs); 1.4 (5 Nov) the colour ideas and the see-through of the deep fog likewise (session only, today's by default).</item>
+    /// <item>Units of the other sides (enemy and empty ones) standing in ground not explored yet are not drawn on the player's camera (their
+    /// renderers held off only while that camera draws, every other value given back right after it); the health bars, hover frames,
+    /// production badges and crate markers skip what the fog covers (<see cref="Covers"/>); the minimap is covered the same way
+    /// (View/OzFogOfWar.Minimap.cs). Once the ground is explored, everything there shows as today.</item>
+    /// <item>Never: in the Unit editor, in 'Zod exact', in a match without a human side, during the briefing, a flyover, the ending
+    /// (the match decided) and flyby or capture cameras (<see cref="GateWhy"/>). Off: nothing of it runs or is drawn.</item>
+    /// </list>
+    /// The computer plays as today (it never reads the fog), so the same fight gives the same result with the fog on or off.
+    /// </summary>
     [DefaultExecutionOrder(160)]
     public sealed partial class OzFogOfWar : MonoBehaviour
     {
@@ -46,9 +46,10 @@ namespace OpenZ
         public const float FadeInSeconds = OzFowGate.FadeInSeconds, FadeOutSeconds = OzFowGate.FadeSeconds;   // 1.4 fog_gameplay_only: smootherstep in real time (View/OzFowGate.cs; 0 at once on a hard cut); fog_fade_in_ease: in 1.6 s, out 0.4 s
         /// <summary>From this strength units in covered ground are hidden, the hover and the bars skip them.</summary>
         public const float HideAt = 0.5f;
-                                                                                                                                                   
-                                                                                                                                    
-        public const int UnitSightPadPx = 24, UnitSightMinPx = 184, BuildingSightPadPx = 128, FlagSightPx = 128;
+        /// <summary>Sight: a unit's attack radius + Zod's agro distance + this pad, at least <see cref="UnitSightMinPx"/> (a grunt 184 px = 23 m);
+        /// a building half its longest side + <see cref="BuildingSightPadPx"/>; a flag of ours <see cref="FlagSightPx"/>.</summary>
+        public const int UnitSightPadPx = ZBattleSight.UnitSightPadPx, UnitSightMinPx = ZBattleSight.UnitSightMinPx,
+            BuildingSightPadPx = ZBattleSight.BuildingSightPadPx, FlagSightPx = ZBattleSight.FlagSightPx;
 
         /// <summary>This match has the fog (decided at its start; the testing panel can switch it).</summary>
         public static bool Wanted => I && I.wanted;
@@ -65,6 +66,9 @@ namespace OpenZ
         bool wanted, decided; string why = "not decided yet";
         int forceSession;                                                        // the testing panel: +1 on, -1 off, 0 the OPTIONS row (this match only)
         OzFowMask mask; Texture2D tex;
+        OzFowMask campaignMask;
+        bool radarFog;
+        int radarSightRevision = -1;
         float strength, floorY, blanketY, nextPrune, nextAmbient, nextLog;
         int frame, uploads;
         readonly Dictionary<int, int> lastStamp = new Dictionary<int, int>(256);
@@ -96,7 +100,9 @@ namespace OpenZ
         {
             if (!Application.isPlaying) return;
             var g = FindFirstObjectByType<ZGame>();
-            if (g && !g.GetComponent<OzFogOfWar>()) g.gameObject.AddComponent<OzFogOfWar>();
+            if (!g || g.Replay) return;
+            if (!g.GetComponent<OzFogOfWar>()) g.gameObject.AddComponent<OzFogOfWar>();
+            OzRadarLoss.Install(g);
         }
 
         void Awake() { I = this; game = GetComponent<ZGame>(); }
@@ -122,6 +128,7 @@ namespace OpenZ
             RestoreDither();
             if (I == this) { I = null; hidingNow = false; maskNow = null; }
             if (tex) Destroy(tex);
+            if (radarGroundMaterial) Destroy(radarGroundMaterial);
             FieldRelease();
             MinimapDestroy();
             LosRelease();                                                           // 1.5 los_fog
@@ -131,10 +138,10 @@ namespace OpenZ
         string WhyOff()
         {
             if (OzUeHooks.Active || OzUnitEditor.IsPlayground(SceneManager.GetActiveScene())) return "the Unit editor";
-            if (PlayerPrefs.GetInt("oz_zod_exact", 0) != 0 && !(game && game.IsMayhem)) return "'Zod exact'";                                                                                            
+            if (PlayerPrefs.GetInt("oz_zod_exact", 0) != 0 && !(game && game.IsMayhem)) return "'Zod exact'";   // 1.4 MAYHEM (lead, 5 Nov): the player chose the fog: MAYHEM keeps it in 'Zod exact' too
             if (!game || game.blueBot == game.redBot) return "no human side (a computer match)";
             if (forceSession < 0) return "switched off on the testing panel";
-            if (forceSession == 0 && !game.IsMayhem) return "not MAYHEM (the fog of war is MAYHEM's: HARD + the fog)";                                                                                                           
+            if (forceSession == 0 && !game.IsMayhem) return "not MAYHEM (the fog of war is MAYHEM's: HARD + the fog)";
             return null;
         }
 
@@ -142,7 +149,7 @@ namespace OpenZ
         {
             decided = true;
             W = game.World; player = game.player;
-            if (game && game.IsMayhem && panelSession) OzHighScores.Unranked = PanelUnranked; int want = sessionLook >= 0 ? sessionLook : Recommended; if (want != look) { look = want; lookVersion++; }                                                                                                                                                                                                                                                                                            
+            if (game && game.IsMayhem && panelSession) OzHighScores.Unranked = PanelUnranked; int want = sessionLook >= 0 ? sessionLook : Recommended; if (want != look) { look = want; lookVersion++; }   // 1.4 MAYHEM: the recommended look at the level start, unless the testing panel chose one for the session (OPTIONS FOG LOOK is gone, oz_fog_look is not read); a MAYHEM match that starts after the panel changed a session setting (a style, PLANET, COLOUR, COVER) is not in the table
             planetAuto = PlanetOf(game.level); lookVersion++;
             why = WhyOff(); wanted = why == null;
             BiomeDecide();                                                                          // 1.4 fog_biome_looks (View/OzFogOfWar.Biomes.cs): MAYHEM takes the level's biome look (style, LAND, eased cover)
@@ -159,7 +166,7 @@ namespace OpenZ
                 StampRound(true);
                 RadarStart();                                                       // 1.4 radar circle: radars held at the start open at once (View/OzFogOfWar.Radar.cs)
                 mask.ShowAll();                                                     // the start area is open on the first frame
-                tex = new Texture2D(mask.W, mask.H, TextureFormat.R8, false, true) { name = "OZ_FogOfWarMask", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 0, hideFlags = HideFlags.DontSave };
+                if (!tex) tex = new Texture2D(mask.W, mask.H, TextureFormat.R8, false, true) { name = "OZ_FogOfWarMask", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 0, hideFlags = HideFlags.DontSave };
                 Upload();
                 LosStart();                                                         // 1.5 los_fog (View/OzFogOfWar.Los.cs): the seen-now map from where the player's side stands, shown at once
                 floorY = FloorAtCentre();
@@ -172,9 +179,9 @@ namespace OpenZ
             Prewarm();                                                              // round 4: the sheets pass's pipeline state built now (the briefing), not on the first fog frame
         }
 
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                                       
+        /// <summary>1.4 (5 Nov): the floor of the level blanket the cloud reads its noise from (the shader's _OzFowOutside.y): the median
+        /// ground height of a 32 x 32 grid over the map, once a match. The cover itself lies over every surface as before; only its pattern
+        /// comes from this one level blanket, so a cliff or trench wall shows no seam (OzFogOfWar.shader). Falls back to the centre's floor.</summary>
         float BlanketBase(float fallback)
         {
             var ys = new List<float>(1024);
@@ -224,22 +231,7 @@ namespace OpenZ
 
         // ---------------------------------------------------------------- sight
         /// <summary>The sight radius (Zod px) of an object of the player's side, 0 = it opens nothing.</summary>
-        public static int SightPx(ZObject o, int agro)
-        {
-            if (o.IsUnit) return Mathf.Max(UnitSightMinPx, (o.U != null ? o.U.attack_radius : 0) + agro + UnitSightPadPx);
-            if (o.Kind == ZKind.Building)
-            {
-                int normal = Mathf.Max(o.WidthPix, o.HeightPix) / 2 + BuildingSightPadPx;
-                if (!o.IsFort) return normal;
-                // Both the permanent exploration and the live sight mask use the same radius.
-                // Keep a visible margin beyond the fort's reach, including custom settings.
-                var row = o.World?.S?.Unit("howitzer");
-                int reach = row != null ? ZObject.FortGunRange(row) : 0;
-                return Mathf.Max(normal + 6 * ZConst.TILE, reach + 4 * ZConst.TILE);
-            }
-            if (o.Kind == ZKind.MapItem && o.Type == "flag") return FlagSightPx;
-            return 0;
-        }
+        public static int SightPx(ZObject o, int agro) => ZBattleSight.Radius(o, agro);
 
         /// <summary>Stamps every object of the player's side (all = also those that did not move since their last stamp).</summary>
         void StampRound(bool all)
@@ -250,8 +242,7 @@ namespace OpenZ
             for (int i = 0; i < list.Count; i++)
             {
                 var o = list[i];
-                if (o == null || o.Owner != player || o.Destroyed || o.KillAt >= 0) continue;
-                ObserveApproach(o);
+                if (o == null || !W.AreAllied(o.Owner, player) || o.Destroyed || o.KillAt >= 0) continue;
                 int r = SightPx(o, agro); if (r <= 0) continue;
                 int key = (((mask.CellY(o.CenterY) << 10) | mask.CellX(o.CenterX)) << 6) | Mathf.Min(63, r / OzFowMask.CellPx);
                 if (!all && lastStamp.TryGetValue(o.Id, out var k0) && k0 == key) continue;
@@ -290,27 +281,50 @@ namespace OpenZ
         {
             if (hiddenNow.Count > 0 || losLights.Count > 0) RestoreHidden();            // a camera that never reached its end (1.5 los_fog: its held lamps too)
             if (!decided) { if (game && game.World != null) Decide(); else return; }
-            if (!wanted || mask == null)
+            var loss = OzRadarLoss.I;
+            bool radarNow = loss && loss.Fog;
+            if (radarNow != radarFog)
+            {
+                if (radarNow)
+                {
+                    campaignMask = mask;
+                    mask = loss.Sight;
+                    if (!tex) tex = new Texture2D(mask.W, mask.H, TextureFormat.R8, false, true)
+                        { name = "OZ_RadarSight", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+                    EnsureRadarGroundPass();
+                }
+                else { mask = campaignMask; campaignMask = null; lastStamp.Clear(); }
+                radarFog = radarNow;
+                radarSightRevision = -1;
+                if (mask != null) Upload();
+            }
+            if ((!wanted && !radarFog) || mask == null)
             {
                 strength = 0f; hidingNow = false; RestoreDither();
                 MinimapStep(); PanelStep();
                 return;
             }
             long t0 = Stopwatch.GetTimestamp();
-            if (++frame % StampEvery == 0) StampRound(false);
-            StepApproaches();
-            RadarStep();                                                                // 1.4 radar circle: every frame (View/OzFogOfWar.Radar.cs)
+            if (!radarFog)
+            {
+                if (++frame % StampEvery == 0) StampRound(false);
+                RadarStep();
+            }
             long t1 = Stopwatch.GetTimestamp();
             int step = Mathf.Clamp(Mathf.CeilToInt(255f * FowDt / RevealSeconds), 1, 255);          // round 4: the fog's step (the capture step while a clip records)
-            bool changed = mask.Ease(step);
+            bool changed = radarFog ? radarSightRevision != loss.SightRevision : mask.Ease(step);
+            if (radarFog) radarSightRevision = loss.SightRevision;
             long t2 = Stopwatch.GetTimestamp();
             if (changed) Upload();
             LosStep();                                                                  // 1.5 los_fog (View/OzFogOfWar.Los.cs): the seen-now map (20 a second), its easing, its upload and the enemy units it hides
             GateStep();                                                                                 // 1.4 fog_gameplay_only (View/OzFogOfWar.Gate.cs): the one gate sets strength (a 0.4 s smootherstep fade, 0 at once on a cut), Covers and the units held off
             maskNow = mask; playerNow = player;                 // nothing is hidden when the fog cannot be drawn
             if (strength <= 0.001f) RestoreDither();
-            SetMaterial();
-            if (fieldDirty) RunField();                                                                 // 1.4 premium clouds: the soft edge field, only when the reveal map changed
+            if (!radarFog)
+            {
+                SetMaterial();
+                if (fieldDirty) RunField();
+            }
             GpuStep();
             long t3 = Stopwatch.GetTimestamp();                                                         // (the upload bucket: upload + the material + the field dispatch)
             long t4 = t3;
@@ -322,16 +336,34 @@ namespace OpenZ
             if (Time.unscaledTime >= nextLog) { if (nextLog > 0f) { Debug.Log("[OpenZ FogOfWar] " + CostLine()); CostReset(); } nextLog = Time.unscaledTime + 60f; }
         }
 
-                                                                                               
-                                                                               
+        // ---------------------------------------------------------------- the hooks' question
+        /// <summary>Checks: how often <see cref="Covers"/> said yes.</summary>
         public static int CoversTrue;
 
         /// <summary>The fog covers this object now: it is not of the player's side and the ground under its centre is not explored yet (a
         /// building: none of its corners either). The hover, the health bars, the production badges and the crate markers skip it.
         /// Always false when the fog is not on screen (off, the briefing, a flyover, the ending).</summary>
+        internal static bool ContactVisible(int x, int y)
+        {
+            var fog = I;
+            if (!fog || !fog.wanted || fog.mask == null) return true;
+            return fog.W.CampaignFogTeam == fog.player && fog.W.TickIndex > 0
+                ? fog.W.PlayerCanSeeOrderPoint(fog.player, x, y)
+                : fog.mask.ShownAtPx(x, y) >= OzFowMask.Revealed &&
+                    (!LosOn || fog.seen == null || fog.LosLifted(fog.seen.ShownAtPx(x, y)) >= LosHideBelow);
+        }
+
         public static bool Covers(ZObject o)
         {
+            if (I && I.radarFog) return OzRadarLoss.Covers(o);
             if (!hidingNow || o == null || o.Owner == playerNow) return false;
+            if (o.Type == "flag" || o.World?.AreAllied(o.Owner, playerNow) == true) return false;
+            if (o.IsUnit || o.Kind == ZKind.Building || o.IsDestroyableImpass)
+            {
+                if (ContactVisible(o.CenterX, o.CenterY)) return false;
+                CoversTrue++;
+                return true;
+            }
             var m = maskNow; if (m == null) return false;
             if (LosCovers(o)) return LosCountCovered();                                 // 1.5 los_fog (View/OzFogOfWar.Los.cs): an enemy robot or vehicle on explored ground nothing of ours sees now
             if (m.ShownAtPx(o.CenterX, o.CenterY) >= OzFowMask.Revealed) return false;

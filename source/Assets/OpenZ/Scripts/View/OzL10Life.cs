@@ -1,6 +1,6 @@
-                                                                                                                                                 
-                                                                                                                                               
-                                                                        
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit l10_u7u8 (Unity steps U7 + U8): the level's pines, igloos, blast dents in the
+// snow and the far ice voices. View only: no rule reads this file; the rules' map objects (the 26 pines = Zod map objects 2 and 3, the 8 huts)
+// keep their hit points, blocked tiles and debris missiles as they are.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -8,32 +8,32 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                               
-                            
-                                                                                                                                                     
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                             
-                                                                           
-                                                                                                                                                         
-                                                                                                                                                
-                                                                                                                          
-               
-                                                                                                                                            
-                                                                                                                                      
-                  
+    /// <summary>
+    /// Level 10's living map (FLORA_FAUNA.md):
+    /// <list type="bullet">
+    /// <item>PINES: the scene's map_object2_x_y (big) and map_object3_x_y (small) carry a snowy pine of the models kit (menu OpenZ/L10 The Wall/10).
+    /// A shell or blast near a standing pine, or a vehicle driving past it, shakes the snow off its crown: a puff of powder, falling clumps, a
+    /// short sway and the snow sound (one puff a pine every 8 s at most). When the rules destroy the pine (CombatView calls <see cref="SimDied"/>)
+    /// it cracks at the foot and falls away from the hit about its foot (a rod's hinge fall, th'' = 3g / 2L sin th), lands on its crown in a
+    /// burst of snow, lies 40 to 60 s and sinks away into the snow.</item>
+    /// <item>IGLOOS: the 8 huts are igloos (models kit). Destroyed: snow blocks fly, powder, the snow crumble, and a low heap of the igloo stays.</item>
+    /// <item>DENTS: every blast on snow ground presses a round dent with a thrown rim into the level's trail picture (OzL10Trails.Dent).</item>
+    /// <item>ICE VOICES: now and then the frozen lake in the view creaks or sings far away (quiet, one at a time).</item>
+    /// </list>
+    /// Switches: <see cref="On"/> (all), <see cref="Pines"/>, <see cref="Igloos"/>, <see cref="Dents"/>, <see cref="IceVoices"/>; the hares
+    /// (DesertCritters), terns (AmbientLife), snow steps (AudioDirector) and penguin moves (L07HutAnimals.Penguin.cs) have their own.
+    /// </summary>
     public sealed class OzL10Life : MonoBehaviour
     {
         public static bool On = true, Pines = true, Igloos = true, Dents = true, IceVoices = true, Hares = true, Terns = true, SnowSteps = true;
         public static OzL10Life I { get; private set; }
-                                              
+        /// <summary>Proof counters.</summary>
         public static int BoundPines, BoundIgloos, Puffs, Falls, Landed, Sunk, IglooBreaks, DentsMade, IceCalls;
         public const string EvPuff = "l10_pine_snow_puff", EvCrack = "l10_pine_crack", EvCreak = "l10_pine_creak", EvLand = "l10_pine_land",
             EvIgloo = "l10_igloo_break", EvIceFar = "l10_ice_far", TernCall = "critter_l10_tern", StepSnow = "rob_step_snow";
         public const string IceMaskRes = "OpenZ/Maps/L10_icemask";
 
-                                                                                                                                             
+        // ------------------------------------------------------------------ the ice mask per tile (menu 10 writes it from L10_ice_mask.png)
         static byte[] iceTiles; static int iceW, iceH;
         /// <summary>Ice thickness of the environment kit's mask at a place (0 none / open water .. 1 thick), per 2 m tile; -1 = no data.</summary>
         public static float IceAt(float x, float z)
@@ -55,16 +55,19 @@ namespace OpenZ
         {
             if (!g || g.World == null) return false;
             int tx = Mathf.FloorToInt(x / 2f), ty = Mathf.FloorToInt(-z / 2f); var map = g.World.Map;
-            if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height || map.ClassAt(tx, ty) != ZClass.Water) return false;
-            if(OzFrontier.Polar(g.level))return g.World.IceSlabIndex(tx,ty)<0 && OzFrontier.Active && OzFrontier.Active.Shallows(x,z,.043f);
+            if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
+            if (g.ConvertedArcticIce != null)
+                return (map.ClassAt(tx, ty) is ZClass.Water or ZClass.DeepWater) && g.ConvertedArcticIce.At(tx, ty) < .15f;
+            if (map.ClassAt(tx, ty) != ZClass.Water) return false;
             float r = IceAt(x, z); return r >= 0f && r < 0.15f;
         }
         public static bool IceTile(ZGame g, float x, float z)
         {
             if (!g || g.World == null) return false;
             int tx = Mathf.FloorToInt(x / 2f), ty = Mathf.FloorToInt(-z / 2f); var map = g.World.Map;
-            if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height || map.ClassAt(tx, ty) != ZClass.Water) return false;
-            if(OzFrontier.Polar(g.level))return g.World.IceSlabIndex(tx,ty)>=0 && g.World.Path.IceTileState(tx,ty)!=3;
+            if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
+            if (g.ConvertedArcticIce != null) return g.ConvertedArcticIce.At(tx, ty) >= .3f;
+            if (map.ClassAt(tx, ty) != ZClass.Water) return false;
             return IceAt(x, z) >= 0.3f;
         }
 
@@ -78,7 +81,7 @@ namespace OpenZ
         }
         public static void TryAttach()
         {
-            if (!On || !ZGame.I || !OzWinter.Is(ZGame.I.level) || FindFirstObjectByType<OzL10Life>()) return;
+            if (!On || !OzWinter.View(ZGame.I) || FindFirstObjectByType<OzL10Life>()) return;
             new GameObject("OzL10Life").AddComponent<OzL10Life>();
         }
 
@@ -100,7 +103,7 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || !OzWinter.Is(game.level)) { enabled = false; return; }
+            if (!OzWinter.View(game) || game.World == null) { enabled = false; return; }
             cam = Camera.main;
             BoundPines = BoundIgloos = Puffs = Falls = Landed = Sunk = IglooBreaks = DentsMade = IceCalls = 0;
             snow = new DetailKit.Bits(new[] { new Color(0.93f, 0.95f, 0.98f), new Color(0.82f, 0.87f, 0.94f) });
@@ -110,7 +113,9 @@ namespace OpenZ
                 if (o.Kind != ZKind.MapItem || o.Destroyed || o.Type == null || !game.StaticViews.TryGetValue(o.Id, out var go) || !go) continue;
                 if (Pines && (o.Type == "map_object2" || o.Type == "map_object3"))
                 {
-                    var t = go.transform; var r = go.GetComponentInChildren<Renderer>();
+                    var t = game.ConvertedArcticIce != null ? go.transform.Find("Pine") : go.transform;
+                    if (!t) continue;
+                    var r = t.GetComponentInChildren<Renderer>();
                     var p = new Pine { id = o.Id, t = t, foot = t.position, rot0 = t.rotation, h = r ? Mathf.Max(2f, r.bounds.max.y - t.position.y) : 6f, rng = new System.Random(o.Id * 977 + 5) };
                     pines.Add(p); pineById[o.Id] = p; BoundPines++;
                 }
@@ -140,10 +145,14 @@ namespace OpenZ
         /// <summary>CombatView: a pine falls, an igloo breaks. False when it is not one of ours (the caller goes on as before).</summary>
         public static bool SimDied(ZGame game, ZObject o, Vector3 from)
         {
-            if (!I || game == null || o == null) return false;
-            if (I.pineById.TryGetValue(o.Id, out var p)) { I.Fall(p, from); return true; }
-            if (I.iglooById.TryGetValue(o.Id, out var ig)) { I.BreakIgloo(ig, o, from); return true; }
-            return false;
+            if (!I || I.game != game || o == null) return false;
+            I.pineById.TryGetValue(o.Id, out var pine);
+            I.iglooById.TryGetValue(o.Id, out var igloo);
+            if (pine == null && igloo == null) return false;
+            if (OzFogOfWar.Covers(o)) game.HideStatic(o.Id);
+            else if (pine != null) I.Fall(pine, from);
+            else I.BreakIgloo(igloo, o, from);
+            return true;
         }
 
         void Fall(Pine p, Vector3 from)
@@ -183,10 +192,13 @@ namespace OpenZ
             if (Dents && OzL10Trails.I && OzL10Trails.Live)
             {
                 int tx = Mathf.FloorToInt(at.x / 2f), ty = Mathf.FloorToInt(-at.z / 2f); var map = game.World.Map;
-                if (tx >= 0 && ty >= 0 && tx < map.width && ty < map.height && map.ClassAt(tx, ty) != ZClass.Water && at.y < game.GroundY(at.x, at.z) + 1.5f)
+                if (tx >= 0 && ty >= 0 && tx < map.width && ty < map.height &&
+                    map.ClassAt(tx, ty) != ZClass.Water &&
+                    (game.ConvertedArcticIce == null || map.ClassAt(tx, ty) != ZClass.DeepWater) &&
+                    at.y < game.GroundY(at.x, at.z) + 1.5f)
                 {
                     float dr = Mathf.Clamp(0.8f + 1.5f * strength, 0.8f, 3.4f);
-                    if (OzSnowDents16.Natural) OzL10Trails.I.DentNatural(at, dr); else OzL10Trails.I.Dent(at, dr);                                                                                                            
+                    if (OzSnowDents16.Natural) OzL10Trails.I.DentNatural(at, dr); else OzL10Trails.I.Dent(at, dr);
                     DentsMade++;
                 }
             }
@@ -339,7 +351,8 @@ namespace OpenZ
             var picked = new List<Vector2>();
             var aims = new List<Vector2>();
             foreach (var o in g.World.Objects) if (o.Kind == ZKind.MapItem && (o.Type == "map_object2" || o.Type == "map_object3")) aims.Add(new Vector2((o.LocX >> 4) * 2 + 1, -((o.LocY >> 4) * 2 + 1)));
-            if (aims.Count == 0) aims.Add(new Vector2(90f, -110f));
+            if (aims.Count == 0) aims.Add(g.ConvertedArcticIce == null
+                ? new Vector2(90f, -110f) : new Vector2(w * .5f, -h * .5f));
             bool Free(int cx, int cz, int r) { for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) { int x = cx + i, z = cz + j; if (x < 0 || z < 0 || x >= w || z >= h || !mask[z * w + x]) return false; } return true; }
             foreach (var a in aims)
             {
@@ -365,7 +378,7 @@ namespace OpenZ
         public static void HareCoat(Material fur, Material burrow)
         {
             if (fur && OzL10LifeR3.HareLook) { DetailKit.F(fur, "_UseVertexColor", 1f); DetailKit.C(fur, "_BaseColor", Color.white); }   // kit l10_u7u8 round 3: its own markings, recoloured per hare (OzL10LifeR3.HareDress)
-            else if (fur) { DetailKit.F(fur, "_UseVertexColor", 0f); DetailKit.C(fur, "_BaseColor", new Color(0.78f, 0.78f, 0.76f, 1f)); }                                                                             
+            else if (fur) { DetailKit.F(fur, "_UseVertexColor", 0f); DetailKit.C(fur, "_BaseColor", new Color(0.78f, 0.78f, 0.76f, 1f)); }   // a warm off-white: pure white vanished on the snow at 35 m (27 Nov Play)
             if (burrow) { DetailKit.F(burrow, "_UseVertexColor", 0f); DetailKit.C(burrow, "_BaseColor", new Color(0.80f, 0.85f, 0.92f, 1f)); }
         }
 
@@ -466,12 +479,12 @@ namespace OpenZ
         {
             if (!saved) { saved = true; tPerch = perches; tCircle = circles; tHome = home; tStart = startPerched; }
             perches = tPerch; circles = tCircle; home = tHome; startPerched = tStart;
-            if(!g || g.World==null)return false;
-            if(level=="L18"||level==OzFrontier.Mayhem)return Shores(level,ref perches,ref circles,ref home,ref startPerched);
-            if(!Terns || !On || !OzWinter.Wildlife(level))return false;
-            if(OzFrontier.Polar(level))return Shores(level,ref perches,ref circles,ref home,ref startPerched);
+            if (!Terns || !On || !OzWinter.View(g) || g.World == null) return false;
             var map = g.World.Map;
             var aims = new[] { new Vector2(90f, -50f), new Vector2(150f, -160f), new Vector2(30f, -150f) };
+            if (g.ConvertedArcticIce != null)
+                for (int i = 0; i < aims.Length; i++)
+                    aims[i] = Vector2.Scale(aims[i], new Vector2(map.width / 90f, map.height / 110f));
             var cs = new List<Vector3>(); var ps = new List<Vector4>();
             foreach (var a in aims)
             {
@@ -482,7 +495,9 @@ namespace OpenZ
                         var c = new Vector2(tx * 2 + 1, -(ty * 2 + 1)); float d = (c - a).sqrMagnitude;
                         if (d < bd && OpenWater(g, c.x, c.y)) { bd = d; best = c; }
                     }
-                if (bd < 60f * 60f) cs.Add(new Vector3(best.x, best.y, 12f));
+                if (bd < 60f * 60f && (g.ConvertedArcticIce == null ||
+                    !cs.Exists(c => (new Vector2(c.x, c.y) - best).sqrMagnitude < 24f * 24f)))
+                    cs.Add(new Vector3(best.x, best.y, 12f));
             }
             if (cs.Count == 0) return false;
             var dirs = new[] { new Vector2Int(0, 1), new Vector2Int(0, -1), new Vector2Int(1, 0), new Vector2Int(-1, 0) };

@@ -1,13 +1,13 @@
-                                                                                                                                                                                        
-                                                                                                                                                                   
-                                                                                                                                                                        
-                                                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                                                                            
-                                                                                                                      
-                                                                                                                                     
-                                                                                                                                                                                   
-                                                                                                                       
+// OpenZ (GPL-3.0) - version 1.3, level 7 "Pyro Technics": the lava surface, rebuilt to the owner's picture (lava_kits/LV1). A bed of rounded dark lumps with real relief, an orange web
+// between them, bright melt pooling at the junctions and in the rivers. Same name and material as item 12's shader; every line of the sum is proved in numpy first
+// (LV1/tools/lv1_lib.py frag, the same order and the same numbers), so a value tuned there is a value here. Sheets: LAV_Lava and LAV_Border_* (View/OzLava.Surface.cs).
+//   maps     _LumpMap  T_Lava_Lumps  r height, g share of the surface nearer the vein (opening the web by x uncovers x of the surface), b per-lump random, a fine detail
+//            _LumpNrm  T_Lava_LumpsN r, g normal, b smooth blotches (no texel grid at any size: they set the flow phase and the heat)
+//            _FieldMap T_L07_Field   r, g flow, b distance to the visible shore (the ground mesh crossing the sheet), nearer in a strip, a rivers. World rect _FieldRect. Clamped, no mips.
+//   vertex   r 0 at the rim .. 1 inside, g hot pool (Z's hot tiles), b field id (id + 0.5) / 16, a 1 = reads the wake
+//   sum      T = (veins + rivers + hot) * heat * wave + surge + wake (LV_CONTRACT.md 5.1). Heat 1, no wave, no surge is the picture.
+//   globals  all written by the lava kits, all with a safe value from OzLavaIds.Neutral. _OZLavaTime stops with the pause. _OZLavaLite 1 = LIGHTEST: one phase, plain slow scroll.
+// 7 texture reads plus the shadow, 8 with a wake. No keyword of its own. Colours only through Shaders/OzLavaRamp.hlsl.
 Shader "OpenZ/Lava"
 {
     Properties

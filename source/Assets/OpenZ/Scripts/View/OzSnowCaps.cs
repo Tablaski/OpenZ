@@ -1,26 +1,26 @@
-                                                                                                                                      
-                                                                                                                                    
-                                                                 
-  
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                            
-  
-                                                                                                                               
-                                                                                                                                
-                                                                                                                            
-                                                                                                                                
-                                                                                                                              
-                                                                         
-  
-                                                                                                                                 
-                                                                                                                
-                                                                                                                                        
-                                                                                                                                 
-                                                                                                        
-                                                                                                                                     
-                                                                                                          
+
+
+// OpenZ (GPL-3.0)
+//
+// THE LOOK: a vehicle that stands still in a snow-biome level slowly gathers small rounded snow mounds on its top surfaces (turret
+// roof, hull deck, fenders). They come one after another, start as a thin low patch and puff up; at the full cap they overlap into
+// a lumpy blanket. Driving or turning lets them go one by one within a few seconds, every shot and every hit knocks some off; each
+// one that goes falls off as a small clump. A vehicle that dies loses all of them at once. Vehicles leave the factory bare.
+//
+// HOW: real small mound meshes, not paint. One shared mound mesh (51 vertices) is drawn for every puff of every vehicle in one
+// instanced call (Graphics.RenderMeshInstanced, Shaders/OzSnowPuff.shader, lit as the level's snow ground). The puff places are
+// found once per vehicle type from the model itself (View/OzSnowCaps.Spots.cs: up-facing, topmost, flat enough). NO vehicle
+// renderer, material, property block or transform is touched and nothing is added under a vehicle: a vehicle without snow costs
+// one small step 4 times a second, and its batching is exactly as before. View only: no rule reads this file, nothing here is
+// written into the rules (Scripts/Sim untouched, no fingerprint effect).
+//
+// WHO: rules kind Vehicle only (ZKind.Vehicle), never the shuttle; robots and guns never (the kind test), a crew figure riding a
+// vehicle never (Spots.cs: TeamPaint.IsRobotBody / a human Animator), no wreck (a dying vehicle drops its cap).
+// Matches use the snow biome. The fork's legacy SM10 keeps its established presentation.
+// HIDDEN WITH THE VEHICLE: not drawn while the fog of war covers the vehicle (OzFogOfWar.Covers, the hooks' own question), while
+// the view is off or its main renderer is drawn by no camera, or the far-unit speed-up calls it unseen.
+// Switch: OzSnowCaps.On (false at start = no object is made, 1.6's path before this kit exactly). Test builds only: -ozsnowcaps 0|1,
+// -ozsnowcapsamount 0..1 (holds every vehicle's cap at that amount: the proof shots fresh / half / full).
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -36,24 +36,24 @@ namespace OpenZ
         /// <summary>The one switch.</summary>
         public static bool On = true;
 
-                                                                      
-                                                                                                                                                                                
+        // ---- the numbers (chosen by the builder; all plain statics)
+        /// <summary>Seconds of standing in calm weather from bare to the full cap (the first thin patch shows after about 15 s, half the puffs after about a minute).</summary>
         public static float FullSeconds = 150f;
         /// <summary>The cap grows this many times faster in the full storm (OzL10Weather.W = 1): 60 s to the full cap, one storm (60-90 s) caps a parked vehicle.</summary>
         public static float StormFactor = 2.5f;
         /// <summary>Seconds of driving or turning from the full cap to bare.</summary>
         public static float ShakeSeconds = 5f;
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                               
+        /// <summary>
+        /// cap (it simply stops growing while the vehicle moves); shots and hits still knock clumps off, a wreck still loses it. true = the
+        /// old rule (bare after ShakeSeconds of driving). The caps are drawn with each part's own matrix (turret, hull) every frame.</summary>
         public static bool ShedWhileMoving = false;
-                                                                                                                                           
+        /// <summary>Counted check (BATCH 2 Dec): the largest cap amount (0..1) on any vehicle that moved in the last state step.</summary>
         public static float MovingCapMax; static float movMax;
         /// <summary>Share of the full cap one shot of the vehicle knocks off (at most one knock a step), and one hit it takes.</summary>
         public static float FireKnock = 0.22f, HitKnock = 0.30f;
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                               
+        /// <summary>
+        /// Above 0: an empty neutral vehicle that stands on the map at the level start begins with this share of the cap
+        /// (x 0.75..1 by its id), as if it had been outside for long. 0 = every vehicle starts bare.</summary>
         public static float NeutralStart = 0f;
         /// <summary>Standing = the drawn vehicle moves less than this (m/s) and turns less than this (deg/s).</summary>
         public static float MoveMps = 0.25f, TurnDegPerSec = 16f;
@@ -63,14 +63,14 @@ namespace OpenZ
         public static float HeightK = 0.5f;
         /// <summary>The state step (s). Drawing runs every frame for snowed vehicles only.</summary>
         public const float Tick = 0.25f;
-                                                                                                             
+        /// <summary>Test builds: 0..1 holds every vehicle at this amount; below 0 = the live rule.</summary>
         public static float ForceAmount = -1f;
-                                                                                                                                       
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                       
+        /// <summary>LOOK CURE, 30 Nov (proof exe 2: "scattered white balls / eggs on hull and turret"). The mounds were separate domes
+        /// 0.2-0.4 m across dropped on random spots: from the game camera each reads as a ball lying on the tank. true = SETTLED SNOW instead:
+        /// per vehicle model one low drift mesh per part, cut from the model's own top surface (the 10 cm height picture of Spots.cs): every
+        /// flat up-facing patch of the turret roof, deck and fenders, following the surface, thicker in the middle, with a ragged edge that
+        /// never reaches the part's own edge; the snow comes from the middle of each patch outward as the amount grows (the vertex shader
+        /// lifts it out of the deck). The mounds are then not drawn (the falling clumps stay). false = the mounds of 28 Nov.</summary>
         public static bool Drifts = true;
         /// <summary>Drift thickness in the middle = footprint diagonal x DriftThickK, within DriftMinM..DriftMaxM (m); full thickness is reached
         /// DriftCoreM (m) in from a patch's edge; a flat patch under DriftMinPatchM2 (m2) carries none (a periscope top, a lamp housing).</summary>
@@ -104,7 +104,7 @@ namespace OpenZ
         readonly Matrix4x4[] buf = new Matrix4x4[1023]; int bufN;
         ZWorld world; bool snowHere, failed; float tickAcc; int stepNo, layer;
         Mesh puff; Material mat;
-        MaterialPropertyBlock[] driftProps;                                                                                     
+        MaterialPropertyBlock[] driftProps;   // 30 Nov: the cap amount in 64 steps (one block each: a draw keeps its own value)
         const float ClumpLife = 0.8f, ClumpGravity = 7f;
 
         // ------------------------------------------------------------------ boot
@@ -112,7 +112,7 @@ namespace OpenZ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
         {
-            if (OzProofBuild.On)                                                                                                                                              
+            if (OzProofBuild.On)   // batch_1_6: was !OzRelease.IsRelease, which is false in the lead's OZ_RELEASE proof exes too (the proof plan's arguments were dead there)
             {
                 try
                 {
@@ -137,7 +137,7 @@ namespace OpenZ
         }
 
         /// <summary>The level running now is a snow-biome level: its row in the biome table, else the biome its map names (planet arctic / ice / snow / winter).</summary>
-        public static bool SnowLevel(ZGame g) => g && g.World != null
+        public static bool SnowLevel(ZGame g) => g && g.World != null && g.level != "SM10"
             && OzFogBiomeLooks.BiomeOf(g.level, g.World.Map != null ? g.World.Map.planet : null) == OzFogBiomeLooks.Arctic;
 
         // ------------------------------------------------------------------ the frame
@@ -281,7 +281,7 @@ namespace OpenZ
                 float visibleAmount = separate ? c.amount : c.amount * OzFpsView.RoofVisibility(v);
                 if (visibleAmount < .0005f) continue;
                 if (Drifts && s.drift != null)
-                {                                                                                              
+                {   // 30 Nov: settled snow: the model's drift meshes, one draw a part, the amount in the block
                     if (driftProps == null) { driftProps = new MaterialPropertyBlock[65]; for (int q = 0; q <= 64; q++) { driftProps[q] = new MaterialPropertyBlock(); driftProps[q].SetFloat("_DriftAmount", q / 64f); } }
                     int qi = Mathf.Clamp(Mathf.RoundToInt(visibleAmount * 64f), 0, 64); if (qi == 0) continue;
                     for (int k = 0; k < c.parts.Length && k < s.drift.Length; k++)
@@ -359,7 +359,7 @@ namespace OpenZ
 
         void Flush()
         {
-                                                                                                                                                 
+            // world bounds given explicitly (skeptic 28 Nov): the box of this batch's puff centres, grown by 1 m (a puff is at most 0.4 m wide),
             // so culling never depends on what Unity does with an unset box
             Vector3 bMin = new Vector3(buf[0].m03, buf[0].m13, buf[0].m23), bMax = bMin;
             for (int i = 1; i < bufN; i++) { var p = new Vector3(buf[i].m03, buf[i].m13, buf[i].m23); bMin = Vector3.Min(bMin, p); bMax = Vector3.Max(bMax, p); }

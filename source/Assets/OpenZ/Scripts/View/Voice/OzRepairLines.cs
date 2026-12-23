@@ -4,18 +4,18 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                          
-      
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                   
-                                                                                            
-                                                                                           
-                                                                                                                                   
+    // ============================================================================================================================
+    // 1.2 items 25 / 25a: "play new lines like 'going to repairs', 'be right back', 'over and out'... when repair clicked, 15 new
+    // lines about repairs" + "and same when pressed R" + "and same when clicked to go repair manually on repair station".
+    //
+    // A repair order (the R key, the wrench key over the command bar, the touch / gamepad REPAIR key, or a right-click on an own repair
+    // station with damaged vehicles selected) makes ONE of the vehicles it sends say one of 15 repair lines, in the voice and colour of
+    // that vehicle's own pack: the sound table events vo_order_x_<type>_repair (one take per line). AudioDirector.RepairLines.cs asks
+    // this class which vehicles the order sent and which line comes next; the line goes through Alan's main channel like every unit
+    // line (never over another robot line, the quiet gap after a line, the voice options). A refused repair order (no own station,
+    // nothing damaged) sets no order marker, so it keeps its refusal blip and says no line.
+    // Plain C# (no UnityEngine): the editor check simulates the picker with the same code.
+    // ============================================================================================================================
     public static class OzRepairLines
     {
         /// <summary>Every vehicle type a repair station can repair (ZObject.CanBeRepaired: any vehicle) and that has a repair pool.</summary>
@@ -43,8 +43,8 @@ namespace OpenZ
             return o.IsShuttle && o.ShuttleRepairTarget >= 0;
         }
 
-                                                                                                                                       
-                                                                                   
+        // ---- the picker: one history for all the repair pools (the same 15 words in every voice), so two vehicles sent one after the
+        //      other never say the same line; a line counts as said when it STARTS
         public static int NoRepeat = 6;
         static readonly List<string> hist = new List<string>();
         public static int Said, Silent, Orders, Waited;
@@ -101,7 +101,7 @@ namespace OpenZ
                 if (line == prev) twice++;
                 if (anyFree && recent.Contains(line)) recentPicked++;
                 seen.Add(line);
-                if (rng.NextDouble() < 0.8) Commit(line);                                                                                
+                if (rng.NextDouble() < 0.8) Commit(line);                          // a line that was asked but did not start is not said
             }
             hist.Clear(); hist.AddRange(saved); Said = s0; Silent = q0; Orders = o0; Waited = w0;
             pass = twice == 0 && recentPicked == 0 && seen.Count == (pool?.Count ?? 0);

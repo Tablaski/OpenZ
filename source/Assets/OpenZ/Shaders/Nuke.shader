@@ -1,29 +1,29 @@
-                                                                                                                                
-                                                                                               
-                                                                           
-  
-                                                                                                                          
-                                                                                                                         
-                                                                                                                            
-                                                                              
-                                                                                                                        
-                                                                                                                        
-                                                               
-                                                                                                                    
-                                                                                                                           
-                                                                                                                               
-                                                                                                                         
-                                                         
-                                                                                                                     
-                                                                                                                   
-                                                                                                                           
-                                 
-                                                                                          
-                                                                                                                      
-                                                                                                                        
-                                                                                                                           
-                                                                                                          
-                                                                                                                           
+
+
+
+// vertices pushed along the normal by 3-octave simplex FBM scrolling upward, the eroding alpha
+// (smoothstep(1 - opacity, 1.2 - opacity, density)) and the rolling bands.
+//
+// The colour is no longer "lit smoke -> orange crust -> core" x one emission gain, alpha-blended (the clay look:
+// every hot part went through the same (1 + E) gain, ACES squeezed them all into one pastel cream, the fake lighting shaded
+// it like a solid, and the gain had to stay low so it never went white). Now:
+//  - a TEMPERATURE per pixel: T = noise density + hot centre (cap centre / facing, the stem's core) + the timeline heat
+//    (_Heat 1 at the blast -> ~.2 cold), so the core is white-hot and the limb and troughs fall to orange, deep orange,
+//    ember, smoke; the hot centre cools and shrinks over time.
+//  - a blackbody-like ramp in LINEAR HDR set from C# with SetVector (never SetColor: that gamma-decodes): white-hot
+//    (1,.72,.42) > hot (1,.26,.045) > fire (1,.10,.012) > deep orange (1,.05,.007) > ember (.6,.035,.006), times _GlowGain
+//    (7 at the blast, ~3 while it rises, ~1.9 at the end). The G/R ratios were chosen through URP's ACES (tools/nuke_model.py,
+//    pastel; only the small white-hot centre goes white.
+//  - the fire is EMISSIVE and not lit (no clay shading); only the smoke is lit (and dimmed at night by _SmokeLight).
+//  - premultiplied blend (Blend One OneMinusSrcAlpha): rgb = smoke x occlusion + fire emission, alpha = occlusion.
+//    Cool fire occludes (.95, saturated orange over the bright sand), the white-hot core is mostly additive (.3): it glows
+//    over whatever is behind it.
+//  - a hot limb (fresnel x _RimGlow, fixed orange) and the rolling bands on the emission.
+// nuke_fx_v3b (first real gate run, L17): the white band was never reached by the noise alone after ~1 s and the warm
+// "white" (1,.72,.42) x 3 tone-maps to luma ~240, below the 245 white-hot bar. Now an explicit shrinking white-hot CORE
+// (_CoreRadius from C#, over the cap's top / the side facing us, the stem's axis) lifts T, and the white band is a neutral
+// (1,.88,.7) x _WhiteGain (2.2): x3 gain = 6.6 linear = luma ~249 under URP ACES (ACES(1.0) is only 213).
+// Transparent, no depth write, no fog. Materials are created at run time by NukeFx (never an asset a bulk pass can touch).
 Shader "OpenZ/Nuke"
 {
     Properties

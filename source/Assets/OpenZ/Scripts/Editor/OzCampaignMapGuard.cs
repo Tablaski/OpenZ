@@ -100,7 +100,13 @@ namespace OpenZ.EditorTools
             {
                 if(!condition)throw new BuildFailedException(level+" "+item+" differs from the supplied campaign. Stop before art or capture. Reimport the matching file from refs/zod_engine.");
             }
-            var home=Path.GetFullPath(Path.Combine(Application.dataPath,"../../../../refs/zod_engine"));
+            var home = Environment.GetEnvironmentVariable("OPENZ_ZOD_ROOT");
+            if (string.IsNullOrWhiteSpace(home))
+            {
+                home = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../../refs/zod_engine"));
+                var sibling = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../Zod Engine"));
+                if (!Directory.Exists(home) && Directory.Exists(sibling)) home = sibling;
+            }
             string file="p02_bb_orig"+n.ToString("00")+".map";
             var bytes=File.ReadAllBytes(Path.Combine(home,file));
             Need(Hash(bytes)==Source[n],"source "+file);

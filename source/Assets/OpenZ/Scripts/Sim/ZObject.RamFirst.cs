@@ -3,38 +3,35 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                  
-                                                                                                                                                     
-                                                                                                                                               
-                                                                                                                                                   
-                
-                                                                                                                                                  
-                                                                                                
-                                                                                                                                                  
-                                                                                                                                                    
-                                                                                               
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                       
-                                                                                                            
-                                                                                                        
-                                                                                                
-                                                                                                                                                      
-                                                                                                                                            
-                                                                                                                                             
-                                                                                              
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                                      
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                                    
-                                                                                                                                                    
-                                                                 
-                  
+
+
+    /// <summary>
+    /// OpenZ 1.5 deviation DV189 "RAM FIRST" (kit ram_first, on top of DV180 / DV181 the big tanks, DV182 the Mammoth's ram and DV183 the Bizon's
+    /// Z has no ram; every number is
+    /// OpenZ's.
+    /// <para>WHO: a crewed Mammoth / Bizon whose ram / crush rules are on (DV180 + DV182 / DV181 + DV183), not on HOLD POSITION, not stunned, not
+    /// already ramming, and whose own state would let a ram start (DV182's RamMayStart).</para>
+    /// <para>RAM-FIRST target: the Mammoth: an enemy crewed vehicle the DV182 ram may hit, EXCEPT the jeep and the light tank (v1 / v2: one rules
+    /// type); the Bizon: the same vehicles + every enemy ground gun DV183 may crush. Never one in a lane zone (a bridge deck, a one-lane choke: the
+    /// ram refuses those) and never one whose own ram on this tank already won (DV185).</para>
+    /// <para>WHAT: when its attack target (a player's ATTACK order on it, a target it picked itself: AGRO from the idle pick, or the ATTACK the
+    /// attack-move pick put in front) is a RAM-FIRST target inside its gun range, it does not stand there: it drives straight at the target's
+    /// centre (its normal move, its normal speed: no boost) with the target engaged, so its gun keeps its normal shooting on the way. When the
+    /// DV182 / DV183 start conditions are met (close in front, the way clear) the existing ram / crush starts in RamStep, unchanged. Outside its
+    /// gun range it uses its normal approach (the ATTACK path, the AGRO drive).</para>
+    /// <para>PICK: when it picks a target itself (the idle pick every 0.5 s; the attack-move pick) and RAM-FIRST targets are in its range (gun range,
+    /// or agro range with a known way), the NEAREST of them comes first (squared centre distance, whole numbers; ties by object order). The
+    /// attack-move pick draws its random number as before (the draw sequence is unchanged) and then takes the nearest RAM-FIRST one, if any.
+    /// Jeep, light tank, robots, buildings: unchanged (it picks and shoots as before).</para>
+    /// <para>FALLBACK: a target it cannot reach falls back to the old behaviour (stand and fire, Zod's / DV9's) for <see cref="RamFirstCoolTicks"/>
+    /// ticks: its step blocked by a wall / water / rock, standing still for <see cref="RamFirstHeldTicks"/> ticks while it should drive (held by
+    /// other units, the ram never starting), the chase longer than <see cref="RamFirstMaxTicks"/> ticks, or the pathing marks the target unreachable.
+    /// HOLD POSITION: no chase (unchanged). A plain MOVE order is obeyed (no detour: only ATTACK / AGRO waypoints and the idle pick chase).</para>
+    /// <para>Deterministic: whole numbers only in every decision (squared distances, tick counts), object order, no random draw of its own, no
+    /// clock. Switch <see cref="ZWorld.BigTankRamFirstDeviation"/>: View/ZGame.cs on at every start (off in 'Zod exact'); headless default off; the
+    /// parity report and the counted checks hold it off; it also needs DV180 / DV182 (Mammoth) or DV181 / DV183 (Bizon). Off: every hook returns at
+    /// its first line, not one field of any unit changes.</para>
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>The fallback's cool-down (3 s), the longest chase (20 s: from the edge of the Mammoth's range to the ram's start is about 9 s at
@@ -163,8 +160,8 @@ namespace OpenZ.Sim
 
         long RamFirstD2(ZObject t) { long dx = t.CenterX - CenterX, dy = t.CenterY - CenterY; return dx * dx + dy * dy; }
 
-                                                                                                                                                
-                                                                                                                                            
+        /// <summary>CheckPassiveEngage, before Zod's pick (every 0.5 s): an idle big tank with RAM-FIRST targets in range takes the nearest one
+        /// (engaged at once, an AGRO waypoint on it: ProcessAgroWP drives in). True = picked (Zod's pick does not run this time).</summary>
         bool RamFirstPassive(bool engageOnly, bool closeOnly = false)
         {
             if (!ZWorld.BigTankRamFirstDeviation) return false;

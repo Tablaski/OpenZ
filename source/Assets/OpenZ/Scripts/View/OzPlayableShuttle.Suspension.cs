@@ -4,40 +4,40 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                         
-                          
-                            
-                                                                                                                        
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                          
-                                                                                                                               
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                                  
-                                                                                                                                              
-                                                                                                                                               
-                                                            
-                                                                                                                                                
-                                                                                                                                         
-                                                                                                                                           
-                                                                                        
-                                                                                                      
-               
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                               
-                  
+    /// <summary>
+    /// The playable shuttle's VISIBLE leg suspension (rule DV118, view only; the twin tools/susp.py of the kit holds the same numbers and
+    /// rules). It takes over K256g's leg springs (OzPlayableShuttle.Touches.cs: its dip and leg swing stay as the fallback when this rig
+    /// cannot be fitted):
+    /// <list type="bullet">
+    /// <item>PARKED = the model's pose, unchanged (the ramp, the boarding, the deck fit, every proof's numbers).</item>
+    /// <item>IN THE AIR the legs are unloaded: each foot hangs <see cref="SuspTravelM"/> lower under the hull than parked. The pads are drawn
+    /// at the rules' height all the way down (the hull that much over them), so they touch at the rules' landing moment; between the dark
+    /// rod's foot and the pad's collar the strut's chrome PISTON shows, and the struts hang a few degrees steeper.</item>
+    /// <item>THE TOUCHDOWN (a normal landing, the repair station's deck): the jets cut and the weight comes onto the legs over
+    /// <see cref="SuspLoadSec"/>: a damped spring (<see cref="SuspLandHz"/>, damping <see cref="SuspLandZeta"/>) sinks the hull the whole
+    /// travel and on past the parked pose (the struts slide up into their pods), one soft rebound, settled in about 1.2 s; a settle rock
+    /// (<see cref="SuspRockPitchDeg"/> nose down first, <see cref="SuspRockRollDeg"/> of roll to a side of its own) eases out with it. The
+    /// pads stay exactly where they touched (each foot is the exact inverse of the hull's offset: no slide, never into the ground), the
+    /// pistons slide into the struts, the struts splay out. A small light ground-coloured dust puff at each pad (the downwash's own ring;
+    /// a deck gives its grey dust), a hydraulic hiss at once, the struts' soft stop (a thud) at the deepest point, a creak at the rebound.</item>
+    /// <item>THE TAKE-OFF is the reverse: the legs unload over <see cref="SuspUnloadSec"/> (the hull rises off its springs, a hiss) while the
+    /// pads stay on the ground: the drawn base lags the rules' climb by a smoothstep over <see cref="SuspPadLagSec"/>; when the legs are fully
+    /// out the pads leave the ground (a soft clunk).</item>
+    /// <item>A CRASH LANDING keeps K256e's whole pose (OzPlayableShuttle.Crash.cs: the tilt, the slam, the hop, the slump, the skid). Its legs,
+    /// still out, take the hit: each foot is planted the moment it touches and its strut is pushed in to the model length, then it locks
+    /// (the low side at the slam, the other side as it bangs down); the struts' give at the slump is the dark rod sliding up into its pod;
+    /// the final level settle dips <see cref="SuspCrashDipM"/> (hiss and creak).</item>
+    /// <item>CALM SCREEN: the same landing, more damped (no visible rebound), the rock halved.</item>
+    /// </list>
+    /// THE RIG (per leg, cut once from the ship's own mesh, view only): the FOOT (the pad and its collar: every triangle whose three corners
+    /// lie at or under <see cref="SuspAnkleY"/>) stays on the leg's own object, so the pad-level lamps and neon rings riding on it keep their
+    /// place; the STRUT (the dark rod and the red sleeve) is a new part that turns about the hip (on the rod's axis, inside the pod) to aim
+    /// at the ankle (the axis at the collar's top) and keeps its length; the chrome PISTON is a new cylinder on that axis, as long as the
+    /// gap. The pieces take the leg's paint every frame (TeamPaint's block, the accent band of the whole leg).
+    /// </summary>
     public sealed partial class OzPlayableShuttle
     {
-                                                                                                                     
+        // ------------------------------------------------------------------ the numbers (the twin's: tools/susp.py)
         /// <summary>Off = K256g's springs as before (a test switch, read when a ship's view first poses; the rig also falls back by itself,
         /// with a warning, when the model is not as measured).</summary>
         public static bool SuspensionOn = true;
@@ -64,7 +64,7 @@ namespace OpenZ
         const int SuspPistonSides = 14, SuspRate = 240, SuspSub = 10; const float SuspSec = 3f;
         /// <summary>The atlas texel of the piston's steel: a 12 x 12 uniform light grey block (no team paint, no glow; L16_Shuttle_Albedo).</summary>
         static readonly Vector2 SuspChromeUv = new Vector2(574.5f / 2048f, 1f - 406.5f / 2048f);
-                                                                                                                                        
+        // the rig measured from L16_Shuttle.fbx (tools/rig_measure.py, out/rig_measure.txt), root space, FL FR BL BR (LegNames' order):
         // the ankle (the rod's axis at y 0.40), the axis (unit, up), the piston's radius (0.8 x the rod's inscribed radius); the triangles
         // of the foot and of the strut (the check that the model is the measured one)
         static readonly Vector3[] SuspAnkle = { new Vector3(2.1800f, 0.4000f, 1.0490f), new Vector3(-2.1930f, 0.4000f, 1.0550f), new Vector3(1.7500f, 0.4000f, -2.7400f), new Vector3(-1.7560f, 0.4000f, -2.7440f) };
@@ -295,9 +295,9 @@ namespace OpenZ
             susPistonMesh.RecalculateBounds();
         }
 
-                                                                                                                     
-                                                                                                                                             
-                                                                                                                                                         
+        // ------------------------------------------------------------------ the touchdown, the crash's level settle
+        /// <summary>Landed() asks here first (in place of K256g's SpringLanded): a normal landing or the repair deck goes onto the legs now;
+        /// a crash landing is drawn by K256e's pose with the legs locked as they touch (<see cref="SuspPose"/>). False: the rig is not fitted.</summary>
         bool SuspLanded(bool rough)
         {
             if (!SuspReady()) return false;
@@ -481,7 +481,7 @@ namespace OpenZ
             }
             if (L.strutR.enabled != L.legR.enabled) L.strutR.enabled = L.legR.enabled;
             bool pon = L.legR.enabled && gap > 0.002f; if (L.pistonR.enabled != pon) L.pistonR.enabled = pon;
-                                                                                              
+            // the proof: the struts' turn and slide, and the planted pads (on the drawn feet)
             if (susMode == SusMode.Land)
             {
                 SuspTurnSeen = Mathf.Max(SuspTurnSeen, Vector3.Angle(L.axis, u1)); SuspSlideSeen = Mathf.Max(SuspSlideSeen, slide);

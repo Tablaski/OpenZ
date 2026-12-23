@@ -2,33 +2,33 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                             
-                                                                                                                                         
-                 
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                          
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                    
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                       
-                  
+
+
+    /// <summary>
+    /// Asked whether a vehicle should obey when the player himself orders it over cracked ice.
+    /// <para>Cause: after one crossing a slab is cracked (stage 2 or 3); IceSlabPath then weighs its tiles x IceCrackPathMul (40) on the SHARED
+    /// vehicle grids (Zod's vehicle grid and the heavy grid, IceRewide), for the minutes the slab needs to heal. Every path search of every
+    /// vehicle reads those grids, so a player's own order to the far bank drove round the whole lake (or the long way to the next ford).</para>
+    /// <para>The rule: two more grids on the path finder, the PLAYER-ORDER grids (<see cref="ZPathFinder.GridZodOrder"/>,
+    /// <see cref="ZPathFinder.GridHeavyOrder"/>): copies of Zod's vehicle grid and of the heavy grid that are equal to them in every tile's
+    /// passability, and in their weights except on the crossings: there a slab that is not broken weighs as plain ground, whatever its
+    /// crack stage (no x 40 for a cracked or critical slab, and on the heavy order grid no x IceHeavyPathMul either: the owner's N36 picture
+    /// is a HEAVY tank, and his answer means a player's own order always takes the ford; fix round of 3 Dec). A slab that is broken through
+    /// is closed water on them too. IceRewide writes them with the shared grids; KindPass keeps their passability equal.</para>
+    /// <para>Who reads them: a vehicle of a HUMAN team (ZWorld.IsHumanTeam: in multiplayer every human player, decided from the team in the
+    /// rules, never from the machine) whose FIRST waypoint is that player's own direct order: a MOVE (a plain move or an attack-move) or an
+    /// ATTACK given by the order input (right-click on the map or on the minimap), marked <see cref="ZWaypoint.humanOrder"/> by the input and
+    /// kept by SendWaypoints only for a human team's MOVE / ATTACK. Never the computer player's orders (its team is no human team), never a
+    /// waypoint the rules put in front of the order (a back-off, a step aside, a bay, a dodge, a regroup, an automatic attack on the way: they
+    /// carry no mark), never an order the rules give by themselves (idle sweep, fort rush, repair trips, patrol turns). GridKindOf returns the
+    /// player-order grid in place of Zod's vehicle grid / the heavy grid for such a vehicle; everything that runs in its grid kind (its
+    /// ProcessServer, its queued path search, the pathing layer's box tests) then sees the cracked ford as whole ice. The ford risk rules are
+    /// untouched (N14: weight decides, the Bizon never sinks): a vehicle that obeys can still break through and sink. The Bizon keeps its own
+    /// grid (it swims). The ZReach components of a player-order grid are its base grid's (same passability).</para>
+    /// <para>Switch <see cref="IceObeyOrders"/> (default on). Off: the grids are never made, the mark is never kept, not one field of any unit
+    /// changes: the match is the one of exe 202h tick for tick. On, with no human team (a computer match) or on a map without ice: nothing
+    /// reads the grids and nothing changes either. Whole numbers only, no random draw, no clock, no dictionary.</para>
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>N36 switch: a human player's own move / attack order paths over a cracked ford as over whole ice.</summary>

@@ -1,5 +1,5 @@
 // OpenZ (GPL-3.0) - version 1.4, camera_response: the camera answers the player sooner; nothing on screen looks different.
-                                                                                                                                                        
+//  * 5 Nov Play check: the frame queue part is OFF (On = false, the engine's own 2 frames): queue 1 cost frame rate. What follows describes it when on.
 //  * Frames queued: QualitySettings.maxQueuedFrames 1 (the engine's own is 2). When the graphics chip is the slower part of a frame,
 //    the processor no longer runs two frames ahead of it, so a key, the mouse or the wheel reaches the screen one frame sooner
 //    (17 ms at 60 fps, 25 ms at 40, 40 ms at 25). The same on every FRAME RATE LIMIT row: 30 / 40 / 60 keep their cap with vsync
@@ -23,9 +23,9 @@ namespace OpenZ
     public static class OzCamResponse
     {
         public const string Tag = "[OpenZ Camera]";
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                           
+        /// <summary>The frame queue at its least (1). Off = the engine's own value (EngineQueued), as before 1.4. 1.4 Play check (5 Nov):
+        /// OFF, because queue 1 cost frames (60 cap: 60.0 -> 50.1 fps; graphics chip loaded: 33.9 -> 23.9) and 1.4 never trades frame
+        /// rate. Only the pan window below ships. The delay check's after pass keeps this value.</summary>
         public static bool On = ShipOn;
         /// <summary>The shipped value of On: the start value and the one ResetStatics puts back at every Play start and exe start, so the two
         /// can never drift apart.</summary>
@@ -77,8 +77,8 @@ namespace OpenZ
             Application.quitting -= PutBack; Application.quitting += PutBack;                            // the editor: Play stop leaves the editor's own queue
         }
 
-                                                                                                                                       
-                                                                                            
+        /// <summary>Puts the frame queue at Want if anything changed it; logs the queue with the frame limit and vsync whenever one of
+        /// the three changes (the start, a FRAME RATE LIMIT row, the heat guard).</summary>
         public static void Keep()
         {
             Queue();
@@ -91,7 +91,7 @@ namespace OpenZ
                 : $"{Tag} frames queued {q}, vsync {v}, frame limit {(t > 0 ? t.ToString() : "none")}");
         }
 
-                                                                       
+        /// <summary>The frame queue to Want, when it is not.</summary>
         static void Queue()
         {
             int want = Want;

@@ -25,7 +25,7 @@ namespace OpenZ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { prefab = null; looked = false; warned = false; }
 
-                                                                                      
+        /// <summary>Editor: forget the prefab after the build menu made it.</summary>
         public static void Forget() { prefab = null; looked = false; }
 
         static GameObject Prefab

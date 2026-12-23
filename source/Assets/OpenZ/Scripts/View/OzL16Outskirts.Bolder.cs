@@ -1,23 +1,23 @@
-                                                                                                                                   
-                                                                                                                                          
-                                                                                                                           
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                    
-                                                                                                                                     
-                                                                                               
-                                                                                                                                          
-                                                                                                                                           
-                                                                   
-                                                                                                                                            
-                                                        
-                                                                                                                                          
-                                                                                        
-                                                                                                                                         
-                                                                                                                      
-                                                                                                                                  
-                                                                                                         
+
+// OpenZ (GPL-3.0) - Level 16: the land beyond the rim made bolder (testing the free camera behind the red fort.
+// On top of the landscape (OzL16Outskirts.Landscape.cs), with LandBold on (the default):
+//  - RELIEF that reads from the widest free camera: near the rim (6 m out, full from 30 m) rolling knolls of 4 to 10 m and hollows; from
+//    90 m on rolling hills and long ridges of 15 to 40 m, out over the far land too; a broad valley with a winding creek in it; the
+//    hills and knolls are calmer where the landscape's own creek runs (its banks stay as they were); the land within 6 m of the plateau's
+//    edge does not move at all, and the landmarks and the flume ends keep their own land (PadBold);
+//  - SWAMPS: lowland basins pulled to the water's level with islands and channels (the level's own swamp water fills them), wide and
+//    shallow, along the creek too; none near the land grid's edge (the far land has no water);
+//  - FOREST PATCHES: dense patches of the map's own small trees and palms (every crown at most RimCap, the map's full models at their own
+//    sizes), 4 or 5 a side, 14 to 24 m across their middle, bananas round their edge, mangroves and young palms where they stand wet, with
+//    open land between; the ground under them a dark forest floor;
+//  - REEDS and THICKETS: the map's own reeds (a few mangroves and young palms) along the swamps' and the creek's edges, clumps of the map's
+//    own bushes (a few ferns and bananas) near the rim;
+//  - GROUND COLOUR: deep moss, bare earth on the slopes, sunny dry tops, a swamp olive, the dark forest floor (on the landscape's tints);
+//  - the outskirts' mist a little lighter (BoldMist), so the new land shows through it.
+// Every plant goes into the landscape's own instanced models (Graphics.RenderMeshInstanced per 32 m chunk, the 2 px rule), the reeds and
+// the thickets cast no shadow. Drawn only: no rule reads any of it. Nothing on the plateau or inside the map changes.
+// Switch: LandBold (read when the level starts; off = the landscape as before). Command line: -oz-l16-land k55b (this) | k55 (the
+// landscape without it) | r5e (neither). Play check: return OpenZ.OzL16Outskirts.OutskirtsBolderCheck();
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -68,7 +68,7 @@ namespace OpenZ
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void BolderResetStatics()
-        {                                                                                                  
+        {   // every Play session starts with the bolder land on (the switch is read when the level starts)
             LandBold = true; BoldPatchCount = BoldTrees = BoldTreesWet = BoldReeds = BoldThickets = 0; System.Array.Clear(BoldPerSide, 0, 4); BoldFrom = "";
         }
 
@@ -177,8 +177,8 @@ namespace OpenZ
             return Mathf.Lerp(b, Mathf.Max(b, waterY + 0.25f), Ramp(Reach - 75f, Reach - 40f, d));           // no water out to the grid's edge
         }
 
-                                                                                                                                                 
-                                                                                                     
+        /// <summary>Bolder, in BuildSliced's sliced grid loop: a grid point's tint noise and swamp share, kept for its vertex colour in the mesh
+        /// frame (the same numbers; the mesh frame is one frame, the grid loop is sliced).</summary>
         void BoldCache(float x, float z, float swamp)
         {
             int k = GridIndex(x, z); if (k < 0) return;

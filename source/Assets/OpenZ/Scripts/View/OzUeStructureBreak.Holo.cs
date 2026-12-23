@@ -5,16 +5,16 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                
-                  
+    /// <summary>
+    /// 1.5 ue_structure_destruction: the holo obstacle's death. Before: its top outline rose 2.5 m and faded in 0.7 s. Now the hologram SHATTERS
+    /// into its own panels: every face splits along its 1 m grid into panels of 1 x 1 to 2 x 2 m, drawn by the obstacle's own hologram shader
+    /// (OpenZ/UeHolo, the "top" look: fill, 1 m grid, neon edges with their glow, corner dots, the scan; both sides), with a white-hot hit flash
+    /// that decays, glitch flicker, then physics (thrown out of the box, tumbling, bouncing on the floor; holograms pass through each other);
+    /// they lie dimming 1.5-3.5 s and dissolve one by one with a last blip. With it: a burst of holo-coloured sparks and glows from the edges,
+    /// a flash of holo light on the floor, the projector's floor pool pulsing out and fading, a shower of light motes rising; the glass
+    /// shatter and spark crackle with the hologram's fizzle, soft glass tinks on landings, a last soft fizzle as the last panels go.
+    /// No dust, no scorch, no rubble that stays: a hologram is light (the floor stays clean for the next drop).
+    /// </summary>
     public static partial class OzUeStructureBreak
     {
         /// <summary>Panels: launch speed (m/s, out and up), how long they lie, the dissolve (s), the hit flash (s).</summary>

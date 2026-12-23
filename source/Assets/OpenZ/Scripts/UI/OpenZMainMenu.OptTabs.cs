@@ -1,173 +1,197 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-    // One instance of every control. Switching a group or finding a setting only
-    // moves the existing rows, so tips, right clicks and saved bindings stay live.
+    // ============================================================================================================================
+    // OPTIONS tabs (main menu). The modal had every setting in one tall column. Now a tab strip sits under the title
+    // (shared settings followed by the main-menu-only REPLAYS page) and every row carries the tab of its label (OzSettingTips.TabOf,
+    // one table for this menu and the pause menu). Only the open tab's rows are active and they are placed from the top. MAIN
+    // also holds the volume sliders (the TabMain page). The modal is OptW wide (was OzLayout.PauseW)
+    // and as tall as its tallest tab.
+    // Hooks in the other parts: BuildOptions -> OptMainPage, ExeOptions -> BuildOptTabs, Keys -> StepOptTab, DragSliders (MAIN
+    // only), AddToggle / AddCycle (Toggle.tab).
+    // ============================================================================================================================
     public partial class OpenZMainMenu
     {
-        const float OptW = 600f, RowW = OptW - 2*OzLayout.OptX, OptHeight = 621f;
-        const int OptCapacity = 8; // the difficulty selector uses two row slots
-        static readonly string[][] OptionGroups =
-        {
-            new[] { "PLAY & DISPLAY", "AUDIO" },
-            new[] { "CAMERA & HUD", "UNITS & MARKERS", "PLAY & COMFORT" },
-            OzGraphicsRows.Groups,
-            new[] { "INPUT & STARTUP", "BATTLEFIELD", "MOVEMENT" }
-        };
-
-        sealed class Setting
-        {
-            public RectTransform panel;
-            public string name, title, words;
-            public int tab, group, order, cost;
-            public bool difficulty;
-        }
-        readonly List<Setting> allSettings = new List<Setting>();
-        readonly List<Setting> shownSettings = new List<Setting>();
-        readonly List<int> optionPages = new List<int>();
+        /// <summary>v1.3: the most rows a tab shows at the roomy spacing (OzLayout.OptToggleStep); a longer tab is spaced closer.</summary>
+        const int RoomyRows = 9;
+        const float OptW = 600f;                                                                              // panel units; x optionsScale on the canvas
+        const float MainOptionsVolumeOffset = OzLayout.OptSliderY0 + OzLayout.OptTabShift - OzLayout.OptTabRowY0;
+        int optTab; RectTransform optMainPage, analysisPage;
+        System.Action refreshAnalysis;
+        OzGraphicsQualityButtons graphicsQuality;
+        OzHoverSounds hoverSounds;
+        OzMusicMode musicMode;
         readonly List<HudButton> optTabBtns = new List<HudButton>();
-        readonly HudButton[] optGroups = new HudButton[OzGraphicsRows.Groups.Length];
-        readonly int[] activeGroup = new int[4];
-        HudButton optPrev, optNext;
-        OzText optCount, optPage, optHint, optEmpty, optSaved;
-        RectTransform optMainPage;
-        int optTab, resultPage;
 
-        RectTransform OptMainPage(RectTransform p) => optMainPage = Hud.Node("TabMain", p);
-
-        void RememberOption(RectTransform row, string label, int tab, int group, int order, string aliases, bool cpu=false)
+        /// <summary>BuildOptions: the page for MAIN's volume sliders.</summary>
+        RectTransform OptMainPage(RectTransform p)
         {
-            string title = FoldOption(label);
-            string words = FoldOption(label+" "+OzSettingTips.TabNames[tab]+" "+OptionGroups[tab][group]+" "+aliases);
-            allSettings.Add(new Setting{panel=row, name=label, title=title, words=words, tab=tab, group=group, order=order, difficulty=cpu});
+            optMainPage = Hud.Node("TabMain", p); optMainPage.Fill(0f, -OzLayout.OptTabShift, 0f, OzLayout.OptTabShift);
+            return optMainPage;
         }
 
-        // OzSettingTips owns section membership. A future option still appears
-        // in that section, even if its own synonyms haven't been written yet.
-        void IndexOption(Toggle t)
-        {
-            string l=t.label;
-            void Row(int group, int order, string aliases="") => RememberOption(t.row.Rt,l,t.tab,group,order,aliases);
-            if(l==OzSettings.FullLabel) Row(0,1,"FULL SCREEN WINDOW WINDOWED BORDERLESS");
-            else if(l==OzSettings.ResLabel) Row(0,2,"SCREEN SIZE PIXELS 720P 1080P 1440P 2160P 4K UHD");
-            else if(l=="HUD SCALE"||l=="UI SCALE") Row(0,3,"HUD INTERFACE UI MENU TEXT FONT SIZE");
-            else if(l=="MUSIC · SOUNDTRACK") Row(1,0,"SOUND TRACK ENABLE DISABLE ON OFF");
-            else if(l=="ANNOUNCER CHATTER"||l==OzSettingTips.RobotChatterLabel) Row(1,100,"TALK SPEECH VOICE SOUND FREQUENCY");
-            else if(l=="EDGE SCROLL"||l==OzCamControls.RightLabel||l==OzCamControls.SpeedLabel||l==OzFreeCam.Label)
-                Row(0,OzSettingTips.TabOrder(l),"PAN MOUSE SCROLL ROTATE DRAG TURN VIEW");
-            else if(l==OzHudLayout.Label||l==OzSettingTips.MinimalLabel) Row(0,98,"INTERFACE MOVE PANELS LAYOUT MINIMAP UI");
-            else if(l=="HEALTH BARS ON EVERY DAMAGED UNIT") Row(1,0,"LIFE HP HUD INTERFACE DAMAGE HEALTHBARS");
-            else if(l==OzRangeRingsOption.Label||l==OzGroupedRangeOption.Label) Row(1,1,"HUD INTERFACE CIRCLE RADIUS RANGE");
-            else if(l==OzTerritoryBorders.Label) Row(1,2,"HUD TERRITORIES ZONES SECTOR BOUNDARY");
-            else if(l==OzVehicleSizeOption.Label) Row(1,3,"TANK JEEP SCALE");
-            else if(l==OzRobotSizeOption.Label) Row(1,4,"INFANTRY TROOP SCALE");
-            else if(l==OzFlagSizeOption.Label) Row(1,5,"BANNER FLAGS SECTOR SCALE");
-            else if(l==OzTacticalPause.Label) Row(2,0,"SPACE ORDERS STOP TIME");
-            else if(l=="YOUR TEAM COLOUR · VISUAL ONLY") Row(2,1,"COLOR RED BLUE SIDE SWAP");
-            else if(l==OzOverlapOption.Label) Row(2,2,"STACK FRIENDLY FORMATION");
-            else if(l==OzSettingTips.CalmLabel) Row(2,3,"REDUCE MOTION ACCESSIBILITY BLINK FLASHES");
-            else if(l=="CAMERA SHAKE ON EXPLOSIONS") Row(2,4,"SCREEN MOTION EXPLOSION");
-            else if(l=="HIT FLASH ON DAMAGED UNITS") Row(2,5,"DAMAGE BLINK HIT");
-            else if(OzGraphicsRows.Find(l,out var group,out var order,out var terms)) Row(group,order,terms);
-            else if(l==OzTouch.Label||l==OzTrackpadScroll.Label) Row(0,0,"TOUCH PAD DRAG LAPTOP CAMERA MOUSE");
-            else if(l=="PLAY INTRO · ON GAME START") Row(0,1,"MOVIE VIDEO CINEMATIC CUTSCENE SKIP");
-            else if(l==OzFogOfWarOption.Label||l==OzFogLookOption.Label) Row(1,0,"FOW VISIBILITY MAP RULES");
-            else if(l==OzLavaOption.Label||l==OzHighGroundOption.Label||l==CraterField.Label) Row(1,1,"MAP TERRAIN RULES GROUND");
-            else if(l==OzShuttleOption.Label||l==OzShuttleOrdersOption.Label) Row(1,2,"TRANSPORT LANDING SHIP AIR RULES");
-            else if(l==OzStrikeGroups.Label) Row(1,3,"AI ENEMY ATTACK GROUPS RULES");
-            else if(l==OzSettingTips.PathV3Label||l==OzOvertake.Label||l==MechWalk.Label) Row(2,0,"UNITS MOVE PATHING FORMATION RULES");
-            else Row(0,999);
-        }
-
+        /// <summary>ExeOptions, after the last row: the tab strip, then every tab's rows from the top in the table's order.
+        /// Returns the plate height: the tallest tab.</summary>
         float BuildOptTabs(RectTransform p)
         {
-            const float x=OzLayout.OptX;
-            allSettings.Clear();
-            // The original CPU controls have panel-relative anchors.
-            foreach(RectTransform child in optMainPage)
-                child.anchoredPosition+=new Vector2(-x,OzMenuLayout.CpuRowLabelY);
-            RememberOption(optMainPage,"DIFFICULTY",0,0,0,"AI CPU HARD EASY MEDIUM MAYHEM ENEMY OPPONENT"+(optAi2026!=null?" 2026":"") ,true);
-            foreach(var s in sliders)
-                RememberOption(s.panel,s.title,0,1,1+allSettings.Count,"VOLUME SOUND MIX "+s.bus+(s.bus=="Music"?" SOUNDTRACK":""));
-            foreach(var t in toggles) IndexOption(t);
-            // Stable ties retain the original layout of optional platform rows.
-            for(int i=1;i<allSettings.Count;i++)
-            {
-                Setting v=allSettings[i];
-                int Rank(Setting r)=>r.tab*100000+r.group*10000+r.order;
-                int j=i;
-                while(j>0&&Rank(allSettings[j-1])>Rank(v)){allSettings[j]=allSettings[j-1];j--;}
-                allSettings[j]=v;
-            }
-            BuildOptionSearch(p);
+            float x = OzLayout.OptX, w = OptW - 2 * OzLayout.OptX, tallest = 530f; int n = OzSettingTips.TabNames.Length + 1;
+            const float analysisWidth = 136;
+            float bw = (w - analysisWidth) / (n - 1) - OzLayout.OptTabGap;
             optTabBtns.Clear();
-            float bw=(RowW-18)/4;
-            for(int i=0;i<4;i++)
+            for (int i = 0; i < n; i++)
             {
-                int id=i;
-                var b=SmallButton(p,"Tab"+i,OzSettingTips.TabNames[i],new OzRect(x+i*(bw+6),52,bw,34),View.Main,Side.Options,()=>ShowOptTab(id),12,.13f);
-                hots[hots.Count-1].sfx="ui_tab_switch";
+                int id = i;
+                bool analysis = i == n - 1;
+                string label = analysis ? OzBattleOptions.AnalysisTab : OzSettingTips.TabNames[i];
+                float width = analysis ? analysisWidth : bw;
+                var b = HudButton.Make(p, "Tab" + i, label, new Vector2(width, OzLayout.OptTabH), HudButtonKind.Small, 11, 0.04f);
+                OzForkOptions.Highlight(b, label);
+                b.Rt.Place(new OzRect(x + i * (bw + OzLayout.OptTabGap), OzLayout.OptTabY, width, OzLayout.OptTabH));
+                AddHot(b.Rt, View.Main, () => ShowOptTab(id), null, b, "ui_tab_switch", Side.Options);
                 optTabBtns.Add(b);
             }
-            for(int i=0;i<optGroups.Length;i++)
+            Hud.Img(p, "TabRule", OzUi.A(OzUi.Amber, 0.35f)).rectTransform.Place(new OzRect(x, OzLayout.OptTabY + OzLayout.OptTabH + 3f, w, 1f));
+            BuildAnalysisOptions(p);
+            for (int tab = 0; tab < n - 1; tab++)
             {
-                int id=i;
-                optGroups[i]=SmallButton(p,"Group"+i," ",new OzRect(x,94,140,30),View.Main,Side.Options,()=>SelectOptGroup(id),11f,.09f);
-                hots[hots.Count-1].sfx="ui_tab_switch";
+                var rows = toggles.FindAll(t => t.tab == tab);
+                rows.Sort((r1, r2) => { int o = OzForkOptions.Compare(r1.label, r2.label); return o != 0 ? o : toggles.IndexOf(r1).CompareTo(toggles.IndexOf(r2)); });
+                float top = tab == OzSettingTips.TabMain ? OzLayout.OptToggleY0 + OzLayout.OptTabShift - MainOptionsVolumeOffset : OzLayout.OptTabRowY0;
+                float step = OzLayout.OptToggleStep, rowH = OzLayout.OptToggleH;
+                if (rows.Count > RoomyRows) { step = OzLayout.OptToggleStep * (RoomyRows - 1) / (rows.Count - 1); rowH = Mathf.Min(rowH, step - 4f); }   // v1.3: more rows than fit: the tab keeps a 9-row tab's height
+                float extraHeight = 0f;
+                for (int k = 0; k < rows.Count; k++)
+                {
+                    float height = OzSettingTips.RowHeight(rows[k].label, rowH);
+                    rows[k].row.Rt.Place(new OzRect(x, top + step * k + extraHeight, w, height));
+                    extraHeight += height - rowH;
+                }
+                tallest = Mathf.Max(tallest, top + step * rows.Count + extraHeight + 22f);
             }
-            optCount=Hud.Label(p,"MatchCount","",11,OzUi.Amber,.13f).At(x+1,109,OzH.L,true,350);
-            optPrev=SmallButton(p,"Previous","◀",new OzRect(x+RowW-127,94,36,30),View.Main,Side.Options,()=>MoveOptions(-1));
-            optNext=SmallButton(p,"Next","▶",new OzRect(x+RowW-36,94,36,30),View.Main,Side.Options,()=>MoveOptions(1));
-            optPage=Hud.Label(p,"Page","",11,OzUi.Ink,0f).At(x+RowW-63.5f,109,OzH.C,true,54);
-            Hud.Img(p,"TabRule",OzUi.A(OzUi.Amber,.38f)).rectTransform.Place(new OzRect(x,133,RowW,1));
-            optEmpty=Hud.Label(p,"NoSettings","NO MATCHES   /   TRY A SHORTER NAME",13,OzUi.Ink,.09f).At(OptW/2,300,OzH.C,true,RowW);
-            optHint=Hud.Label(p,"Shortcut","",10,OzUi.Muted,.08f).At(x,596,OzH.L,true,324);
-            // Preserve a selected group, query and its page across a resolution change.
-            FilterOptions(optionQuery,resultPage);
-            return OptHeight;
+            ShowOptTab(Mathf.Clamp(optTab, 0, n - 1));                                                       // a rebuild (resolution change) keeps the open tab
+            return tallest;
         }
 
+        void BuildAnalysisOptions(RectTransform panel)
+        {
+            analysisPage = Hud.Node("Replays", panel);
+            analysisPage.Fill();
+            var accent = OzForkOptions.Accent;
+            var rows = new HudButton[4];
+            var markers = new GameObject[rows.Length];
+            var rates = new[] { 24, 30, 60 };
+            var fps = new HudButton[rates.Length];
+            const float x = OzLayout.OptX, width = OptW - 2 * x;
+
+            void Text(RectTransform parent, string text, float left, float y, float w, int size, Color color) =>
+                Hud.Label(parent, text, text, size, color, 0f).At(left, y, OzH.L, true, w);
+
+            HudButton Choice(string name, string label, float left, float top, float w, System.Action choose)
+            {
+                var b = HudButton.Make(analysisPage, name, label, new Vector2(w, 32), HudButtonKind.Small,
+                    12, 0f, flat: true);
+                b.Rt.Place(new OzRect(left, top, w, 32));
+                b.SelectedColor = b.SelectedLabelColor = accent;
+                AddHot(b.Rt, View.Main, () => { choose(); refreshAnalysis(); }, null, b, "ui_click", Side.Options);
+                return b;
+            }
+
+            void Mode(int index, string saved, string sent)
+            {
+                var row = rows[index] = Choice("Analysis mode " + index, null, x, 178 + 36 * index, width,
+                    () => OzBattleOptions.AnalysisMode = index);
+                var marker = Hud.Img(row.Content, "Selected mode", accent);
+                marker.rectTransform.Place(new OzRect(4, 5, 4, 22));
+                markers[index] = marker.gameObject;
+                Text(row.Content, index >= 2 ? "ON" : "OFF", 15, 16, 65, 13, OzUi.Ink);
+                Text(row.Content, saved, 90, 16, 175, 13, OzUi.Ink);
+                Text(row.Content, sent, 272, 16, 274, 13, OzUi.Ink);
+            }
+
+            Text(analysisPage, "MATCH ANALYSIS & BUG REPORTS", x, 96, width, 16, accent);
+            Text(analysisPage, "Choose one row. With Debug on, double-tap Tab to report a bug.", x, 120, width, 13, OzUi.Ink);
+            Text(analysisPage, "Review saved matches in Replay Games > Analysis.", x, 138, width, 13, OzUi.Ink2);
+            Text(analysisPage, "DEBUG", x + 15, 163, 65, 11, OzUi.Ink2);
+            Text(analysisPage, "SAVED ON THIS DEVICE", x + 90, 163, 175, 11, OzUi.Ink2);
+            Text(analysisPage, "SENT TO VALKOGNITO", x + 272, 163, 274, 11, OzUi.Ink2);
+            Mode(0, "No matches", "Nothing");
+            Mode(1, "Every match", "Nothing");
+            Mode(2, "Every match", "Only matches you report");
+            Mode(3, "Every match", "Every match, even without a report");
+
+            const string fpsTip = "REPLAY RECORDING FPS|Estimated storage per minute of play\n" +
+                "24 FPS     0.1 to 0.7 MB\n30 FPS     0.1 to 0.8 MB\n60 FPS     0.2 to 1.6 MB\n" +
+                "Busy battles and short recordings can use more. Only new REC replays use this setting.|";
+            var caption = Hud.Label(analysisPage, "Replay FPS", OzBattleOptions.ReplayFpsLabel, 15, accent, 0f)
+                .At(x, 356, OzH.L, true, 244);
+            AddHot(caption.rectTransform, View.Main, null, null, null, null, Side.Options);
+            optTips[caption.rectTransform] = fpsTip;
+            for (int i = 0; i < rates.Length; i++)
+            {
+                int rate = rates[i];
+                fps[i] = Choice("Replay FPS " + rate, rate + " FPS", 284 + i * 100, 340, 92, () => OzBattleOptions.ReplayFps = rate);
+                optTips[fps[i].Rt] = fpsTip;
+            }
+            Text(analysisPage, "24 saves space. 30 balances size and motion. 60 is smoother with larger files.", x, 394, width, 13, OzUi.Ink);
+            Text(analysisPage, "Only new REC replays change. Debug keeps up to 30 seconds for review.", x, 416, width, 13, OzUi.Ink2);
+
+            refreshAnalysis = () =>
+            {
+                int mode = OzBattleOptions.AnalysisMode, rate = OzBattleOptions.ReplayFps;
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    SetSelected(rows[i], i == mode);
+                    markers[i].SetActiveFast(i == mode);
+                }
+                for (int i = 0; i < rates.Length; i++) SetSelected(fps[i], rates[i] == rate);
+            };
+        }
+
+        /// <summary>Show the selected tab's rows and the volume sliders on MAIN.</summary>
         void ShowOptTab(int tab)
         {
-            optTab=Mathf.Clamp(tab,0,OptionGroups.Length-1);
-            ResetOptionSearch();
+            optTab = tab; dragging = null;
+            bool analysis = tab == OzSettingTips.TabNames.Length;
+            if (analysisPage) analysisPage.gameObject.SetActiveFast(analysis);
+            if (analysis) refreshAnalysis?.Invoke();
+            foreach (var t in toggles) t.row.Rt.gameObject.SetActiveFast(t.tab == tab && OzSettingTips.Visible(t.label));
+            if (tab == OzSettingTips.TabGraphics) graphicsQuality.Refresh();
+            if (tab == OzSettingTips.TabMain) hoverSounds.Refresh();
+            if (tab == OzSettingTips.TabMain) musicMode.Refresh();
+            if (optMainPage) optMainPage.gameObject.SetActiveFast(tab == OzSettingTips.TabMain);
+            for (int i = 0; i < optTabBtns.Count; i++) SetSelected(optTabBtns[i], i == tab);
         }
 
-        void SelectOptGroup(int id)
-        {
-            activeGroup[optTab]=Mathf.Clamp(id,0,OptionGroups[optTab].Length-1);
-            ResetOptionSearch();
-        }
-
-        void RevealSetting(Toggle t)
-        {
-            var e=allSettings.Find(x=>x.panel==t.row.Rt);
-            if(e==null)return;
-            optTab=e.tab;
-            SelectOptGroup(e.group);
-            int k=shownSettings.IndexOf(e);
-            for(int i=1;i<optionPages.Count&&optionPages[i]<=k;i++)MoveOptions(1);
-        }
-
+        /// <summary>Keys, OPTIONS open: left / right step through the tabs; the ends answer.</summary>
         void StepOptTab(int dir)
         {
-            int to=Mathf.Clamp(optTab+dir,0,optTabBtns.Count-1);
-            if(to==optTab){Sfx("ui_disabled");return;}
-            ShowOptTab(to);
-            Sfx("ui_tab_switch");
+            int to = Mathf.Clamp(optTab + dir, 0, optTabBtns.Count - 1);
+            if (to == optTab) { Sfx("ui_disabled"); return; }
+            Sfx("ui_tab_switch"); ShowOptTab(to);
         }
 
-        void MoveOptions(int delta)
+        // ---------------------------------------------------------------- proof hooks (Play only)
+        public void ProofOptTab(int tab) { if (optTabBtns.Count > 0) ShowOptTab(Mathf.Clamp(tab, 0, optTabBtns.Count - 1)); }
+        public int ProofOptTabOpen => optTab;
+        /// <summary>The labels of the rows shown now, in creation order, " | " between them.</summary>
+        public string ProofOptTabRows
         {
-            int page=Mathf.Clamp(resultPage+delta,0,optionPages.Count-1);
-            if(page==resultPage)return;
-            resultPage=page;
-            ArrangeOptions();
+            get
+            {
+                var sb = new System.Text.StringBuilder();
+                foreach (var t in toggles) if (t.row.Rt.gameObject.activeSelf) { if (sb.Length > 0) sb.Append(" | "); sb.Append(t.label); }
+                return sb.ToString();
+            }
         }
-
+        /// <summary>The screen point in the middle of a tab button (for ProofClickAt).</summary>
+        public Vector2 ProofOptTabPoint(int tab)
+        {
+            if (optTabBtns.Count == 0) return default;
+            var rt = optTabBtns[Mathf.Clamp(tab, 0, optTabBtns.Count - 1)].Rt;
+            return RectTransformUtility.WorldToScreenPoint(null, rt.TransformPoint(rt.rect.center));
+        }
         void EndVolumeDrag()
         {
             if(dragging==null)return;
@@ -175,86 +199,7 @@ namespace OpenZ
             PlayerPrefs.Save();
             dragging=null;
         }
+        void RevealSetting(Toggle t) => ShowOptTab(t.tab);
 
-        void ArrangeOptions()
-        {
-            EndVolumeDrag();
-            proofTipRow=null;
-            bool found=optionQuery.Length>0, paging=optionPages.Count>1;
-            const float x=OzLayout.OptX;
-            for(int i=0;i<optTabBtns.Count;i++)SetSelected(optTabBtns[i],!found && i==optTab);
-            string[] groups=OptionGroups[optTab];
-            float bw=(RowW-6*(groups.Length-1))/groups.Length;
-            for(int i=0;i<optGroups.Length;i++)
-            {
-                var b=optGroups[i];
-                bool show=!found && i<groups.Length;
-                b.Rt.gameObject.SetActiveFast(show);
-                if(!show)continue;
-                b.Rt.Place(new OzRect(x+i*(bw+6),94,bw,30));
-                b.Label.Set(groups[i]);
-                SetSelected(b,i==activeGroup[optTab]);
-            }
-            optCount.gameObject.SetActiveFast(found);
-            if(found)optCount.Set(shownSettings.Count+(shownSettings.Count==1?" MATCH":" MATCHES")+"   /   ALL SETTINGS");
-            optPrev.Rt.gameObject.SetActiveFast(paging);
-            optNext.Rt.gameObject.SetActiveFast(paging);
-            optPage.gameObject.SetActiveFast(paging);
-            if(paging)
-            {
-                // Future optional controls may fill a group. Keep that group's
-                // buttons accessible by putting its navigation in the footer.
-                float dy=found?0:484;
-                optPrev.Rt.Place(new OzRect(x+RowW-127,94+dy,36,30));
-                optNext.Rt.Place(new OzRect(x+RowW-36,94+dy,36,30));
-                optPage.At(x+RowW-63.5f,109+dy,OzH.C,true,54);
-                optPage.Set((resultPage+1)+" / "+optionPages.Count);
-                optPrev.Interactable=resultPage>0; optPrev.Refresh();
-                optNext.Interactable=resultPage+1<optionPages.Count; optNext.Refresh();
-            }
-            optSaved.gameObject.SetActiveFast(!paging||found);
-            optEmpty.gameObject.SetActiveFast(shownSettings.Count==0);
-            int first=optionPages[resultPage];
-            int end=resultPage+1<optionPages.Count?optionPages[resultPage+1]:shownSettings.Count;
-            int units=end-first;
-            for(int i=first;i<end;i++) if(shownSettings[i].difficulty)units++;
-            float y=146f, step=Mathf.Min(72,438f/Mathf.Max(1,units));
-            foreach(var e in allSettings)e.panel.gameObject.SetActiveFast(false);
-            for(int i=first;i<end;i++)
-            {
-                var e=shownSettings[i];
-                e.panel.Place(new OzRect(x,y,RowW,e.difficulty?92:OzLayout.OptToggleH));
-                e.panel.gameObject.SetActiveFast(true);
-                y+=step+(e.difficulty?56:0);
-            }
-            UpdateOptionField();
-        }
-
-        public void ProofOptTab(int tab){if(optTabBtns.Count>0)ShowOptTab(tab);}
-        public int ProofOptTabOpen=>optTab;
-#if UNITY_EDITOR
-        public void ProofOptGroup87(int tab,int group)
-        {
-            ShowOptTab(tab);
-            SelectOptGroup(group);
-        }
-#endif
-        public string ProofOptTabRows
-        {
-            get
-            {
-                var sb=new System.Text.StringBuilder();
-                foreach(var e in shownSettings)
-                    if(e.panel.gameObject.activeSelf){if(sb.Length>0)sb.Append(" | ");sb.Append(e.name);}
-                return sb.ToString();
-            }
-        }
-        public Vector2 ProofOptTabPoint(int tab)
-        {
-            if(optTabBtns.Count==0)return default;
-            var rt=optTabBtns[Mathf.Clamp(tab,0,optTabBtns.Count-1)].Rt;
-            return RectTransformUtility.WorldToScreenPoint(null,rt.TransformPoint(rt.rect.center));
-        }
     }
 }
-

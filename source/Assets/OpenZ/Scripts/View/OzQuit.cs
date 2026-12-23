@@ -1,28 +1,28 @@
-                                                                                                                              
-                                                                                                       
-                                                                                                                                    
-                                                                                                            
-                                                                                                                                        
-                                                                                                                                  
-                         
-                                                                                                                                    
-                                                                                                            
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                        
-                                                                                                                                         
-                                              
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                  
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                       
-                                                                       
-                                                                                                                                    
-                                                                                                                         
+
+// OpenZ (GPL-3.0)
+// an NVIDIA card next to the processor's own graphics.
+// ONE quit path for every way out of a built game: the main menu's QUIT (UI/OpenZMainMenu.cs Quit, after its confirm), the window's
+// close button, Alt+F4, and every Application.Quit a tool calls (all of them pass Application.wantsToQuit):
+//   1. every VideoPlayer is stopped (that releases its decoder: the menu flybys, the level previews, the intro film; Windows plays them
+//      through Media Foundation, which can hold a quit while a video plays or prepares) and every playing AudioSource is stopped,
+//   2. PlayerPrefs.Save,
+//   3. the Player.log line "[OpenZ] quit: start (...)"; the engine's own quitting event adds "[OpenZ] quit: the engine shuts down",
+//   4. a quit watchdog starts (a background thread): if the game still runs WatchdogSeconds later it writes
+//      "[OpenZ] quit watchdog: forced exit after N s" to the log, marks the session for OzCrashLog (its log is kept in CrashLogs at the
+//      next start) and ends the process. On Windows a second, native backstop (a Windows timer that calls TerminateProcess, no managed
+//      code) ends it BackstopSeconds later still, in case the engine's shutdown has already stopped the managed thread,
+//   5. Application.Quit (the main menu's QUIT: two frames after step 1, so the stopped players are released before the engine goes down;
+//      the window close: at once, as before).
+//   6. (Windows, 1.5 kit quit_loading_crash_r5, row EXE-QUIT) at the END of the engine's quitting event the game ends its own process
+//      (TerminateProcess) with exit code 0, or with the code a tool passed to Application.Quit (it sets ExitCode first), after one more
+//      PlayerPrefs.Save. Its handler is added at the quit's start, so every quitting handler added before (the crash-log keeper's marker
+//      0xC0000005 after a quit from the main menu or during a loading screen; their crash dumps all show the engine's own shutdown on the
+//      main thread inside D3D12Core.dll (the graphics device going down, a read of freed memory), after the last Player.log line. During
+//      a loading screen the engine even finished the held level load inside its shutdown (the level's Awake work after "the engine shuts
+//      down"). The game's own part is done by then, so only the engine's unload and its graphics shutdown are skipped. EndAtQuitting =
+//      false: the engine's own shutdown as before (an A/B check only).
+// The settings are saved in step 2, before anything can hang; what the player sees and what is saved do not change. Editor: none of
+// this (Play stops as before). A hang inside Windows' own process exit (a driver's unload) is past any code of the game.
 using System;
 using System.Collections;
 using System.IO;
@@ -37,13 +37,13 @@ namespace OpenZ
     {
         /// <summary>Seconds from the quit's start until the watchdog ends a game that is still running.</summary>
         public static float WatchdogSeconds = 8f;
-                                                                                                                                                 
+        /// <summary>Windows: seconds after the watchdog until the native backstop ends the process (when the watchdog thread is gone).</summary>
         public static float BackstopSeconds = 3f;
         /// <summary>The process exit code of a forced exit.</summary>
         public const int ForcedExitCode = 1;
         /// <summary>The quit has started (this run).</summary>
         public static bool Started { get; private set; }
-                                                                                                             
+        /// <summary>What started it.</summary>
         public static string Why { get; private set; } = "";
         /// <summary>1.5 kit quit_loading_crash_r5 (step 6): a built game on Windows ends its process at the end of the engine's quitting
         /// event (no engine unload, no graphics shutdown: the D3D12 crash of exe 13a). False = the engine's own shutdown as before.</summary>
@@ -195,7 +195,7 @@ namespace OpenZ
             End();
         }
 
-                                                                                                                                               
+        /// <summary>OzCrashLog's marker with this process id: the next start keeps this session's log in CrashLogs (a forced close).</summary>
         static void KeepThisSessionsLog()
         {
             try { if (markerPath != null && pid > 0) File.WriteAllText(markerPath, pid.ToString()); } catch (Exception) { }
@@ -209,8 +209,8 @@ namespace OpenZ
             try { using (var p = System.Diagnostics.Process.GetCurrentProcess()) p.Kill(); } catch (Exception) { }
         }
 
-                                                                                                                                          
-                                                                                                  
+        /// <summary>Windows: a one-shot Windows timer whose callback is TerminateProcess itself (parameter: this process), so it ends the
+        /// process even when no managed thread runs any more. Nothing on other systems.</summary>
         static void ArmBackstop(float ms)
         {
 #if UNITY_STANDALONE_WIN

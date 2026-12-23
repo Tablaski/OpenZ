@@ -7,16 +7,16 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                             
-                                                                                                                                  
-                                                                                                                              
-                                                                                                                             
-                                                                                                                              
-                                                                                                           
-                                                                                                                        
-                  
+
+
+    /// <summary>
+    /// spark / glow sprites, fireballs, cores, lit smoke and dust, rubble, embers, splashes and ripples. Ground-conforming meshes
+    /// for the shock rings (M12 terrain ring + LEG outer / echo rings), the M12 blast ground light, scorch and tread marks. A
+    /// pooled point-light flash per explosion, muzzle flash and impact. Rockets with the continuous M12 exhaust flame, smoke
+    /// trail, LEG glow halo and sparkle trail; shells with a dark body and hot rear tracer; spinning grenades. The M12 camera
+    /// impact (OpenZFxShake): a mini shake only when a big blast is on screen, clamped for the RTS camera.
+    /// Projectiles never explode by themselves: the sim's MissileExploded event calls Blast() (same rule as FxManager).
+    /// </summary>
     [DefaultExecutionOrder(110)]
     public partial class OpenZFxPlayer : MonoBehaviour
     {
@@ -29,7 +29,7 @@ namespace OpenZ
         /// <summary>mlrs_heavy_v1: true while MlrsSalvo draws a cosmetic ripple blast: Exploded is not raised (no prop / lamp / sandbag
         /// breaking, no bloom flare); only the sim's real missile blast reaches those listeners.</summary>
         public static bool QuietBlast;
-                                                                                                                                          
+        /// <summary>Debris hook: (position, M12 strength, kind). BuildingBreaker / RockPillar / physics debris can listen here.</summary>
         public static event Action<Vector3, float, FxBlastKind> DebrisRequested;
         /// <summary>vehicle_lights: every live projectile once per frame (weapon, position, velocity, age in s), for the night
         /// glow (NightProjectileGlow). Raised from StepProjectiles; no subscriber = no cost.</summary>
@@ -82,6 +82,21 @@ namespace OpenZ
         readonly List<Pending> pending = new List<Pending>(512);
         struct PendingImpact { public float at; public Vector3 pos; public FxSurface surface; public bool bolt, anchored; public HitSurface.Anchor anc; }   // IM1: anchored on the body
         readonly List<PendingImpact> pendingImpacts = new List<PendingImpact>(256);
+        bool historyHidden;
+        readonly Dictionary<Renderer, bool> historyVisibility = new Dictionary<Renderer, bool>();
+
+        internal void ClearReplayEffects()
+        {
+            pending.Clear(); pendingImpacts.Clear();
+            foreach (var c in channels.Values) if (c.ps) c.ps.Clear(false);
+            foreach (var projectile in projs) projectile.active = false;
+            foreach (var light in lights) if (light.l) { light.age = light.life; light.l.enabled = false; }
+            foreach (var decal in rings) decal.active = false;
+            foreach (var decal in flashes) decal.active = false;
+            foreach (var decal in scorches) decal.active = false;
+            trackLast.Clear(); mechFeet.Clear();
+            Shake?.Reset();
+        }
 
         // ------------------------------------------------------------------------------------------------ lifecycle
         void Awake()
@@ -502,9 +517,9 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ task_smoke_quality
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                    
+        /// <summary>
+        /// draws from the 4096 smoke flipbook + the 1024 detail-erosion texture (OpenZFxAdditive shape 2, _AtlasOn). Resources keep
+        /// both in player builds. SmokeAtlasOn = false falls back to the old procedural puff (proof before / after only).</summary>
         public static bool SmokeAtlasOn = true;
         public static int SmokeAtlasChannels { get; private set; }
         static Texture2D smokeAtlas, smokeDetail;
@@ -529,7 +544,7 @@ namespace OpenZ
             return n;
         }
 
-                                                                                                           
+        /// <summary>Proof: the biggest live puff on screen (diameter in pixels) and its channel.</summary>
         public float BiggestPuffPx(Camera c, out string channel, out int live)
         {
             channel = "-"; live = 0; float best = 0f;
@@ -561,7 +576,7 @@ namespace OpenZ
             if (geoK != 1f)
             {   // 1.3 item 32: a blast drawn bigger (BlastInternal): place, speed and size x geoK around the blast's point; a bit that
                 // falls (gravity > 0) rises x sqrt(geoK), so under the same gravity it climbs geoK as high. A point below the blast's
-                                                                                                                                     
+                // clouds born near the ground would be pushed into it), so only what is above the centre grows upwards
                 // clouds born near the ground would be pushed into it), so only what is above the centre grows upwards
                 var off = pos - geoAt;
                 pos = geoAt + new Vector3(off.x * geoK, off.y > 0f ? off.y * geoK : off.y, off.z * geoK);
@@ -589,24 +604,23 @@ namespace OpenZ
         {
             if (L.count <= 0) return;
             var main = Ch(L.channel); var alt = Ch(L.altChannel);
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                 
-                                                                                      
+            // M12's golden-angle recipe gave every blast the same puff layout; smoke and dust layers now turn the whole
+            // pattern by a random angle per blast and jitter each puff's direction, speed, rise, size and life (the billow shape
+            // itself already varies per puff through the stable random in the shader)
+
             bool vary = L.channel != null && (L.channel.Contains("smoke") || L.channel.Contains("dust"));
             float a0 = vary ? Rand() * 6.2831853f : 0f;
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                           
+
+            // On top of NB8 each blast draws its own character: a rise, life and size
+            // bias, a density, a tone from sooty grey to dusty tan, a wind lean shared by its puffs, and the column's puffs come from
+            // three billow looks (blast_smoke / _b coarse, boiling, counter-spinning / _c smooth, fast-spinning: different noise,
+            // boil, spin, bump, buoyancy in the shader) in a per-blast mix; a few puffs split off a smaller satellite puff
             float riseK = 1f, lifeK = 1f, sizeK = 1f, dens = 1f, mixB = 0f, mixC = 0f; var tone = Color.white; var lean = Vector3.zero;
             Channel chB = null, chC = null;
             if (vary)
             {
                 riseK = 0.8f + 0.45f * Rand(); lifeK = 0.85f + 0.35f * Rand(); sizeK = 0.85f + 0.32f * Rand(); dens = 0.78f + 0.32f * Rand();
                 tone = Color.Lerp(new Color(0.8f, 0.79f, 0.78f, 1f), new Color(1.1f, 1.02f, 0.88f, 1f), Rand());
-                if (OzL10LifeR3.PuffLive) tone = Color.Lerp(new Color(0.95f, 0.98f, 1.02f, 1f), new Color(1.04f, 1.05f, 1.07f, 1f), tone.r - 0.8f);   // 1.6 kit l10_u7u8 round 3: snow powder, never tan
                 float la = Rand() * 6.2831853f; lean = new Vector3(Mathf.Cos(la), 0f, Mathf.Sin(la)) * (0.12f + 0.6f * Rand());
                 if (L.channel == "blast_smoke") { chB = Ch("blast_smoke_b"); chC = Ch("blast_smoke_c"); mixB = 0.15f + 0.5f * Rand(); mixC = 0.1f + 0.45f * Rand(); }
             }
@@ -716,7 +730,7 @@ namespace OpenZ
                 for (int iz = iz0; iz <= iz1; iz++) for (int ix = ix0; ix <= ix1; ix++) h[iz * nx + ix] = float.NaN;
             }
         }
-                                                                                                                
+        /// <summary>Call after a bridge / building / rock wall changes the walkable surface around c.</summary>
         public void InvalidateGround(Vector3 c, float radius) => ground?.Invalidate(c, radius);
 
         // ------------------------------------------------------------------------------------------------ explosions
@@ -729,7 +743,7 @@ namespace OpenZ
             BlastInternal(at, s, radiusM > 0f ? radiusM : Mathf.Min(4f * s, OpenZFxCatalog.LegFixedKindMaxRadius), kind, id, false);
         }
 
-                                                                                                                                        
+        /// <summary>Old FxManager.Explosion(at, strength) callers (BuildingBreaker, RockPillar, NukeFx, RulesView, UnitView).</summary>
         public void BlastLegacy(Vector3 at, float openZStrength) => Blast(at, 0f, FxBlastKind.Legacy, -1, openZStrength);
 
         /// <summary>legacy_match: an explicit M12 strength s and LEG radius per source (LegacyMatch size table), keeping the kind's
@@ -738,8 +752,8 @@ namespace OpenZ
         public void BlastSized(Vector3 at, float s, float legRadiusM, FxBlastKind kind, int id = -1, float drawK = 1f) =>
             BlastInternal(at, Mathf.Max(0.2f, s), legRadiusM > 0f ? legRadiusM : Mathf.Min(4f * s, OpenZFxCatalog.LegFixedKindMaxRadius), kind, id, false, drawK);
 
-                                                                                                                                  
-                                              
+        /// <summary>Large collapse (building, hangar, bridge, rock wall): explosion + demolition dust + camera 3.2.</summary>
+
         public void Collapse(Vector3 at, float sizeX, float sizeZ, FxBlastKind kind = FxBlastKind.Building)
         {
             Blast(at, 0f, kind);
@@ -773,10 +787,10 @@ namespace OpenZ
             at.y = Mathf.Max(at.y, surf + OpenZFxCatalog.M12FloorClamp);                     // combat-fx.js:92 floor clamp
             var flat = new Vector3(at.x, surf, at.z);
             bool airBurst = OzShuttleBreakup.IsAirBurst(at, gy, kind);                          // K256e: up in the air (at the flying shuttle): nothing of it on the ground under it
-            if (!mirror) OzShuttleBreakup.NoteBlastFx(at, flat, at.y - gy, airBurst, !onWater && !airBurst && (groundLights || shockRings));                       
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                        
+            if (!mirror) OzShuttleBreakup.NoteBlastFx(at, flat, at.y - gy, airBurst, !onWater && !airBurst && (groundLights || shockRings));   // the proof's count
+            // 1.3 item 32: a thrown grenade drawn bigger (OzGrenadeBlast.Bigger, x 1.30): every particle's place, speed and size around
+            // this point, the shock ring, the ground light's reach and the burn mark; the strength (counts, brightness, thresholds),
+            // the point light, the lives and the events stay. Not on water and not in the air: those keep the 1.2 look.
             float k = !mirror && !onWater && !airBurst && drawK > 1.0001f ? drawK : 1f;
             if (!mirror && !QuietBlast && !onWater && at.y - gy <= OpenZFxCatalog.ScorchMaxHeight) CraterField.OnBlast(flat, s, kind);   // task_deformable_terrain (option, chance, filter inside)
 
@@ -793,7 +807,7 @@ namespace OpenZ
             {
             if (!mirror)
             {
-                                                                                                                                   
+                // fireball sat on the river): on water the spout leads (bigger splash, a second droplet crown, a slower outer ring)
                 // fireball sat on the river): on water the spout leads (bigger splash, a second droplet crown, a slower outer ring)
                 // and the fire / core / smoke below are cut to a flash in the spray
                 if (onLava) LavaBlast(flat, s);
@@ -816,9 +830,9 @@ namespace OpenZ
                 }
                 EmitGolden(OpenZFxCatalog.M12Fire, at, onWater ? s * 0.35f : s);
                 EmitGolden(OpenZFxCatalog.M12BlastCore, at, onWater ? s * 0.55f : s);        // fx_look: small hot core (was M12Core: a white disc)
-                if (!onWater) EmitGolden(OpenZFxCatalog.M12BlastSmoke, at, s, 1f, airBurst ? OzShuttleBreakup.AirBurstSmoke : OzL10LifeR3.BlastPuff);   // 1.6 kit l10_u7u8 round 3: white / blue-white powder on level 10 (null elsewhere)   // K256e: an air burst's smoke is dark               // fx_look: billowing lit smoke that darkens
+                if (!onWater) EmitGolden(OpenZFxCatalog.M12BlastSmoke, at, s, 1f, airBurst ? OzShuttleBreakup.AirBurstSmoke : OzL10LifeR3.BlastPuff);
             }
-            EmitGolden(OpenZFxCatalog.M12Sparks, at, s);                                                              
+            EmitGolden(OpenZFxCatalog.M12Sparks, at, s);                                     // the additive "squares"
             if (!mirror) BlastEmbers(at, gy, s);                                             // fx_look: burning bits thrown high
             }
             finally { Geo(at, 1f); }                                                         // 1.3 item 32: off again (the events below draw their own)
@@ -845,9 +859,8 @@ namespace OpenZ
                 float I0 = ((large ? OpenZFxCatalog.LegLightBaseLarge : OpenZFxCatalog.LegLightBase) + vr * OpenZFxCatalog.LegLightPerVr) * (hero ? OpenZFxCatalog.LegLightHeroMul : 1f);
                 float range = vr * (large ? OpenZFxCatalog.LegLightRangeLarge : OpenZFxCatalog.LegLightRange) * (hero ? OpenZFxCatalog.LegLightRangeHeroMul : 1f);
                 float life = hero ? OpenZFxCatalog.LegLightLifeHero : large ? OpenZFxCatalog.LegLightLifeLarge : OpenZFxCatalog.LegLightLife;
-                float wk = WinterDayBlastK();                                                                                                                                         
-                AddLight(at + Vector3.up * OpenZFxCatalog.BlastLightLift, hot, I0 * OpenZFxCatalog.BlastLightGain * Mathf.Lerp(1f, WinterDayBlastPower, wk), range * OpenZFxCatalog.BlastLightRangeMul,
-                    life * OpenZFxCatalog.BlastLightLifeMul, OpenZFxCatalog.LegLightDecayPow, 0f, wk < 0.5f);   // fx_v2: lifted, stronger, longer
+                AddLight(at + Vector3.up * OpenZFxCatalog.BlastLightLift, hot, I0 * OpenZFxCatalog.BlastLightGain, range * OpenZFxCatalog.BlastLightRangeMul,
+                    life * OpenZFxCatalog.BlastLightLifeMul, OpenZFxCatalog.LegLightDecayPow, 0f, true);   // fx_v2: lifted, stronger, longer
             }
             if (legGlow)
             {
@@ -879,11 +892,9 @@ namespace OpenZ
             // glow clouds: 3 (hero 4), delay 18 i ms, (large 285 : 230) + 70 i ms, vr (18 - 2 i) -> vr (30 - 3 i) px
             var cloud = Ch("leg_cloud");
             int clouds = hero ? 4 : 3;
-            float cg = Mathf.Lerp(1f, WinterDayCloudGain, WinterDayBlastK());                                                                                                                        
             for (int i = 0; i < clouds; i++)
             {
                 var c = i == 1 ? hot : OpenZFxCatalog.LegCloudColors[Mathf.Min(i, 3)];
-                c = new Color(c.r * cg, c.g * cg, c.b * cg, c.a);
                 EmitP(cloud, new Vector3(at.x, at.y + i * 0.08f, at.z), new Vector3(0f, 0.08f + i * 0.04f, 0f),
                     (large ? 0.285f : 0.23f) + i * 0.07f, vr * (18f - 2f * i) * px, c, 1f, i * 0.018f);
             }
@@ -912,10 +923,10 @@ namespace OpenZ
             }
         }
 
-                                                                                                                             
-                                                                                  
-                                                                                    
-                                                                                                
+        // ------------------------------------------------------------------------------------------------ small M12 effects
+        /// <summary>dust(at, s): 5 tan puffs, opacity .32.</summary>
+
+
         internal void OrbitFlash(Vector3 origin, float body, Vector3 forward)
         {
             if (!isActiveAndEnabled) return;
@@ -981,7 +992,7 @@ namespace OpenZ
             if (LavaRipple(at, s, life)) return;
             if (IsWaterTile(at) && !float.IsNegativeInfinity(WaterY)) at.y = WaterYAt(at);
             if (stampSplash && OzWaterBlast.Landing(at, s)) return;   // 1.5 kit water_blast_r6 (A16): a stamped splash (SplashStamped): its ring is a small stamp in the water
-                                                                                                                                    
+
             // 4 m L02 river; the ring now ends at the nearest bank (+ .4 m under the wet band)
             float maxR = WaterClearance(at, 4.65f * s) + 0.4f;
             if (4.65f * s > maxR) s = Mathf.Max(0.12f, maxR / 4.65f);
@@ -1112,8 +1123,8 @@ namespace OpenZ
                 float life = Mathf.Lerp(OpenZFxCatalog.MuzzleConeLifeMin, OpenZFxCatalog.MuzzleConeLifeMax, Rand());
                 if(w==FxWeapon.TankShell)
                 {
-                                                                          
-                                                                             
+
+
                     float k=spec.coneSize;
                     DrawHalo(at+d3*.13f,k*.87f,OpenZFxCatalog.MuzzleConeColor,1.4f);
                     EmitP(Ch("wv2_glow"),at+d3*.135f,d3*2.08f,.062f,k*.83f,OpenZFxCatalog.MuzzleConeColor,.68f);
@@ -1149,12 +1160,12 @@ namespace OpenZ
             if (groundLights && spec.groundLight > 0f) GroundLight(new Vector3(at.x, SurfaceY(at), at.z), spec.groundLight);
         }
 
-                                                                                                                                 
-                                                                                                                                            
-                                                                                                             
-                                                                                                                                
-                                                                                                                                  
-                                                                                       
+        /// <summary>A hitscan shot: muzzle flash, LEG additive tracer + bloom sleeve, impact on arrival (per surface).</summary>
+        /// <param name="mps">
+        /// 37.5 m/s x gameSpeed (parity P5: EBullet / EFlame / ELaser move 300 px/s, ebullet.cpp:7).</param>
+        /// <summary>H0 round 3 (GP3): seconds from the shot until the drawn round reaches `to` (bolt: its head; LEG tracer: its
+        /// particle) = the impact frame. Shot() draws with it and BlastWave.BulletDelay throws a robot killed by it with the same
+        /// number, so the round, its impact and the throw land on one frame.</summary>
         public static float ShotHeadTime(FxWeapon w, float dist, float mps)
         {
             if (w == FxWeapon.Bolt)
@@ -1198,7 +1209,7 @@ namespace OpenZ
             finally { SightFlash=prior; }                                           // vehicle_lights: night glow
             if (emptySky || (surface == FxSurface.Auto && OzShuttleAim.IsSkyMiss(to))) return life;                     // DV118: a miss past the flying shuttle flies on into the sky (no impact)
             if (surface == FxSurface.Auto) surface = SurfaceAt(to);
-            OzHitFeedback.Round(Time.time + life, to, w, surface, target);                                                                                                                                                                                              
+            OzHitFeedback.Round(Time.time + life, to, w, surface, target);                    // 1.5 kit hit_feedback_sounds_r8 (A31): a round that hits a robot, a vehicle, a gun or a building says so when it arrives (View/OzHitFeedback.cs: on screen only, capped)
             if (OpenZHitSparks.Take(Time.time + life, to, dir, w, surface)) return life;     // hitsparks_v1: robots / armour = HDR streak burst + ricochet
             var pi = new PendingImpact { at = Time.time + life, pos = to, surface = surface, bolt = w == FxWeapon.Bolt };
             if (HitSurface.Claim(to, out var anc)) { pi.anchored = true; pi.anc = anc; }                  // IM1: follows the body during the flight
@@ -1249,18 +1260,19 @@ namespace OpenZ
         // ------------------------------------------------------------------------------------------------ projectiles
         sealed class Proj
         {
-            public bool active, firstPerson, sky; public FxWeapon w; public FxProjectileSpec spec;
+            public bool classicMlrs, firstPerson, sky;
+            public bool active; public FxWeapon w; public FxProjectileSpec spec;
             public Vector3 pos, vel, prev; public float age, life, g, smokeRemainder, legTimer, spinX, spinZ; public int legStep, index;
             public bool ease; public Vector3 from, to;                                     // task_rocket_easing_speed: eased rockets fly the same curve by progress
-            public double simEnd = -1;                                                                                                                      
+            public double simEnd = -1;
             public bool over;                                                              // shots_over_walls: every part of this flight draws over everything
         }
 
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                                     
+        /// <summary>
+        /// An eased rocket
+        /// leaves the tube at RocketEaseStart x its top speed, speeds up smoothly (smoothstep ramp) over the first RocketEaseRamp of its
+        /// flight, then cruises; it follows the same ballistic curve by progress and lands exactly when the sim's blast does (same total
+        /// time). The distance-spaced smoke stays a continuous ribbon; the time-spaced sparkle trail bunches near the tube like the speed.</summary>
         public static bool RocketEasing = true;
         public const float RocketEaseStart = 0.6f, RocketEaseRamp = 0.45f;
         /// <summary>Progress 0..1 along the flight at time fraction tau (see RocketEasing); u(0) = 0, u(1) = 1, u' continuous.</summary>
@@ -1271,12 +1283,12 @@ namespace OpenZ
             if (tau < f) { float x = tau / f; return vmax * (r * tau + (1f - r) * f * (x * x * x - 0.5f * x * x * x * x)); }
             return vmax * (f * (1f + r) * 0.5f + (tau - f));
         }
-                                                                                                                                             
-                                                                                                                                              
+        /// <summary>
+        /// around LegacyMatch.Launch for the sim's own rocket only (cosmetic salvo rockets keep -1 = end on their own flight time).</summary>
         public static double NextSimEnd = -1;
         /// <summary>Longest a sim rocket waits on its impact point for the sim's blast (paused game, a hitch) before it goes anyway.</summary>
         public const float SimEndGrace = 0.25f;
-                                                                                                                                
+        /// <summary>Proof hook (harness): per drawn projectile and frame: serial, weapon, age, life, position, eased.</summary>
         public static System.Action<int, FxWeapon, float, float, Vector3, bool> ProjTrace;
         readonly List<Proj> projs = new List<Proj>();
         Material rocketMat, shellMat, tracerMat, exhaustMat, haloMat, grenadeFallbackMat;
@@ -1289,7 +1301,7 @@ namespace OpenZ
         Mesh blurTailMesh; Material blurTailMat, blurTailHotMat; MaterialPropertyBlock blurTailBlock;
         float rocketLong, rocketWide, shellLong, shellWide; int smoothState = -1;
         static readonly int SmearId = Shader.PropertyToID("_OZFxSmear"), SmearFastId = Shader.PropertyToID("_OZFxSmearFast");
-                                                                  
+        /// <summary>Proof: tails drawn since the start.</summary>
         public int BlurTails { get; private set; }
 
         void BuildProjectileMaterials()
@@ -1346,7 +1358,7 @@ namespace OpenZ
         }
 
         int warmOver = 4;
-                                                                                                                                                                                                       
+        /// <summary>shots_over_walls: the first frames draw every twin once, under one pixel, so a first shot over a wall builds no pipeline state in a fight (OpenZPyroFire.Prewarm's way).</summary>
         void WarmOver()
         {
             warmOver--;
@@ -1367,16 +1379,22 @@ namespace OpenZ
         /// <summary>A projectile flying over the sim's missile delay (M12 projectile(): v = (target - from) / t, v.y += g t / 2) with
         /// its launch flash. Rockets: continuous exhaust flame x15, M12 smoke puffs every .05 s, LEG halo + sparkle trail. Shells:
         /// dark body, hot rear tracer, tank x2.2. Grenades: spinning grenade.glb x1.55. The sim's detonation calls Blast().</summary>
-        public void Launch(Vector3 from, Vector3 to, float duration, FxWeapon w, bool ease = false, bool arc = false, bool firstPerson = false, bool emptySky = false)
+        public void Launch(Vector3 from, Vector3 to, float duration, FxWeapon w, bool ease = false, bool arc = false,
+            bool straight = false, float classicMlrsLift = 0f, float bodyScaleMultiplier = 1f, bool firstPerson = false, bool emptySky = false)
         {
+            float simulationDuration = duration;
             var spec = OpenZFxCatalog.ProjectileOf(w);
+            spec.bodyScale *= bodyScaleMultiplier;
+            if (straight && w == FxWeapon.Mlrs) spec.legTrail = false;
             // the sim's missile delay (ZEvent.value = explodeTime - time) is in sim seconds; ZGame runs the sim at gameSpeed
             // (ZGame.cs:106, the bot match plays at 4x), so the flight must last delay / gameSpeed real seconds to land on the blast
             duration = RealFlight(duration, ZGame.I ? ZGame.I.gameSpeed : 1f);
-            float g = OpenZFxCatalog.GravityOf(w);
-            float lifted = ShotClearance.LiftGravity(from, to, duration, g, w == FxWeapon.Grenade ? 0.3f : ShotClearance.Margin);   // bundle_fort_cannon_feel (6) (7): over the bank / the fort, same end points and flight time
+            float g = straight ? 0f : OpenZFxCatalog.GravityOf(w);
+            float lifted = straight ? 0f : ShotClearance.LiftGravity(from, to, duration, g, w == FxWeapon.Grenade ? 0.3f : ShotClearance.Margin);
             bool over = !arc && w != FxWeapon.Grenade && w != FxWeapon.Mlrs && ShotLine.FlightOver(from, to, g * duration * duration * 0.5f);   // shots_over_walls: its own arc, no lift, drawn over the wall
             if (arc || (!over && ShotLine.RaisesArc(w, from, g, lifted, duration))) g = lifted;       // arcing fire only (bullets_straight: a direct shell or rocket ends on what it meets, View/ShotLine.cs)
+            if (classicMlrsLift > 0f) g = 8f * classicMlrsLift / (duration * duration);
+            Replay.ReplayShot.Record(ZGame.I, Replay.ReplayShotKind.Projectile, from, to, simulationDuration, g * duration * duration / 8f);
             var dir = to - from; var heading = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.forward;
             if (w != FxWeapon.Grenade)
             {
@@ -1387,13 +1405,15 @@ namespace OpenZ
             Proj p = null;
             foreach (var x in projs) if (!x.active) { p = x; break; }
             if (p == null) { if (projs.Count >= OzAirShots.MaxLive) { p = OzAirShots.On ? OldestProjectile() : null; if (p == null) return; } else { p = new Proj(); projs.Add(p); } }   // K337: full = the oldest ends first (was: the new one was not drawn)
-            p.firstPerson=firstPerson; p.sky=firstPerson && emptySky; p.active = true; p.w = w; p.spec = spec; p.pos = p.prev = from; p.age = 0f; p.life = duration; p.g = g; p.over = over;
+            p.firstPerson = firstPerson; p.sky = firstPerson && emptySky;
+            p.active = true; p.w = w; p.spec = spec; p.pos = p.prev = from; p.age = 0f; p.life = duration; p.g = g; p.over = over;
+            p.classicMlrs = classicMlrsLift > 0f;
             p.vel = (to - from) / duration; p.vel.y += g * duration * 0.5f;
             p.ease = ease && RocketEasing && w != FxWeapon.Grenade; p.from = from; p.to = to;
-            p.simEnd = p.ease ? NextSimEnd : -1; NextSimEnd = -1;                                                                                                   
+            p.simEnd = p.ease ? NextSimEnd : -1; NextSimEnd = -1;
             if (p.ease) p.vel *= RocketEaseStart / (1f - RocketEaseRamp * (1f - RocketEaseStart) * 0.5f);   // out of the tube slower
             p.smokeRemainder = 0f; p.legTimer = 0f; p.legStep = 0; p.spinX = Rand() * 6.28f; p.spinZ = Rand() * 6.28f; p.index = serial++;
-            TubeLaunch(p, from);                                                                       // k87b, item 148: an MLRS rocket is bound to the tube it leaves (View/OpenZFxPlayer.TubeExit.cs)
+            if (!straight) TubeLaunch(p, from);                                                                       // k87b, item 148: an MLRS rocket is bound to the tube it leaves (View/OpenZFxPlayer.TubeExit.cs)
             if (OzAirShots.On) OnAirLaunch(p, to);                                                     // K337: bound to its round at the flying shuttle (OpenZFxPlayer.AirShots.cs)
         }
 
@@ -1421,6 +1441,20 @@ namespace OpenZ
         }
 
         /// <summary>Tough bazooka back-blast (CombatView.cs:130-135): launch flash out of the rear + dust + pop.</summary>
+        internal void ClassicMlrsExhaust(Vector3 port, Vector3 aft)
+        {
+            var smoke = Ch(OpenZFxCatalog.TrailCh);
+            var right = Vector3.Cross(Vector3.up, aft).normalized;
+            for (int i = 0; i < 8; i++)
+            {
+                float t = i / 7f;
+                var velocity = aft * Mathf.Lerp(4.9f, 1.6f, t) + Vector3.up * (.12f + t * .65f)
+                    + right * (i % 2 == 0 ? .22f : -.22f);
+                EmitP(smoke, port + aft * (t * .22f), velocity, .54f + t * .52f,
+                    .32f + t * .51f, OpenZFxCatalog.TrailColor, .82f, t * .075f);
+            }
+        }
+
         public void BackBlast(Vector3 back, Vector3 backwards)
         {
             LaunchFlash(back, backwards, 0.6f);
@@ -1448,15 +1482,15 @@ namespace OpenZ
                 p.age += dt;
                 if (AirShotEnd(p)) continue;                                                           // K337: the hard cap; a sure miss at its cap or a salvo's extra with its round: a small air burst
                 if (p.simEnd >= 0 && ZGame.I && ZGame.I.World != null)
-                {                                                                                                                                 
+                {
                     // frame CombatView draws its blast (it rests on its impact point for at most a frame before), never a frame or two early
                     if (ZGame.I.World.Time >= p.simEnd - 1e-5 || p.age >= p.life + SimEndGrace) { p.active = false; continue; }
                 }
                 else if (p.age >= p.life) { p.active = false; continue; }                 // the sim's MissileExploded draws the blast
                 p.prev = p.pos;
-                if (p.ease)
-                {   // task_rocket_easing_speed: the same ballistic curve (from + (to - from) u + up g T^2 / 2 (u - u^2)), eased progress u
-                    float u = EaseProgress(p.age / p.life);
+                if (p.ease || p.classicMlrs)
+                {
+                    float u = p.ease ? EaseProgress(p.age / p.life) : Mathf.Clamp01(p.age / p.life);
                     var q = Vector3.LerpUnclamped(p.from, p.to, u); q.y += p.g * p.life * p.life * 0.5f * (u - u * u);
                     if (dt > 1e-5f && (q - p.prev).sqrMagnitude > 1e-10f) p.vel = (q - p.prev) / dt;   // resting on the impact point: keep its heading
                     p.pos = q;
@@ -1543,7 +1577,7 @@ namespace OpenZ
                     Graphics.DrawMesh(flame, Matrix4x4.TRS(fpos, Quaternion.FromToRotation(flameTip, -dir), Vector3.one * OpenZFxCatalog.ExhaustBaseScale * es * pulse),
                         p.over ? exhaustOver : exhaustMat, 0, null, 0, null, ShadowCastingMode.Off, false);
                 }
-                                                                                                                                                     
+                // emits a puff every .05 s, which at our rocket speeds left 0.5 m puffs 1-2 m apart. Now by
                 // emits a puff every .05 s (combat-fx.js:57-65), which at our rocket speeds left 0.5 m puffs 1-2 m apart. Now by
                 // DISTANCE: a puff every RocketSmokeSpacing x its size along the path (interpolated between frames, jittered size and
                 // offset), so the puffs overlap into one soft ribbon at any speed; at most 12 per rocket and frame
@@ -1609,6 +1643,7 @@ namespace OpenZ
             var dd = to - from; float dist = dd.magnitude; if (dist < 1e-3f) return headLife;
             if (firstPerson && SightTrace(channel, from, to, headLife,emptySky)) return headLife;
             var sd = dd / dist; var p0 = from + sd * start; bool over = ShotLine.LastOver;              // shots_over_walls: the Stop that decided this line ran just before
+            Replay.ReplayShot.Record(ZGame.I, Replay.ReplayShotKind.Projectile, p0, to, headLife * (ZGame.I ? ZGame.I.gameSpeed : 1f));
             EmitP(On(channel, over), p0, sd * speed, headLife, size, color, alpha);
             if (channel2 != null) EmitP(On(channel2, over), p0, sd * speed, headLife, size2, color2, alpha2);
             return headLife;
@@ -1732,10 +1767,10 @@ namespace OpenZ
             serial++;
         }
 
-                                                                                                                                 
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                
+        /// <summary>
+        /// WreckSmoke puffs are 0.2-0.4 m): the burning vehicle / cannon wreck sized to read at h 55-70: 2-3 fire tongues over the hull
+        /// (1.1-1.9 m), a rising dark smoke column (1.4-2.2 m puffs, 1.3-1.9 m/s up) and a flickering fire light; k = 1 burning .. 0.3
+        /// late smoulder (grey, thinner). Called every 0.25-0.8 s by UnitView.Deaths.</summary>
         public static float WreckFlameMin = 2.5f, WreckFlameVar = 0.5f, WreckFlameLift = 0.8f;
         /// <summary>Fire puffs by day. The fire glow channels (the puffs of a burning wreck and of a wreck's first fire, the small
         /// damage, prop, building and ruin fires, the fire clouds of an explosion, the ruin blaze) are additive glow sprites whose
@@ -1749,7 +1784,7 @@ namespace OpenZ
         public static float FireGlow => I ? I.fireGlowNow : 1f;
         public void WreckBurn(Vector3 at, float k, bool burning, float spread = 0.7f, Vector3? fireAt = null)
         {
-                                                                                                                                     
+            // depth test hid them; they now rise from the top of the wreck
             // depth test hid them; they now rise from the top of the wreck
             float t = Time.time;
             float ph = Mathf.Sin(serial * 1.91f + t * 3.7f);
@@ -1763,7 +1798,7 @@ namespace OpenZ
                 for (int i = 0; i < n; i++)
                 {
                     var o = new Vector3((Rand() - 0.5f) * 2f * spread, Rand() * 0.2f, (Rand() - 0.5f) * 2f * spread);
-                                                                                                                                        
+
                     // leg_fire shrinks to 15 % over its life): start size 2.5-3 m, centre lifted 0.8 m so the base sits on the hull top
                     EmitP(fire, (fireAt ?? at + Vector3.down * 0.3f) + o + Vector3.up * WreckFlameLift, new Vector3((Rand() - 0.5f) * 0.4f, 1.2f + Rand(), (Rand() - 0.5f) * 0.4f), 0.45f + Rand() * 0.25f,
                         WreckFlameMin + Rand() * WreckFlameVar, Rand() < 0.5f ? OpenZFxCatalog.WreckFlameB : OpenZFxCatalog.WreckFlameC, 1f);
@@ -1983,7 +2018,6 @@ namespace OpenZ
             float r = (OpenZFxCatalog.GroundLightRadiusBase + OpenZFxCatalog.GroundLightRadiusPerS * s) * radiusMul;   // 1.3 item 32: a grenade drawn bigger reaches x k (same strength)
             float w = blast ? Mathf.Min(OpenZFxCatalog.GroundLightMaxWBlast, OpenZFxCatalog.GroundLightWPerSBlast * s)   // fx_look
                             : Mathf.Min(OpenZFxCatalog.GroundLightMaxW, OpenZFxCatalog.GroundLightWPerS * s);
-            w *= Mathf.Lerp(1f, WinterDayGroundGain, WinterDayBlastK());                                                                                                                                                       
             if (!blast)
                 foreach (var f in flashes)   // 10 shots/s guns: refresh a fresh flash close by instead of rebuilding a mesh
                     if (f.active && f.age < 0.08f && (f.c - flat).sqrMagnitude < 2.25f) { if (w > f.w0) { f.w0 = w; f.age = 0f; } return; }
@@ -1998,7 +2032,7 @@ namespace OpenZ
         public void Scorch(Vector3 at, float s, int priority = 1)
         {
             if (!scorchMarks || s <= 0f || !float.IsNaN(UeFlatY)) return;   // 1.5 kit explosions_in_game_1_5: no scorch on the ground under a roof beat
-            if (OzL10LifeR3.DentDecal(at, Mathf.Max(OpenZFxCatalog.ScorchMinRadius, OpenZFxCatalog.ScorchRadiusPerS * s))) return;   // 1.6 kit l10_u7u8 round 3: a dent mark on level 10's snow
+            if (OzL10LifeR3.DentDecal(at, Mathf.Max(OpenZFxCatalog.ScorchMinRadius, OpenZFxCatalog.ScorchRadiusPerS * s))) return;
             if (ScorchDecals.Available)
             {   // combatview: ONE scorch system (ScorchDecals: conforming grid, random size x0.7-1.4 / rotation / variant, same M12 lives)
                 ScorchDecals.Add(at, Mathf.Max(OpenZFxCatalog.ScorchMinRadius, OpenZFxCatalog.ScorchRadiusPerS * s), (ScorchKind)Mathf.Clamp(priority, 0, 2));
@@ -2158,8 +2192,8 @@ namespace OpenZ
             trackMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 5000f);
         }
 
-                                                                                                                                  
-                                                                                                    
+        /// <summary>Tread marks: call every frame for a moving vehicle; stamps two tracks every .6 m
+        /// (wide: tanks / MLRS +-1.15 m, width .5; else +-.8, width .32), only on screen.</summary>
         public void Tracks(int unitId, Vector3 pos, Vector3 forward, bool wide)
         {
             if (!trackMarks || trackMesh == null) return;
@@ -2183,9 +2217,9 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                     
-                                                                                                                                                      
-                                                                                                                              
+        /// <summary>M12 mech feet: call every frame for a moving walker (the medium tank is the
+        /// stamps a footprint (.8 x 1.05, heel + toe, alpha .48) and dust .5; only on screen.</summary>
+
         public void MechSteps(int unitId, Transform model, Vector3 pos, Vector3 forward)
         {
             if (trackMesh == null || !model) return;
@@ -2311,7 +2345,23 @@ namespace OpenZ
         // ------------------------------------------------------------------------------------------------ per frame
         void LateUpdate()
         {
-
+            bool hide = Replay.DebugSession.HidesLiveEffects(ZGame.I);
+            if (hide != historyHidden)
+            {
+                historyHidden = hide;
+                if (hide)
+                {
+                    foreach (var c in channels.Values)
+                        if (c.r && historyVisibility.TryAdd(c.r, c.r.forceRenderingOff)) c.r.forceRenderingOff = true;
+                }
+                else
+                {
+                    foreach (var pair in historyVisibility) if (pair.Key) pair.Key.forceRenderingOff = pair.Value;
+                    historyVisibility.Clear();
+                }
+                foreach (var light in lights) if (light.l) light.l.enabled = !hide && light.age < light.life;
+            }
+            if (hide) return;
             float dt = Time.deltaTime;
             if (!cam) cam = Camera.main;
             if (Shake != null) Shake.scale = shakeScale;
@@ -2424,7 +2474,7 @@ namespace OpenZ
             if (2f * 1.15f * s / Mathf.Max(0.01f, span) < OpenZFxCatalog.ShakeMinScreenFraction) return false;   // not big on screen
             float now = Time.unscaledTime;
             if (now - lastImpactTime < OpenZFxCatalog.ShakeMinInterval && s <= lastImpactS) return false;
-                                                                                                                                 
+
             // larger), a few px, one noticeable kick per OzShakeGate.Cooldown s (a clearly stronger blast overrides)
             bool small = s < OpenZFxCatalog.ShakeBigS;
             if (small && now - lastSmallTime < OpenZFxCatalog.ShakeSmallGap) return false;
@@ -2448,8 +2498,8 @@ namespace OpenZ
             rumbles[id] = (at, s);
         }
 
-                                                                                                                                    
-                                                                                                                                               
+        /// <summary>
+        /// over .15 s and out by <paramref name="seconds"/>; only when <paramref name="at"/> is on screen and OzShakeGate allows it.</summary>
         public bool TimedRumble(Vector3 at, float s, float seconds, string src)
         {
             if (scale <= 0f || !OzShakeGate.Allow(src, at, s * OpenZFxCatalog.ShakeRumblePerS)) return false;
@@ -2457,11 +2507,11 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                
-                                                       
+        /// <summary>A named event kick outside the blast strength table (a building or a bridge blowing up, a rocket salvo landing):
+        /// peak <paramref name="px"/> (1080 px reference) at ShakeKickRefSpan or nearer, less the further the camera is (never under
+        /// ShakeKickFarK of it), decaying like an impact. Only when <paramref name="at"/> is in the camera view (ShakeKickEdge of the
+        /// view size outside the screen edge still counts). always = not held back by the shared cooldown; the SCREEN SHAKE and
+        /// CALM SCREEN switches still apply.</summary>
         public bool Kick(Vector3 at, float px, string src, bool always = false)
         {
             if (scale <= 0f || !(px > 0f)) return false;
@@ -2479,9 +2529,9 @@ namespace OpenZ
 
         public void Reset() { Restore(); energy = 0f; rumbles.Clear(); timed.Clear(); rumbleAmount = 0f; }
 
-                                                                                                                                      
-                                                                                                                                
-                                                                           
+        /// <summary>How far the shake moves the camera in this frame, in screen px at the 1080 px reference (0 = not at all). For the
+        /// motion blur gate while the shake is not kept out of the motion vectors (KeepMotion): a kick moves every pixel of the
+        /// picture, so the blur then waits until it has settled.</summary>
         public float AmountPx(Camera c)
         {
             if (!c || !OzShakeGate.SettingOn) return 0f;
@@ -2491,16 +2541,16 @@ namespace OpenZ
             return amount / Mathf.Max(1e-4f, 2f * dist * Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad) / OpenZFxCatalog.ShakeReferenceHeight);
         }
 
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                                                                                 
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                     
-                                                                      
+        // ---------------------------------------------------------------------------------------- motion blur: camera motion kept out
+        /// <summary>MOTION BLUR option on: the camera never causes blur. A pan, a zoom, a jump of the view, a kick, a rumble, the RTS
+        /// camera's own jitter and the ending's camera move shift every pixel of the picture. Left in the motion vectors they smear the
+        /// whole frame, and holding the blur back until the camera rests leaves most blasts without any. So each frame, before the render pipeline stores the camera matrices of this frame, the
+        /// matrix it kept from the frame before is carried over to this frame's camera pose (kept matrix x last pose x inverse of
+        /// this pose). A point that stands still in the world then has no motion at all, whatever the camera did; what moves in the
+        /// world keeps its own motion and blurs. The picture, the shake itself and the HUD are untouched. The pipeline has no public
+        /// way to set that matrix: its per-camera motion data is reached by field name (render pipeline package 17.3). If a name is
+        /// not found nothing is changed, <see cref="MotionKept"/> stays false and the gate waits for the shake to settle, as before.
+        /// Set to false for exactly that earlier behaviour.</summary>
         public static bool KeepCameraOutOfMotion = true;
         /// <summary>True when the last drawn frame of the game camera had its camera motion kept out of the motion vectors
         /// (UnitLookMotionGate: a shake and the ending's camera then do not count as a moving camera).</summary>

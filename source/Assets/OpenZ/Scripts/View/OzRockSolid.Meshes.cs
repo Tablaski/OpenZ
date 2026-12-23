@@ -5,10 +5,10 @@ namespace OpenZ
 {
     public sealed partial class OzRockSolid
     {
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                        
+        /// <summary>The RockZ rock meshes of levels 2 and 17 (pillars A-D and the stump of both biomes) as their colliders: the drawn
+        /// vertices in the mesh's own space (metres) and triangles facing out, with the mesh's bounds, which must match the real mesh's
+        /// bounds (within <see cref="BoundsTolerance"/>) before the shape is used. Made off the game from the imported FBX files (these
+        /// meshes are not readable at run time, so the game cannot take the shape from them).</summary>
         sealed class ShapeDef { public string mesh; public Vector3 min, max; public float[] v; public int[] t; }
 
         static Dictionary<string, ShapeDef> shapeDefs;

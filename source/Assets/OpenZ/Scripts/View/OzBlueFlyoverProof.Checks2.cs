@@ -1,20 +1,20 @@
 #if UNITY_EDITOR
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                             
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                       
-                                                                          
-                                                                                                                                      
-                                                                                                                                   
-                                            
-                                                                                                      
+// OpenZ (GPL-3.0)
+// beyond the play area, the frozen units). Hooked into OzBlueFlyoverProof (k75c): Begin2 when the level has loaded, Watch2 every frame
+// of the flight, HandedBack2 at the hand-back, Tail2 (a take runs on until the start lines have played), Checks2 before the report.
+//  START LINES  the sound log (OzSoundLog) from the level load: NO start sting, announcer start line or robot game-start line plays
+//               before the hand-back; after it the three come in order (sting, announcer, robot), as the red start has them.
+//  FRAMING      every frame: rays through the edge of the VISIBLE picture (between the letterbox bars: 16 points) meet the ground (a
+//               real ray cast on the level's ground colliders, ZGame.GroundPoint: the canyon walls and the rim floor stop a ray where
+//               the picture shows them) and that ground lies inside the play bounds (RtsCamera.mapSizeMeters): shot 2 (the world) and
+//               shot 3 (the red fort) strictly (0 frames with ground outside the map or the horizon in the picture); shot 4 no farther
+//               outside than the game's own start view shows at the landing; shot 1 (the sunrise: the horizon is in the picture by the
+//               sun's nature) keeps its foreground on the map and reports the band. Shot 2 brings the red fort into the picture by the
+//               end of its glide (in the frame through its last quarter).
+//  UNITS ALIVE  every robot the camera shows advances its animation during the flight (the Animator's state time, counted per robot),
+//               and the antics director starts antics under the hold (AnticDirector.Flyover.cs; the starts and the robots that did
+//               one are counted and named).
+// Test only (editor). The checks join the proof's own PASS / FAIL list; the numbers go to the report.
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
@@ -65,7 +65,7 @@ namespace OpenZ
             for (int i = 0; i < 8; i++) { frames2[i] = bad2[i] = sky2[i] = 0; worstOut2[i] = 0f; minMargin2[i] = 1e9f; anticsInShot[i] = 0; }
             animSeen.Clear(); anticRobots.Clear(); anticLines.Clear(); red2Seq.Clear();
             anticLog0 = AnticDirector.Log.Count; flyoverStarts0 = AnticDirector.FlyoverStarts;
-            released02 = ZodFlyover.BlueHoldsReleasedByFlight; timedOut02 = ZodFlyover.BlueHoldsTimedOut;                                                                        
+            released02 = ZodFlyover.BlueHoldsReleasedByFlight; timedOut02 = ZodFlyover.BlueHoldsTimedOut;     // this run's own releases (the counters live for the Play session)
             Log(Part2 + ": " + ZodFlyover.BlueHoldStatus());
         }
 
@@ -212,8 +212,8 @@ namespace OpenZ
         // ================================================================================================================ helpers
         static bool IsStartKey(string k) { foreach (var s in StartKeys) if (s == k) return true; return false; }
 
-                                                                                                                                             
-                                                                                                                                             
+        /// <summary>Until the hand-back: every start sound that PLAYED since the level load (from half a second before the proof's clock) is
+        /// noted on the frame it comes, so a long sound log (a ring of its last entries) cannot drop it before the checks read it.</summary>
         void ScanEarly2()
         {
             if (t02 < 0f || handBackAt2 >= 0f) return;

@@ -2,26 +2,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                         
-                                                                                                                                
-                                                                                                                                 
-                    
-                            
-                                                                                                                           
-                                                                                                   
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                               
-                                                                                    
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                   
-               
-                                                                                                                               
-                                    
-                  
+    /// <summary>
+    /// Motion smoothing of the game's own effects, switched by the MOTION BLUR option (UnitLookMotionGate.MotionBlurOn).
+    /// The engine's motion blur only sees objects that write motion vectors. Shells, rockets, tracers, smoke and fire are drawn
+    /// by the effect code (direct mesh draws and particle quads) and never do, so while the option is on the effect code smooths
+    /// them itself:
+    /// <list type="bullet">
+    /// <item>shells and rockets (OpenZFxPlayer.DrawBlurTail): a soft tail along the flight in the body's own colour plus a
+    /// longer glowing one from the hot rear; length = speed x <see cref="Shutter"/>, capped</item>
+    /// <item>tracers and bolts (the stretched particle channels): longer with speed (<see cref="StreakVelocityScale"/>)</item>
+    /// <item>sparks (<see cref="SparkChannels"/> and the hit sparks): each one a streak along its own velocity with a round head
+    /// and a tail that fades to nothing (<see cref="SparkSeconds"/>, <see cref="SparkFade"/>); a spark at rest stays a point</item>
+    /// <item>smoke and fire particles (OpenZ/FxAdditive, global _OZFxSmear): each quad is drawn out along its own velocity and
+    /// thinned by the same share; smoke fades in at birth instead of popping</item>
+    /// <item>the big puffs of blasts (<see cref="PathBlurChannels"/> and the mushroom cloud of a fort's death): not stretched but
+    /// blurred along their own path by the puff shader (_SmearPath): soft leading and trailing edges, nothing behind them touched</item>
+    /// <item>flame sprites of the flame pool (OpenZ/PyroFlame): the flipbook blends from frame to frame instead of stepping</item>
+    /// </list>
+    /// Option off: none of this runs and the picture is the same as without it. Nothing here is a full-screen pass and nothing
+    /// touches units or the ground.
+    /// </summary>
     public static class OzFxSmooth
     {
         /// <summary>The one switch: the MOTION BLUR option.</summary>
@@ -80,8 +80,8 @@ namespace OpenZ
         /// <summary>Smoke fades in over this share of its life (0 = pops in as with the option off).</summary>
         public const float SoftBirth = 0.06f;
 
-                                                                                                                                 
-                                                                 
+        /// <summary>Proof only: a fixed frame time (s) for the tail length, so a pair of pictures does not depend on the stall a
+        /// screenshot causes. 0 = the live frame time.</summary>
         public static float FrameTimeOverride = 0f;
 
         /// <summary>Seconds of flight a tail covers this frame (frame time clamped to 1/120 .. 1/30 s, so a hitch or a pause

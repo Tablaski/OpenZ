@@ -4,41 +4,41 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                 
-                                                                                                                                                           
-                                                                                                                                         
-                            
-                                                                                                                                                                  
-                                                                                                                                                         
-                                                                                                        
-                                                                                                                                                              
-                                                                                                                                                          
-                                                                                                                      
-                                                                                                                                                                   
-                                                                                                                                                             
-                                                                                                                                                           
-                           
-               
-                                                                                                                                                            
-                                                                                                                                                            
-                                                                                                                                                        
-                                                                                           
-                                                                                                                                                                  
-                                                                                                                                                                 
-                                                                
-                  
+
+    /// <summary>
+    /// One component on his view,
+    /// next to OzEvilZodFx (which adds it in Bind). It reads the rules' dash phase and the drawn brake every frame and draws, view only:
+    /// <list type="bullet">
+    /// <item>the trail: a bright white-blue core streak behind him with a soft halo, two or three energy ribbons twisting round it (a helix that opens behind him
+    /// and turns), thin speed lines, sparks and soft motes shed along it; HDR over the bloom threshold, faded over about half a second; by day each glow
+    /// also covers part of what is behind it (premultiplied), so blue reads blue on orange sand;</item>
+    /// <item>the motion blur: up to eight afterimages of his own body (baked meshes, edge-lit, the same occlusion) overlapping along the path, fading;</item>
+    /// <item>the ground trace: a blue glowing streak under his path that cools within a second and leaves a scorched scuff that fades over a few seconds;
+    /// dust kicked from his feet, faint blue wisps; at the start a fan of dust kicked back (no spark: row 72);</item>
+    /// <item>the front half-shield: a curved shell ahead of him (140 degrees, wider than his body) with a bright rim, a faint hex pattern and a light-bending band
+    /// (the look's own smooth bend, or the game's heat distortion wave mode: a knob; the push shrinks with the camera's distance); it charges in the windup,
+    /// holds in the burst, fades with his speed in the brake and breaks into a short ripple when he stops (as bright as a near-full shield's), with sparks
+    /// and a sound.</item>
+    /// </list>
+    /// Polish round 2 (the first game frames): the ground's hot line is thin, short-lived and covers the sand by day; the shield's face and hex gather at a
+    /// thin blue rim (the middle clear) with bright ends and bent flow streaks round its ends; the afterimages are his outline; sparks drift blue along the
+    /// ribbons; the occlusion fades slower than the glow and the colours deepen with age; what is made only on screen asks every game camera drawing to
+    /// the screen (the break's sound plays whether or not); the red eye lines are shorter.
+    /// The brake and skid of row 8 (UnitView, OzEvilZodFx.BrakeFrame / Plant) are not touched. Every number is in OzEvilZodDashKnobs (one asset). LOW / LIGHTEST:
+    /// fewer ribbons, lines, afterimages and particles, no bend band; CALM SCREEN: no flicker, a soft break, half the bend and the bloom. Nothing reads a random
+    /// number of the rules (its own xorshift, seeded per dash).
+    /// </summary>
     [DefaultExecutionOrder(83)]   // after OzEvilZodFx (82)
     public sealed class OzEvilZodDashLook : MonoBehaviour
     {
         /// <summary>OzEvilZodFx: the new look is on (its old chest ribbon, quick ghosts and +0.5 bloom stay off).</summary>
         public static bool On => OzEvilZodDashKnobs.I.on && !ProofBefore;
-                                                                                                                                              
+        /// <summary>Proof only (the capture helper's "before" take): round 2's look for a moment, without touching the knobs asset.</summary>
         public static bool ProofBefore;
         /// <summary>OzEvilZodFx: the round 2 eye lines run with the new look.</summary>
         public static bool EyeLines => OzEvilZodDashKnobs.I.eyeLines;
 
-                                                                                  
+        /// <summary>Counters for the Play proof and the capture helper.</summary>
         public static int Dashes, Breaks, BreakSounds, Bakes, Sparks, Motes, DustPuffs, GroundPoints, MaxTrailVerts;
         public static float LastShieldPeak, LastDashMetres;
         public static string LastTier = "";
@@ -47,7 +47,7 @@ namespace OpenZ
         public static int GateSeen, GateMissed, FlowVertsMax;
         public static float BendPushMax;
         public static string LastGateCam = "";
-                                                                                                                                          
+        /// <summary>Proof only (the capture helper): -1 = the player's settings; 0 full, 1 lighter, 2 calm, 3 lighter and calm.</summary>
         public static int ForceTier = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -146,9 +146,9 @@ namespace OpenZ
         }
 
         static Camera[] camBuf = new Camera[8];
-                                                                                                                                                       
-                                                                                                                                                           
-                                                                                 
+        /// <summary>Is this point on screen, give or take `margin` of the screen: the main camera, or else any other game camera drawing to the screen
+        /// (the first game takes of 3 Nov had a whole dash where the main camera's test said no while he was in the picture: no afterimage, spark or dust,
+        /// and the break silent). No far-plane test (one hero, cheap).</summary>
         public static bool Seen(Vector3 at, float margin)
         {
             var m = Camera.main;
@@ -231,7 +231,7 @@ namespace OpenZ
             lastPhase = phase; wasMoving = move; lastFeet = feet; lastFeetOk = true;
         }
 
-                                                                                                                                      
+        /// <summary>The lighter setting in force: 0 full, 1 lighter (LOW, LIGHTEST, MEDIUM when asked); calm = CALM SCREEN.</summary>
         struct TierInfo { public bool lite, calm; }
         static readonly string[] TierNames = { "full", "lighter", "full, calm", "lighter, calm" };
         static TierInfo Tier(OzEvilZodDashKnobs k)
@@ -448,7 +448,8 @@ namespace OpenZ
             }
             ref var g = ref ghosts[ghostNext]; ghostNext = (ghostNext + 1) % ghosts.Length;
             if (!g.mesh) { g.mesh = new Mesh { name = "EvilZod afterimage", hideFlags = HideFlags.DontSave }; g.mesh.MarkDynamic(); }
-            skin.BakeMesh(g.mesh, true);
+            // The trail matrix only applies translation and rotation. Keep the rig scale in the vertices.
+            skin.BakeMesh(g.mesh, false);
             g.at = Matrix4x4.TRS(skin.transform.position + off, skin.transform.rotation, Vector3.one);
             var move = Matrix4x4.Translate(off);
             if (gunT) g.gunAt = move * gunT.localToWorldMatrix;

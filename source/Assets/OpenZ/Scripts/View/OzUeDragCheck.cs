@@ -8,14 +8,14 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                     
-                                                             
-                  
+    /// <summary>
+    /// 1.2 item 70: the Play check of the dock's drag start (UI/OzUeDock.cs, UI/OzUePressAt.cs). With the unit editor open (menu
+    /// OpenZ/V1.2/Unit Editor: 70 Dock Drag Gestures Check): 40 press-and-pull gestures as real mouse events, 10 in each tab, on random
+    /// tiles (the EXTRAS too) at random points (the middle, 1 u inside each edge, a corner, the "i" corner, the squad badge, 1.5 u above
+    /// the tile's edge), pulled 40 u up three ways (a smooth pull in 6 steps, one quick jump, the press and the pull in one frame as in a
+    /// long frame): each must start the drag of its own tile. Each is let go back over the dock (no drop). The team, the tab and the
+    /// dock are put back. Hands off the mouse while it runs.
+    /// </summary>
     public sealed class OzUeDragCheck : MonoBehaviour
     {
         const string Tag = "[OpenZ DockDrag]";

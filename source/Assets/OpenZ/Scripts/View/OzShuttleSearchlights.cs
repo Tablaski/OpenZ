@@ -19,7 +19,7 @@ namespace OpenZ
     {
         public static Color Colour = new Color(0.86f, 0.92f, 1f, 1f);
         public static float AngleDeg = 25f, Range = 26f, Intensity = 60f, Priority = 6f, OnAt = 0.335f, OffAt = 0.895f, LowFeetM = 8f, CruiseShare = 0.55f;   // K256e: 25 deg cones (was 34: the two read as one)
-                                                                                                                                                        
+        /// <summary>Proof: switch-ons and switch-offs, frames with both lamps on, frames a real light was granted, frames the pool was drawn.</summary>
         public static int SwitchOns, SwitchOffs, OnFrames, RealFrames, PoolFrames;
 
         sealed class Lamp

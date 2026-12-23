@@ -3,42 +3,42 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                              
-                                                                                                                              
-                      
-                            
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                             
-                                                                                                                               
-                                                                                                                     
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                         
-                                                                                                                                         
-                                                                                                                                   
-                                                                          
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                   
-                           
-               
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                    
-                                 
-                  
+
+    /// <summary>
+    /// game by walking into the enemy fort). In Zod a fort falls only to an ENTER_FORT order (zobject.cpp:2774-2913): a robot left
+    /// standing right in front of the enemy gate stands there for ever. With DV168 a HUMAN player's robot that stands near an enemy
+    /// fort's gate without an order of the player gets the very order the player's right-click on the gate gives (ENTER_FORT,
+    /// through ZWorld.SendWaypoints like the player's input) and runs in: DV34 / DV102 do the run, the fort falls as with any
+    /// ordered entry.
+    /// <list type="bullet">
+    /// <item><b>Who</b>: a squad leader (its squad follows, Zod's squad copy) of a team with no CPU (ZWorld.IsHumanTeam) that can move,
+    /// is not stunned, is not a fort's roof defender, not EvilZod on guard, not walking out of a carrier, not on a patrol or on HOLD
+    /// POSITION. Robots only: vehicles keep Zod's orders. The computer's own fort storm (DV60, ZBot.FinishGame.cs) is untouched: a CPU
+    /// team's robot is never sent by this rule, and a bot against bot match has no human team, so the rule returns at once.</item>
+    /// <item><b>When</b>: idle, or its last order just ended: no waypoint in its list was given by the player (an order of the player always
+    /// wins, it is never replaced), and none is an ENTER_FORT already. Its own automatic steps (a chase of a target near it, a
+    /// sidestep, a grab) are not orders of the player: the run in replaces them, as the player's click would.</item>
+    /// <item><b>Where</b>: its centre within <see cref="FortAutoRushPx"/> px (4 tiles) of the gate's exit point (GetBuildingCreationMovePoint,
+    /// the point every ENTER_FORT walks to first: 4 tiles in front of a front fort's gate mouth, 1 tile in front of a back fort's), of a
+    /// living fort it may enter (ZObject.CanEnterFort); the nearest such fort when two are close.</item>
+    /// <item><b>The way in is free</b>: Zod's own straight walk test for a robot (ZPathFinder.DirectPathPossible, rocks closed) from its
+    /// centre to the exit point and from the exit point through the gate to the creation point inside. A wall, a cliff, water or a
+    /// closed gate tile in between: no order (counted as blocked).</item>
+    /// <item><b>The gate is clear</b> (the rule never sends robots to their death): no living enemy robot, vehicle or ground gun within
+    /// <see cref="FortAutoRushClearPx"/> px (6 tiles) of that gate's exit point. Not counted: the fort's roof defender, a gun on one of the
+    /// fort's tower spots (the fort's own guns, like its big roof gun, which is no object), a unit still inside a building (inside a fort's
+    /// walls, rows 0-8, or a factory's or repair station's footprint), a crane at work (a CRANE_REPAIR order). Counted on level 2: blue's
+    /// grunts that stand by its gate are 41 px from the gate point and its gate gun 72 px; the next ones 122 px. A defended gate: no order
+    /// (counted as defended); the robots go on fighting where they stand, and are sent at the next check once the gate is clear.</item>
+    /// <item><b>Pace</b>: the check runs every <see cref="FortAutoRushEveryTicks"/> ticks (0.1 s); a robot it sent (or tried to send) is
+    /// left alone for <see cref="FortAutoRushRetryTicks"/> ticks (3 s), so an order that ends without getting in is not sent again
+    /// every 0.1 s.</item>
+    /// </list>
+    /// Deterministic: sim ticks, integer px, object order, no random draw, no float. Called at the start of every tick (ZWorld.Tick),
+    /// where a player's order from the input lands too. Switch <see cref="FortAutoRushDeviation"/>: off in the rule file (headless
+    /// worlds, the parity's Zod rows and every older counted check keep the rules as they were); View/ZGame.cs turns it on at every
+    /// start unless 'Zod exact'.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV168 the run into the enemy fort from near its gate (off in the rule file; View/ZGame.cs turns it on at every start
@@ -156,8 +156,8 @@ namespace OpenZ.Sim
             return null;
         }
 
-                                                                                                                                                          
-                                                                                               
+        /// <summary>DV168: o's centre is inside a standing building: a fort's walls (its rows 0-8; the apron in front of a front fort's gate is outside),
+        /// a factory's or repair station's footprint. Bridges are no buildings here.</summary>
         bool FortAutoRushInBuilding(ZObject o)
         {
             for (int i = 0; i < Objects.Count; i++)
@@ -180,7 +180,7 @@ namespace OpenZ.Sim
 
         static int ISqrt(int v) { int r = 0; while ((long)(r + 1) * (r + 1) <= v) r++; return r; }
 
-                                                                                                                                         
+        /// <summary>DV168 off for a while (the parity's other probes measure without it; a Play session leaves the switch on).</summary>
         public static IDisposable FortAutoRushOff() => new FortAutoRushHold();
         sealed class FortAutoRushHold : IDisposable
         {

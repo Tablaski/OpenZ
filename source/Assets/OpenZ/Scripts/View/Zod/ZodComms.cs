@@ -1,13 +1,13 @@
-                                                                                                                                
-                                                                                                                            
-                                                                                                                          
-                                                                                                                                 
-                                                                                                                                
-                                                                            
-                                                                                                                                
-                                                                                                                               
-                                                                                                                             
-                                                                                                                           
+
+// OpenZ (GPL-3.0) - Commander Zod cameo: the comms window (UI_STYLE_GUIDE: a gunmetal "md" plate with the olive header band and
+// amber tab, a recessed well with the screen finish: scanlines, glass sheen, corner brackets) showing ZodStage's live feed,
+// the subtitles (Inter Tight via OzText, sentence case on a plate: text never sits on the raw world), a signal meter that
+// follows Zod's jaw, the 30th-anniversary stamp for the menu greeting, and the briefing letterbox (MISSION BRIEFING bar with the
+// skip keycap + subtitle bar). Own Screen Space Overlay canvas, no GraphicRaycaster and no HUD blocker: it never takes a click.
+// Motion on unscaled time with the kit tokens; reduced motion = fades only.
+// static, sync tearing (horizontal bands of the picture slid sideways), an RGB colour split, a rolling bar, brighter scanlines
+// and a dimming flicker. The window opens with a burst, closes with one (then the CRT-off fold), and ZodBriefing fires a few
+// mid-line (zod_beats.json fx "glitch"); small signal hiccups come by themselves every 3-6 s. Reduced motion: static only.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -16,8 +16,8 @@ namespace OpenZ
 {
     public enum ZodSubMode { None, Below, Right }
 
-                                                                                                                                  
-                                                                                                                    
+    /// <summary>Window placement and parts. x, y = top-left on the 1920 x 1080 reference canvas; the anchor keeps the distance to
+    /// its edge on other widths (OzRect rule). scale shrinks the whole window around its top-left corner.</summary>
     public struct ZodLayout
     {
         public OzAnchor anchor; public float x, y, scale;
@@ -47,8 +47,8 @@ namespace OpenZ
             anchor = OzAnchor.TL, x = 48f, y = 92f, scale = 1f, wellW = 400f, wellH = 300f, sub = ZodSubMode.None, footer = true, rivets = true,
             sorting = 103, slide = -1, eyebrow = "INCOMING TRANSMISSION", channel = "HQ · CH 01"
         };
-                                                                                                                                     
-                                                                                                                                     
+        /// <summary>In game (idle barb): compact, left side between the stored-cannon plates (bottom 164 u, 205 u at UI scale 125 %)
+        /// and the factory list (top 698 u, 602 u at 125 %). The windows keep the reference layout whatever the HUD scale.</summary>
         public static ZodLayout InGame()
         {   // ARRANGE INTERFACE: the player may have put the transmission window elsewhere (OzHudLayout, group Comms); never moved = the standard place
             var l = InGameDefault(); var at = OzHudLayout.CommsPlace(l.x, l.y, l.W * l.scale, l.H * l.scale);
@@ -144,7 +144,7 @@ namespace OpenZ
 
         // letterbox (briefing)
         RectTransform lbTop, lbBottom, lbProgress; CanvasGroup lbCg; OzText lbLeft, lbLeft2, lbCue, lbSpeaker; RectTransform lbSkip;
-                                                                                                                                 
+        // briefing's joke every plate this mission reads GENERAL ZOD and every speaker label GEN ZOD (reset on each level load)
         // briefing's joke every plate this mission reads GENERAL ZOD and every speaker label GEN ZOD (reset on each level load)
         public static bool General;
         /// <summary>level 16: who holds the transmission instead of the commander (null = he does). Set before the window opens.</summary>
@@ -153,7 +153,7 @@ namespace OpenZ
         OzText nameLabel; Vector2 namePos;
         public RectTransform Window => win;
         public OzText NameLabel => nameLabel;
-                                                                                                             
+        /// <summary>Caps centre-left of the "COMMANDER ZOD" plate, in the window's top-left units.</summary>
         public Vector2 NamePos => namePos;
         public void ApplyRank() { subSpeaker?.Set(SpeakerName); lbSpeaker?.Set(SpeakerName); if (unitLabel != null && unitLabel.graphic) unitLabel.graphic.enabled = string.IsNullOrEmpty(Host); }
         OzText unitLabel;                                                                                // the plate's right half (the commander's unit): not shown while somebody else holds the window
@@ -187,7 +187,7 @@ namespace OpenZ
             if (noiseTex == null) { noiseTex = new Texture2D[4]; for (int i = 0; i < 4; i++) noiseTex[i] = OzKit.GetTexture("Textures/tex_noise_" + i); }
         }
 
-                                                                                                                       
+        /// <summary>Canvas scale factor (1 = the 1920 x 1080 reference layout, which every Zod window uses).</summary>
         CanvasGroup report;
         RectTransform reportPanel;
         OzText reportId, reportDest;
@@ -508,7 +508,7 @@ namespace OpenZ
             badgeShine.sizeDelta = new Vector2(70f, 20f); badgeShine.localRotation = Quaternion.Euler(0, 0, -18f); badgeShine.gameObject.SetActive(false);
         }
 
-                                                                                                                          
+        /// <summary>The gold "30" stamp lands (ZodBriefing fires it on the word "thirty" of the menu greeting).</summary>
         public void StampBadge()
         {
             if (!badgeRt || badgeAt > 0f) return;
@@ -556,9 +556,9 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                          
+        // ============================================================================================================ letterbox
+        /// <summary>Briefing bars: top = "MISSION BRIEFING · OPERATION L02 · DESERT" + SPACE SKIP keycap + progress line; bottom =
+        /// the subtitle bar. They slide in from the screen edges (medium) and out when the briefing hands over.</summary>
         public void Letterbox(bool on, string title = null, string operation = null)
         {
             if (on && !lbTop) BuildLetterbox(title, operation);

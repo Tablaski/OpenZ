@@ -4,25 +4,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                              
-                  
+
+
+    /// <summary>
+    /// x +-0.5, y 0.74..2.33, recess z 2.10..2.28 inside a frame at z 2.35..2.40; belly 0.70, roof >= 2.33, flanks >= +-1.03) is cut
+    /// out of the hull mesh and gets a real ramp door: a khaki leaf (gunmetal hinge knuckles, handle, stiffeners, inner treads)
+    /// hinged at the sill that drops to the ground (118 deg) and closes again. Behind it a closed cargo bay (dark walls, roof, front
+    /// wall, a gunmetal floor plate with ribs, two olive side benches with backrests, an amber ceiling lamp strip + a small red lamp,
+    /// a dim amber point light while the ramp is open; a sill plate and a lintel close the gaps to the cut, so nothing is see-through).
+    /// BoardingView asks for the ramp (Request) 0.35 s + OpenTime before the first passenger reaches its foot and while anyone files
+    /// in / out; it closes when nobody needs it. Sounds: hydraulic on open and close (sd_crane_arm_hydraulic), a soft thud when the
+    /// ramp lands, the existing latch clank when it locks shut. The leaf flies off with the APC debris (BreakOff). View only.
+    /// </summary>
     public class ApcRearDoor : MonoBehaviour
     {
         public const float HalfW = 0.485f, Sill = 0.745f, Len = 1.50f, Thick = 0.09f, HingeZ = 2.27f, OpenDeg = 118f,
                            OpenTime = 0.55f, CloseTime = 0.6f, Lead = 0.35f, Hold = 0.45f;
         public const float BayX = 0.86f, BayFloor = 0.80f, BayTop = 2.25f, BayFront = 0.30f, BayRear = 2.31f, BenchIn = 0.50f, BenchTop = 1.14f;
         public const float FitHeight = 1.30f;                                         // a passenger's height inside (bay 1.45 m, doorway 1.45 m)
-                                              
+        /// <summary>Proof counters.</summary>
         public static int Built, Opens, Closes, Landed, Latched, CutTris;
         static readonly Dictionary<Mesh, Mesh> cutCache = new Dictionary<Mesh, Mesh>();
         static readonly Dictionary<Material, Material[]> matCache = new Dictionary<Material, Material[]>();

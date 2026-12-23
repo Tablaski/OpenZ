@@ -3,24 +3,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                                       
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                               
-                                                                                                                                                    
-                                                                                                                                                
-                                            
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                                  
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                           
-                                     
-                  
+
+    /// <summary>
+    /// v2 "missing recoil on body when shoting"). View only; the sim is never touched.
+    /// Cause (read in the code and the Play logs): the body rock IS drawn in the built game as in the editor (no release-only path: no conditional
+    /// code in HeavyRecoil, UnitView, the planted gear or VehicleMotion; RecoilFeel's switch and gain change only from an editor menu; the planted
+    /// gear runs BEFORE the rock and only lifts the hull afterwards, it never overwrites it), but it was designed too small to see: the hull's rock
+    /// peaked at 2.0 deg (heavy), 1.40 (light), 1.27 (medium tank) and 1.2 (MLRS, once per salvo), with a 0.07-0.12 m slide: 2-3 pixels at the
+    /// game's 70 m camera (the editor checks measured it and noted it "hard to see" from the RTS camera); and the planted gear keeps only a quarter
+    /// (TrackGround.HullFeel) of the suspension's own per-barrel kick that the heavy used to add to it. Before the v2 work the hulls nodded 4.5
+    /// (light) to 7.8 deg (heavy) per shot.
+    /// Now the rock and slide of a shot ALONG the hull (ahead or behind, the usual case) reach <see cref="RecoilShow"/>'s drawn peaks: the heavy
+    /// 6.5 deg and 0.22 m, the medium tank 5.0 deg and 0.18 m, the light tank 4.5 deg and 0.15 m, the MLRS 4.0 deg per salvo (no slide), with the
+    /// same eased spring (peak at about 0.09 s, one smaller opposite rock, settled in about 0.6 s). ACROSS the hull (a shot to the side) the roll
+    /// and slide stay as they were: the v2 hulls sit 3-4 cm inside their planted side plates (measured on the models: light 3.9 cm, medium 3.8 cm,
+    /// MLRS 3.0 cm at the plates' tops), and a bigger roll would take the hull walls through them. The tracks and wheels stay planted (the gear
+    /// is placed on the ground after the rock, as before); the mech and the gun keep their sizes. Switch: <see cref="RecoilShow.Enabled"/>
+    /// (off = the k81b / k84 sizes).
+    /// </summary>
     public static class RecoilShow
     {
         /// <summary>The switch (off = the hull rock and slide as designed before: 2.0 / 1.40 / 1.27 / 1.2 deg).</summary>

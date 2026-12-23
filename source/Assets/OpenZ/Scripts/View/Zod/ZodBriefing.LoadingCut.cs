@@ -1,30 +1,30 @@
-                                                                                                
+// OpenZ (GPL-3.0) - version 1.2, owner item 160: no comms card over the level's loading screen.
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                          
-                                                                  
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                    
-                        
-                  
+
+    /// <summary>
+    /// screen, drawn over its bottom-left). Cause: the card's window has its own overlay canvas (ZodLayout.Quip, sorting 101) above the
+    /// menu's canvas (sorting 100) that holds the loading screen, and leaving the battlefield screen only STARTED the window's exit: the
+    /// commander's level line faded out for 0.3 s and then his window folded (signal burst, CRT-off, about 0.4 s) with its close static;
+    /// the blue side's card (EvilZod's feed) folded the same 0.4 s while his line faded 0.3 s. The loading screen's first frames are long
+    /// (the level loads behind it), so the fold was seen over it.
+    /// Now: in the frame the menu shows its loading screen (view Loading: DEPLOY, also the Unit editor's), at the end of this component's
+    /// frame (LateUpdate: after every Update and coroutine, before the frame is drawn) the window is closed at once (no fold), the
+    /// commander's line and EvilZod's line stop, the window's static stops, both stages go dark and their own sounds stop. No close
+    /// static plays (as before on the loading screen). Every later frame of the loading screen checks again (anything found is cut and
+    /// counted in <see cref="LoadingRecuts"/>, expected 0). The battlefield screen is not touched: there the card opens, speaks and
+    /// folds as before.
+    /// </summary>
     public sealed partial class ZodBriefing
     {
         bool loadingCut;
         static readonly List<AudioSource> loadingCutSources = new List<AudioSource>();
-                                                                                                                                            
-                                                                                                                                   
+        /// <summary>Checks: the loading screens on which something of the comms was cut in their first frame, the later frames of a loading
+        /// screen on which something was found again (expected 0), and what was cut the last time ("" = nothing was on).</summary>
         public static int LoadingCuts { get; private set; }
         public static int LoadingRecuts { get; private set; }
         public static string LoadingCutWhat { get; private set; } = "";
@@ -45,7 +45,7 @@ namespace OpenZ
             Debug.Log("[ZodCameo] the loading screen is up: cut at once, no fold: " + what + (first ? "" : " (found again on a later frame)"));
         }
 
-                                                                                                                   
+        /// <summary>Closes and silences everything of the comms now; returns what was on ("" = nothing).</summary>
         string LoadingCutNow()
         {
             var sb = new StringBuilder();

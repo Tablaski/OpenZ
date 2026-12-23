@@ -3,23 +3,23 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                
-                                                                                            
-                                                                                                                                  
-                                                                                                                        
-                  
+    /// <summary>
+    /// Factory reminder (k247), the look on the production badge (rules: OzFactoryReminder.cs): an amber ring on the medallion's own
+    /// edge (a crisp line on the bezel's lip, k312) with the badge's own outer glow tinted amber behind the badge's body (so the plate
+    /// and its time and TECH row lie on top of it), and a small amber "!" chip at the medallion's upper right, where the plate starts.
+    /// Ring, glow and chip bounce together: a smooth, subtle scale cycle every 1.6 s (ease in-out; the chip and the glow 1.00 -> 1.08
+    /// -> 1.00, the ring 1.00 -> 1.03 -> 1.00 so the TECH row keeps a clear gap at every UI scale), the glow breathing with it;
+    /// reduced motion = still, the glow at its middle. Drawn on the overlay canvas with the
+    /// badge (unlit: the same by day and at night), it fades and scales with the badge; while a cue flag (PAUSED / PLACE) sits on
+    /// the plate's top edge the chip steps to the medallion's upper left, and in the compact form it sits on the bezel.
+    /// </summary>
     public sealed partial class OzProductionBadge
     {
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                                 
+        /// <summary>Badge-local u (origin = the medallion centre, y down): the ring line's radius and width, the chip's radius and its
+        /// centre (full plate / compact / with a cue flag), the bounce period (s) and how much it grows (the chip and the glow), and
+        /// how much the ring grows. k312: the ring line covers the bezel's lip, from the progress channel's outer edge (TagChO) to the
+        /// medallion's own edge (TagR), and grows less than the chip, so at its largest it stays clear of the "T" of TECH (and of the
+        /// time) at every resolution and UI scale, edge to edge at least 3.5 px from 1080 lines up; it never covers the progress ring.</summary>
         public const float RemRingR = (OzLayout.TagChO + OzLayout.TagR) * 0.5f, RemRingW = OzLayout.TagR - OzLayout.TagChO, RemChipR = 11f, RemPeriod = 1.6f, RemGrow = 0.08f, RemRingGrow = 0.03f;
         public static readonly Vector2 RemChipAt = new Vector2(35f, -23f), RemChipCompact = new Vector2(21f, -21f), RemChipAside = new Vector2(-35f, -23f);
 
@@ -70,9 +70,9 @@ namespace OpenZ
         static void RemShow(Image i, bool on) { if (i != null && i.enabled != on) i.enabled = on; }
     }
 
-                                                                                                                                 
-                                                                                                                                   
-                                                                                
+    /// <summary>Factory reminder (k247): the ring line and the "!" chip, drawn in code once per badge tier (t px per u, like the
+    /// badge art x1..x4): crisp at every UI scale, no import step. The chip: a dark keyline, an amber rim, a deep amber face and a
+    /// cream "!"; the ring: a white line (tinted amber by the badge).</summary>
     public static class OzReminderArt
     {
         /// <summary>Half sizes of the two images in u: the drawn shape plus room for the soft edge, whole u so that the images sit on
@@ -127,8 +127,8 @@ namespace OpenZ
             // rings from the outside in: keyline 0.7 u, amber rim 1.3 u, deep amber face
             Color c = Color.Lerp(Key, Rim, Cover(r - (R - 0.7f), t));
             c = Color.Lerp(c, Face, Cover(r - (R - 2.0f), t));
-                                                                                                                                       
-                                         
+            // the "!" (sized to the chip, q = R / 9.5): a bar that narrows downwards (y 0 .. 5 q u, radius 1.25 q -> 0.95 q) and a dot
+            // (y -3.4 q u, radius 1.3 q)
             float q = R / 9.5f, yc = Mathf.Clamp(y, 0f, 5f * q), rb = q * Mathf.Lerp(0.95f, 1.25f, yc / (5f * q));
             float bar = Mathf.Sqrt(x * x + (y - yc) * (y - yc)) - rb;
             float dot = Mathf.Sqrt(x * x + (y + 3.4f * q) * (y + 3.4f * q)) - 1.3f * q;

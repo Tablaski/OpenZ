@@ -45,10 +45,10 @@ namespace OpenZ
 
         // ================================================================ the top bar (UI/OzUeTopBar.cs, DESIGN_SPEC E001-E009)
         public const float BarH = 40f, BarHCompact = 36f, LogoX = 16f, LogoGap = 14f, Right = 12f, GroupGap = 6f, GroupMargin = 6f, Gap = 14f, BtnH = 28f;
-        public const float LogoAspect = 517f / 187f;                                                          // Wordmarks/wm_openz, size_u
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                 
+        public const float LogoAspect = 100f / 26f;                                                          // Wordmarks/wm_openz, size_u
+        /// <summary>
+        /// A square button as tall as the bar's buttons, Right u
+        /// from the canvas' right edge; MAIN MENU and the rest of the right group stand EyeSize + EyeGap further left.</summary>
         public const float EyeSize = BtnH, EyeGap = 10f;
         /// <summary>The eye button's rect (canvas units, top-left origin) on a canvas cw wide, in the bar of that height (compact: 36 u).</summary>
         public static UeR Eye(float cw, bool compact) { float h = compact ? BarHCompact : BarH; return new UeR(cw - Right - EyeSize, (h - 1f - BtnH) * 0.5f, EyeSize, BtnH); }
@@ -110,10 +110,10 @@ namespace OpenZ
                            BtnGap = 8f, BtnPad = 12f, KeysGap = 10f, KeysH = 16f, LeftGap = 24f;
         public const float TitleSize = 13f, Para1Size = 14f, ParaSize = 13f, KeysSize = 12f;
 
-                                                                                                                                               
-                                                                                                                               
-                                                                               
-                                                                                                                            
+
+        // ================================================================ 1.2 item 109: the windows' words, short and plain as a game's menus
+        // UI/OzUeLeave.cs and UI/OzUeDialogs.cs, their plan UI/OzUeWinPlan.cs)
+        /// <summary>The small stencil word over every window's title (the game's own confirm says CONFIRM there).</summary>
         public const string Stencil = "UNIT EDITOR";
         /// <summary>The keys on the buttons' caps: Esc on the safe choice, Enter on the main button.</summary>
         public const string KeyEsc = "ESC", KeyEnter = "ENTER";
@@ -138,10 +138,10 @@ namespace OpenZ
         /// <summary>The tail when the change switched the field from another set to Custom.</summary>
         public const string FieldNowCustom = " · FIELD NOW ON CUSTOM";
 
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                      
+        /// <summary>A typed Custom value ("EVERY JEEP, BOTH TEAMS: CUSTOM HEALTH 2000 HP"): unit = the unit's name, stat = the stat's name,
+        /// val = the value with its unit; the squad size counts for squads placed from now on; the build time counts in the levels (nothing
+        /// is built here); back = the Custom value put back to the base set `baseSet` by a right-click (that never switches the field's set,
+        /// so its words name the Custom value); switched = it switched the field to Custom.</summary>
         public static string EditToast(string unit, string stat, string val, bool squad, bool build, bool back, string baseSet, bool switched)
         {
             string t;
@@ -152,7 +152,7 @@ namespace OpenZ
             return (t + (switched ? FieldNowCustom : "")).ToUpperInvariant();
         }
 
-                                                                                                                           
+        /// <summary>A whole unit's Custom values changed in the inspector ("Custom from ZodEngine", Reset unit).</summary>
         public static string UnitToast(string unit, string what, bool switched) => ("EVERY " + unit + ", BOTH TEAMS: " + what + (switched ? FieldNowCustom : "")).ToUpperInvariant();
 
         public struct Dlg
@@ -256,9 +256,9 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                          
-                                                                                                                                     
-                                   
+        // ================================================================ the stats box's line on which stats are used (UI/OzUeScope.cs)
+        // Every wording names the level screen: right under the set switch a bare "pick Custom" would read as its Custom cell, which
+        // changes only this field.
         public static string ScopeLong(string set) => "In use here: " + set + ". Levels: OpenZ, or Custom on the level screen.";
         public static string ScopeMedium(string set) => "Here: " + set + ". Levels: OpenZ, or Custom on the level screen.";
         public static string ScopeShort(string set) => "Here: " + set + ". Levels: OpenZ or Custom (level screen).";
@@ -308,8 +308,8 @@ namespace OpenZ
         public const float HelpStatsSize = 12f;
         public const string HelpEsc = "Close, else main menu";
 
-                                                                                                                             
-                                                                                                                                            
+        // ================================================================ SAMPLE FIGHT's spots (View/OzUePlayground.Cap.cs)
+        /// <summary>Blue on the left of the (turned) view, red on the right: rows 6.5 m apart along the view's depth (spec E025).</summary>
         public static readonly string[] SampleBlue = { "grunt", "psycho", "light", "gatling", "sniper", "jeep" }, SampleRed = { "grunt", "tough", "medium", "pyro", "howitzer", "laser" };
         /// <summary>Across the view (m, + = right): blue -(6 + 3 (i mod 2)), the gatling 5 m further back; red 6 + 3 ((i + 1) mod 2), the howitzer 8 m further back.</summary>
         public static float SampleAcross(bool blue, int i) => blue ? -(6f + 3f * (i % 2)) - (SampleBlue[i] == "gatling" ? 5f : 0f) : 6f + 3f * ((i + 1) % 2) + (SampleRed[i] == "howitzer" ? 8f : 0f);

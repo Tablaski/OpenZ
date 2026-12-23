@@ -7,17 +7,17 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                     
-                                                   
-                  
+    /// <summary>
+    /// 1.2 item 6 (View/OzUnitEditor.cs; owner 6, 6b; spec section 8, E213, E215): the playground's code-drawn floor. One flat quad at y 0
+    /// under the 320 x 200 m field (and far past it, so the vignette and the base colour reach every screen pixel at any turn and tilt)
+    /// drawn by Resources/OpenZ/UnitEditor/OzUeFloor.shader with the style in use (OzUeBackdrop). Every frame after the camera moved
+    /// (LateUpdate) this hands the shader what the prototype's canvas knew: the field's rectangle on the screen (under the top bar), the
+    /// free field's middle (its light), the visible floor, the style's slow light effect for this frame (frozen while paused, off with
+    /// the motion option), the floor point under the mouse (Blueprint), the far edge's row (the haze), and the post chain's settings, so
+    /// the shader can show the design colours through the game's tonemapping (1.5 kit ue_pause_vignette_r8: without the editor's pause look,
+    /// View/OzUePauseLook.cs, so its vignette and dim show on the floor). The Blueprint style's metre numbers and the mouse read-out
+    /// are HUD labels on the editor's field layer.
+    /// </summary>
     public sealed class OzUeFloor : MonoBehaviour
     {
         public const string ShaderRes = "OpenZ/UnitEditor/OzUeFloor", ThumbShaderRes = "OpenZ/UnitEditor/OzUeFloorThumb";
@@ -264,8 +264,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                           
-                                                                                                                                            
+        // ------------------------------------------------------------------------------------------------ the thumbnails (E015, spec 8.7)
+        /// <summary>A thumbnail material of the popover: the style through the prototype's thumbnail camera, the effect at 4.2 s.</summary>
         public static Material ThumbMaterial(int style)
         {
             var sh = Resources.Load<Shader>(ThumbShaderRes);
@@ -305,7 +305,7 @@ namespace OpenZ
             var stack = cd != null && cd.volumeStack != null ? cd.volumeStack : VolumeManager.instance.stack;
             if (!post || stack == null) { mat.SetVector(pGA, new Vector4(1f, 1f, 1f, 0f)); mat.SetVector(pV2, new Vector4(0.5f, 0.5f, 0f, 1f)); return; }
             if (OzUePauseLook.Weight > 0f)
-            {                                                                                                                                    
+            {
                 // back only the grade without it, so the pause's vignette and dim reach the floor (most of the screen) as in a level's pause
                 pauseBase ??= VolumeManager.instance.CreateStack();
                 if (OzUePauseLook.BaseGrade(pauseBase, cd.volumeTrigger ? cd.volumeTrigger : cam.transform, cd.volumeLayerMask)) stack = pauseBase;

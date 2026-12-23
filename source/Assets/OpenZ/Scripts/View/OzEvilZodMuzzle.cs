@@ -2,26 +2,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                               
-                                                                                                                                                           
-                                                                                                                                                              
-                                                                                                                     
-                                                                                                  
-                            
-                                                                                                                                                                  
-                                                                                                                
-                                                                                                                                                                       
-                                                                                                                                                                 
-                                                                  
-                                                                                                            
-                                                                                                                                          
-               
-                                                                                                                                                                   
-                                                                                                                                                                
-                                                                                                                                   
-                                                                                                                                                    
-                  
+
+    /// <summary>
+    /// View only. OzEvilZodFx.Shot hands every shot here, on the frame the pellets leave: the fire at the barrel end of his shotgun, as a heavy
+    /// shotgun blast. Before, the flash was one soft round glow 2.4 m across (m12_core), three soft cones and a 3 m warm glow, all born at size 0 and gone in
+    /// 0.07-0.1 s: in the game one frame of a pale wash over the gun that reads as the light on the ground, no fire.
+    /// Now, from the muzzle along the shot (all sizes x the dash shot's OzEvilZodFx.DashMuzzleK):
+    /// <list type="bullet">
+    /// <item>the burst: a white-hot core (wv2_glow) and a star of short flame petals around the bore (m12_flame, the launch flash's flame, HDR x15) with two thin
+    /// side spikes (wv2_laser's thin hot streak in fire colours), <see cref="StarLife"/> s = 1-2 frames;</item>
+    /// <item>the plume: flame tongues along the bore, longest in the middle, white-yellow at the muzzle, orange further out (m12_flame), the far ones die first so the
+    /// fire pulls back to the barrel over <see cref="TongueLife"/> s, and three fireball puffs of the game's heat-ramp fire (blast_core: white-hot heart, orange
+    /// rim) blown forward; a warm halo (wv2_glow) over it;</item>
+    /// <item>sparks thrown forward in a narrow cone (wv2_spark) and slower embers (leg_spark_light);</item>
+    /// <item>a smoke puff along the line that drifts on and fades (m12_smoke, the smoke flipbook), one that lingers at the muzzle.</item>
+    /// </list>
+    /// Untouched: OzEvilZodFx's lights and ground lights (the lit ground), the game's own muzzle (OpenZFxPlayer.Muzzle), the dust under the muzzle, the shake, the
+    /// sound, the pellets, the shell. By night the hot parts are <see cref="NightHeat"/> as strong (the night bloom is stronger); with CALM SCREEN the star and
+    /// spikes (the strobe) are left out and the rest is softer. Switch <see cref="On"/>: off = round 2's flash, exactly as before.
+    /// A file of its own (not a partial of OzEvilZodFx): OzEvilZodFx keeps one added line, so the other EvilZod kits of 3 Nov can change it freely.
+    /// </summary>
     public static class OzEvilZodMuzzle
     {
         public static bool On = true;
@@ -125,15 +125,15 @@ namespace OpenZ
             LastParticles = n;
         }
 
-                                                                                                                                                                
-                                                               
+        /// <summary>A star petal: a short flame from 0.05 m off the muzzle out along `e` (m12_flame: a stretched billboard, its axis the velocity, its place on
+        /// its point <see cref="StretchFromHead"/>).</summary>
         static void Star(OpenZFxPlayer z, Vector3 from, Vector3 e, float w, float heat)
         {
             float len = w * (0.70f / 0.37f);
             z.EmitChannel("m12_flame", from + e * (len * Head + 0.05f), e * 0.05f, StarLife, w, Petal, heat);
         }
 
-                                                                                                                                                                  
+        /// <summary>A flame tongue centred at `at` along `e`, drifting on with the blast (emitted at its front end with <see cref="StretchFromHead"/>).</summary>
         static void Tongue(OpenZFxPlayer z, Vector3 at, Vector3 e, float w, float life, Color c, float heat) =>
             z.EmitChannel("m12_flame", at + e * (w * (0.70f / 0.37f) * (Head - 0.5f)), e * 2.5f, life, w, c, heat);
     }

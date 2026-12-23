@@ -95,8 +95,8 @@ namespace OpenZ
             if (settling || Paused) dt = 0f;
             try
             {
-                                                                                       
-                                                                                         
+
+
                 if (p.voiceOn && dt>0f && Time.captureFramerate==0 && p.fadeSpeed<=0f && voice && voice.clip && voice.isPlaying)
                     p.t = Mathf.Max(p.t,voice.timeSamples/(float)voice.clip.frequency);
                 else p.t += dt;

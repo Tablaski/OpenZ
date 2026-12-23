@@ -43,7 +43,7 @@ namespace OpenZ.Sim
                 if (shuttleStandFor < 0) return false;
                 int dx = CenterX - shuttleSpotX, dy = CenterY - shuttleSpotY;
                 if (dx * dx + dy * dy > ZWorld.ShuttleBoardPx * ZWorld.ShuttleBoardPx) return false;
-                var t = World?.Get(shuttleStandFor);                                                                                                                    
+                var t = World?.Get(shuttleStandFor);                                         // review S8: only while its leader's ENTER order on that ship still stands
                 var lw = Leader != null && Leader.Waypoints.Count > 0 ? Leader.Waypoints[0] : default;
                 return t != null && !t.ShuttleAirborne && Leader != null && !Leader.Destroyed && Leader.KillAt < 0 && Leader.Waypoints.Count > 0 && lw.mode == WpMode.Enter && lw.refId == shuttleStandFor;
             }
@@ -126,8 +126,8 @@ namespace OpenZ.Sim
             return (sx, sy);
         }
 
-                                                                                                                                         
-                                                                                                                 
+        /// <summary>The ZObject.ProcessEnterWP step when the target is the shuttle (instead of Zod's "under the box" boarding): the walk
+        /// to the back slot, the wait at the foot, the boarding there. Always handles the step (true).</summary>
         internal bool ShuttleEnterStep(ZObject t, double dt)
         {
             if (ShuttleEmptyAutoDrop(t)) return true;                                     // K256f: nobody walks into an empty shuttle by himself (Sim/ZWorld.ShuttleEmpty.cs)

@@ -1,4 +1,4 @@
-                                                                                                                                                                          
+// OpenZ (GPL-3.0)
 using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
@@ -11,20 +11,20 @@ namespace OpenZ
     /// pools: it lies under the sheet at full size, heat off. Off: SetActive(false). Destroy: destroyed here.</summary>
     public enum OzMeltEnd { Hide = 0, Keep = 1, Off = 2, Destroy = 3 }
 
-                 
-                                                                                                                                      
-                                                                                                                                                                    
-                                                                                                                             
-                                                                                                        
-                                                   
-                                                                                                                                                                                           
-                                                                                                                                                                               
-                                                                                                                                                                                
-                                                                                                                                                                                 
-                                                                                                                                                                                              
-                                                                                                                                                                                     
-                                                                                                                                                                        
-                  
+    /// <summary>
+    /// Level 7: anything that lands on lava melts into it, view only. Every debris path hands its piece here at the frame it touches:
+    ///   OzWaterLanding   wreck pieces, tank and gun pieces, building parts, shuttle pieces, fort gun pieces, rock chunks, wreck hulls, thrown turrets, robot parts
+    ///   FxManager        the rubble chips (stone, metal, wood): pooled, drawn instanced, handled by RubbleStep / RubbleDraw
+    ///   DetailKit.Chunks, RollingWheel, OzFuelCan, AnticCan (robot heads, gun cans), OzShuttleCrewFall
+    /// A robot's own body keeps UnitView.LavaMelt.
+    ///   look      TeamLit parts take the legs' heat through their blocks (_OZHeat, _OZLegHeat, _OZLegLine, _OZLegTop): redder, then the one ramp climbing from the lava line, with bloom.
+    ///             A part on any other shader gets a second draw of its mesh with OpenZ/LavaMelt, the same recipe on top of its own look. Nothing is swapped, so nothing pops.
+    ///   sinking   OzLavaMeltPlan: it heats, softens and goes down until its top is under the sheet. The sheet writes depth, so it leaves by going under; it never scales away.
+    ///             How far is read at the touch from every corner of what it draws, in the pose and at the scale it will have at the end, tilt and flatten counted (EndHeights).
+    ///   around it smoke, embers, steam, bubbles (OzLava.PopAt) and rings, on screen only, inside budgets. lava_sizzle_enter at the touch, lava_melt so it ends about when the piece is gone.
+    ///   cost      fixed slots, block writes in turn when many melt, no allocation per frame. Past the slots a piece takes the old quick sink of OzWaterLanding (counted: Overflow).
+    /// Only exists where OzLava boots, so <see cref="Live"/> is one plain static bool on every other level. Writes no sim state. UnityEngine.Random for FX jitter only.
+    /// </summary>
     [DefaultExecutionOrder(240)]
     public sealed class OzLavaMelt : MonoBehaviour
     {
@@ -35,7 +35,7 @@ namespace OpenZ
 
         public const string MaterialRes = "OpenZ/Lava/M_L07_Melt";
         public const int MaxPieces = 96, MaxPiecesLite = 48, RubbleBatch = 256;
-                                                                                                                                                                                       
+        /// <summary></summary>
         public static float PeakHeat = 0.55f;
         /// <summary>Top of the glow ramp (_OZLegHeat, _MeltT): the temperature of the band from the lava line. The yellow is this: lower it and the band goes from yellow to red. Starting value.</summary>
         public static float PeakGlow = 1f;
@@ -108,7 +108,7 @@ namespace OpenZ
 
         void OnDestroy()
         {
-            if (me == this) { Live = false; me = null; ClearCounts(); }                                                                                                                    
+            if (me == this) { Live = false; me = null; ClearCounts(); }                                     // the counts end with the level: L07 then L02 in one Play session starts clean
             if (instMat) Destroy(instMat); if (soloMat) Destroy(soloMat);
         }
 
@@ -119,7 +119,7 @@ namespace OpenZ
         /// <summary>A slot is free now.</summary>
         public static bool HasRoom => Live && me.live < (me.lite ? MaxPiecesLite : MaxPieces);
 
-                                                                                                                                                                                      
+        /// <summary>PopOut was asked to scale a melting piece away. It waits for the melt: then `done` runs and the piece is destroyed if that was asked. True = held here.</summary>
         public static bool PopWaits(Transform t, System.Action done, bool destroy)
         {
             if (!Busy(t)) return false;
@@ -300,7 +300,7 @@ namespace OpenZ
 
         void Step(Melt m, int i, float dt, int frame, bool many)
         {
-            if (!m.t || !m.go.activeInHierarchy) { Close(m, true); return; }                                                          
+            if (!m.t || !m.go.activeInHierarchy) { Close(m, true); return; }                                 // its owner took it away
             if (m.end == OzMeltEnd.Keep && (m.t.position - m.last).sqrMagnitude > 0.25f) { Close(m, true, true); return; }   // a pooled piece thrown again
             m.age += dt;
             float k = OzLavaMeltPlan.Clamp01(m.age / m.dur), soft = m.slump ? OzLavaMeltPlan.Soft(k) : 0f, sy = 1f - OzLavaMeltPlan.Flatten * soft, sx = 1f + OzLavaMeltPlan.Widen * soft;
@@ -321,8 +321,8 @@ namespace OpenZ
             if (k >= 1f) Finish(m);
         }
 
-                                                                                                                                                                                                                         
-                                                                                                                                                                                   
+        /// <summary>The heat goes into the blocks the part already has. A renderer block (the _BaseColor of a robot plate, a concrete chip, a building piece) goes on serving every slot it serves: a slot with no block
+        /// of its own gets none then, so nothing can hide that colour. With no renderer block each slot takes a block of its own, as the legs do; Cold takes those away.</summary>
         void Write(Melt m, float red, float heat, float top)
         {
             for (int i = 0; i < m.hotN; i++)
@@ -345,8 +345,8 @@ namespace OpenZ
 
         static bool Bare(int mask, int slot) => slot < 32 && ((mask >> slot) & 1) != 0;
 
-                                                                                                                                                                                        
-                                                                                                                           
+        /// <summary>The melt leaves no trace on a part that lives on: a slot block it made goes, and what it wrote into a block that was there goes back to 0, the shader's own values.
+        /// Only a block that holds its heat is touched, so a part with a new owner keeps all that owner gave it.</summary>
         void Cold(Melt m)
         {
             for (int i = 0; i < m.hotN; i++)
@@ -451,8 +451,8 @@ namespace OpenZ
             if (t.TryGetComponent<BasePropFlamingDebris>(out var fd)) fd.enabled = false;
         }
 
-                                                                                                                                                                                                        
-                                                                                                                                                                        
+        /// <summary>The record ends. cut = its owner took it mid-melt. A piece that lives on leaves cold and at its own scale; a Keep piece stays under the sheet, its top as deep as the melt left it.
+        /// thrown = its owner threw it again: it leaves cold, and its new place and scale are its owner's. A pop-out that waited (PopWaits) goes through now.</summary>
         void Close(Melt m, bool cut, bool thrown = false)
         {
             if (cut) Cut++;

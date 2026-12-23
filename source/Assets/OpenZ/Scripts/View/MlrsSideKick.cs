@@ -2,15 +2,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                          
-                                                                                
-                                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                       
-                                                                                
-                  
+
+
+    /// <summary>
+    /// Each launch adds an underdamped spring impulse: the rack kicks back along its tubes, tips up and rolls toward the firing side;
+    /// the body (VehicleMotion) rocks toward that side; a back-blast puff of smoke and dust leaves behind the tube. Applied additively
+    /// after UnitAim (which poses the rack), so aiming is untouched. Pure view.
+    /// </summary>
     [DefaultExecutionOrder(66)]
     public partial class MlrsSideKick : MonoBehaviour                                                    // 1.2 v2 units: + View/MlrsSideKick.Model.cs (the MLRS v2 launcher's kick, its rest before the aim)
     {

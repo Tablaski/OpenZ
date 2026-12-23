@@ -7,9 +7,9 @@ namespace OpenZ
     /// ceiling), StepProjectiles (each step: the hard cap, and the air burst of a sure miss at its cap or of a salvo's extra with its round).</summary>
     public partial class OpenZFxPlayer
     {
-                                                                                                                  
+        /// <summary>Proof: the projectiles drawn now (rockets, shells, grenade fallbacks of this pool).</summary>
         public int LiveProjectiles { get { int n = 0; foreach (var p in projs) if (p.active) n++; return n; } }
-                                                                                                                  
+        /// <summary>Proof: the pool's size (it grows to OzAirShots.MaxLive and is reused from then on).</summary>
         public int ProjectilePool => projs.Count;
 
         /// <summary>Launch, the pool full: the oldest projectile ends (it is the nearest to its end) and its slot draws the new one.</summary>

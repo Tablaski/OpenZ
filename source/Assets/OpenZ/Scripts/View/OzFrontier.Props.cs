@@ -258,8 +258,8 @@ namespace OpenZ
                     else if(id==12&&(o.oid==7||o.oid==8))continue; // staged together with the other thaw larches
                     else if(o.oid==7||o.oid==8)
                     {
-                                                                                         
-                                                                           
+
+
                         var key=o.oid==7?"small":"pineB";
                         float h=R(3.612f,5.64f),yaw=R(0,359);
                         GroundShade(p,Clamp(h*.308f,.42f,2.1f),.54f);

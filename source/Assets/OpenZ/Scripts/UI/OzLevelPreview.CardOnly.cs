@@ -104,7 +104,7 @@ namespace OpenZ
             }
             return first;
         }
-
+        /// <summary>The name of the flyby this level plays in the main menu now (its current menu clip; "" = none).</summary>
         public string MenuClipName => clips.Count > 0 ? clips[Mathf.Clamp(clipIx, 0, clips.Count - 1)].name : "";
         /// <summary>The player holds the card's own clip now (the main menu must not play it).</summary>
         public bool OnCardClip => Player != null && IsCard(Player.clip);
@@ -147,7 +147,7 @@ namespace OpenZ
             if (Time.unscaledTime - pausedAt < 1f || Time.unscaledTime - playCalledAt < 1f) return;
             ForCard(false, -1);
         }
-
+        /// <summary>ToLight for the card clip: its light twin, loaded in the background; a missing twin keeps the full clip.</summary>
         void ToLightCard()
         {
             if (cardClip == null || cardClip.name.EndsWith(OzMenuVideo.Suffix) || cardClip.name.EndsWith(OzMenuVideo.LinuxSuffix)) return;

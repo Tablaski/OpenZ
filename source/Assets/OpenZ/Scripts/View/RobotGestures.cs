@@ -4,27 +4,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                              
-                                                                                                                                   
-                                                                                          
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                             
-                                                                                                             
-                  
+
+
+    /// <summary>
+    /// There are no such clips on the BS-01 rigs, so both are procedural left-arm gestures laid
+    /// over the playing clip in LateUpdate (after UnitView 60, RobotLegIK 70 and WeaponHold 80: the weapon stays in the right hand,
+    /// the left hand leaves the foregrip for the gesture and eases back): analytic two-bone IK on the humanoid left arm toward a
+    /// body-space hand goal, blended in and out, plus a small chest lean back / chin up for the celebrations.
+    ///  * Salute (any type, on a new selection, only idle robots: no waypoint, not moving, not fighting, not stunned): hand to the
+    ///    brow, elbow out, held, snapped down (1.1 s). Sound: a servo whirr at the robot.
+    ///  * Celebration (the squad that took the flag, when no enemy unit is within 12 tiles of it): grunt + Electrobot = fist pumps,
+    ///    psycho + pyro = a wave over the head, sniper + laser = the arm thrown up and held, Tough = one slow big pump; every member
+    ///    starts 0-0.3 s apart at +-8 % speed (never lockstep). Sounds: servo whirr per robot + (own team) one Alan "yeah!".
+    /// Any gesture stops at once (0.15 s blend out) when the robot starts moving, fights or dies. View only.
+    /// </summary>
     [DefaultExecutionOrder(95)]
     public class RobotGestures : MonoBehaviour
     {
         public enum Kind { None, Salute, FistPump, Wave, ArmUp, BigPump }
-                                              
+        /// <summary>Proof counters.</summary>
         public static int Salutes, Celebrations, SkippedEnemyNear, SkippedBusy, Peaks;
-                                                                                                             
+        /// <summary>Largest hand lift seen (m above the shoulder) during the last gesture (proof).</summary>
         public static float LastLift;
 
         UnitView view; Animator anim; Transform lArm, lFore, lHand, rArm, head, chest;
@@ -169,7 +169,7 @@ namespace OpenZ
         static bool Fighting(UnitView v) => v.Obj.Stunned || v.ReactingAny ||
             (v.Obj.AttackObject!=null && !v.Obj.AttackObject.Destroyed);
         void OnDisable(){kind=Kind.None; watchedFlag=null;}
-
+        /// <summary>RulesView, FlagCaptured: the capturing squad celebrates when no enemy unit is within 12 tiles.</summary>
         // A vehicle can reach the pole a moment before its infantry. Allow only
         // nearby idle allies to acknowledge it. Never touch paths, orders or audio.
         static bool IdleAtPole(UnitView v, ZObject flag)

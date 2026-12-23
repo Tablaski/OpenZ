@@ -1,19 +1,19 @@
-                                                                                                                                 
-                                                                                                                                         
-                                                              
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                      
-                                                                         
-                                                                                                                                        
-                                                                                                                    
-                                                                                                                                 
-                                                            
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                         
+
+// OpenZ (GPL-3.0)
+// sidekick BS-01 in a level played as blue. The commander's cameo (ZodBriefing) is not installed in a blue level (OzPlayBlue.NoStoryIn);
+// this component takes its place there and runs the same way:
+//  1. The level-start BRIEFING: the sim waits (ZGame disabled: no head start), the camera flies the level's shot list (ZodFlyover: the
+//     blue lists while the side is blue) under the dialog, EvilZod and the sidekick talk from the evil HQ in the comms window under the
+//     letterbox bars with subtitles and speaker labels; SPACE / ENTER / ESC / a click skips; then the bars retract, the camera lands on
+//     the blue start view and the normal start runs (the HUD, the start sting and the start lines are held until then, exactly as the
+//     red briefing holds them: AudioDirector.HoldStartLines is chained).
+//  2. The WIN NUKE scene (OzBlueCameo.Nuke.cs): at the fallen red fort, in the in-game comms window, in the commander's own slot of the
+//     nuke intro (OpenZVoiceV3): the World-Domination-inator, the giant blue button, the press launches the strike.
+//     scene's slot (OpenZVictory.Run), then the end screen.
+// Voice: the approved joined takes (Resources/OpenZ/Blue/Voice), one 2D source on the commander's voice bus (Voice/Commander, voiceDb),
+// ducking music / ambience / the robots' bus like the commander; the other voices wait (AudioDirector.ExternalVoiceBusy chained).
+// Data: Resources/OpenZ/Blue/blue_scenes.json (OzBlueScenes). Stage: OzEvilStage. Never in bot matches, test mode, capture takes or
+// automated checks; PlayerPrefs oz_zod_cameo 0 and oz_zod_briefing 0 switch it off like the commander's.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -34,17 +34,17 @@ namespace OpenZ
         public float duckMusicDb = -8f, duckAmbienceDb = -5f, duckAlanBusDb = -8f;
         [Tooltip("The window's static, dB relative to the voice gain")] public float staticEdgeDb = -1f, staticMidDb = -5f;
         public float briefingPreroll = 0.55f;
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                                     
+        /// <summary>
+        /// EvilZod's words in the blue scenes (briefing, nuke scene, WIN,
+        /// LOSE) play this many dB over the joined take; BS-01, the static, the stage sounds and the ducking stay at voiceDb. Eased in and
+        /// out over <see cref="EvilZodRamp"/> s in the middle of the pause before / after each of his stretches (OzBlueScenes words,
+        /// <see cref="EvilRuns"/>
+        /// win / lose / nuke) before, +1.7 / +1.7 / -0.3 / +2.2 LU with 1 dB. 0 = the 1.2 mix; never more than <see cref="EvilZodDbMax"/>.</summary>
         [Tooltip("EvilZod's lines in the blue scenes, dB over the take (0 = as in 1.2; at most 1.5)")] public float evilZodDb = 1.0f;
         public const float EvilZodDbMax = 1.5f, EvilZodRamp = 0.1f, EvilZodEdgePad = 0.35f;
-                                                                                                                                            
-                                                                                                                                                    
-                                                                                                                
+        /// <summary>
+        /// scenes' comms window (briefing, nuke scene, WIN, LOSE) at this scale of the red window's size, same corner and margins (ZodLayout.scale:
+        /// the whole window and its feed). The red windows and the battlefield card stay as they are.</summary>
         public static float WindowScale = 0.85f;
 
         enum Phase { Pending, Briefing, Handing, Play }
@@ -65,7 +65,7 @@ namespace OpenZ
         AudioSource voice, staticEdge, staticMid; readonly Dictionary<string, AudioClip> statics = new Dictionary<string, AudioClip>();
         Show show; bool skipped; float nextDuck, lastBusyAt = -100f; readonly float[] rmsBuf = new float[1024]; float mouth;
         string hostBefore; bool hostSet;
-                                                                                                                        
+        /// <summary>Checks: scenes started by kind this session; the briefing's skip; the last scene's clock.</summary>
         public static int BriefingsPlayed { get; private set; }
         public static int NukeScenesPlayed { get; private set; }
         public static int EndingsPlayed { get; private set; }
@@ -85,7 +85,7 @@ namespace OpenZ
                 AudioDirector.HoldStartLines = () => HoldingStart() || (prevHold != null && prevHold());
                 var prevBusy = AudioDirector.ExternalVoiceBusy;
                 AudioDirector.ExternalVoiceBusy = prevBusy == null ? (Func<bool>)BlueSpeaking : () => BlueSpeaking() || prevBusy();
-                                                                                                                                              
+                // scene-load hook runs first (FlybySky's preload asks this at the level load)
                 // scene-load hook runs first (FlybySky's preload asks this at the level load)
                 var prevExpect = FlybySky.ExpectStartFlyover;
                 FlybySky.ExpectStartFlyover = () => BlueBriefingExpected() || (prevExpect != null && prevExpect());
@@ -95,9 +95,10 @@ namespace OpenZ
 
         static void OnSceneLoaded(Scene s, LoadSceneMode m) { if (m == LoadSceneMode.Single) Install(s, true); }
 
-                                                                                                                                                
+        /// <summary>FlybySky's level-load question: a blue level whose briefing will play (asked after every Awake of the new scene).</summary>
         static bool BlueBriefingExpected()
         {
+            if (OpenZ.Multiplayer.DuelRuntime.Active) return false;
             if (I) return I.phase == Phase.Pending || I.phase == Phase.Briefing;
             var g = ZGame.I;
             if (!g || !Application.isPlaying || !ZodBriefing.Enabled || !OzPlayBlue.NoStoryIn(g.gameObject.scene.name)) return false;
@@ -108,6 +109,7 @@ namespace OpenZ
 
         static void Install(Scene s, bool fromFlow)
         {
+            if (OpenZ.Multiplayer.DuelRuntime.Active) return;
             if (!Application.isPlaying || !s.IsValid() || !ZodBriefing.Enabled || !OzPlayBlue.NoStoryIn(s.name)) return;
             if (I && I.gameObject.scene == s) return;
             if (OzUeHooks.NoCameo(s)) return;
@@ -125,7 +127,7 @@ namespace OpenZ
         /// code knows, while the voice runs on the take's clock), else the real frame time.</summary>
         public static float Step => Time.captureFramerate > 0 ? 1f / Time.captureFramerate : Time.unscaledDeltaTime;
 
-                                                                                                                                         
+
         // frame and the next are seconds long): the briefing's clocks (the window's opening, the voice's preroll, the flyover's shot clock)
         // wait until the game draws normally, so the first picture is the flyover's first frame with the window just opening
         bool settling; int settleFrames; float settleReal;
@@ -151,6 +153,7 @@ namespace OpenZ
         /// <summary>True while a blue voice line is on (the other voices wait).</summary>
         public static bool Speaking => BlueSpeaking();
         /// <summary>True while the blue briefing owns the game (sim waiting, camera flying).</summary>
+        internal static bool OpeningOrdersWait => I && I.phase != Phase.Play;
         public static bool BriefingActive => I && (I.phase == Phase.Briefing || I.phase == Phase.Handing);
         public static bool SceneShowing => I && I.show != null && !I.show.done;
 
@@ -184,7 +187,7 @@ namespace OpenZ
                 nextAutoCheck = Time.unscaledTime + 1f;
                 automated = CaptureKit.Enabled || GateBattery.Running || NightLumaCheck.Running || OzFpsBench.Running || FindFirstObjectByType<OzCombatSoundCheck>() || FindFirstObjectByType<IdleLegsCheck>() || FindFirstObjectByType<CombatViewCheck>()
 #if UNITY_EDITOR
-                            || OzBlueFlyoverProof.I                                                                                                                                                                                                                        
+                            || OzBlueFlyoverProof.I                                                     // the blue flyover proof (editor only, as its class) flies its own briefing (its runner): a second flight would take its camera's home pose and its drive's counts
 #endif
                             ;                                                                           // players compile the same expression without the editor-only term
                 return automated;
@@ -211,10 +214,10 @@ namespace OpenZ
             if (phase == Phase.Pending) StartCoroutine(OpeningMission());
         }
 
-                                                                                                                                           
-                                                                                                                                    
-                                                                                                                                         
-                                                                                            
+        /// <summary>The owner's weight rule (load where shown, unload after): the briefing's stage is destroyed once its window has folded
+        /// and the robots' models and textures are swept 1.5 s later; the nuke scene and the endings build it again when they begin
+        /// (EnsureStage, the match decided by then). The red ZodStage keeps its stage for the level (SetLive(false) between its scenes);
+        /// this one is heavier (two 2k-textured robots, about 60 MB), so it goes.</summary>
         void UnloadStage()
         {
             if (!stage) return;
@@ -271,7 +274,7 @@ namespace OpenZ
                 if (hud) { if (hudStarted) hud.SetVisible(false); hud.enabled = false; }
                 fly = !arrival && rts ? new ZodFlyover(rts, game) : null;
                 if (fly != null) fly.VoiceOn = () => voice && voice.isPlaying;
-                                                                                                                                                 
+
                 // its first Update, after this Start: shot 1 was aimed at the scene's saved sun, 40-50 deg off the real sunrise: no sun disc)
                 var dn = FindFirstObjectByType<DayNight>(); if (dn) dn.Apply(dn.timeOfDay);
                 bool flying = fly != null && fly.Begin("overview");                                     // the blue shot list while the side is blue
@@ -339,8 +342,8 @@ namespace OpenZ
             phase = Phase.Play;
         }
 
-                                                                                                                                       
-                                                                                                                           
+        /// <summary>The dialog as a commander line for the flyover's cuts: five cues (the fourth line split before "Now move") and the
+        /// words with their times, so the blue shot list cuts on "Same", "Where" and "Now" (k75c's entry point).</summary>
         static ZodLine FlyLine(OzBlueScene s)
         {
             var cues = new List<ZodCue>(); var words = new List<ZodWord>();
@@ -406,13 +409,13 @@ namespace OpenZ
             return Mathf.Clamp01(bus * Mathf.Pow(10f, voiceDb / 20f));
         }
 
-                                                                                                                                     
-                                                                                                                              
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                   
+        /// <summary>1.3 item 19: EvilZod's stretches of a scene as start / end pairs: the runs of his consecutive words (or his line
+        /// windows when a scene has no words), each edge moved out into the MIDDLE of the pause to the other speaker (at most
+        /// <see cref="EvilZodEdgePad"/>
+        /// the audible word does (LOSE "everyone!" is loudest 5.78-5.92 s but its word ends at 5.72; "myself!" sounds 13.22-13.36, ends
+        /// at 13.2), so a stretch that stopped at the last word's end left his loudest syllables at the old level. The pauses between the
+        /// two speakers are digital silence, so their middle is the clean place for the ease. Where the take overlaps the two voices (the
+        /// nuke scene: BS-01 starts 0.08 s before EvilZod's last word ends) the edge stays on his word's end, as before.</summary>
         public static float[] EvilRuns(OzBlueScene s)
         {
             var seg = new List<Vector3>();                                                                  // x start, y end, z 1 = EvilZod
@@ -474,7 +477,7 @@ namespace OpenZ
             voice.GetOutputData(rmsBuf, 0);
             double s = 0; for (int i = 0; i < rmsBuf.Length; i++) s += rmsBuf[i] * rmsBuf[i];
             float db = 10f * Mathf.Log10((float)(s / rmsBuf.Length) + 1e-10f) - 20f * Mathf.Log10(Mathf.Max(0.05f, voice.volume));
-            db += OzEvilStage.LavaMouthDb(voice.time);                                                                                                                               
+            db += OzEvilStage.LavaMouthDb(voice.time);                                                   // level 7: the jaw follows the approved take, not this file's per-line gain
             float k = Mathf.Clamp01((db + 36f) / 20f);
             return k * k;
         }
@@ -593,7 +596,7 @@ namespace OpenZ
             return "blue briefing started: " + I.game.level;
         }
 #if UNITY_EDITOR
-                                                                                       
+        /// <summary>Play proofs: the briefing skipped as the SPACE key does.</summary>
         public static bool ProofSkipBriefing()
         {
             if(I && I.phase==Phase.Briefing && OzVolcanicReel.Active!=null) {I.skipped=true;return true;}

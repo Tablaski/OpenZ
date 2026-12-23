@@ -2,36 +2,36 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                         
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                                                              
-                                                                                                                                      
-                                                                                                                                    
-                  
+    /// <summary>
+    /// electrobot_v1, OpenZ deviation DV46 "the CPU builds one Electrobot at a time". Zod's bot picks the first unit of its preferred
+    /// list a building can make (medium, light, jeep, pyro, tough, sniper, tough, psycho; zbot.cpp:20-27, :1372-1432), so it never
+    /// builds a Laser and would never build the Electrobot (DV45): only the player would ever field one.
+    /// <para>With DV46 (needs DV45), in every production round before Zod's pick: when the team has no living Electrobot (on foot, as a
+    /// driver, as an APC passenger, in a repair bay) and no producer claimed for one yet, its first producer that can make one at its
+    /// build level claims it (robot factories before forts, then object order: a fort keeps Zod's tanks when a factory can do the job).
+    /// The claimed producer builds the Electrobot through the same STOP_BUILDING + START_BUILDING commands; once he exists it goes back
+    /// to Zod's pick. With DV71 a producer that is building its own pick when it is claimed finishes that unit first (the claim never
+    /// throws away a started build); the Electrobot is its next unit. The claim ends when the producer is lost, destroyed or can no longer make him. The CPU never orders its
+    /// Electrobot into a vehicle or cannon (ZBot.MatchTargets_3, DV37's car-park pass; D7); he takes flags, forts and fights like any
+    /// squad. Normal and Easy. Deterministic: the bot's own object list in creation order, no random draw, one command path.</para>
+    /// </summary>
     public sealed partial class ZBot
     {
         int elbProducer = -1;
-                                                                                                                                     
-                                                                   
+        /// <summary>DV71: start time (BInit) of the build the claimed producer was running when it was claimed; the Electrobot waits
+        /// for that one unit (-1 = nothing to wait for).</summary>
         double elbWaitBInit = -1;
         /// <summary>DV46: the producer claimed for an Electrobot (-1 = none).</summary>
         public int ElectrobotProducerId => elbProducer;
         /// <summary>DV46 statistics (checks): producers claimed.</summary>
         public int ElectrobotClaims { get; private set; }
-                                                                                                                                      
+        /// <summary>DV71 statistics (checks): production rounds in which a claimed producer went on with its running build.</summary>
         public int ElectrobotWaits { get; private set; }
 
-                                                                                             
+        /// <summary>DV46, start of ChooseBuildOrders: keep, end or make the claim.</summary>
         void ElectrobotRound()
         {
-            if (!ZWorld.ElectrobotDeviation || !ZWorld.ElectrobotBotDeviation || TeamHasElectrobot()) { elbProducer = -1; elbWaitBInit = -1; return; }
+            if (!ZWorld.ElectrobotDeviation || !ZWorld.ElectrobotBotDeviation || !W.DuelAllowsUnit(ZElectro.Type) || TeamHasElectrobot()) { elbProducer = -1; elbWaitBInit = -1; return; }
             if (elbProducer >= 0)
             {
                 var c = W.Get(elbProducer);
@@ -82,13 +82,13 @@ namespace OpenZ.Sim
         public int ElectrobotEscorted { get; private set; }
         public int ElectrobotAlone { get; private set; }
 
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                         
+        /// <summary>OpenZ deviation DV72 "the CPU's Electrobot comes with support" (needs DV46). The Zod bot pairs every idle unit with
+        /// its own nearest target (zbot.cpp:222-414), so the single Electrobot always walked alone. With DV72 the idle Electrobot is
+        /// taken out of Zod's wave (here, before ReduceUnitsToPercent) and ElectrobotEscort gives him his order at the end of the
+        /// round. Normal CPU only (the Easy CPU keeps its rounds). Returns the held-back Electrobots, null when there is none.</summary>
         List<ZObject> ElectrobotHoldBack(List<ZObject> units)
         {
-            if (!ZWorld.ElectrobotEscortDeviation || Difficulty != ZBotDifficulty.Normal) return null;
+            if (!ZWorld.ElectrobotEscortDeviation || Difficulty == ZBotDifficulty.Easy) return null;
             List<ZObject> held = null;
             for (int i = 0; i < units.Count;)
             {

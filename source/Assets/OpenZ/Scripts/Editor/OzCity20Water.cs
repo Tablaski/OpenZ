@@ -44,8 +44,8 @@ namespace OpenZ.EditorTools
             Check(old && river && old != river && river.shader && old.shader == river.shader &&
                   river.shader.name == "OpenZ/WaterStylized", "invalid city water materials");
 
-                                                                                                
-                                                                                               
+
+
             var surfaces = roots.SelectMany(o => o.GetComponentsInChildren<MeshRenderer>(true))
                 .Where(r => r && r.sharedMaterials.Any(m => m && m.shader == river.shader)).ToArray();
             string[] names = { "WAT_Water", "OUT3_SeaWater", "SKIRT" };

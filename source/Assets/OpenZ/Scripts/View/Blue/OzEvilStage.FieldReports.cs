@@ -116,8 +116,8 @@ namespace OpenZ
             {
                 TickSet(dt);
                 TickBanners(dt);
-                                                                              
-                                                                               
+
+
                 bool soloAide = !reportSetup && (reportWon
                     ? reportB && t < Cue34(1)-.106f
                     : !reportB && t >= Cue34(2)-.12f && t < Cue34(3)-.173f);
@@ -310,8 +310,8 @@ namespace OpenZ
             if (!on) return;
             var front = (r.HeadFront.position-r.Head.position).normalized;
             var up = Vector3.ProjectOnPlane(r.HatTop.position-r.Head.position,front).normalized;
-                                                                           
-                                                                              
+
+
             var centre = r.HatTop.position + (front*.1357f-up*.2032f)*r.Scale;
             var pair = reportLenses.transform;
             pair.SetPositionAndRotation(centre,Quaternion.LookRotation(front,up));

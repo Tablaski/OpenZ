@@ -3,13 +3,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                   
-                                                                
-                  
+    /// <summary>
+    /// The K256h Play proof's lines for the shuttle's big blast (K396, test only; OzShuttleBreakup.BigBlast.cs): every air kill plays the
+    /// big second-type explosion (exp2 Big, air form) at the hull's middle, its boom and its deep rumble, the camera kick (within the
+    /// SCREEN SHAKE setting), the burning pockets and the smoke column; the pieces leave the blast fast (their launch out of it, relative
+    /// to the ship's own velocity) and land in a field 1.5-2 x as wide as before (the kit's twin) but within a sensible range; the
+    /// ground death plays the big explosion in its ground form.
+    /// </summary>
     public sealed partial class OzShuttleDeathAltitudeProof
     {
         /// <summary>The pieces' launch out of the blast per break: the median and the slowest at least (m/s).</summary>

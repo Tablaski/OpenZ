@@ -3,21 +3,21 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                          
-                                                                                       
-                  
+
+
+    /// <summary>
+    /// scanned once. A squad / vehicle is FORGOTTEN when it has no order and no target, is not fighting, guarding (hold / patrol) or a
+    /// fort defender, has moved less than IdleSweepStillPx (3 m) in the last IdleSweepStillSec (90) s, and stands within IdleSweepNearPx
+    /// (20 m) of one of its team's factories or its fort. Only when at least IdleSweepMinCount (2) are forgotten does each of them get ONE
+    /// attack-move order toward the enemy fort; nothing else changes until the next check. Human teams are never touched.
+    /// Deterministic: sim time, integer positions, the object list order; no RNG draw.
+    /// </summary>
     public sealed partial class ZWorld
     {
         public static bool IdleSweepDeviation = true;
         public static double IdleSweepEvery = 420.0, IdleSweepStillSec = 90.0;
         public static int IdleSweepStillPx = 24, IdleSweepNearPx = 160, IdleSweepMinCount = 2;
-                                                                                                                                
+        /// <summary>Statistics and one line per check ("CPU idle sweep: N forgotten, M ordered") for checks / proofs.</summary>
         public int IdleSweepChecks, IdleSweepOrdered;
         public readonly List<string> IdleSweepLog = new List<string>();
         double nextIdleSweep = -1, nextStillSample;
@@ -39,14 +39,14 @@ namespace OpenZ.Sim
             if (nextIdleSweep < 0) nextIdleSweep = IdleSweepEvery * IdleSweepSlow();       // K434: x 1.3 while an Easy computer plays (Sim/ZBot.EasySlow.cs)
             if (Time < nextIdleSweep) return;
             nextIdleSweep += IdleSweepEvery * IdleSweepSlow();
-            foreach (var bot in Bots) if (!bot.Ignored) IdleSweep(bot.Team);
+            foreach (var bot in Bots) if (!bot.Ignored && !ZAiDifficulty.IsModern(bot.Difficulty)) IdleSweep(bot.Team);
         }
 
         void IdleSweep(Team team)
         {
             IdleSweepChecks++;
             ZObject target = null;
-            foreach (var f in Objects) if (f.IsFort && !f.Destroyed && f.Owner != team && f.Owner != Team.Neutral) { target = f; break; }
+            foreach (var f in Objects) if (f.IsFort && !f.Destroyed && !AreAllied(team, f.Owner) && f.Owner != Team.Neutral) { target = f; break; }
             var forgotten = new List<ZObject>();
             foreach (var o in Objects)
             {

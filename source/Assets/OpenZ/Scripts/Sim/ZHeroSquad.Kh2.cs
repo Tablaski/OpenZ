@@ -3,15 +3,15 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                         
-                                                                                                                             
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                 
-                  
+    /// <summary>
+    /// DV108 hero squads, KH2: a member's own weapon range (item 199: Alan walks behind Brad, so with a grunt's range he often stood out
+    /// of reach, did not shoot and did not throw his grenades). A member's attack radius is his base type's x his own factor
+    /// (<see cref="Mul"/>): ALAN &amp; BRAD: Brad x 1.0 (a grunt's 120 px = 15 m), Alan x 1.10 (132 px = 16.5 m; the sniper reaches 144 px).
+    /// The attack radius is the one range of a robot's rules: his rifle shots, his grenade throws (thrown by the sniper's grenade rule,
+    /// Sim/ZHeroSquad.Kh.cs: never at robots while DV40 is on), the engage and agro tests (attack radius + agro distance) all follow it.
+    /// Set where the kind's numbers are set (ZWorld.MakeHero: at the start and every time he gets out of a vehicle, gun or troop carrier).
+    /// Switch <see cref="ZWorld.HeroRangeDeviation"/> (off: a grunt's range for both). No random draw, no clock.
+    /// </summary>
     public static class ZHeroRange
     {
         /// <summary>Attack radius factor per member (kind id -> per member, leader first).</summary>
@@ -40,8 +40,8 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-                                                                                                                                                                    
-                                                                                                  
+        /// <summary>KH2 switch: a hero member's own range factor (ZHeroRange), and the approach rule above (ZObject.HeroPlanRadius). On by default (it acts only on
+        /// hero squads, which exist only while <see cref="HeroSquadDeviation"/> is on).</summary>
         public static bool HeroRangeDeviation = true;
     }
 }

@@ -5,14 +5,14 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                  
-                                                                
-                  
+    /// <summary>
+    /// DV107 enemy strike groups: the announcer warns the player when an enemy strike group starts to march, if the player owns a
+    /// radar (the rules: OzStrikeWarningRule.cs). Reads the computers' strike group records (ZBot.StrikeEvents) and the player's
+    /// buildings; says the line through the announcer's queue (AudioDirector.Announce, event ann_strike_group, the exact line by
+    /// its words), so the ANNOUNCER volume and the ANNOUNCER CHATTER setting apply as to every other announcer line (MINIMAL keeps
+    /// only the critical lines: there the warning is silent). View only: writes nothing back into the match. Attached to the game
+    /// object at every level start, like the other view layers.
+    /// </summary>
     public sealed class OzStrikeWarning : MonoBehaviour
     {
         public const string EventId = "ann_strike_group";
@@ -65,10 +65,10 @@ namespace OpenZ
         void Awake() { I = this; Rule = new OzStrikeWarningRule(Lines.Length, System.Environment.TickCount); }
         void OnDestroy() { if (I == this) I = null; }
 
-                                                                                                         
+        /// <summary>The human player owns a radar now (a standing radar building of his team).</summary>
         public static bool OwnsRadar(ZWorld w, Team t)
         {
-            foreach (var o in w.Objects) if (o.Kind == ZKind.Building && o.Type == "radar" && o.Owner == t && !o.Destroyed) return true;
+            foreach (var o in w.Objects) if (o.ProvidesRadarTo(t)) return true;
             return false;
         }
 

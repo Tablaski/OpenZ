@@ -1,5 +1,5 @@
-                                                                                                                                             
-                                              
+// OpenZ (GPL-3.0)
+// and a rare radio reply "in german accent").
 using System.Collections;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -7,21 +7,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                        
-                  
+    /// <summary>
+    /// Version 1.6 voice16_lines: the driver of a player's vehicle that goes down through the level 10 ice says ONE line of the sinking pool
+    /// (sound table event vo_sink_driver, ten lines, never the same line twice in a row), on the robots' alert channel and by its rules
+    /// (robot chatter setting, never over another voice, the channel's radio sound). After one of the two "we are sinking" lines, about one
+    /// time in three, a calm radio operator answers (vo_sink_radio) SinkReplyGap s after the driver's line has ended, only into silence.
+    /// Several vehicles sinking together say one line. View only: the line is chosen by a random generator of its own, never the rules'
+    /// random stream; the simulation is untouched. Switch SinkLines16 (false = no driver line, no reply: exactly as before the kit).
+    /// The death of a vehicle the ice took reaches here from OnDeath (the case that hands its sinking to OzL10IceView).
+    /// </summary>
     public partial class AudioDirector
     {
         /// <summary>THE switch of the sinking lines (read at every sinking).</summary>
         public static bool SinkLines16 = true;
-                                                                                                                                          
-                                                                                                                                                       
+        /// <summary>Chance of the radio reply after a "we are sinking" line; the silence between the driver's line and the reply (s); how
+        /// long the driver's line may wait for the voice floor (s); the moment after the death when the driver speaks (s, the plunge first).</summary>
         public static float SinkReplyChance = 1f / 3f, SinkReplyGap = 0.4f, SinkLineWait = 3f, SinkLineDelay = 0.5f;
         public const string SinkDriverId = "vo_sink_driver", SinkRadioId = "vo_sink_radio";
         /// <summary>Counters (sound log / checks): sinkings heard by the director, driver lines said, replies said, lines given up (no floor).</summary>
@@ -75,8 +75,8 @@ namespace OpenZ
             float waited = 0f; bool said = false;
             float before = lastLine.TryGetValue(SinkDriverId, out var lb) ? lb : -1f;
             while (waited < SinkLineWait)
-            {                                                                                                                                  
-                                                                                                                                
+            {   // into silence only: nobody talks over anybody (the floor rules of SayImpl hold on top; a line the floor holds keeps its place
+                // when asked again and starts when the floor frees, which this loop sees through lastLine before it asks again)
                 if (lastLine.TryGetValue(SinkDriverId, out var la0) && la0 > before) { said = true; break; }
                 if (!SinkHeld16)
                 {
@@ -97,7 +97,7 @@ namespace OpenZ
             sinkLastLine = line; SinkLinesSaid16++;
             OzSoundLog.Add("dir", SinkDriverId, null, "SINK line: " + line);
             while (alanAlert != null && alanAlert.src && alanAlert.src.isPlaying && alanAlert.def == d) yield return null;   // the driver's line to its end
-            bool asksReply = line.IndexOf("sinking", System.StringComparison.OrdinalIgnoreCase) >= 0;                                                                     
+            bool asksReply = line.IndexOf("sinking", System.StringComparison.OrdinalIgnoreCase) >= 0;   // "I repeat: we are sinking!" / "Mayday, mayday! We are sinking!"
             if (asksReply && sinkRng.NextDouble() < SinkReplyChance)
             {
                 yield return SinkWait16(SinkReplyGap);

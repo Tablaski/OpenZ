@@ -14,32 +14,30 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                            
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                     
-                                                                                      
-                                                                                                                                         
-                                                                                                                      
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                       
-                  
+    /// <summary>
+    /// OpenZ/Final Gate/Run capture set (L02 + L17) (Editor/OzFinalGate.cs), which hands the job name over in SessionState:
+    ///  * "L02" / "L17": the level in the FULL look. CPU bots paused (restored before the ending), the Zod briefing skipped, then a fixed
+    ///    list of named RTS-camera shots (forts, factories, bridges and water, the L02 oasis pond, the L17 quay, supply, grenade crates,
+    ///    sandbags, gates), DAY then NIGHT; a staged mid-battle with every unit type of both teams (night + day frames); the pause menu
+    ///    options with the audio sliders; the ending (L02 WIN, L17 LOSS) with its fall, blast and end-screen frames.
+    ///  * "MENU": the main menu, ROADMAP, CREDITS and OPTIONS (audio sliders) panels.
+    /// is written in the shot row). Per shot: average and worst frame time over the settle window before the capture.
+    /// Per job: every console error / warning, the sim events seen on screen vs the OzSoundLog lines next to them (silent-action census),
+    /// the OzSoundLog DROP counts, AudioDirector's coverage table. Output rows go to final_gate/_parts/&lt;job&gt;.*; the editor writes
+    /// REPORT.md after the last job. Robust: every shot has a timeout, a missing object is logged and skipped, an exception in a shot
+    /// fails that shot only; a job watchdog (no progress 120 s) and the heat rule (GpuGuard &gt;= 86 C for 30 s, or 90 C) end the job.
+    /// </summary>
+
+
     [DefaultExecutionOrder(45)]                                  // after AudioDirector (40) has read World.Events, before CombatView (50) clears them
     public class OzFinalGateRunner : MonoBehaviour
     {
         public const string JobKey = "OpenZ.FinalGate.Job";
-                                                                                                                                                    
+        /// <summary></summary>
         public const string ChainKey = "OpenZ.FinalGate.Chain";
         static readonly Dictionary<string, string> ChainScene = new Dictionary<string, string>
         {
-            ["L01"] = "Assets/OpenZ/Scenes/L01_VirginSoldiers.unity", ["L20"] = "Assets/OpenZ/Scenes/L20_Z.unity",
-            ["L03"] = "Assets/OpenZ/Scenes/L03_DeathValley.unity", ["L04"] = "Assets/OpenZ/Scenes/L04_DesertIslands.unity",
-            ["L02"] = "Assets/OpenZ/Scenes/L02_Desert.unity", ["L07"] = "Assets/OpenZ/Scenes/L07_Volcanic.unity", ["L10"] = "Assets/OpenZ/Scenes/L10_TheWall.unity", ["L16"] = "Assets/OpenZ/Scenes/L16_Jungle.unity", ["L17"] = "Assets/OpenZ/Scenes/L17_CarPark.unity", ["L18"] = "Assets/OpenZ/Scenes/L18_BridgeGame.unity", ["MENU"] = "Assets/OpenZ/Scenes/MainMenu.unity"
+            ["L02"] = "Assets/OpenZ/Scenes/L02_Desert.unity", ["L07"] = "Assets/OpenZ/Scenes/L07_Volcanic.unity", ["L16"] = "Assets/OpenZ/Scenes/L16_Jungle.unity", ["L17"] = "Assets/OpenZ/Scenes/L17_CarPark.unity", ["L18"] = "Assets/OpenZ/Scenes/L18_BridgeGame.unity", ["MENU"] = "Assets/OpenZ/Scenes/MainMenu.unity"
         };
         static string pendingJob;
         static void OnChainLoaded(Scene sc, LoadSceneMode mode)
@@ -198,7 +196,7 @@ namespace OpenZ
         {
             lastMark = T;
             Directory.CreateDirectory(OutDir); Directory.CreateDirectory(PartsDir);
-            Application.targetFrameRate = Mathf.Clamp(PlayerPrefs.GetInt(CapPref, 60), 20, 72);                                                                                                                                           
+            Application.targetFrameRate = Mathf.Clamp(PlayerPrefs.GetInt(CapPref, 60), 20, 72);   // the Play cap (60; frame times are measured under it). A run on a hot machine sets oz_gate_cap to 30: its frame times then say nothing
             soundT0 = Time.unscaledTime;
             StartCoroutine(Watch());
             Mark($"final gate job {job}, {DateTime.Now:yyyy-MM-dd HH:mm:ss}, scene {SceneManager.GetActiveScene().name}, screen {Screen.width}x{Screen.height}, " +
@@ -340,7 +338,7 @@ namespace OpenZ
                 l.Add(new Shot("bridge_water_2", "go:WAT_BridgeSpan_2|WAT_BridgeSpan_3;sim:bridge", 45f, 50f));
             }
             l.Add(new Shot("supply", $"goprefix:BP2_{lv}_Supply;goprefix:BP2_;goprefix:Supply", 45f));
-                                                             
+
             if (lv == "L17")
             {   // VX77: both fort guns at 22 m and 55 m, day + night (red A desert shark, blue B claws)
                 l.Add(new Shot("fortgun_red_h22", "fortgun:red", 22f, 55f, "VX77 red fort gun, h 22"));
@@ -349,7 +347,7 @@ namespace OpenZ
                 l.Add(new Shot("fortgun_blue_h55", "fortgun:blue", 55f, 55f, "VX77 blue fort gun, h 55"));
             }
             else if (lv != "L16" && !OzVolcanic.Is(lv))
-            {                                                                                          
+            {   // waterfall v3: the h 70 game camera (as play_h70.png) and the source basin from above
                 l.Add(new Shot("waterfall_h70", "pos3:72.3,-10.8,6", 70f, 55f, "waterfall v3 at the game camera h 70 (vs play_h70.png)"));
                 l.Add(new Shot("waterfall_top", "pos3:72.4,-7.9,17.8", 40f, 62f, "waterfall v3 source basin from above (vs v2_top.png)"));
             }
@@ -714,8 +712,8 @@ namespace OpenZ
             yield return Capture($"{g.level}_ending_{kind}_screen", false, 1.2f, $"end screen shown at +{shownAt:0.0} s; winner {W.Winner}");
         }
 
-                                                                                                            
-                                                                                                                                        
+        /// <summary>UI7 / DC18: the minimap at the U5s_selection_ctrlA.png resolution (1920x1080, L02, camera over our fort).</summary>
+
         IEnumerator MinimapFrame()
         {
             int idx0 = OzFinalGateView.SelectedIndex();
@@ -998,7 +996,7 @@ namespace OpenZ
             catch (Exception e) { Debug.LogError("[FinalGate] finish: " + e); }
             string chain = UnityEditor.SessionState.GetString(ChainKey, "");
             if (!string.IsNullOrEmpty(chain) && (why == null || !why.StartsWith("heat")))
-            {                                                    
+            {
                 var list = chain.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).ToList();
                 string next = list[0]; list.RemoveAt(0);
                 UnityEditor.SessionState.SetString(ChainKey, string.Join("|", list));

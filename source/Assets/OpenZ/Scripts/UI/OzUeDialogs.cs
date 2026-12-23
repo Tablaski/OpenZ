@@ -7,26 +7,26 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                         
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                         
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                           
-                  
+
+
+    /// <summary>
+    /// editor's LOAD and SHARE windows, game-style (UI/OzUeWindow.cs, their plan UI/OzUeWinPlan.cs) over a 72 % #050706 dim. SAVE has no
+    /// window: it saves at once with the toast "SAVED" and the file's name small beside it (SavedToast).
+    ///  LOAD A FILE: the .json files of the folder newest first (rows 34 u, six shown, the wheel scrolls more; the file's name 13 u INK, its
+    ///   day and time 12 u MUTED on the right; a file that is not a stats file says so in ALERT and cannot be loaded), the picked row
+    ///   highlighted (an amber bar and wash; a click picks, a double click loads), the toggle "Also load its units" (off at every open; only
+    ///   for a file that saved a field: the field is cleared and built again with the file's units, flags, obstacles and crates), OPEN
+    ///   FOLDER (put a friend's file in it) | LOAD (the main button, ENTER). The close box, Esc or a click on the dim closes it.
+    ///  SHARE YOUR STATS (SHARE in the top bar saves first): "Your file is ready. Send it to friends yourself; OpenZ sends nothing."
+    ///   DISCORD (the game's Discord link, key "discord" of Resources/OpenZ/Text/openz_links.json, through OzLinks.Open as the main menu's
+    ///   OPENZ DISCORD), COPY FILE PATH (the path as OzUeFiles.Shown writes it: the user's folder as %USERPROFILE%) | OPEN FOLDER (the main
+    ///   button, ENTER). Each keeps the window open; the close box, Esc or a click on the dim closes it.
+    /// Nothing is sent: the only outside calls hand the folder to the system's file browser and the Discord link to the browser. While a
+    /// window is open the HUD is modal (OzUeHooks.SetModal): only its buttons react (Priority 100), the field takes no input, the wheel
+    /// does not zoom, of the keys only Esc (it closes the window first: OzUeKeys.EscDialog) and Enter (the main button) work. Sounds:
+    /// ui_panel_open / ui_panel_close, the HUD's click on every button, row and the toggle (ui_disabled on one that cannot be used),
+    /// ui_confirm when a file is loaded or the path copied, ui_error when that fails, the click for Enter.
+    /// </summary>
     internal sealed class OzUeDialogs
     {
         enum Mode { None, Share, Load }
@@ -45,14 +45,14 @@ namespace OpenZ
         internal const string LoadFolderTip = "OPEN FOLDER|Put a friend's file in this folder to load it|";
         internal const string LoadTip = "LOAD|Your Custom stats become the picked file's|ENTER";
         internal const string UnitsTip = "ALSO LOAD ITS UNITS|Clears the field, then places the units, flags and obstacles saved in the file|";
-        internal const string DiscordFrom = "unit_editor_share";                                                                                                         
+        internal const string DiscordFrom = "unit_editor_share";                                                // OzLinks.Open's "from" (its log line, OzLinks.LastFrom)
 
         readonly object owner = new object();
         Mode mode; int openFrame = -1;
         readonly RectTransform dim;
         readonly OzUeWindow share, load;
         internal readonly HudButton discord, copy, folder, loadBtn, loadFolder;
-                                                                   
+        /// <summary>LOAD's toggle "Also load its units".</summary>
         internal readonly OzUeCheck withUnits;
         readonly CanvasGroup unitsFade;
         readonly Image listWell;
@@ -65,7 +65,7 @@ namespace OpenZ
         OzUeWinPlan.Win loadPlan;
         /// <summary>Checks: windows opened, files loaded from the list, folders opened, paths copied.</summary>
         internal static int ShareOpens, LoadOpens, PickerLoads, FolderOpens, Copies;
-                                                                                                                                        
+        /// <summary>The Play proof and the popup check: OPEN FOLDER is counted and logged but not handed to the file browser.</summary>
         internal static bool ProofNoFolder;
         internal bool Open => mode != Mode.None;
         internal bool ShareOpen => mode == Mode.Share;
@@ -74,7 +74,7 @@ namespace OpenZ
         internal RectTransform LoadRoot => load.Root;
         internal int FileCount => files.Count;
         internal int Selected => sel;
-                                                                                      
+        /// <summary>The picked file saved a field (the toggle can be used).</summary>
         internal bool CanUnits => sel >= 0 && sel < files.Count && files[sel].ok && files[sel].onField > 0;
         /// <summary>LOAD brings the file's units too (the toggle on, for a file that has them).</summary>
         internal bool WithUnits => units && CanUnits;
@@ -123,10 +123,10 @@ namespace OpenZ
             share.Root.gameObject.SetActive(false); load.Root.gameObject.SetActive(false); dim.gameObject.SetActive(false);
         }
 
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                    
+        /// <summary>A path, a file name or a file's own words shown exactly as they are: TextMeshPro reads a backslash followed by n, r,
+        /// t, v, u ... as a control code and a pair of angle brackets as a tag, so a path once showed "...\staging" and then "1_2_..." on
+        /// the next line (its "\v" eaten), and a user folder starting with n or t after a backslash would break the line. Every path and
+        /// file name the Unit editor shows (the LOAD list, the toasts) goes through here.</summary>
         internal static void Literal(OzText t)
         {
             if (t != null && t.graphic is TMPro.TextMeshProUGUI tm) { tm.parseCtrlCharacters = false; tm.richText = false; }
@@ -213,8 +213,8 @@ namespace OpenZ
             load.PlaceOn(canvas);
         }
 
-                                                                                     
-                                                                                                                                    
+        // ------------------------------------------------------------------ actions
+        /// <summary>The toast of every save: "SAVED" and the file's name small beside it (SAVE, SHARE, SAVE &amp; LEAVE).</summary>
         internal static void SavedToast() => OzUeToast.Show(OzUePlan.SavedToast, false, OzUeFiles.FileName);
 
         /// <summary>SAVE in the top bar: no window, the file and the saved Custom profile at once (View/OzUeFiles.cs), the toast and its sound.</summary>
@@ -276,7 +276,7 @@ namespace OpenZ
 
         internal void Select(int fileIndex) { if (fileIndex >= 0 && fileIndex < files.Count) { sel = fileIndex; FillRows(); } }
 
-                                                                                                                                          
+        /// <summary>The visible rows from `first`; follow = scroll so the picked file is visible (not while the wheel scrolls).</summary>
         void FillRows(bool follow = true)
         {
             first = Mathf.Clamp(first, 0, Mathf.Max(0, files.Count - VisibleRows));

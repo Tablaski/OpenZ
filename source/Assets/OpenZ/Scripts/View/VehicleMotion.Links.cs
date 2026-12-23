@@ -3,15 +3,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                          
-                                                                                                   
-                  
+    /// <summary>
+    /// 1.5 (the Mammoth and the Bizon, View/OzTrackLinks.cs): VehicleMotion drives their REAL track links. Called from Step right after its own
+    /// wheel loop (one line there), with the same travel and turn every wheel of the game rolls with: OzTrackLinks moves every link round its
+    /// loop and turns the sprockets, idlers and guide wheels; the road wheels (TankWheel_N, spun by the loop above with the old 1.3 m constant)
+    /// are turned again here with the tank's REAL half gauge, so in a turn on the spot both sides run opposite ways at the speed their links
+    /// run. The side roots (Track_Left / Track_Right) are the running gear the planted gear puts on the ground (<see cref="LinkGearNodes"/>, one
+    /// line in GearNodes; their footprint: UnitView.LinkGear.cs). Tanks without OzTrackLinks: nothing changes. View only.
+    /// Also the drive's speed and acceleration for the Bizon's exhaust (View/OzBigTankExhaust.cs).
+    /// </summary>
     public partial class VehicleMotion
     {
         OzTrackLinks links; bool linksLooked;

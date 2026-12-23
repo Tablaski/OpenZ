@@ -4,14 +4,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                  
-                               
-                  
+    /// <summary>
+    /// Factory reminder (k247), the overlay's part (rules: OzFactoryReminder.cs, look: OzFactoryReminder.View.cs): DrawBadges asks
+    /// FactoryReminder for every producer (it watches captures and says whether the badge carries the mark this frame; a marked
+    /// factory keeps its badge even with idle badges off), every drawn badge gets Reminder(...) after Apply, and Hide() draws the one
+    /// mouseover tip: with the pointer on a marked factory or on its badge (not over the HUD, not while its build menu is open),
+    /// after the HUD tooltip's 0.35 s, the game's tooltip panel says "CLICK TO SET PRODUCTION & RALLY POINT" (or the one still to
+    /// do). Silent, view only.
+    /// </summary>
     public partial class OpenZUnitOverlay
     {
         readonly HashSet<int> remindNow = new HashSet<int>(); int remindFrame = -1;
@@ -19,7 +19,7 @@ namespace OpenZ
         /// <summary>Play check: frames the reminder tip was on screen, the text it showed last, frames a badge carried the mark.</summary>
         public static int ReminderTipFrames, ReminderBadgeFrames; public static string ReminderTipLast = "";
 
-                                                                                                                                  
+        /// <summary>DrawBadges, for every producer: watch it and say whether its badge carries the reminder this frame.</summary>
         bool FactoryReminder(ZObject b, bool own)
         {
             if (remindFrame != Time.frameCount) { remindFrame = Time.frameCount; remindNow.Clear(); }
@@ -28,7 +28,7 @@ namespace OpenZ
             return on;
         }
 
-                                                                                                                       
+        /// <summary>This frame's mark of the building with this id (after DrawBadges asked FactoryReminder).</summary>
         bool Reminding(int id)
         {
             bool on = remindFrame == Time.frameCount && remindNow.Contains(id);
@@ -72,7 +72,7 @@ namespace OpenZ
             }
             float sf = canvas.scaleFactor > 0 ? canvas.scaleFactor : 1f;
             var size = remTip.sizeDelta; var cs = root.rect.size; var pu = hud.Pointer / sf;               // the root's origin is bottom-left, the panel's pivot top-left
-            if (!ReminderTipUnderBadge(id, size, cs, sf, out var p))                                                                                                                                            
+            if (!ReminderTipUnderBadge(id, size, cs, sf, out var p))   // k247b (UI/OpenZUnitOverlay.ReminderTip.cs): under the badge's "!", aligned to it; beside the pointer only while its badge is not drawn
             {
                 p = pu + new Vector2(OzLayout.TipDX, -OzLayout.TipDY);
                 if (p.x + size.x > cs.x - OzLayout.M) p.x = pu.x - OzLayout.TipDX - size.x;
@@ -85,7 +85,7 @@ namespace OpenZ
 
         static bool Mouse0() { var m = UnityEngine.InputSystem.Mouse.current; return m != null && m.leftButton.isPressed; }
 
-                                                                                                                                                
+        /// <summary>The game's tooltip panel (OpenZHud.BuildTooltip: Panels/tooltip, the title line), on the overlay over the badges.</summary>
         void BuildReminderTip()
         {
             remTip = Hud.Node("ReminderTip", root); remTip.anchorMin = remTip.anchorMax = Vector2.zero; remTip.pivot = new Vector2(0, 1);

@@ -11,9 +11,9 @@ namespace OpenZ
     {
         public static bool LosHides(ZObject o) => hidingNow && o != null && o.Owner != playerNow && LosCovers(o);
 
-                                                                                                                                                         
-                                                                                                                                                   
-                                                                                                                                               
+        /// <summary>
+        /// fog only (never on ground seen now, scaled by its eased value; the cloud of unexplored ground hides them), so it reads as an artificial
+        /// hiding, not a cloud shadow. Depth = how much darker a line's middle is (0.09 = 9 %). Off = exactly the look without them.</summary>
         public static bool LosScanLines = true;
         public static float LosScanDepth = 0.09f;
     }

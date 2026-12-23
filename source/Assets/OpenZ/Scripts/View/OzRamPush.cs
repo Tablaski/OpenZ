@@ -4,23 +4,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                             
-                                                         
-                            
-                                                                                                                                           
-                                                                                                                                              
-                             
-                                                                                                                                                
-                                                                                                                      
-                                                                                              
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                          
-                       
-               
-                  
+
+
+    /// <summary>
+    /// 1.5 kit ram_polish (DV188, the rule: Sim/ZObject.RamPolish.cs): the Mammoth ram's CONTACT and PUSH before the flip (view only).
+    /// <list type="bullet">
+    /// <item>HOLD: from the impact event the rammed hull stays where it stands (UnitView does not place it: <see cref="Holds"/>) until the
+    /// Mammoth's DRAWN front (its hull and spikes, the turret and barrels left out: their local renderer boxes) meets the target's drawn hull
+    /// along the ram.</item>
+    /// <item>PUSH: from then on the target's hull is moved along the ram so it stays against the spikes while the Mammoth drives on (the rules'
+    /// push, ZObject.RamPushPx), its tracks scraping: a shower of bright metal sparks at the contact and bursts every
+    /// <see cref="SparkEvery"/> s while it moves. No explosion, no fire, no big smoke.</item>
+    /// <item>HEAVE: at the rules' heave tick (and after the barrels' clear, OzRamBarrels.FlipWait) the flip (OzRamFlip) starts from the pushed
+    /// pose, its travel the rules' roll (ZObject.RamRollPx, so the hull lands where the rules' sweep squashes the robots behind it), timed to
+    /// end at the rules' kill: scrape sparks where it grinds until it lands. The death explosion is the normal one at the kill, after the
+    /// landing.</item>
+    /// </list>
+    /// </summary>
     [DefaultExecutionOrder(999)]
     public class OzRamPush : MonoBehaviour
     {
@@ -31,13 +31,13 @@ namespace OpenZ
         public const float MaxPush = 1.3f;
         // statistics (the Play check): pushes, sparks bursts, heaves, the drawn gap at the heave by target type (m, worst), the push drawn
         public static int Pushes, Bursts, Heaves, ForcedHeaves;
-                                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                   
-                                                                               
+        /// <summary>1.5 pass 5 (pass 4 Play stats: push drawn 0.00 m, gap at the heave 0.16 m; UE 10 Nov frame log: drawn gap 0.80 m at the
+        /// rules' impact, 0.26 m when the 5 px push drive ended, push drawn 0): the rules' contact (vehicle_lights boxes) fires before the drawn
+        /// hulls touch and the push drive (0.63 m) never closed it, so the spikes never met the hull. LUNGE: from the impact the Mammoth's
+        /// DRAWN hull surges ahead of its rules' place along the ram (at most <see cref="LungeMax"/> m at <see cref="LungeRate"/> m/s) until
+        /// its spikes touch the target; the rules' push drive then shoves the drawn target along (the push). After the heave the lead is never
+        /// drawn backwards: the Mammoth's own driving on eats it, or it eases off at <see cref="LungeEase"/> m/s once it has stood
+        /// <see cref="LungeHold"/> s (View/OzRamPush.cs OzRamLunge).</summary>
         public static float LungeMax = 1.2f, LungeRate = 6f, LungeHold = 2.5f, LungeEase = 0.3f;
         public static int Lunges; public static float LungeMaxSeen;
         public static readonly Dictionary<string, float> GapAtHeave = new Dictionary<string, float>(), PushDrawn = new Dictionary<string, float>();
@@ -169,13 +169,13 @@ namespace OpenZ
         void OnDestroy() { if (obj != null && live.TryGetValue(obj, out var p) && p == this) live.Remove(obj); if (lunge) lunge.Release(); }
     }
 
-                 
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                                               
-                  
+    /// <summary>
+    /// 1.5 pass 5: the Mammoth's DRAWN lead along the ram (view only, on the Mammoth's view; added by OzRamPush.Begin). UnitView places the
+    /// hull from the rules in Update; this moves it on by <see cref="Lead"/> m along the ram every LateUpdate (order 998: before OzRamPush
+    /// measures the gap, before the big-tank lamps / neon follow the hull). Armed: the lead only grows (OzRamPush.Grow, until the spikes
+    /// touch). Released (the heave or the ram's end): never drawn backwards: whatever the rules' Mammoth drives on along the ram eats the lead
+    /// (any other move eats it too, hidden in the motion); standing still it eases off at OzRamPush.LungeEase m/s after OzRamPush.LungeHold s.
+    /// </summary>
     [DefaultExecutionOrder(998)]
     public class OzRamLunge : MonoBehaviour
     {
@@ -187,7 +187,7 @@ namespace OpenZ
         public void Arm(Vector3 d) { dir = new Vector3(d.x, 0f, d.z).normalized; releasedAt = -1f; enabled = true; }
         public void Release() { if (releasedAt < 0f) releasedAt = Time.time; }
 
-                                                                                                                                              
+        /// <summary>Adds up to `want` m of lead now (capped by OzRamPush.LungeMax); moves the hull at once; returns what was added.</summary>
         public float Grow(float want)
         {
             if (releasedAt >= 0f || want <= 0f) return 0f;

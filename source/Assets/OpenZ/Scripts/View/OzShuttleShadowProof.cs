@@ -7,25 +7,25 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                            
-                                                                                                                                       
-                                                                                                                                       
-                                                                                             
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                     
-                  
+    /// <summary>
+    /// The K256e Play proof of the shuttle's ground marks (rule DV118, the third round: the landed selection ring, the soft dark shadow
+    /// in the air, the red "cannot land" mark), on level 16 in Play (menu OpenZ/V1.1/Shuttle: K256e Shadow + Ring Proof, or
+    /// OzShuttleShadowProof.Run()). Counted PASS / FAIL lines and full-screen pictures from the normal RTS camera at the standard 70 m
+    /// (a FIXED camera for every strip; *_extra_close pictures are never the proof); the marks are measured in the pictures themselves
+    /// (each picture taken again with the mark hidden: the pixels that change are the mark).
+    /// E1 the landed ring beside a light tank: ring / frame width in px for both (at most 0.95), the ring centred and the same on both
+    /// sides. E2 the take-off: selected with its frame on every frame, a ground mark on every frame (the ring fades out as the pads rise,
+    /// the shadow fades in), a 16-frame strip. E3 cruise (8 m or more) by day: the soft shadow reads (its core 20 % darker than the same
+    /// ground or more). E4 / E5 by day over the river and over flat grass blocked by a squad, E7 the same at night: red in 8 of the 12
+    /// frames of a 2 s strip from the refusal, the bounce, never on a wall (the grid's own count), no glow (the mark's pixels never
+    /// lighter than the ground without it), red (r - g up), the error blip and "Can't land here!"; E6 a long hover: dark again after its
+    /// 2 s. E8 a crash landing: no ring while it is drawn, the ring back in 0.3 s once level. E9 on the repair station's deck: no ring.
+    /// Output: <see cref="Folder"/> (proof_log_k256e_shadow_ring.txt, the pictures, the strips' folders). Test only.
+    /// </summary>
     public sealed class OzShuttleShadowProof : MonoBehaviour
     {
         public static string Report = "idle";
-                                                                                                                          
+        /// <summary>The polish proofs' folder (built at run time from the project's place) + k256e_shadow_ring.</summary>
         public static string Folder() => System.IO.Path.Combine(OzShuttlePolishProof.Folder(), "k256e_shadow_ring");
         public static void Run()
         {
@@ -63,7 +63,7 @@ namespace OpenZ
             else if (!follow) rts.focus = fixAt;
         }
 
-                                                                                                             
+        // ------------------------------------------------------------------ helpers (as the polish proof's)
         void Log(string t) { sb.AppendLine(t); Debug.Log("[OzShuttleShadowProof] " + t); }
         void Check(string what, bool ok) { if (ok) passes++; else fails++; Log((ok ? "PASS " : "FAIL ") + what); }
         void Shot(string name)
@@ -358,7 +358,7 @@ namespace OpenZ
             yield return Wait(1.0f);
             var water = Spot((x, y, why) => why == "water", 100, 1400);
             yield return RedStage($"{tag}_red_river_{when}", water, "water", night);
-                                                                                                   
+            // flat grass, blocked by a squad of the player's own (a place it cannot land: "units")
             var grass = Spot((x, y, why) => why == "" && Flat(x, y), 300, 1200);
             if (grass != null && !night) { var sq = Squad("grunt", grass[0] >> 4, grass[1] >> 4, me); Log($"a grunt squad placed on flat grass at tile {grass[0] >> 4},{grass[1] >> 4}: {(sq != null ? "#" + sq.Id : "none")}"); yield return Wait(1.0f); }
             if (night) grass = blockedGrass;

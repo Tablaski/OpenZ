@@ -1,25 +1,25 @@
 #if UNITY_EDITOR
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                                           
-                                           
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                            
-                                                                                                                                    
-                                                                                                                                         
-                                                                                               
-                                                                                                  
+// OpenZ (GPL-3.0)
+// The second pass: the measures that disagreed with the drive's own counters now say WHEN and WHY). Hooked into
+// OzBlueFlyoverProof: Begin3 when the level has loaded, Watch3 every frame of the flight, HandedBack3 at the hand-back, Checks3 before the
+// report, TraceLines3 in the frame traces.
+//  WINDOW       the watch counts from the first frame the drive owns the hold (the frames of the flight before it are counted apart: 0 in the
+//               game, where the briefing and the drive begin on the level's first frame; a frame or two here, where the proof's own flight
+//               begins in a coroutine) to the drive's ending (FlyoverEndLead s before the hand-back, when every antic ends by design).
+//  POSE         every frame, every robot inside the visible picture: a signature of its pose (the local rotations of the head, the hands, the
+//               spine and the forearms; a Generic rig's clip time) and the longest span it did not change while it stayed in the picture: NO
+//               robot still for StillWindow s or more; the worst ones are named with WHEN (s after the hold), in which clip step, in an antic
+//               or not, the skin drawn or not, in which shot. The pose is read at the END of the frame (PoseTap3), as it is drawn: the proof's
+//               LateUpdate runs at execution order 0, after the Animator wrote the clip's pose but BEFORE the layers that pose the bones on top
+//               of it (RobotLegIK 70, WeaponHold 80, the gestures 95, the flyover's alive layer 96), so a read there sees the bare clip.
+//  ANTICS       every antic-capable robot the camera showed was in an antic for AnticShare of its frames in the window (the short ones named
+//               with their first antic's time and the drive's own record: the first start, the refusals and the last reason); every first
+//               start within FlyoverFirstWindow of the hold, the refusals by reason; the drive covered every standing robot of both teams;
+//               only the phone and the drink, mixed (each at least a quarter of the starts, no other kind).
+//  HAND-BACK    HandBackGrace s after the hand-back: no robot in a flyover antic, no phone or can in a hand, no weapon left hidden.
+//  COST         the drive's time a frame (mean and max) and the runs' late step (max); the prop pool's counts; the alive layer's counts.
+//  SOUNDS       the antics' own sounds under the hold, played (on screen) and dropped, by key.
+// Test only (editor). The checks join the proof's PASS / FAIL list; the numbers go to the report.
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
@@ -59,14 +59,14 @@ namespace OpenZ
             Log(Part3 + ": " + AnticDirector.FlyoverStatus2());
         }
 
-                                                                                                                                                                 
+        /// <summary>Every frame of the flight (the proof's LateUpdate): the frame and its shot are noted; PoseTap3 reads the poses at the frame's end.</summary>
         void Watch3(int shot)
         {
             watchFrame3 = Time.frameCount; watchShot3 = shot;
             if (!tap3On) { tap3On = true; StartCoroutine(PoseTap3()); }
         }
 
-                                                                                                                                                
+        /// <summary>At the end of every frame the proof watched (after every LateUpdate and the frame's drawing): the poses as drawn.</summary>
         IEnumerator PoseTap3()
         {
             var end = new WaitForEndOfFrame();
@@ -232,7 +232,7 @@ namespace OpenZ
         {
             int robots = AnticDirector.FlyoverRobots - robots0, red = AnticDirector.FlyoverRedRobots - red0, blue = AnticDirector.FlyoverBlueRobots - blue0;
             if (job == Job.TraceRed && AnticDirector.FlyoverDriving)
-            {                                                                                                                                    
+            {   // the briefing's hold may have begun before the proof saw the level: its own counts (this level's hold, still running) count too
                 robots = Mathf.Max(robots, AnticDirector.FlyoverHoldRobots); red = Mathf.Max(red, AnticDirector.FlyoverHoldRed); blue = Mathf.Max(blue, AnticDirector.FlyoverHoldBlue);
             }
             if (job == Job.TraceRed)

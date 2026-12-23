@@ -3,32 +3,32 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                                      
-                                                                                   
-                                                                                                                                     
-                                                                    
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                   
-                                                                                     
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                     
-                                               
-                  
+
+    /// <summary>
+    /// Pathing v3 fixes (smoother pathing on by default; the old planner stays on bridges and bottlenecks), found by the headless
+    /// OFF / ON A/B:
+    ///  1 DV44 group spots by WALKING distance: a spot the group cannot reach within GroupWalkSlack of its straight distance from
+    ///    the clicked point (the far side of a wall, a gap or a river) is used only when no other spot is free (the L02 30-unit order
+    ///    sent a missile launcher to a spot round a 2-tile gap: it never arrived).
+    ///  2 DV44 group spots off the lanes: a spot whose unit box touches a lane's zone (Candidates checks only the centre against the
+    ///    keep-clear area) is used only when no other spot is free.
+    ///  3 (ZPathV3.cs TestR3: bit 2048 cleared) the hand-back rules - the strict file order of two standing mates and a stalled
+    ///    follower's own path after 1 s - hold for EVERY following squad, not only one just out of a zone (two mates level at the
+    ///    L17 building corner held each other for 3.5 s while their leader walked on; the L17 30-unit order: 34 give-ups -> 9).
+    ///  4 a following minion whose step a wall corner blocks slides along the free axis first (x or y alone, the bigger one first)
+    ///    and stays in the follow; only when both axes are blocked does it leave for its own path (L02: the back-and-forth squad's
+    ///    stuck step-aside and give-up are gone, 0 reversals on the building route).
+    ///  8 the gate lets a following minion step past a mate that stands in the follow WAITING FOR IT (the mate's file predecessor is
+    ///    this minion) unless the step comes closer than MateWaitClose x the spacing: at the L17 building corner the wall on one side
+    ///    and that mate on the other (MateStepOk's 13 px floor) pinned the minion, the mate waited for it, the file behind both stood 6 s.
+    /// Every rule here runs only with ZWorld.PathV3Deviation on (CommitOn): off = the live pathing bit for bit. Integer tiles, fixed
+    /// order, no RNG, no clock: deterministic.
+    /// </summary>
     public sealed partial class ZPathing
     {
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                    
+        /// <summary>A/B fixes, one bit each (headless A/B only; the game runs the default): 1 DV44 group spots by walking distance,
+        /// 2 DV44 group spots off the lanes, 4 the follow's wall slide, 8 the gate past a mate that waits for it; round 2: 16 the follow's
+        /// mutual wait is a waiting loop, 32 a stuck helper move is re-planned once before it is dropped.</summary>
         internal static int TestOwner = 0x3F;
         internal static bool OwnerFix(int bit) => (TestOwner & bit) != 0;
         /// <summary>A group spot whose walk from the clicked point (8-way tile steps, no corner cutting) is longer than its straight
@@ -38,7 +38,7 @@ namespace OpenZ.Sim
 
         int[] walkDist, walkQueue;
 
-                                                                                                                                                     
+        /// <summary></summary>
         internal void GroupWalkPenalty(List<(int x, int y, long d)> list, int px, int py, bool robot, bool nr, int comp)
         {
             if (!OwnerFix(1 | 2) || list.Count == 0) return;
@@ -91,9 +91,9 @@ namespace OpenZ.Sim
             if (changed) list.Sort((a, b) => a.d != b.d ? a.d.CompareTo(b.d) : a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));
         }
 
-                                                                                                                                                  
-                                                                                                                                           
-                                                                                 
+        /// <summary>
+        /// a's step unless the step brings the two closer than MateWaitClose x the spacing (a wall corner on one side and that mate on the
+        /// other pinned a minion for 4-5 s: neither could move first).</summary>
         internal bool MateWaitsFor(ZObject a, ZObject b, double ncx, double ncy)
         {
             if (!OwnerFix(8) || !b.IsMinion || !b.PC.standing || b.PC.predId != a.Id) return false;
@@ -102,7 +102,7 @@ namespace OpenZ.Sim
         }
         public const double MateWaitClose = 0.66;
 
-                                                                                                             
+        /// <summary></summary>
         bool SpotOnLane(int x, int y, bool robot)
         {
             int h = robot ? 8 : 16;
@@ -110,19 +110,19 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                                         
-                                                                                                                                 
+        /// <summary>
+        /// </summary>
         public int GroupWalkFar, GroupLaneSpots, FollowSlides, FollowLoops, HelperReplans;
 
         /// <summary>Round 2 fix 16: a gate hold this long (DeadlockDelay) on a following minion by the mate that waits for it is a waiting loop.</summary>
         public const int FollowLoopTicks = 60;
 
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                        
-                                                                                                                                                    
+        /// <summary>Round 2 fix 16 (v3 follow only; EndTick, right after ResolveDeadlocks): the follow's mutual wait. Minion b is held by the
+        /// gate because of mate m (b.PS.heldBy == m), while m's own follow holds m at 0 (MateCap) because b is ahead of it in the squad's
+        /// order: m waits for b, b waits for m, and neither is in ResolveDeadlocks' chain (a following minion never counts as stuck, and
+        /// a capped follower has no "held by" link). This is that link: the two are a waiting loop, broken like ResolveDeadlocks breaks one -
+        /// m, the one standing in b's way, backs up straight away from b (else steps off b's line), with the same 2 s yield; its follow
+        /// resumes after the helper move (L17 back-and-forth: #445 capped by #443, #443 gate-held by #445 at the building corner, 6.2 s).</summary>
         void ResolveFollowLoops()
         {
             if (!CommitOn || !OwnerFix(16)) return;
@@ -143,13 +143,13 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                             
-                                                                                                                                     
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                     
-                                                                                                                                           
-                                                                       
+        /// <summary>Round 2 fix 32 (v3 only; the stuck guard's Escalate): a helper move (step aside, back off) whose stuck window ran out is
+        /// re-planned instead of dropped. 1st time: a fresh path from where the unit stands to the same helper point (like a new Zod
+        /// waypoint). 2nd time, for a unit that only walks this helper (no order of its own under it) and was sent out of a lane: out of the
+        /// lane's zone already - the helper has done its job and ends there (an arrival, not a give-up); still in it - a new "leave the lane"
+        /// spot, the other end first. Anything else is dropped as before. One round per unit per HelperReplanWindow s (never loops).
+        /// L17 3-vehicle building route: a lane zone appeared on the medium tank's spot after the order, its "leave the lane" move clipped
+        /// the gap's wall corner and was dropped (1 GiveUp).</summary>
         readonly Dictionary<int, (int n, double since)> helperReplans = new Dictionary<int, (int, double)>();
         public const double HelperReplanWindow = 10;
         internal bool ReplanHelper(ZObject o, ZWaypoint wp)
@@ -180,9 +180,9 @@ namespace OpenZ.Sim
 
     public partial class ZObject
     {
-                                                                                                                                         
-                                                                                                                                          
-                                       
+        /// <summary>
+        /// first). True = it moved (or the gate held it) on that axis and stays in the follow. Dx / Dy are restored (the follow sets them
+        /// anew every tick).</summary>
         bool FollowSlide(double dt)
         {
             var P = World.Pathing;

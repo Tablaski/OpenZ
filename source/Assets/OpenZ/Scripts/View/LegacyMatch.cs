@@ -3,15 +3,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                              
-                                                                                                                        
-                                                                                                                       
-                                                                            
-                  
+    /// <summary>
+    /// The view-side match table: how big every explosion is (per source, not per splash radius), which weapon look a shot or
+    /// projectile uses and which sound bank plays at which gain, with the values of our earlier projects (explosion radii,
+    /// s = radius / 4, local rocket 1.2 / shell .85 / heavy shell 1.65, vehicle 1.7, the destruction banks). Zod gameplay is
+    /// untouched: only the view reads this.
+    /// </summary>
+
+
+
     public static class LegacyMatch
     {
         // ------------------------------------------------------------------------------------------ the shooter project's sound banks
@@ -37,7 +37,7 @@ namespace OpenZ
 
         // The shooter project's per-bank gains (combat-audio.ts:759; banks not listed there play at .55)
         public const float GainExplosion = 0.86f, GainHeavy = 0.95f, GainTankImpact = 0.86f, GainTankShot = 0.98f, GainHeavyTankShot = 1.0f                                                                             ,
-            GainBolt = 0.60f,                                                                                  
+            GainBolt = 0.60f,
             GainSniper = 0.72f, GainRocketArmor = 0.76f, GainMechStep = 0.48f, GainDefault = 0.55f, GainCollapse = 0.95f;
 
         // ------------------------------------------------------------------------------------------ explosion size table
@@ -57,17 +57,18 @@ namespace OpenZ
         public static readonly BlastSpec Bazooka = B("bazooka rocket", FxBlastKind.Rocket, 1.0f, 4.0f, "explosion", BankExplosion, GainExplosion);
         public static readonly BlastSpec LightShell = B("light tank shell", FxBlastKind.Shell, 0.95f, 3.8f, "tank_impact", BankTankImpact, GainTankImpact);
         public static readonly BlastSpec MediumShell = B("medium (mech) shell", FxBlastKind.Shell, 1.2f, 4.25f, "tank_impact", BankTankImpact, GainTankImpact, 0.97f);
-                                                                                                                            
+
         public static readonly BlastSpec MechRocket = B("mech rocket (1 of 2)", FxBlastKind.Rocket, 0.95f, 3.4f, "explosion", BankExplosion, GainExplosion * 0.8f);
         public static readonly BlastSpec HeavyShell = B("heavy tank shell", FxBlastKind.HeavyShell, 1.65f, 4.5f, "tank_impact", BankTankImpact, GainTankImpact, 0.92f);
+        static readonly BlastSpec Heavy1996Shell = B("Heavy 1996 shell", FxBlastKind.HeavyShell, 2.85f, 7.1f, "heavy", BankHeavy, GainHeavy, 0.86f);
         public static readonly BlastSpec GunShell = B("gun (cannon) shell", FxBlastKind.Shell, 1.05f, 4.25f, "explosion", BankExplosion, GainExplosion);
         public static readonly BlastSpec HowitzerShell = B("howitzer shell", FxBlastKind.Shell, 1.4f, 5.0f, "explosion", BankExplosion, GainExplosion, 0.95f);
-                                                                                                                                               
-                                                                                                                            
+        /// <summary>
+        /// blast (sim splash 52 px = 6.5 m, ZObject.FortGunSplashBonusPx), deeper and louder than the howitzer's.</summary>
         public static readonly BlastSpec FortShell = B("fort gun shell", FxBlastKind.Shell, 1.75f, 6.4f, "explosion", BankExplosion, GainExplosion * 1.15f, 0.86f);
         public static readonly BlastSpec MlrsRocket = B("MLRS rocket", FxBlastKind.Rocket, 1.4f, 5.6f, "heavy", BankMlrsExplosion, GainHeavy, 0f);   // mlrsExplosion keeps its authored rate (combat-audio.ts:1487)
         public static readonly BlastSpec MissileCannonRocket = B("missile cannon rocket", FxBlastKind.Rocket, 1.25f, 5.0f, "explosion", BankExplosion, GainExplosion);
-                                                                                                                                                                  
+        /// <summary></summary>
         public static readonly BlastSpec MissileCannonSmall = B("missile cannon rocket (1 of 3 blasts)", FxBlastKind.Rocket, 0.8f, 3.2f, "explosion", BankExplosion, GainExplosion * 0.75f);
 
         // deaths (destruction.js:170 vehicle 1.7 scaled by the shooter project's wreck scale per chassis; LEG radius grows with the chassis so the
@@ -87,11 +88,11 @@ namespace OpenZ
         public static readonly BlastSpec DeathRadar = B("radar", FxBlastKind.Building, 1.7f, 5.0f, null, null, 0f);
         public static readonly BlastSpec DeathRock = B("rock (non-pillar)", FxBlastKind.Rock, 1.3f, 4.5f, null, null, 0f);
         public static readonly BlastSpec DeathHut = B("hut / prop", FxBlastKind.Rock, 1.0f, 3.5f, null, null, 0f);
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                         
-                                                                                 
+        /// <summary>
+        /// cannon turret explodes where it lands: the sim's debris missile (40 HP, r 40 px) draws a small fireball (Exp2 Small, about
+        /// the 0.7 table blast), a 1.6 m scorch and dust on its explode frame = the landing frame (TossLanded keeps the metal clang and
+        /// the tank impact on top); an explosion take at pitch 1.1, gain under every vehicle death (0.52 vs 0.81-0.95); no camera shake.
+        /// In water: a splash and droplets, no fireball and no scorch.</summary>
         public static readonly string[] BankTurretLand = { "explosion-v1-20260909", "explosion-v2-20260909", "explosion-v3-20260909" };
         public static readonly BlastSpec TurretLand = B("tossed turret landing", FxBlastKind.Shell, 0.7f, 2.8f, "turret_land", BankTurretLand, 0.52f, 1.1f);
         public static int TurretLandBlasts, TurretLandSplashes;
@@ -113,8 +114,8 @@ namespace OpenZ
             {
                 case "tough": return Bazooka;
                 case "light": return LightShell;
-                case "medium": return MechRocket;                                                                                               
-                case "heavy": return HeavyShell;
+                case "medium": return MechRocket;
+                case "heavy": return attacker.UsesHeavy1996 ? Heavy1996Shell : HeavyShell;
                 case "missile_launcher": return MlrsRocket;
                 case "missile_cannon": return MissileCannonSmall;                                     // MC1: 1 of 3 small blasts
                 case "gun": return GunShell;
@@ -173,9 +174,9 @@ namespace OpenZ
             var d = e.driver ? Bazooka : ForMissile(attacker, e.flag, e.flag2, e.radius);         // DV87: a Tough hatch driver's rocket bursts as a bazooka rocket, not as the tank's shell
             if (OzAirShots.AirBlast(e, attacker, target, at, d)) return;                               // K337: a miss at the flying shuttle: its small air burst up there, nothing on the ground
             int bid = e.objId * 7919 + e.x * 31 + e.y;
-            if (d.label == TurretLand.label && OzExpInGame.HeadLanding(e.objId, at)) return;                                                                                                                         
+            if (d.label == TurretLand.label && OzExpInGame.HeadLanding(e.objId, at)) return;
             if (d.label == TurretLand.label) { TurretLanding(OzRockSolid.TurretBlastAt(e.objId, at), d, bid, fx, au); return; }   // items 331 + 332: on the moved turret
-            var xk = Exp2ForMissile(e, attacker, target, d, at, bid, out float xU);                                                  
+            var xk = Exp2ForMissile(e, attacker, target, d, at, bid, out float xU);
             if (xk != Exp2Kind.None && !OzShuttleAim.AirBurst(target) && Live(out var xz) && !xz.WetAt(at)) { FxManager.RaiseExploded(at, d.s / OpenZFxCatalog.LegacyToM12); xz.Exp2(at + Vector3.up * 0.2f, xU, xk, bid, d.s, d.kind, false, xk == Exp2Kind.Medium); }   // K256e: at the flying shuttle the gated blast below (no exp2 ground light or rings)   // 1.5 kit water_blast_r6 (A16): a rocket of a volley decided exp2 on land (a Tough, the MLRS's own rocket: VolleyExp2 keeps the choice 3.5 s) that lands in WATER is never exp2 (its flat ring, dust and burn mark lay on the bed under the water, no splash): it falls to the table blast = the water blast
             else DoBlast(at + Vector3.up * 0.2f, d, bid, fx);
             if (d.label == MlrsRocket.label && Random.value < OpenZFxCatalog.ShakeMlrsChance) OpenZFxShake.I?.Kick(at, OpenZFxCatalog.ShakeMlrsPx, "mlrs");   // an MLRS salvo landing in view kicks the camera now and then
@@ -206,8 +207,8 @@ namespace OpenZ
         public static void UnitDeath(ZObject o, Vector3 p, FxManager fx, CombatAudio au)
         {
             var d = ForDeath(o);
-            var xk = Exp2ForDeath(o, d, p, out float xU);                                                                                         
-            bool swap = OzExpInGame.SwapDeath(o, p);                                                                                                                                     
+            var xk = Exp2ForDeath(o, d, p, out float xU);
+            bool swap = OzExpInGame.SwapDeath(o, p);
             if (swap) FxManager.RaiseExploded(p, d.s / OpenZFxCatalog.LegacyToM12);
             else if (xk != Exp2Kind.None && Live(out var xz)) { FxManager.RaiseExploded(p, d.s / OpenZFxCatalog.LegacyToM12); xz.Exp2(p + Vector3.up * 0.6f, xU, xk, o.Id, d.s, d.kind, false, true); }
             else DoBlast(p + Vector3.up * 0.6f, d, o.Id, fx);
@@ -220,22 +221,27 @@ namespace OpenZ
         {
             var d = ForDeath(o);
             DoBlast(p + Vector3.up * 2f, d, o.Id, fx);
-            if (!OzCaptureNoShock.Skips(o)) OzExpInGame.BuildingDied(o, p);                                                                                                                                                                                                                                                                         
-                                                                                                                                      
-                                                                                        
+            if (!OzCaptureNoShock.Skips(o)) OzExpInGame.BuildingDied(o, p);
+            // dust and camera (the collapse logic stays); bridges keep the current look
+
             if (o != null && !o.IsBridge && OpenZFxPlayer.Pick(Exp2Kind.Big, 0.4f, p, o.Id * 613 + 17) != Exp2Kind.None && Live(out var z))
                 z.Exp2(p + Vector3.up * 2f, Mathf.Clamp(2.3f * d.s, 4f, 8f), Exp2Kind.Big, o.Id * 613 + 17, d.s, d.kind, true, false);
         }
 
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                       
-                                                                                                                                      
+
+        /// <summary>Spec section 9 for a sim missile: fort cannon shell -> Big 50 %; MLRS / Tough rockets -> Salvo once per volley
+        /// (50 %); a shell on a building -> BuildingHit 40 %, on a vehicle / cannon -> Medium 30 %, on a robot -> Small 30 %; grenades,
+        /// turret debris, mech rockets and missile cannon triples (their cosmetic twins stay current) -> current only.
+        /// U (spec size unit) comes from the event's M12 strength so exp2 matches the current blast's on-screen size class.</summary>
         static Exp2Kind Exp2ForMissile(ZEvent e, ZObject attacker, ZObject target, BlastSpec d, Vector3 at, int id, out float U)
         {
             U = 0f;
             if (e.flag || e.flag2 || attacker == null) return Exp2Kind.None;
+            if (!e.driver && attacker.UsesHeavy1996)
+            {
+                U = 2.6f * d.s;
+                return OpenZFxPlayer.Pick(Exp2Kind.Big, 1f, at, id);
+            }
             string t = e.driver ? "tough" : TypeOf(attacker);                                      // DV87: a hatch driver's rocket
             if (t == "missile_launcher" || t == "tough")
             {
@@ -251,8 +257,8 @@ namespace OpenZ
             return Exp2Kind.None;
         }
 
-                                                                                                                                      
-                                        
+        /// <summary>Spec section 9 vehicle deaths (45 %): heavy tank / APC / MLRS / medium (mech) -> Big, jeep / light tank / crane /
+        /// cannons -> Medium.</summary>
         static Exp2Kind Exp2ForDeath(ZObject o, BlastSpec d, Vector3 p, out float U)
         {
             U = 0f;
@@ -282,9 +288,9 @@ namespace OpenZ
         public static FxSurface SurfaceOf(ZObject t, bool hit) =>
             !hit || t == null ? FxSurface.Auto : t.Kind == ZKind.Robot ? FxSurface.Unit : t.Kind == ZKind.MapItem ? FxSurface.Rock : FxSurface.Metal;
 
-                                                                                                                                                                
-                                                                                                                                           
-                                                                  
+        /// <summary>
+        /// bolt1-4.mp3; snipers keep the LEG tracer + legacy-sniper;
+        /// the gatling keeps MG tracers + rifle bursts.</summary>
         public static FxWeapon ShotWeapon(string type)
         {
             switch (type)
@@ -296,8 +302,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                 
-                                                                                                                                               
+        /// <summary>parity P5: Zod's client bullet / flame / laser effects move 300 px/s = 37.5 m/s of game time (ebullet.cpp:7,
+        /// </summary>
         public static float ShotSpeed(float gameSpeed) => CombatView.ZodBulletMps * Mathf.Max(0.25f, gameSpeed);
 
         public static void Shot(ZEvent e, ZObject target, string type, Vector3 from, Vector3 to, FxManager fx, CombatAudio au)
@@ -309,7 +315,7 @@ namespace OpenZ
                 bool sky=target==null && e.freeAimSky;
                 float mps = ShotSpeed(ZGame.I ? ZGame.I.gameSpeed : 1f), fl = z.Shot(from, to, w, SurfaceOf(target, e.flag), mps, target, firstPerson: OzFpsView.Mounted(e.objId),emptySky:sky);
                 if (target != null && target.Destroyed) BlastWave.NoteDrawn(e.objId, target, fl);
-                if(!sky||ShotLine.LastStopped) OzSoundV3.ShotLanded(target, e.flag && !ShotLine.LastStopped, to, fl);                                                                                                                                 
+                if(!sky||ShotLine.LastStopped) OzSoundV3.ShotLanded(target, e.flag && !ShotLine.LastStopped, to, fl);
                 var run = WeaponsV2Runner.I; if (run) run.NoteMps(type + " round", mps);                     // H0 round 3: the speed it was drawn at (GP3)
             }
             else fx?.Bullet(from, to);
@@ -324,9 +330,9 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------ projectiles
-                                                                                                                                                          
-                                                                                                                                                 
-                                                                                                                                                
+        // ------------------------------------------------------------------------------------------ projectiles
+        /// <summary>
+        /// = HEAVY_TANK_SHELL look, gun / howitzer = CANNON shell, tough = BAZOOKA, missile launcher = MLRS, missile cannon = rocket.</summary>
         public static FxWeapon MissileWeapon(ZObject a, string type)
         {
             switch (type)
@@ -335,7 +341,7 @@ namespace OpenZ
                 case "missile_launcher": return FxWeapon.Mlrs;
                 case "missile_cannon": return FxWeapon.Rocket;
                 case "light": return FxWeapon.TankShell;
-                case "medium": return FxWeapon.Rocket;                                                                                                     
+                case "medium": return FxWeapon.Rocket;
                 case "heavy": return FxWeapon.HeavyShell;
             }
             return a != null && a.Kind == ZKind.Cannon ? FxWeapon.Cannon : FxWeapon.TankShell;
@@ -343,23 +349,30 @@ namespace OpenZ
 
         static bool IsRocket(FxWeapon w) => w == FxWeapon.Bazooka || w == FxWeapon.Rocket || w == FxWeapon.Mlrs;
 
-                                                                                                                                      
+        /// <summary>H0 round 3 (GP3 proof): every drawn shell / rocket as it leaves (shooter, type, its drawn flight in s).</summary>
         public static event System.Action<ZObject, string, float> Launched;
 
-                                                                                                                                
-                                                                                                                                
+        /// <summary>
+        /// (OpenZFxPlayer.RocketEasing); the mech's pod rockets ("medium") and every shell keep their constant speed.</summary>
         public static bool Eased(string type) => type == "tough" || type == "missile_launcher" || type == "missile_cannon";
 
         public static void Launch(ZObject a, string type, Vector3 from, Vector3 to, float delay, FxManager fx, bool emptySky = false)
         {
             Launched?.Invoke(a, type, delay);
             var w = MissileWeapon(a, type);
-            if (type == "howitzer" && OpenZHeavyShells.Launch(from, to, delay, a != null && a.IsFort, a!=null && OzFpsView.Mounted(a.Id))) return;   // nuke_fx_v3: big glowing shell, same arc + flight time
-            if (Live(out var z)) { z.Launch(from, to, delay, w, Eased(type), type == "howitzer", a!=null && OzFpsView.Mounted(a.Id), emptySky); return; }
+            float bodyScale = a?.UsesHeavy1996 == true ? 1.30f : 1f;
+            if (type == "howitzer" && OpenZHeavyShells.Launch(from, to, delay, a != null && a.IsFort)) return;   // nuke_fx_v3: big glowing shell, same arc + flight time
+            if (Live(out var z))
+            {
+                z.Launch(from, to, delay, w, Eased(type), type == "howitzer",
+                    bodyScaleMultiplier: bodyScale);
+                return;
+            }
             if (!fx) return;
             bool rocket = IsRocket(w);
             fx.LaunchFlash(from, to - from, rocket ? 0.9f : 1.2f);
-            fx.Projectile(from, to, rocket ? "rocket" : "shell", OpenZFxPlayer.RealFlight(delay, ZGame.I ? ZGame.I.gameSpeed : 1f), rocket ? 6f : 9.8f);   // parity P5: legacy pool flies real s
+            fx.Projectile(from, to, rocket ? "rocket" : "shell",
+                OpenZFxPlayer.RealFlight(delay, ZGame.I ? ZGame.I.gameSpeed : 1f), rocket ? 6f : 9.8f, bodyScale);
         }
 
         /// <summary>shooter-project grenade: grenade.glb x1.55 spinning 7 / 3 rad/s (projectile-style.js:2, projectile-presentation.js:21-22,73).</summary>
@@ -382,14 +395,14 @@ namespace OpenZ
             if (fx) { fx.LaunchFlash(back, -dir, 0.6f); fx.Dust(back + Vector3.down * 0.6f, 0.7f); fx.Pop(back, 0.4f); }
         }
 
-                                                                                                                                               
+        // (OpenZFxPlayer.Launch -> the TankShell muzzle), a bigger M12 launch flash + ground light, a ring of LEG smoke puffs blown out
         // (OpenZFxPlayer.Launch -> the TankShell muzzle), a bigger M12 launch flash + ground light, a ring of LEG smoke puffs blown out
         // around the bore (the channel's drag stalls it into a ring), a forward blast cloud and dust kicked off the ground below
         public const float HeavyBlastFlashK = 1.35f, HeavyBlastGroundLight = 1.3f, HeavyBlastDust = 0.9f;
         public const int HeavyRingPuffs = 16;
 
-                                                                                                                                          
-                                                                                                                                        
+        /// <summary>
+        /// The heavy tank's blast (flash, smoke ring, dust) scaled per gun, plus a spark burst out of the barrel.</summary>
         public static void GunMuzzleBlast(string type, Vector3 from, Vector3 to, float delay)
         {
             float k; switch (type) { case "heavy": k = 1f; break; case "howitzer": k = 0.95f; break; case "gun": k = 0.8f; break; case "light": k = 0.65f; break; default: return; }
@@ -446,13 +459,13 @@ namespace OpenZ
             if (from.y - gy < 3.5f) z.Dust(new Vector3(from.x + dir.x * 1.6f, gy + 0.15f, from.z + dir.z * 1.6f), HeavyBlastDust);
         }
 
-                                                                                                                                          
-                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                      
+
+
+        /// <summary>
+        /// MLRS -> mlrsLaunch (.55, authored pitch), ROCKET / BAZOOKA -> rocket (.55), SHELL / CANNON -> cannon (.55).</summary>
+        /// <summary>
+        /// plays it at the tube; this plays the same clip on a source that flies with the rocket (from its sustained part, 0.18 s in),
+        /// so the roar travels from the Tough to the impact. 3D (Weapons bus, local curve), a little under the launch copy.</summary>
         public const float GainRocketFlight = GainDefault * 1.5f, RocketFlightStart = 0.18f, RocketFlightGravity = 6f;
         public static void RocketFlight(Vector3 from, Vector3 to, float simDelay, int emitter, CombatAudio au)
         {
@@ -469,11 +482,11 @@ namespace OpenZ
                 case "heavy": au.PlayPitched("heavyshot", from, GainHeavyTankShot, 0.1f, emitter, 1f, BankHeavyTankShot);   /* sound_v3: 0.2 -> 0.1 s (HeavyPairGap 0.36 sim s) */ break;   // mlrs_heavy_v1: own voices (light-tank shots never steal them)
                 case "light": au.PlayPitched("tankshot", from, GainTankShot, 0.2f, emitter, 1f, BankTankShot); break;
                 case "medium": au.PlayPitched("mech_rocket", from, OzSoundV3.GainMechRocket, 0.05f, emitter, 1f, OzSoundV3.BankMechRocket); break;   // sound_v3: x2 (was x1), own key + bank (shooter-project mechRocket)                     // mech rocket (x2 per shot)
-                case "missile_launcher": au.PlayPitched("launch", from, GainDefault * 2.2f, 0.2f, emitter, 0f, BankMlrsLaunch); break;                                                                             
-                case "tough": au.PlayPitched("rocket", from, GainDefault * 2f, 0.2f, emitter, 1f, BankRocket); break;                               
-                case "missile_cannon": au.PlayPitched("mc_rocket", from, GainDefault * 2f, 0.2f, emitter, 1f, OzSoundV3.BankMcRoar); break;                                                      
+                case "missile_launcher": au.PlayPitched("launch", from, GainDefault * 2.2f, 0.2f, emitter, 0f, BankMlrsLaunch); break;
+                case "tough": au.PlayPitched("rocket", from, GainDefault * 2f, 0.2f, emitter, 1f, BankRocket); break;
+                case "missile_cannon": au.PlayPitched("mc_rocket", from, GainDefault * 2f, 0.2f, emitter, 1f, OzSoundV3.BankMcRoar); break;
                 case "gun":
-                                                                                                                                                 
+
                     // (combat-audio.ts:1152, 2179-2187): the `cannon` sample at volume 1, rate 1.03 (non-tank), on a loud event bus
                     au.PlayPitched("gunshot", from, 1f, 0.2f, emitter, 1.03f, BankCannon);
                     au.StartCoroutine(Whoosh(au, from, emitter));
@@ -493,8 +506,8 @@ namespace OpenZ
         public static readonly string[] BankHowitzerBoom = { "oz_boom_howitzer_a", "oz_boom_howitzer_b", "oz_boom_howitzer_c" };
         public static readonly string[] BankShellWhistle = { "sd_shell_whistle_a", "sd_shell_whistle_b", "s3_shell_whistle_c", "s3_shell_whistle_d" };   // sound_v3
 
-                                                                                                                                    
-                                                                                                                                 
+        /// <summary>
+        /// whistle at the target that ends on the impact (its last 1.6 s of flight), pitched down a little for weight.</summary>
         public static void HowitzerWhistle(Vector3 to, float delay, int emitter, CombatAudio au)
         {
             if (!au) return;

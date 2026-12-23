@@ -13,6 +13,23 @@ namespace OpenZ.Sim
         public bool Vertical;
         public ZObject Bridge => Objects[0];
         public IReadOnlyList<ZObject> BridgeObjects => Objects;
+        // The keep-clear rectangles contain the approaches and decks, including chained crossings.
+        int left, top, right, bottom;
+        internal void RefreshBounds()
+        {
+            left = top = int.MaxValue;
+            right = bottom = int.MinValue;
+            foreach (var deck in Decks)
+            {
+                left = Math.Min(left, deck.KX0);
+                top = Math.Min(top, deck.KY0);
+                right = Math.Max(right, deck.KX1);
+                bottom = Math.Max(bottom, deck.KY1);
+            }
+        }
+
+        internal bool Outside(double x0, double y0, double x1, double y1) =>
+            x1 < left || x0 > right || y1 < top || y0 > bottom;
         /// <summary>Direction the crossing is reserved for: -1 free, 0 = travel along +axis (entered at the low end), 1 = -axis.</summary>
         public int Dir = -1;
         internal readonly List<ZObject> holders = new List<ZObject>();                          // admitted, not yet off the far approach
@@ -42,6 +59,7 @@ namespace OpenZ.Sim
         internal ZObject o;
         internal ZBridgeLane queued;            // waiting for this crossing (not admitted yet)
         internal int end; internal ZLane deck; internal double since; internal ZWaypoint order;   // direction, first deck on its way, order
+        internal (int x, int y) attackGoal;
         internal double nextBayTry; internal int bayX, bayY; internal bool hasBay;
         internal bool replanTried;
         internal double grantedAt = -100;
@@ -56,32 +74,32 @@ namespace OpenZ.Sim
         internal double jamX, jamY, jamSince;                                                   // dead-jam last resort (UnstickDeadJams)
     }
 
-                 
-                                                                                                                           
-                                                                                                                             
-                                                                                                                            
-                                                                                                                 
-                                                                                                                            
-                                                                                                                              
-                                                                                                                             
-                                                                                                                             
-                                                                                                             
-                                                                                                                             
-                                                                                                                               
-                                                                                             
-                                                                                                                         
-                                                                                                                            
-                                                                                                                              
-                                                                                                                             
-                                                                                                                           
-                                                                                       
-                                                                                                                            
-                                                                                                                       
-                                                                                                                          
-                                                                                                                           
-                                                                                                      
-                                                                                                  
-                  
+
+    /// <summary>
+    /// A Zod bridge deck is 2 tiles between impassable rails (bbridge.cpp:168-190): one vehicle wide.
+    /// Zod lets units drive through each other (research 7.4), so it never needed a rule; with sim-side spacing two columns
+    /// meeting on a deck jam. Deliberate OpenZ change (parity report DV8); speeds and Zod's paths are untouched:
+    ///  - One direction at a time. A vehicle whose path runs over a deck within RequestLook px and that would not be let on
+    ///    queues right there; every unit asks again where it enters the bridge's keep-clear area (5.5 tiles before the deck).
+    ///    It is let on when the crossing is free or already reserved for its direction, nobody at its end waited longer, the
+    ///    other end has not waited long (ConvoyGrace, at most MaxConvoy per turn) and the way out at the far end is clear (a
+    ///    box junction rule). Admitted units hold the reservation until their box has left the far approach.
+    ///  - Waiting vehicles go to a bay BESIDE the road near where they are: on their own bank, outside every keep-clear area
+    ///    and every approach band (3.5 tiles either side of the axis, 12 tiles out), off the road when possible. When the deck
+    ///    is free, the end whose first unit has waited longest gets it (longest wait first).
+    ///  - Robots do not need a bridge: Zod lets them wade (water 0.7x speed). Robots never queue for a deck unless it is
+    ///    clearly faster: a squad leader (its minions copy the choice) whose path runs over a busy deck (reserved the other
+    ///    way, or with a queue) wades instead unless the deck is clearly faster (RobotBridgeAdvantage, time-weighted A*: road
+    ///    1/1.689, water 1/0.7); over a free deck Zod's path stays unless wading is faster anyway; a robot refused at a deck
+    ///    re-plans to wade at once. Wading robots keep right and off the keep-clear area. On a deck robots walk its centre
+    ///    line: a squad crosses single file, then re-forms (regroup / follow-through).
+    ///  - Waiting too long re-plans: a vehicle queued VehicleReplanAfter s takes another way when it is not slower than the
+    ///    time already waited; after BridgeGiveUpAfter s its order resolves to the nearest reachable spot on its side.
+    ///  - Safety nets: a granted unit that never gets onto the deck is re-queued (GrantTimeout); a unit idle on a deck is
+    ///    sent off it; idle units in the way out are sent aside; a destroyed bridge drops its queue (units re-path; ZReach
+    ///    resolves the far side). Helper moves never cross a deck and never pick a spot across water.
+    /// BridgeQueueEnabled = false restores the older lane rule for bridges (ZLanes.LaneConflict).
+    /// </summary>
     public sealed partial class ZPathing
     {
         public static bool BridgeQueueEnabled = true;
@@ -113,7 +131,7 @@ namespace OpenZ.Sim
             int i = q.queued.Decks.IndexOf(q.deck);
             return q.queued.Objects[i >= 0 ? i : 0];
         }
-                                                                                                        
+        /// <summary>Waiting in a bridge queue (not admitted): an orderly wait, never "stuck".</summary>
         internal bool BridgeWaitOk(ZObject o) => BridgeQueueEnabled && o.PS.bridge.queued != null;
         /// <summary>Stands still waiting for a bridge turn (bay or keep edge): for detours it is a parked unit.</summary>
         internal bool BridgeParked(ZObject o) => BridgeQueueEnabled && o.PS.bridge.queued != null && !OnHelper(o);
@@ -244,6 +262,7 @@ namespace OpenZ.Sim
                     break;
                 }
             }
+            foreach (var b in bridges) b.RefreshBounds();
             foreach (var b in old) DropBridge(b);                                               // destroyed (or rebuilt differently): queue dropped
         }
 
@@ -319,7 +338,7 @@ namespace OpenZ.Sim
                     b.holders.RemoveAt(i); b.Revokes++;
                     int e = CrossDir(b, h);
                     var q = st; q.o = h; q.queued = b; q.end = e; q.deck = DeckAhead(b, h, e); q.hasBay = false; q.replanTried = false; q.noCrossSince = -1; q.nextBayTry = now;
-                    if (h.Waypoints.Count > 0 && !OnHelper(h)) q.order = h.Waypoints[0];
+                    if (!OnHelper(h)) { q.order = h.Waypoints[0]; q.attackGoal = h.PathFinalPoint; }
                     b.queue[e].Insert(Math.Min(1, b.queue[e].Count), q);                        // behind the next one (it may be blocked where it stands)
                     Log(h, $"{b}: granted {now - st.grantedAt:F0} s ago and not on the deck: back in the queue");
                 }
@@ -408,7 +427,8 @@ namespace OpenZ.Sim
                     else if (inTheWay && !ownMouth && now >= q.nextBayTry) StepOutOfKeep(b, q);     // never wait in a mouth or on an approach
                     double waited = now - q.since;
                     if (!q.replanTried && waited > VehicleReplanAfter) { q.replanTried = true; if (TryReplanAround(b, q, false)) { i--; continue; } }
-                    if (waited > BridgeGiveUpAfter) { if (TryReplanAround(b, q, true)) i--; }
+                    // A point on this bank cannot replace the firing position of an explicit attack order.
+                    if (waited > BridgeGiveUpAfter && !PlayerVehicleAttack(o, q.order)) { if (TryReplanAround(b, q, true)) i--; }
                 }
         }
 
@@ -422,9 +442,12 @@ namespace OpenZ.Sim
                 if (o.Kind != ZKind.Vehicle || Static(o) || !o.CanMove || o.Waypoints.Count == 0 || o.PathPending || OnHelper(o)) continue;
                 var st = o.PS.bridge;
                 if (st.queued != null || o.PathInBuildingStage || o.Waypoints[0].mode == WpMode.ForceMove) continue;
+                double x = CX(o), y = CY(o);
+                double rx = RequestLook + o.WidthPix * 0.5, ry = RequestLook + o.HeightPix * 0.5;
                 foreach (var b in bridges)
                 {
-                    if (b.holders.Contains(o) || InKeepAny(b, CX(o), CY(o))) continue;
+                    if (b.Outside(x - rx, y - ry, x + rx, y + ry)) continue;
+                    if (b.holders.Contains(o) || InKeepAny(b, x, y)) continue;
                     if (st.avoid == b && HasOrder(o, st.avoidWp)) continue;
                     bool hit = false;
                     foreach (var L in b.Decks) if (PathCrossesWithin(L, o, RequestLook)) { hit = true; break; }
@@ -438,12 +461,12 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                    
+        /// <summary>
+        /// The first plan already takes the deck; the detour was the queue's
+        /// waiting bay (beside / behind the road) for a vehicle that only waited behind traffic going ITS way (a group sent over
+        /// together, 0.1-4 s turns). With nobody queued at the other end and the deck free or reserved this way, a vehicle queues
+        /// in line at the bridge instead (no early queue, no bay, no step-out); the moment the other end has a waiter the bay rules
+        /// apply again (the road must be clear for the traffic coming off the deck). Deterministic; false = the old rule.</summary>
         public static bool BridgeOneWayFollow = true;
         bool OneWay(ZBridgeLane b, int d) => b.queue[1 - d].Count == 0 && (b.Dir < 0 || b.Dir == d);
 
@@ -595,6 +618,7 @@ namespace OpenZ.Sim
             if (q.queued == b) return;
             if (q.queued != null) q.queued.queue[q.end].Remove(q);
             q.queued = b; q.end = d; q.deck = DeckAhead(b, a, d); q.since = W.Time; q.order = a.Waypoints[0]; q.noCrossSince = -1;
+            q.attackGoal = a.PathFinalPoint;
             q.hasBay = false; q.replanTried = false; q.nextBayTry = W.Time;
             b.queue[d].Add(q); b.Queued++;
             if (b.Waiting > b.MaxQueue) b.MaxQueue = b.Waiting;
@@ -618,6 +642,7 @@ namespace OpenZ.Sim
             double hw = a.WidthPix * 0.5, hh = a.HeightPix * 0.5;
             foreach (var b in bridges)
             {
+                if (b.Outside(nx, ny, nx + a.WidthPix, ny + a.HeightPix)) continue;
                 bool holder = b.holders.Contains(a);
                 foreach (var L in b.Decks)
                 {
@@ -1048,13 +1073,16 @@ namespace OpenZ.Sim
         }
 
         // ------------------------------------------------------------------ re-plan round a crossing
+        static bool PlayerVehicleAttack(ZObject unit, ZWaypoint order) =>
+            unit.Kind == ZKind.Vehicle && order.mode == WpMode.Attack && order.playerGiven;
+
         /// <summary>A unit queued too long: another way round (another bridge) when it is not slower than the time already
         /// waited; with giveUp the order resolves to the nearest reachable spot on this side (the blocked search's closest point).</summary>
         bool TryReplanAround(ZBridgeLane b, ZBridgeUnit q, bool giveUp)
         {
             var o = q.o;
             if (!o.CanOverwriteWP()) return false;
-            var (gx, gy) = (q.order.x, q.order.y);
+            var (gx, gy) = PlayerVehicleAttack(o, q.order) ? q.attackGoal : (q.order.x, q.order.y);
             var alt = SearchW(o, gx, gy, b, out bool found, out int altCost);
             if (alt == null) return false;
             if (!giveUp)
@@ -1080,9 +1108,9 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                               
-                                                                                                                               
-                                        
+        /// <summary>A helper move (step aside, make way, back up) goes in a straight line: its spot must be reachable that way
+        /// (no wall or river in between: a spot on the other bank is not "aside"), and it never crosses a bridge deck the unit
+        /// is not on already.</summary>
         internal bool HelperLegOk(ZObject u, int x, int y)
         {
             if (!Enabled || !BridgeQueueEnabled) return true;
@@ -1105,6 +1133,11 @@ namespace OpenZ.Sim
         /// <summary>The unit's path runs through the deck within maxLen px of path (the last segment cut at the budget).</summary>
         static bool PathCrossesWithin(ZLane L, ZObject a, double maxLen)
         {
+            double x = CX(a), y = CY(a);
+            // Any point along this much path lies within maxLen of the start on both axes.
+            double reachX = maxLen + a.WidthPix * 0.5, reachY = maxLen + a.HeightPix * 0.5;
+            if (x + reachX < L.X0 || x - reachX > L.X1 || y + reachY < L.Y0 || y - reachY > L.Y1)
+                return false;
             double left = maxLen, px = a.PathTargetX, py = a.PathTargetY;
             bool Seg(double sx, double sy, double ex, double ey)
             {
@@ -1113,7 +1146,7 @@ namespace OpenZ.Sim
                 left -= l;
                 return SegmentHits(L, a, sx, sy, ex, ey);
             }
-            if (Seg(CX(a), CY(a), px, py)) return true;
+            if (Seg(x, y, px, py)) return true;
             if (left <= 0 || a.PathPoints == null) return false;
             foreach (var p in a.PathPoints)
             {
@@ -1172,8 +1205,8 @@ namespace OpenZ.Sim
                     if (SegmentHits(L, o, x0, y0, x1, y1)) { W.Path.ForceSearch = true; return; }
         }
 
-                                                                                                                            
-                                                                                                                
+        /// <summary>CheckPath: robots wade unless a deck is clearly faster (leaders decide, minions copy), robots on a deck
+        /// walk its centre line (single file), and an order told to avoid a crossing routes round it.</summary>
         List<(int x, int y)> BridgePath(ZObject o, List<(int x, int y)> pts)
         {
             if (!BridgeQueueEnabled || bridges.Count == 0 || pts == null || pts.Count == 0 || o.Waypoints.Count == 0) return pts;
@@ -1185,7 +1218,7 @@ namespace OpenZ.Sim
             {
                 bool found;
                 var alt = o.IsRobot ? SearchWade(o, gx, gy, st.avoid, out found, out _) : SearchW(o, gx, gy, st.avoid, out found, out _);
-                if (alt != null) { Log(o, $"routes round {st.avoid}: {alt.Count} points{(found ? "" : " (nearest reachable)")}"); return alt; }
+                if (alt != null && (found || !PlayerVehicleAttack(o, wp))) { Log(o, $"routes round {st.avoid}: {alt.Count} points{(found ? "" : " (nearest reachable)")}"); return alt; }
                 return pts;
             }
             if (!o.IsRobot) return pts;
@@ -1193,12 +1226,19 @@ namespace OpenZ.Sim
             foreach (var x in bridges) if (PathCrosses(o, pts, x)) { b = x; break; }
             if (b == null) return pts;
             bool wade;
+            List<(int x, int y)> wadeRoute = null;
+            int wadeSearches = 0;
+            long wadeWork = 0;
             var ls = o.Leader?.PS.bridge;
             if (o.IsMinion && ls != null && ls.lastChoice == b && ls.lastChoiceWp.Equals(wp)) wade = ls.lastChoiceWade;   // the squad does what its leader does
             else
             {
                 SearchW(o, gx, gy, null, out bool vf, out int viaCost);
-                SearchWade(o, gx, gy, b, out bool af, out int wadeCost);
+                int searchesBefore = layerSearches;
+                long workBefore = layerWork;
+                wadeRoute = SearchWade(o, gx, gy, b, out bool af, out int wadeCost);
+                wadeSearches = layerSearches - searchesBefore;
+                wadeWork = layerWork - workBefore;
                 int d = CrossDir(b, o);
                 bool busy = (b.Dir >= 0 && b.Dir != d) || b.Waiting > 0;
                 // a free deck: Zod's path stays unless wading is faster anyway; a busy deck (reserved the other way or with a
@@ -1209,8 +1249,19 @@ namespace OpenZ.Sim
             st.lastChoice = b; st.lastChoiceWp = wp; st.lastChoiceWade = wade;
             if (wade)
             {
-                var alt = SearchWade(o, gx, gy, b, out bool af2, out _);
-                if (alt != null && af2) { SetAvoid(o, b); Log(o, $"wades instead of {b}"); return alt; }
+                if (wadeRoute != null)
+                {
+                    // Reuse the comparison route without changing the order queue's budget.
+                    layerSearches += wadeSearches;
+                    layerWork += wadeWork;
+                }
+                else
+                {
+                    // A follower inherits the decision, but needs a route from its own position.
+                    wadeRoute = SearchWade(o, gx, gy, b, out bool reached, out _);
+                    if (!reached) return pts;
+                }
+                if (wadeRoute != null) { SetAvoid(o, b); Log(o, $"wades instead of {b}"); return wadeRoute; }
                 return pts;
             }
             foreach (var L in b.Decks) pts = SingleFile(o, pts, L);
@@ -1265,16 +1316,31 @@ namespace OpenZ.Sim
         }
 
         // ------------------------------------------------------------------ time-weighted A* (road 1/1.689, water 1/0.7)
-        int[] wg, wCame, wHeapNode, wHeapKey; bool[] wDone; int wHeapN; readonly List<int> wTouched = new List<int>();
+        int[] wg, wCame;
+        long[] wHeap;
+        bool[] wDone; int wHeapN; readonly List<int> wTouched = new List<int>();
 
-                                                                                                                                  
-                                                                                                                           
-                                                                                                                             
-                                                                                                                               
-                                                                                                                                    
-                                                                                                                              
-                                                                                                                            
-                                                                                                                            
+        // MovementEdges uses a 3x3 mask. Visit legal neighbours in the original row order,
+        // excluding the centre and the bit that marks an initialized mask.
+        const int NeighbourBits = 0x1ef;
+        static readonly byte[] firstNeighbour = BuildNeighbourTable();
+
+        static byte[] BuildNeighbourTable()
+        {
+            var indices = new byte[1 << 9];
+            for (int mask = 1; mask < indices.Length; mask++)
+                if ((mask & 1) == 0) indices[mask] = (byte)(1 + indices[mask >> 1]);
+            return indices;
+        }
+
+        /// <summary>A* on the Zod graph (footprint tiles, TileOk moves, the unit's grid) with travel-time weights: 100 per ground
+        /// tile, x 1/1.689 on road, x 1/0.7 in water (ZMapData.TileWalkSpeed). With <paramref name="block"/> its decks are
+        /// closed: approach zones for vehicles, the whole keep-clear areas for robots (wading robots cross the approach road
+        /// well away from the mouth). Returns Zod-style points (goal last when found) or, when the goal cannot be reached, the
+        /// path to the closest reached tile; cost = the path's weighted length. Deterministic (heap with node tie-break).</summary>
+        /// <summary>A wading route round a crossing for a robot travelling in direction d: keep right (east-bound robots wade
+        /// south of an E-W bridge, west-bound north; south-bound west of an N-S bridge, north-bound east), so squads wading
+        /// the two ways never meet head-on in the water beside the rails; without such a route, any wading route.</summary>
         List<(int x, int y)> SearchWade(ZObject o, int gxp, int gyp, ZBridgeLane b, out bool found, out int cost)
         {
             int d = CrossDir(b, o);
@@ -1285,17 +1351,25 @@ namespace OpenZ.Sim
             return SearchW(o, gxp, gyp, b, out found, out cost);
         }
 
-        internal List<(int x, int y)> SearchW(ZObject o, int gxp, int gyp, ZBridgeLane block, out bool found, out int cost, int keepRight = -1, bool noGaps = false)
+        internal List<(int x, int y)> SearchW(ZObject o, int gxp, int gyp, ZBridgeLane block, out bool found, out int cost,
+            int keepRight = -1, bool noGaps = false, bool travelOrder = false, int timeLimit = int.MaxValue, int expansionLimit = int.MaxValue,
+            Func<int, int, bool> avoids = null, (int x, int y)? startAt = null, bool estimateOnly = false)
         {
             found = false; cost = int.MaxValue; layerSearches++;                            // DV44 path budget (ZCommit.cs)
             var pf = W.Path; int w = pf.W, h = pf.H, n = w * h;
-            bool robot = o.IsRobot, nr = NoRocks(o);
+            bool robot = o.IsRobot, nr = !travelOrder && NoRocks(o);
+            int minimumTravelTime = travelOrder ? FormationTravelCost(o) : 0;
+            var edges = !travelOrder || UseTravelTimeRouting ? pf.MovementEdges(robot, nr) : null;
+            var steps = travelOrder && edges != null && minimumTravelTime <= RoadTime && block == null && avoids == null
+                ? TerrainSteps(robot) : null;
             if (wg == null || wg.Length != n)
             {
-                wg = new int[n]; wCame = new int[n]; wDone = new bool[n]; wHeapNode = new int[n * 8 + 16]; wHeapKey = new int[wHeapNode.Length];
+                wg = new int[n]; wCame = new int[n]; wDone = new bool[n]; wHeap = new long[n * 8 + 16];
                 for (int i = 0; i < n; i++) wg[i] = int.MaxValue;
             }
-            var (sx, sy) = ZReach.FootTile(o.LocX, o.LocY);
+            var (sx, sy) = startAt.HasValue
+                ? ZReach.FootTileAt(startAt.Value.x, startAt.Value.y, robot)
+                : ZReach.FootTile(o.LocX, o.LocY);
             if (!pf.StepOk(sx, sy, sx, sy, robot, nr))
             {                                                                                  // off the graph (pushed into a corner): nearest valid footprint
                 bool got = false;
@@ -1340,37 +1414,104 @@ namespace OpenZ.Sim
                 return false;
             }
             int start = sy * w + sx, goal = gx >= 0 && gy >= 0 && gx < w && gy < h ? gy * w + gx : -1;
-            int best = start, bestH = WHeur(sx, sy, gx, gy);
+            int Heuristic(int x, int y) => travelOrder ? TravelHeuristic(x, y, gx, gy) : WHeur(x, y, gx, gy);
+            int best = start, bestH = Heuristic(sx, sy);
             wHeapN = 0; wTouched.Clear();
             wg[start] = 0; wCame[start] = -1; wTouched.Add(start); WPush(start, bestH);
-            int expansions = 0, limit = n * 2;
+            int expansions = 0, limit = Math.Min(n * 2, expansionLimit);
+            int minX = sx, maxX = sx, minY = sy, maxY = sy;
             while (wHeapN > 0 && expansions < limit)
             {
+                if ((wHeap[0] >> 32) >= timeLimit) break;
                 int cur = WPop();
                 if (wDone[cur]) continue;                                                      // stale heap entry
                 wDone[cur] = true; expansions++;
                 if (cur == goal) { found = true; best = cur; break; }
                 int cx = cur % w, cy = cur / w, cg = wg[cur];
-                int hc = WHeur(cx, cy, gx, gy); if (hc < bestH || (hc == bestH && cg < wg[best])) { bestH = hc; best = cur; }
+                if (estimateOnly)
+                {
+                    if (cx < minX) minX = cx;
+                    if (cx > maxX) maxX = cx;
+                    if (cy < minY) minY = cy;
+                    if (cy > maxY) maxY = cy;
+                }
+                // AI previews can reuse the eight StepOk answers for this footprint and path revision.
+                int mask = edges == null ? 0 : edges[cur];
+                int allowed = 1 << 9;
+                int hc = Heuristic(cx, cy); if (hc < bestH || (hc == bestH && cg < wg[best])) { bestH = hc; best = cur; }
+                // Only travel searches use the terrain-time fast paths.
+                if (mask != 0 && steps != null)
+                {
+                    int offset = cur * 9;
+                    for (int moves = mask & NeighbourBits; moves != 0; moves &= moves - 1)
+                    {
+                        int index = firstNeighbour[moves];
+                        int ni = cur + stepOffsets[index];
+                        int ng = cg + steps[offset + index];
+                        if (ng < wg[ni]) Offer(ni, cur, ng, TravelHeuristic(cx + index % 3 - 1, cy + index / 3 - 1, gx, gy));
+                    }
+                    continue;
+                }
+                if (travelOrder && mask != 0 && block == null && avoids == null)
+                {
+                    for (int moves = mask & NeighbourBits; moves != 0; moves &= moves - 1)
+                    {
+                        int index = firstNeighbour[moves];
+                        int dx = index % 3 - 1, dy = index / 3 - 1;
+                        int ni = cur + dy * w + dx;
+                        // Even the cheapest possible terrain step cannot improve this visit.
+                        if (wg[ni] <= cg + (dx != 0 && dy != 0 ? RoadDiagonalTime : RoadTime)) continue;
+                        int nx = cx + dx, ny = cy + dy;
+                        int ng = cg + TravelStepTime(cx, cy, nx, ny, robot, minimumTravelTime);
+                        if (ng < wg[ni]) Offer(ni, cur, ng, TravelHeuristic(nx, ny, gx, gy));
+                    }
+                    continue;
+                }
                 for (int dy = -1; dy <= 1; dy++)
                     for (int dx = -1; dx <= 1; dx++)
                     {
                         if (dx == 0 && dy == 0) continue;
                         int nx = cx + dx, ny = cy + dy;
-                        if (!pf.StepOk(cx, cy, nx, ny, robot, nr) || Closed(nx, ny)) continue;
+                        int bit = 1 << ((dy + 1) * 3 + dx + 1);
+                        if (mask != 0 ? (mask & bit) == 0 : !pf.StepOk(cx, cy, nx, ny, robot, nr)) continue;
+                        allowed |= bit;
                         int ni = ny * w + nx;
-                        int ng = cg + StepCost(nx, ny, robot, dx != 0 && dy != 0);
-                        if (ng >= wg[ni]) continue;
-                        if (wg[ni] == int.MaxValue) wTouched.Add(ni);
-                        wg[ni] = ng; wCame[ni] = cur;
-                        WPush(ni, ng + WHeur(nx, ny, gx, gy));
+                        if (wg[ni] <= cg) continue;
+                        if ((block != null || avoids != null) && wg[ni] == int.MaxValue)
+                        {
+                            if (wDone[ni]) continue;
+                            if (block != null && Closed(nx, ny) ||
+                                avoids != null && avoids(nx * 16 + fw * 8, ny * 16 + fw * 8))
+                            {
+                                // The exclusion is fixed for this search. Test each footprint once.
+                                wDone[ni] = true;
+                                wTouched.Add(ni);
+                                continue;
+                            }
+                        }
+                        int ng = cg + (travelOrder ? TravelStepTime(cx, cy, nx, ny, robot, minimumTravelTime) : StepCost(nx, ny, robot, dx != 0 && dy != 0));
+                        if (ng < wg[ni]) Offer(ni, cur, ng, Heuristic(nx, ny));
                     }
+                if (edges != null && mask == 0) edges[cur] = (ushort)allowed;
             }
+            void Offer(int tile, int parent, int newCost, int heuristic)
+            {
+                // Give the goal more weight for speculative blocked routes. Keep the command
+                // search and time-bounded comparisons with a direct route unchanged.
+                int estimate = newCost + (estimateOnly ? 2 * heuristic : heuristic);
+                if (estimate >= timeLimit) return;
+                if (wg[tile] == int.MaxValue) wTouched.Add(tile);
+                wg[tile] = newCost; wCame[tile] = parent;
+                WPush(tile, estimate);
+            }
+            // Include all tested neighbours and the far edge of a vehicle footprint.
+            if (estimateOnly) previewBounds = (minX - 1, minY - 1, maxX + fw, maxY + fw);
             cost = wg[best];
-            var tiles = new List<int>();
-            for (int c = best; c != -1 && c != start; c = wCame[c]) tiles.Add(c);
+            var tiles = !travelOrder || found ? new List<int>() : null;
+            if (tiles != null)
+                for (int c = best; c != -1 && c != start; c = wCame[c]) tiles.Add(c);
             foreach (var i in wTouched) { wg[i] = int.MaxValue; wDone[i] = false; }
-            if (tiles.Count == 0 && !found) return null;
+            if (tiles == null || (tiles.Count == 0 && !found)) return null;
             tiles.Reverse();
             var pts = new List<(int x, int y)>();
             for (int k = 0; k < tiles.Count; k++)
@@ -1414,35 +1555,39 @@ namespace OpenZ.Sim
             return (int)((100 * Math.Max(dx, dy) + 41 * Math.Min(dx, dy)) / ZConst.ROAD_SPEED);   // admissible: road is the cheapest
         }
 
+        // The signed estimate and the nonnegative tile index have the same ordering
+        // in one 64-bit key. Move each parent or child once along the sift path.
         void WPush(int node, int key)
         {
-            if (wHeapN >= wHeapNode.Length) return;
+            if (wHeapN >= wHeap.Length) return;
+            long entry = ((long)key << 32) | (uint)node;
             int i = wHeapN++;
-            wHeapNode[i] = node; wHeapKey[i] = key;
             while (i > 0)
             {
-                int p = (i - 1) >> 1;
-                if (wHeapKey[p] < wHeapKey[i] || (wHeapKey[p] == wHeapKey[i] && wHeapNode[p] <= wHeapNode[i])) break;
-                (wHeapNode[p], wHeapNode[i]) = (wHeapNode[i], wHeapNode[p]); (wHeapKey[p], wHeapKey[i]) = (wHeapKey[i], wHeapKey[p]);
-                i = p;
+                int parent = (i - 1) >> 1;
+                if (wHeap[parent] <= entry) break;
+                wHeap[i] = wHeap[parent];
+                i = parent;
             }
+            wHeap[i] = entry;
         }
 
         int WPop()
         {
-            int top = wHeapNode[0]; layerWork += PopWork;                                 // DV44 path budget (ZCommit.cs): counter only
-            wHeapN--;
-            wHeapNode[0] = wHeapNode[wHeapN]; wHeapKey[0] = wHeapKey[wHeapN];
+            int top = unchecked((int)wHeap[0]);
+            layerWork += PopWork;
+            long last = wHeap[--wHeapN];
             int i = 0;
             while (true)
             {
-                int l = i * 2 + 1, r = l + 1, m = i;
-                if (l < wHeapN && (wHeapKey[l] < wHeapKey[m] || (wHeapKey[l] == wHeapKey[m] && wHeapNode[l] < wHeapNode[m]))) m = l;
-                if (r < wHeapN && (wHeapKey[r] < wHeapKey[m] || (wHeapKey[r] == wHeapKey[m] && wHeapNode[r] < wHeapNode[m]))) m = r;
-                if (m == i) break;
-                (wHeapNode[m], wHeapNode[i]) = (wHeapNode[i], wHeapNode[m]); (wHeapKey[m], wHeapKey[i]) = (wHeapKey[i], wHeapKey[m]);
-                i = m;
+                int child = i * 2 + 1;
+                if (child >= wHeapN) break;
+                if (child + 1 < wHeapN && wHeap[child + 1] < wHeap[child]) child++;
+                if (wHeap[child] >= last) break;
+                wHeap[i] = wHeap[child];
+                i = child;
             }
+            wHeap[i] = last;
             return top;
         }
     }

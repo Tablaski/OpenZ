@@ -1,29 +1,29 @@
-                                                                                                                                             
-                                                                                                                                  
+
+// OpenZ (GPL-3.0)
 using System.Collections;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                      
-                            
-                                                                                                                                            
-                                                                                                                                
-                                                   
-                                                                                                                                  
-                                                                    
-                                                                                                                                
-                                
-               
-                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                            
-                  
+    /// <summary>
+    /// 1.5 notes N3 (view only, no sim read beyond what fort_damage reads): wherever the fort's damage breaks parts off (a new breach, a
+    /// parapet break, the chips of a new crack) small LOCAL explosions go off at that spot, staggered over about 0.3-0.8 s, so the parts are
+    /// blown off instead of just falling. Four kinds, never the same kind twice in a row at one spot:
+    /// <list type="bullet">
+    /// <item>0 FLASH + DEBRIS PUFF: a white-hot core flash, a short warm light, a puff of concrete dust and a few sparks; exp_small.</item>
+    /// <item>1 FIRE BURST: 4-5 small fireballs out of the wall, a dark smoke puff rising after them, a flickering orange light;
+    /// exp_medium (soft) + dst_fire_ignite.</item>
+    /// <item>2 SPARKS + SMOKE: a spray of streak sparks and glow sparks falling, grey smoke, a small core flash; ngt_lamp_spark +
+    /// dst_fortgun_break_metal (the torn steel in the wall).</item>
+    /// <item>3 DUST BURST: a burst of concrete dust out of and along the wall (no flame), fine chips; dst_rock_crumble_medium +
+    /// dst_crater_clods.</item>
+    /// </list>
+    /// All particles are the game's own lit flipbook channels (m12_core, m12_fire, m12_smoke, m12_dust, m12_spark, leg_spark) of
+    /// OpenZFxPlayer, the light its AddLight. Sounds go through the game's sound table (AudioDirector: every event is in-view only and picks
+    /// its takes without a repeat), so off screen nothing plays; drawn only on screen. The ruin sweep at the ending (hushed) leaves them out
+    /// (the blast covers it). Sizes: a breach 1, a parapet break 1.1, a crack's chips 0.6. Switch <see cref="LocalBlastsOn"/> (off = 1.5 as
+    /// before). Counters for the Play check: <see cref="LocalBlastsFired"/>, <see cref="LocalBlastKinds"/>, <see cref="LocalBlastSounds"/>.
+    /// </summary>
     public partial class OzFortDamage
     {
         public static bool LocalBlastsOn = true;

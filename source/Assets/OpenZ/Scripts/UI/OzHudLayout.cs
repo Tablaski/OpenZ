@@ -10,21 +10,21 @@ namespace OpenZ
     /// the commander at HQ (ZodComms, layout ZodLayout.InGame: it shows while he speaks during play, on a canvas of its own).</summary>
     public enum OzPanel { Status, Minimap, Unit, Command, Messages, Cannons, Menu, Comms }
 
-                 
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                            
-       
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                           
-                                                         
-                  
+    /// <summary>
+    /// Where the player put each HUD group. One number pair per group, saved in PlayerPrefs "oz_hud_pos_&lt;Group&gt;" as "x;y":
+    /// the FRACTION OF THE GROUP'S FREE TRAVEL on the canvas, 0 .. 1 on both axes (0;0 = flush in the top-left corner, 1;1 = flush
+    /// in the bottom-right corner). The free travel is the canvas size minus the group's own size, so a saved place is inside the
+    /// screen by construction at every resolution, aspect and UI scale, and a group dropped against an edge stays against that edge.
+    /// A group that was never moved has no entry: every layout number then comes straight from OzLayout, exactly as before.
+    ///
+    /// The HUD and everything that reads a panel's place (the production window's placement, the F1 help panel, the camera's lower
+    /// limit) ask At(group, the OzLayout rectangle): it returns that rectangle moved by the group's offset from its default place on
+    /// the canvas of this moment, in the same OzRect convention (same anchor), so Place / XOn / "RefH - y" keep working unchanged.
+    /// The transmission window is the one group that is not on the HUD canvas: its own canvas is always RefH units tall, whatever
+    /// the UI scale, so on the HUD canvas its frame is the window's size divided by the UI scale (Box), and ZodLayout.InGame takes
+    /// the window's place from CommsPlace: the SAME saved fraction, applied to the window's free travel on its own canvas.
+    /// View and input side only: the sim never reads it.
+    /// </summary>
     public static class OzHudLayout
     {
         public const int Count = 8;
@@ -33,8 +33,8 @@ namespace OpenZ
         public const string Label = "ARRANGE INTERFACE";
         public const string Tip = "ARRANGE INTERFACE|Move the panels of the in-game interface: drag each one to where you want it. A panel always stays inside the screen and its place is remembered. RESET LAYOUT puts every panel back.|";
         public static readonly string[] Names = { "STATUS", "MINIMAP", "UNIT · COMMS", "COMMAND BAR", "MESSAGES", "CANNON READY", "MENU", "HQ TRANSMISSION" };
-                                                                                                                                        
-                                                                    
+        /// <summary>Room above the unit panel for its tabs: EXIT CREW stands 38 u above the panel's top edge (OpenZHud.BuildUnitPanel),
+        /// the under-attack tab 26 u (OzLayout.AlertTab).</summary>
         public const float UnitTabs = 38f;
         /// <summary>A message slides in from 12 u above its place (OpenZHud.RefreshToasts).</summary>
         public const float ToastRise = 12f;
@@ -278,7 +278,7 @@ namespace OpenZ
             Version++;
         }
 
-                                                                                                           
+        /// <summary>One line for the logs: "Minimap 0.000;1.000, Command 0.500;0.000 (2 moved)".</summary>
         public static string Describe()
         {
             Load();

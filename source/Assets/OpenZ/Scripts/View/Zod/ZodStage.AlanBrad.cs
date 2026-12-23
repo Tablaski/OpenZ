@@ -1,29 +1,29 @@
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                            
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                      
-                                                                                      
-                                                                                                                                         
-                            
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                    
-                                                                                       
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                    
+
+// OpenZ (GPL-3.0)
+// View only: nothing here touches the sim.
+//  - THE BOYS ARE ALAN AND BRAD: Resources/OpenZ/Zod/Boys/ZodAlan + ZodBrad (built by OpenZ > Zod Boys > 2 Build materials + prefabs).
+//    Brad (the big one) stands at boyA (left), Alan at boyB (right edge, the same depth), Brad at boysModelScale (0.84 = the small
+//    grunt's approved HQ scale), Alan at boysModelScale x alanScale: on one floor he is about 0.945 of Brad's height (their reference
+//    sheet; as modelled he is 0.80). The opening backs: Alan on HandsClasped, Brad on
+//    ArmsCrossed (their reference poses), random phase, darkened by boysShade like the grunts were. Without the prefabs the BS-01 grunts
+//    stand there as before.
+//  - THE FRONT SHOT (FrontShot, called by ZodBriefing on Alan's cues): a hard cut to the two of them standing, seen from Zod's side of the
+//    room (the reverse of the opening, on the same side of the line, so Zod is off screen right and Alan screen left of Brad), one slow
+//    eased push-in (sine in-out over the whole shot, dist + fov), a light hand-held (frontHandheld of the transmission shake), the back
+//    wall of the room behind them (the same wall recipe as behind Zod, only while the shot is on), their own key / rim / fill / wall
+//    wash. At the start Zod's shoulder edge sits at the right frame edge and slides out as the camera pushes (foreground parallax).
+//    Composition: checked with a projection sim of the same maths (the numbers below).
+//      Plan (briefing, "What's our plan of attack?"): Alan on Talk (the open-handed question), Brad on ArmsCrossed with a small nod
+//      near the end of the question (servo). Celebrate (zod_win_02, "But sir... what about the celebration rocket fuel?"): both hold
+//      their rocket-fuel can at the chest (Drink, Alan slowed to stay at the chest), Brad starts lifting his can to his face on
+//      "celebration" (arm servo). Every visible action has its sound (the boys' step / servo set, Zod's voice gain, OzSoundLog).
+//  - ALAN'S MOUTH: the MOUTH node (hinged under the Head bone) opens by alanJawDeg x the jaw value of his voice: the precomputed
+//    curve Resources/OpenZ/Zod/Boys/alan_mouth_curves.json (syllable flaps from the approved clip, 60 fps, read at the voice source's
+//    sample position, so it never drifts), or the live level of the voice source (GetOutputData) for a clip without a curve; only
+//    inside his cue (Zod's words never move Alan's mouth). The opening sign is measured once per model (the jaw front must drop).
+//  - BRAD'S MOUTH: the same drive on his own MOUTH node (the chin block, hinged by the ear discs) with his own 0..1 value and
+//    bradJawDeg (10: beyond that his chin meets the collar). He has no words of his own in the current lines, so his cue is empty
+//    and the value stays 0 (mouth shut); a line in which he speaks gives his cue with FrontBradCue after FrontShot.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -94,8 +94,8 @@ namespace OpenZ
         public float FrontU => frontOn ? Mathf.Clamp01((clock - frontT0) / Mathf.Max(0.1f, frontHold)) : -1f;
 
         // ------------------------------------------------------------------------------------------------ build
-                                                                                                                                       
-                                                                        
+        /// <summary>BuildBoys: Alan + Brad from Resources (order = the grunt order: [0] the big one at boyA = Brad, [1] Alan at boyB).
+        /// False = a prefab is missing (the grunts stand in).</summary>
         bool BuildAlanBrad()
         {
             if (!alanBradBoys) return false;
@@ -132,7 +132,7 @@ namespace OpenZ
             b.head = Find(go.transform, "Head"); b.spine = Find(go.transform, "Spine");
             b.mouth = Find(go.transform, "MOUTH"); b.can = Find(go.transform, "FUEL_CAN"); b.canR = Find(go.transform, "FUEL_CAN_R");
             if (b.mouth)
-            {                                                                                                                                
+            {   // which way opens the jaw: a point in front of the hinge must DROP for + (the README maths says +X; measured, never assumed)
                 b.mouthRest = b.mouth.localRotation;
                 Vector3 front = -go.transform.forward;                                                   // the robots face -Z
                 Vector3 local = Quaternion.Inverse(b.mouth.rotation) * front * 0.1f;
@@ -193,7 +193,7 @@ namespace OpenZ
             float s = boysModelScale;
             frontAlanPos = AtBearing(frontAlan); frontBradPos = AtBearing(frontBrad);
             Place(alanB, AtBearing(frontAlanStand)); Place(bradB, frontBradPos);
-                                                                                                                                      
+            // camera line (stage space; tools/front_shot_sim.py does the same). The aim keeps the approved framing: both eye lines at
             // boysModelScale (Alan's own scale makes him taller inside the same frame, the camera does not move for it)
             Vector3 aE = frontAlanPos + Vector3.up * AlanEyesY * s, bE = frontBradPos + Vector3.up * BradEyesY * s;
             frontAim = Vector3.Lerp(aE, bE, frontAimAlan) - Vector3.up * frontAimDrop;
@@ -214,7 +214,7 @@ namespace OpenZ
             {
                 Cans(alanB, true); Cans(bradB, true);
                 PlayAt(alanB, "Drink", 0f, alanDrinkSpeed);                                               // the can at his chest while he asks
-                float liftLine = cueA + bradLiftAtCue * Mathf.Max(0.2f, cueB - cueA);                                                   
+                float liftLine = cueA + bradLiftAtCue * Mathf.Max(0.2f, cueB - cueA);                     // Brad lifts on "celebration"
                 float c0 = Mathf.Clamp(BradLiftStart - (liftLine - lineT), 0f, BradLiftStart - 0.2f);
                 PlayAt(bradB, "Drink", c0, 1f);
                 alanServoAt = -10f; alanServoDone = true;
@@ -324,8 +324,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                   
-                                                                                                                                       
+        /// <summary>
+        /// Spine bone plus a dropped head, in the opening backs and the front shots (LateUpdate after TickBoys / TickFront).</summary>
         void AlanHunch()
         {
             if (alanB == null || !alanB.go || !alanB.go.activeSelf) return;

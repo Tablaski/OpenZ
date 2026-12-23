@@ -4,19 +4,19 @@ using System.Collections.Generic;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                                   
-                            
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                           
-                                                                                                                                             
-                                                                 
-               
-                                                                                                                       
-                                                                                                                                                     
-                  
+    /// <summary>
+    /// Version 1.4, the optional FOG OF WAR (View/OzFogOfWar.cs): its reveal map. One byte per cell over the whole level; a cell is
+    /// <see cref="CellPx"/> x <see cref="CellPx"/> Zod px (8 px = 1 m, two cells a tile), so level 17 (110 x 128 tiles) is 220 x 256 cells, 56 KB.
+    /// <list type="bullet">
+    /// <item><see cref="Target"/>: what the player's side has explored. A unit or building stamps its sight circle with a soft edge
+    /// (<see cref="RampCells"/> cells from full to nothing) and a cell only ever goes up (explore-once: once opened it is never covered
+    /// again, also when every unit has left). Only <see cref="Clear"/> (the testing panel's COVER AGAIN) lowers it.</item>
+    /// <item><see cref="Shown"/>: what is drawn. It follows <see cref="Target"/> up by a step per frame (the soft animated reveal) and never
+    /// goes down; it is never above <see cref="Target"/>.</item>
+    /// </list>
+    /// The stamps are integer cells and cached round kernels: a stamp is a max-blit of bytes, no square root per cell.
+    /// Version 1.4's radar circle (View/OzFowRadar.cs) stamps with <see cref="StampFractional"/>: a float radius, its soft edge worked out per cell.
+    /// </summary>
     public sealed class OzFowMask
     {
         /// <summary>Zod px per cell side: 8 px = 1 m, two cells a 16 px tile.</summary>
@@ -65,8 +65,8 @@ namespace OpenZ
             return k;
         }
 
-                                                                                                                                    
-                                                                  
+        /// <summary>Stamps a sight circle of radius <paramref name="radiusPx"/> Zod px round the Zod px point (cx, cy) into Target.
+        /// Returns true when at least one cell went up.</summary>
         public bool Stamp(int cx, int cy, int radiusPx)
         {
             Stamps++;
@@ -89,11 +89,11 @@ namespace OpenZ
             return any;
         }
 
-                                                                                                                                              
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                              
-                                                                                       
+        /// <summary>1.4 radar circle (View/OzFowRadar.cs): stamps a circle of a FRACTIONAL radius of <paramref name="radiusPx"/> Zod px round
+        /// the Zod px point (cx, cy) into Target, with the same soft edge as <see cref="Kernel"/> (255 inside, down to 0 over the last
+        /// <see cref="RampCells"/> cells, 0 outside) but measured from the exact point with a float radius, so a circle that grows a little
+        /// every frame moves its edge smoothly, never in whole-cell steps. A max-blit like <see cref="Stamp"/> (explore-once); the units keep
+        /// the integer kernels. Returns true when at least one cell went up.</summary>
         public bool StampFractional(int cx, int cy, float radiusPx)
         {
             Stamps++;
@@ -129,7 +129,7 @@ namespace OpenZ
             if (x0 < bx0) bx0 = x0; if (y0 < by0) by0 = y0; if (x1 > bx1) bx1 = x1; if (y1 > by1) by1 = y1;
         }
 
-                                                                                                                                                            
+        /// <summary>Raises Shown toward Target by <paramref name="step"/> (1..255) inside the box still easing. Returns true when a cell changed.</summary>
         public bool Ease(int step)
         {
             if (!easing) return false;
@@ -176,7 +176,7 @@ namespace OpenZ
         /// <summary>Everything covered again (the testing panel's COVER AGAIN only; the game never calls it).</summary>
         public void Clear() { Array.Clear(Target, 0, Target.Length); Array.Clear(Shown, 0, Shown.Length); easing = false; }
 
-                                                                                                                      
+        /// <summary>Checks: the share of the map explored (Target at or over <see cref="Revealed"/>), 0..1.</summary>
         public float ExploredShare()
         {
             int n = 0; for (int i = 0; i < Target.Length; i++) if (Target[i] >= Revealed) n++;

@@ -4,38 +4,38 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                             
-                            
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                           
-                                                             
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                               
-                                                           
-                                                                                                                                                  
-               
-                  
+
+    /// <summary>
+    /// The rammed
+    /// vehicle is TURNED OVER by the Mammoth (view only; the rules hold it, Sim/ZObject.RamPolish.cs: the Mammoth drives on under it for the
+    /// lift, the heave at the tipping point, the kill ZObject.RamFlipTicks later). Replaces OzRamPush + OzRamFlip (switch <see cref="On"/>).
+    /// <list type="bullet">
+    /// <item>The target is a rigid body in the vertical plane along the ram: its drawn outline (the convex hull of its hull + turret mesh
+    /// points, barrels left out) rotating about its FAR bottom edge (the far track on the ground), gravity on its centre of mass.</item>
+    /// <item>The Mammoth's drawn front (its low wedge: the hull's front reach by height, measured at the contact) drives into it every frame
+    /// from the Mammoth's drawn position: the outline is turned exactly as far as it must be so that the wedge and the hull never overlap
+    /// (no gap, no float: the near side rests on the wedge while the far track pivots), grinding sparks where they touch. Before the drawn
+    /// touch nothing moves (no stop-start, no lunge).</item>
+    /// <item>Past the tipping point (its centre of mass beyond the far track) gravity takes it: it falls over the far track onto its side, rolls
+    /// over its top edges and lands on its roof (each new corner that meets the ground becomes the pivot, energy lost at each), a heavy landing
+    /// (dust, the crash, a camera kick if on screen), a damped rock, then it lies. The death (the blast, the wreck) is drawn after the landing
+    /// (VehicleDeathSync: <see cref="DeathWait"/>).</item>
+    /// <item>Safety: at the rules' heave it is given the swing it needs to pass the tip if the drawn Mammoth had not turned it far enough.</item>
+    /// </list>
+    /// </summary>
     [DefaultExecutionOrder(1000)]
     public class OzRamLever : MonoBehaviour
     {
-                                                                                                                  
+        /// <summary>Switch: false = DV188's push + flip (OzRamPush / OzRamFlip) as before (proof only).</summary>
         public static bool On = true;
         /// <summary>Gravity of the fall (x 9.81 m/s2: the flip reads as a heavy fall at the RTS scale), energy kept when a new corner becomes the
         /// pivot while it rolls on, when it lands on a face (the roof), the substep.</summary>
         public static float GravityK = 5f, RollKeep = 0.85f, LandKeep = 0.3f, FaceKeep = 0.85f, CarryK = 1.6f;
         const float Sub = 1f / 360f;
-                                              
+        // statistics (the Play check / proof)
         public static int Levers, Tips, Kicks, Roofs, Sparks;
         public static float LastTipAt = -1f, LastLandAt = -1f, LastTouchAt = -1f, MaxGapSeen, WedgeDeg;
-                                                                                                                                       
+        /// <summary>Proof: the last lever's outline, centre of mass, pivot, the Mammoth's front and the first pushes (text).</summary>
         public static readonly System.Text.StringBuilder Dbg = new System.Text.StringBuilder();
 
         static readonly Dictionary<ZObject, OzRamLever> live = new Dictionary<ZObject, OzRamLever>();
@@ -62,7 +62,7 @@ namespace OpenZ
 
         ZGame game; ZObject obj, mammoth; UnitView view; Transform mt;
         Vector3 dir, axis, p0, latBase; Quaternion r0; float gy0;
-                                                                                                          
+        // the body: its outline in (u, y) at the contact, the centre of mass, the reference point mapping
         Vector2[] poly; Vector2 com; float k2; int pivot; Vector2 pivotAt; float theta, omega;
         // the Mammoth's front: (reach along the ram from its position, height above its ground)
         readonly List<Vector2> mfront = new List<Vector2>(), mraw = new List<Vector2>(), mupper = new List<Vector2>();
@@ -87,7 +87,7 @@ namespace OpenZ
             mt = m != null && g.Views.TryGetValue(m.Id, out var mv) && mv ? mv.transform : null;
             dir = new Vector3(d.x, 0f, d.z); if (dir.sqrMagnitude < 1e-6f) dir = Vector3.forward; dir.Normalize();
             axis = Vector3.Cross(Vector3.up, dir).normalized;
-            if (Vector3.Dot(Quaternion.AngleAxis(90f, axis) * Vector3.up, dir) < 0f) axis = -axis;                                           
+            if (Vector3.Dot(Quaternion.AngleAxis(90f, axis) * Vector3.up, dir) < 0f) axis = -axis;   // + turns "up" toward the ram direction
             p0 = transform.position; r0 = transform.rotation; gy0 = Floor(0f);
             latBase = p0 - dir * Vector3.Dot(p0, dir); latBase.y = 0f;
             seed = (uint)((m != null ? m.Id : 0) * 7919 + target.Id * 104729);
@@ -309,9 +309,9 @@ namespace OpenZ
         /// <summary>From this angle on its way over (deg) it settles onto its roof: the resting angle of least height, a damped rock.</summary>
         public static float SettleFromDeg = 150f, SettleHz = 3.2f, SettleDamp = 0.35f;
 
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                       
+        /// <summary>1.5 rework 14i: the lift's phases: 0 waiting for the drawn touch, 1 the near side rides up the wedge (the contact), 2 the
+        /// Mammoth drives on under it and turns it on to the tipping point by the rules' heave (its advance sets the angle, the wedge never
+        /// enters the hull), 3 the fall (gravity, the corners on the ground), then the settle onto its roof.</summary>
         int liftPhase; float uTouch, s1, th1, thTip, sTip, vDrawn;
         /// <summary>The share of the wedge's slope at which the designed turn takes over from the contact; the turn's ease (angle ~ x^k).</summary>
         public static float SlopeShare = 0.8f, TurnEase = 1.6f;
@@ -503,7 +503,7 @@ namespace OpenZ
 
         void Place()
         {
-                                                                                                                              
+            // the body point that was p0's reference: the pivot corner moved from its first place to pivotAt, turned by theta
             var q = Quaternion.AngleAxis(theta * Mathf.Rad2Deg, axis);
             var pv0 = poly[pivot];                                                         // the pivot corner at the contact (u, y)
             var pivotW0 = latBase + dir * (Vector3.Dot(p0, dir) + pv0.x) + Vector3.up * (gy0 + pv0.y);

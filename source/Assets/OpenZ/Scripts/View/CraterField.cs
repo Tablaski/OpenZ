@@ -9,19 +9,19 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                                                                                                                            
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                   
-                                                                                                                               
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                 
-                  
+
+
+
+    /// <summary>
+    /// a soft skirt that ends at h = 0) drawn with the level's own ground material (Sand.shader, role 2: ground paint by UV0 + the
+    /// crater decal by UV1), the ground under it cut by a clip in every Sand pass (role 1, global _OzCraters[12]).
+    /// Heights: the patch is seated per vertex on the RENDERED ground (TrackSurface.RenderY), its collider (COL_CRATER) on the
+    /// terrain collider. GroundY / TerrainY / track marks / scorches / FX ground add the crater's polar-grid height (built from the
+    /// imported collider mesh, so no axis convention is assumed) while it eases in over 0.25 s; then the terrain collider chunk
+    /// under it is swapped for a copy with the bowl cut out (baked in a job, no main-thread cook) and the bowl collider goes live:
+    /// ragdolls, debris, wheels and cans rest IN the crater. The sim is untouched (view only: paths and line of sight ignore it).
+    /// At most 12; each is removed after ~2 min only when off screen with nothing resting in it.
+    /// </summary>
     [DefaultExecutionOrder(104)]
     public sealed partial class CraterField : MonoBehaviour
     {
@@ -95,15 +95,15 @@ namespace OpenZ
             public Mesh pending; public JobHandle job; public bool busy; public readonly List<Crater> pendingSet = new List<Crater>();
         }
 
-                                                                                                                               
-                                                                                                                           
-                                
-                                                                                                                                 
-                                                                                                                   
-                                                                                                                                    
-                                                                                                                   
-                                                                                                         
-                             
+        /// <summary>Bakes ONE mesh off the main thread. Crash fix (native "pure virtual function" in Physics.BakeMesh): a mesh
+        /// must never be baked by two threads at once, nor while a collider uses it. The rules, all kept by ScheduleChunk:
+        /// <list type="bullet">
+        /// <item>a job gets only the brand-new cut mesh of its chunk, which nothing else knows until the job is completed</item>
+        /// <item>a chunk's original mesh (already baked, maybe in use by its collider) is never baked again</item>
+        /// <item>a crater's own bowl mesh is baked once, on the main thread, when the crater is made (Spawn), never in a job</item>
+        /// <item>the jobs run one after the other (each depends on the one before: <see cref="bakeChain"/>)</item>
+        /// <item>the main thread touches a job's mesh (assign, destroy) only after job.Complete()</item>
+        /// </list></summary>
         struct BakeJob : IJob
         {
             public int id; public MeshColliderCookingOptions opt;
@@ -477,7 +477,7 @@ namespace OpenZ
             // only a brand-new cut mesh goes to a job (see BakeJob): never the chunk's original, never the mesh its collider uses
             bool fresh = ch.pending && ch.pending != ch.orig && ch.pending != ch.mc.sharedMesh && ch.pending.vertexCount >= 3;
             if (fresh) { ch.job = new BakeJob { id = ch.pending.GetInstanceID(), opt = ch.mc.cookingOptions }.Schedule(bakeChain); bakeChain = ch.job; bakeJobs++; }
-            else ch.job = default;                                                                                                 
+            else ch.job = default;                                                          // nothing to bake: "completed" at once
             ch.busy = true;
         }
 
@@ -513,13 +513,13 @@ namespace OpenZ
             foreach (var k in craters.ToArray()) if (k.removing && !k.dead && k.chunks.TrueForAll(c2 => !c2.busy)) Kill(k);
         }
 
-                                                                                                                     
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                             
-                                                                                                                                  
-                                                                                                                     
-                                                                                                                     
+        // ------------------------------------------------------------------------------------------------ self test
+        /// <summary>Self test of the collider bake path (the check for the bake crash fix). Each round makes up to <see cref="Cap"/>
+        /// craters in ONE frame on neighbouring chunk corners (a crater there lies on 2-4 chunks and shares them with the next
+        /// one: the case that crashed), lets 0-3 frames pass while the bake jobs run, removes some craters one by one (which
+        /// re-schedules busy chunks) and clears the rest; every 4th round waits until the craters are live first (the swap path).
+        /// Start it in a running level: StartCoroutine(CraterField.SelfTest(200, Debug.Log)); or start the game with
+        /// "-oz-craterselftest 200" (it loads L17, runs the test, writes the result to the log and quits).</summary>
         public static System.Collections.IEnumerator SelfTest(int rounds, System.Action<string> done)
         {
             float t0 = Time.realtimeSinceStartup;
@@ -609,12 +609,12 @@ namespace OpenZ
             if (!f.ready) return;
             if (kind == FxBlastKind.Nuke || kind == FxBlastKind.Crate || kind == FxBlastKind.Debris || kind == FxBlastKind.Grenade) return;
             if (s < MinStrength) { f.Reject("small blast"); return; }
-            float chance = s >= 1.6f ? 0.7f : 0.45f;                                                                                            
+            float chance = s >= 1.6f ? 0.7f : 0.45f;
             if (Random.value > chance) { f.Reject("chance"); return; }
             f.TrySpawn(at, s, kind.ToString(), false);
         }
 
-                                                                                                                                             
+        /// <summary>Proof / test: a crater at the ground point under the screen centre (the filter still applies; chance skipped).</summary>
         public static string TestAtScreenCentre(float s = 1.7f)
         {
             if (!Enabled) return "deformable ground is OFF (Options)";
@@ -704,13 +704,13 @@ namespace OpenZ
             return ZGame.I ? ZGame.I.GroundY(x, z) : 0f;
         }
 
-                                                                                                                        
-                                                                                                                                                                 
-                                                                                                                                                                  
-                                                                                                                                                          
-                                                                                                                                                       
-                                                                                                                                                 
-                                          
+        // ------------------------------------------------------------------------------------------------ spawn / seat
+        // scorch_soft_edges (1.5): every crater decal is a 2x multiply relative to the ground under the patch (the paved ones were straight alpha: a pale disc).
+        // scorch_ring_fix (1.5): the *_NoRing_Mul decals: the bowl as before, NOTHING lighter than the ground past 0.40 R (the _Soft_Mul ones had a band of light
+        // grains at the bowl edge = the light ring), one long smooth fade to exactly neutral by 0.96 R (tools/make_noring_decals.py). Before: *_Soft_Mul.
+        /// <summary>1.5 last_small_fixes (final eye pass, L17): a paved crater's
+        /// seated clods take this _BaseColor (sRGB, per renderer) instead of the shared kit material's (white / 0.42 earth): the dark road grey.
+        /// Alpha 0 = as before.</summary>
         public static Color PavedClodTint = new Color(0.27f, 0.26f, 0.245f, 1f);
         static readonly string[] SandDecals = { "CraterDecal_Sand_01_NoRing_Mul", "CraterDecal_Sand_02_NoRing_Mul", "CraterDecal_Sand_03_NoRing_Mul" }, PavedDecals = { "CraterDecal_Paved_01_NoRing_Mul", "CraterDecal_Paved_02_NoRing_Mul" };
 
@@ -762,7 +762,7 @@ namespace OpenZ
                 var cvw = new Vector3[v.cv.Length];
                 for (int i = 0; i < cvw.Length; i++) { var w = c.ToWorld(v.cv[i]); cvw[i] = new Vector3(w.x, OrigY(w.x, w.z, c.c.y) + v.cv[i].y, w.z); }
                 c.colMesh = new Mesh { name = c.root.name + "_col" }; c.colMesh.vertices = cvw; c.colMesh.triangles = v.ctri; c.colMesh.RecalculateBounds();
-                bakeChain.Complete();                                                                                                                   
+                bakeChain.Complete();                                                            // strict: no bake job runs while the main thread bakes
                 Physics.BakeMesh(c.colMesh.GetInstanceID(), false, orig.cookingOptions);        // crash fix: once, here, never in a job (it was baked by every chunk job at once)
                 var cgo = new GameObject("COL_Crater") { layer = ZGame.WalkLayer }; cgo.transform.SetParent(c.root.transform, false);
                 c.col = cgo.AddComponent<MeshCollider>(); c.col.enabled = false; c.col.cookingOptions = orig.cookingOptions; c.col.sharedMaterial = orig.sharedMaterial;

@@ -1,15 +1,15 @@
-                                                                                                            
-                                                                                                                            
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                    
-                                                                                  
-                                                                                                                                
-                                                                                                                                   
-                                                                      
-                                                              
-                                             
-                                                                                                                                
+// OpenZ (GPL-3.0) - version 1.2, items 62 and 63: the Play proof of the no-way answer and of the kill lines
+// (menus in Editor/OzNoWayKillLinesMenu.cs; the rules: View/Voice/AudioDirector.NoWayLines.cs, AudioDirector.KillLines.cs).
+//   OzNoWayKillProof.Run()      in any level (Play): spawns a small scene at the centre of the screen and counts what the game says:
+//     A  the no-way answer: a grunt sent alone at an enemy heavy tank (it answers and goes), a second one inside the gap (the normal
+//        answer), a heavy tank at a grunt and two grunts at the tank (never a no-way), a third grunt sent while a robot line speaks
+//        (the no-way line waits for it, then plays, another line than the first);
+//     B  the kill lines: "Smokin'!", "Boom!" and the second voice's "Boom!" through the game's own path, then a fight on screen
+//        (our robots and a light tank against jeeps, a light tank, a gun and robots): kill quips, "Target destroyed.", cheers, and
+//        whether one of these lines started over another robot voice;
+//     every row also in the sound log (the menu writes both).
+//   OzNoWayKillProof.Running / Report / Last
+// View only: it never changes a rule of the simulation (it spawns units and gives orders as the cheat spawner and a player do).
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
@@ -20,7 +20,7 @@ namespace OpenZ
 {
     public partial class AudioDirector
     {
-                                                                                                                               
+        /// <summary>The proof's order: the voice of an order exactly as PollInput gives it after the player's click.</summary>
         internal void NoWayKillProofOrder(bool attack) => OrderVoice(attack);
         internal bool NoWayKillProofQuiet() => NoWayQuiet();
         internal string ProofMainId => alanMain != null && alanMain.src && alanMain.src.isPlaying && alanMain.def != null ? alanMain.def.id : null;

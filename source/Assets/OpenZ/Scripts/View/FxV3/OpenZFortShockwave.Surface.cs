@@ -1,25 +1,25 @@
-                                                                                                                                      
-                                                                                          
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                  
-                                                       
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                                     
-                                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                                        
-                                                                                             
-                                                                                                      
-                                                                                                  
-                                                               
+// OpenZ (GPL-3.0) - version 1.1 item 215
+// the fort blast's wave runs OVER the ground.
+// Why it went inside: the ring was 144 straight pieces of 3 points across its 15 m width, laid on the effects' ground cache (which
+// stops 2 m past the map's edge), and it faded out wherever the ground under it rose 0.9 to 2.6 m over the blast's floor (made so
+// the band would not paint white slabs up the cliff faces). So it died at the foot of every ridge, never ran up a slope or over a
+// top, and past the map's edge it lay inside the rims.
+// Now (SurfaceRing on): per direction (SurfaceAngles round the blast) the ground is read every SurfaceStep metres outward as the
+// front needs it (OzBlastGround: the cache in the map, the ground collider on Level 16's apron, nothing past its end) and the
+// distance ALONG the ground is summed (a rise under SurfaceDead per step counts as flat; the lag a climb gives the front fades again
+// over SurfaceRelax metres, so banks and ditches leave it round while a ridge holds it back as it climbs). The front stands where that distance equals
+// the wave's radius (RadiusAt: the same clock): on flat ground exactly where it stood, on a slope it climbs at the wave's speed, it
+// runs over a top and down the far side, and at the end of the level's ground it fades out. The bright front and the orange trail
+// are two meshes of rows across the band (the band's brightness profile, its bright leading edge and the trail's fade, carried by
+// the rows as vertex alpha), lifted off the ground along the slope's normal (more on a steep face, so the band stands in front of
+// it), and drawn with the ground band test (OpenZ/FxAdditive _GroundBand: the visible ground up to 0.6 x RingGroundBand in front of
+// the band still receives it, fading out to 1 x), so a fold of the ground between two rows never cuts it. The cliff fade is not
+// needed any more (the band crawls up a face at the wave's speed instead of lighting all of it at once). The refraction wall, the
+// ground shimmer ring, the area shimmer and the dust wall follow the same front (the dust puffs also take their height from the level's
+// ground past the map's edge, DustHeight). Robots, bodies and props are shoved as before (by
+// the flat distance, unchanged). SurfaceLag gives the trees of the blast (OzTreeFall) the same front.
+// Off (SurfaceRing false before the blast) = the ring as before, for the before / after pictures.
+// Play check: return OpenZ.OpenZFortShockwave.SurfaceStatus();
 using UnityEngine;
 using UnityEngine.Rendering;
 

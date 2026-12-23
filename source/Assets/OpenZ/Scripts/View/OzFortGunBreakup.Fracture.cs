@@ -4,25 +4,25 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                         
-                            
-                                                                                                                                              
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                              
-               
-                                                                                                                                           
-                                                                   
-                  
+    /// <summary>
+    /// Version 1.1, item 375: the fort cannon's pieces as real broken metal in the cannon's own paint, instead of clean pale boxes with a
+    /// white tiled face.
+    /// <list type="bullet">
+    /// <item><b>Shape</b>: every cut of the breakup is a fracture (<see cref="OzFractureCut"/>): a bent, stepped break with a jagged outline,
+    /// thickness and a relief face stitched to the skin, the painted lip bent in; the hidden sides closed as before, dressed as broken
+    /// steel a shade darker. The turret housing breaks into two shell halves along an oblique break (<see cref="SplitHousing"/>), the
+    /// barrel into two sections (<see cref="SplitBarrel"/>): 17 pieces instead of 15. The masses keep the breakup's rule (a split part's
+    /// halves together weigh what the whole did); the launch is unchanged (the halves are "head", the sections "barrel").</item>
+    /// <item><b>Look</b>: the paint of the pieces is the cannon's own (its sand, gunmetal and war paint with the wreck's chips, scratches and
+    /// cracks, a little dust; FortV2_Gun_Albedo[_B]_Pieces_Wreck), soot and scorch near every break by vertex colour; the broken faces
+    /// are torn dark cast steel (FortGun_Fracture: grain and crystalline facets, no grid, no rivets, no straight lines) at 3 m a repeat
+    /// with its own turn per face, bright on the ridges, sooty in the pits, rust and temper colours at the rim, a little metallic.
+    /// The rims, ribs and rebar the wreck look adds to plain cuts stay off for these pieces (the break itself is the torn edge).</item>
+    /// <item>The cutting still runs in the air, one step per frame; seeded by the fort (its own numbers: the other draws keep theirs).</item>
+    /// </list>
+    /// Switch <see cref="FractureLook"/> (on). Off = the plain cuts and the wreck look's break faces exactly as before. Missing textures =
+    /// the shape stays, the materials fall back to the plain look.
+    /// </summary>
     public partial class OzFortGunBreakup
     {
         public static bool FractureLook = true;
@@ -36,7 +36,7 @@ namespace OpenZ
         public static float FractureMetallic = 0.45f, FractureSmoothness = 0.30f;
         public static Color FractureColor = Color.white;
         public const string FractureDir = "OpenZ/FortV2/Wreck/";
-                
+        // proof
         public static int FracturePieces, PaintSwapped, FractureFaces;
         public static string FractureMatState = "-";
         /// <summary>This piece wears the fracture look (its own paint and broken steel; the wreck look leaves it alone).</summary>
@@ -57,7 +57,7 @@ namespace OpenZ
         static OzMeshSlice.Part FClose(OzMeshSlice.Part p, Vector3 n, float w, float sc, System.Random fr)
             => FractureLook && fr != null ? OzFractureCut.Close(p, n, w, sc, fr) : OzMeshSlice.Close(p, n, w);
 
-                                                                                                                    
+        /// <summary>The breakup's mass rule (Build) for a part's mesh bounds (sc = metres per mesh unit).</summary>
         static float RuleMass(Bounds b, float sc) { var s = b.size * sc; return Mathf.Clamp(Mathf.Abs(s.x * s.y * s.z) * 5f, 0.8f, 400f) * 10f; }
 
         static float BoxVolume(OzMeshSlice.Part p) { var s = p.Box().size; return Mathf.Abs(s.x * s.y * s.z); }
@@ -85,8 +85,8 @@ namespace OpenZ
             for (int i = plan.defs.Count - 1, n = 0; i >= 0 && n < 2; i--, n++) plan.defs[i].massScale = k;
         }
 
-                                                                                                                                           
-                                                                  
+        /// <summary>The barrel in two sections at a fractured ring break (40-60 % of its length); both are "barrel" pieces that roll about
+        /// the bore. False = no split (it stays whole).</summary>
         static bool BarrelHalves(Plan plan, Transform recoil, Mesh mesh, Vector3 boreW, System.Random fr)
         {
             float at = R3(fr, BarrelAtMin, BarrelAtMax);
@@ -131,7 +131,7 @@ namespace OpenZ
         {
             if (!like) return null;
             if (fractureMats.TryGetValue(like.shader, out var m) && m) return m;
-            m = new Material(like) { name = "FortGun_Fracture" };                                                                                                            
+            m = new Material(like) { name = "FortGun_Fracture" };                                     // not "FortGun_BreakFace": the rest look's face lift does not reach it
             if (m.HasProperty("_BaseMap")) { m.SetTexture("_BaseMap", fAlb); m.SetTextureScale("_BaseMap", Vector2.one); m.SetTextureOffset("_BaseMap", Vector2.zero); }
             if (m.HasProperty("_BumpMap")) { m.SetTexture("_BumpMap", fNrm); m.SetFloat("_UseNormalMap", 1f); }
             if (m.HasProperty("_MaskMap")) { m.SetTexture("_MaskMap", fMask); m.SetFloat("_UseMaskMap", 1f); }
@@ -146,8 +146,8 @@ namespace OpenZ
             return m;
         }
 
-                                                                                                                                              
-                                                                                       
+        /// <summary>The pieces' own paint: a copy of the thrown cannon's wreck paint (name still ends in "_Wreck", so the rest look eases it)
+        /// with the cannon's own colours and the vertex colours (scorch) on.</summary>
         static Material PiecesOf(Material wreck, bool vc)
         {
             if (piecePaint.TryGetValue((wreck, vc), out var m) && m) return m;
@@ -160,7 +160,7 @@ namespace OpenZ
             return m;
         }
 
-                                                                                                                                       
+        /// <summary>Build: the piece's materials for the fracture look (before they go on the renderer). True = it wears it.</summary>
         static bool FractureMats(Def d, Material[] mats, Material[] src, int nSub)
         {
             if (!d.fracture || !FractureLook || !FractureLoad() || src.Length == 0 || !src[0]) return false;

@@ -4,27 +4,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                               
-                                                           
-                            
-                                                                                                                                
-                                                                                                                                
-                                     
-                                                                                                                            
-                                                                          
-                                                                                                                                  
-                                                                                                      
-                                                                                                                                 
-                                                                                                        
-                                                                                                                                  
-                                                                          
-                                                                                                                           
-                                                                                             
-               
-                                                                                                 
-                  
+    /// <summary>
+    /// A destroyed building or bridge burns for a while: a few small ground fires and a few smoke columns in the ruin, burning
+    /// BurnMin to BurnMax seconds (from the building's seed), then dying down over FadeOut seconds, the smoke staying a little
+    /// longer. The fort is not here: it has its own blaze.
+    /// <list type="bullet">
+    /// <item><b>Fire</b> = the burning ground's flame tongue, drawn only (OpenZPyroFire.Tongue: a quad in the ground fire's one
+    /// mesh, handed in every frame, kept nowhere). Three tongues make one fire. No ground patch is lit, nothing the rules read:
+    /// it cannot hurt a unit.</item>
+    /// <item><b>Smoke</b> = the burning wreck's column (the effect player's leg_smoke puffs), dark while it burns, grey and
+    /// thinner afterwards; one pooled fire light per burning ruin.</item>
+    /// <item><b>Where</b>: a building hands in spots on its ruin floor (BuildingBreaker.RuinFire.cs); a bridge gets them here, on
+    /// dry ground at its two broken ends and on the banks next to them, never over open water.</item>
+    /// <item><b>Sound</b>: a destroyed building already has the fire crackle loop of the sound director; a burning bridge gets a
+    /// quiet one here (same loop, at most MaxBridgeLoops at once), with a line in the sound log.</item>
+    /// <item><b>Caps</b>: FiresPerRuin / FiresPerBridge and SmokesPer... per ruin, MaxFires and MaxSmokes for all ruins together;
+    /// a ruin that comes when the caps are full gets what is left.</item>
+    /// <item><b>End</b>: when it has burnt out the entry is dropped; End(id) drops it at once (a crane starts on it, it is
+    /// rebuilt or repaired). The object itself belongs to the level and goes with it.</item>
+    /// </list>
+    /// Play check: Readout(), Sites, FiresNow, SmokesNow, TonguesDrawn, Started, Ended, Skipped.
+    /// </summary>
     public sealed class OzRuinFires : MonoBehaviour
     {
         public static bool Enabled = true;
@@ -33,9 +33,9 @@ namespace OpenZ
         /// <summary>All burning ruins together: six ruins at once get everything (24 fires = 72 tongues of the ground fire's loose
         /// tongue budget, 18 columns = about 160 smoke puffs in the air); a ruin beyond that gets what is left, or nothing.</summary>
         public const int MaxFires = 24, MaxSmokes = 18;
-                                                                                                                                     
-                                                                                                                                     
-                                             
+        /// <summary>Seconds a ruin burns (seeded per building between the two); a fire's fade in, and its dying down after its time;
+        /// how much longer than the last flame the smoke goes on, thinning over SmokeFade; the wait after the blast; the fires start
+        /// within Stagger seconds.</summary>
         public const float BurnMin = 12f, BurnMax = 18f, FadeIn = 0.7f, FadeOut = 2.5f, SmokeExtra = 5f, SmokeFade = 4f, StartDelay = 0.9f, Stagger = 2.2f;
         /// <summary>Tongue height and width (a ground fire patch uses up to 0.85 / 0.8); smoke puff size (m).</summary>
         public static float FlameHeight = 0.8f, FlameWidth = 0.8f, SmokeSize = 2.6f;
@@ -90,7 +90,7 @@ namespace OpenZ
 
         static string LoopKey(int id) => "ruin_fire_" + id;
 
-                                                                                                                                                       
+        /// <summary>A destroyed building: `spots` = points on its ruin floor, the first ones take the fires (BuildingBreaker.RuinFireSpots).</summary>
         public static void Building(ZObject o, List<Vector3> spots)
         {
             if (!Enabled || o == null || spots == null) return;

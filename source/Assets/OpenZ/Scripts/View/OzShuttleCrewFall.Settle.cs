@@ -2,26 +2,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                       
-                            
-                                                                                                                                         
-                                                                      
-                                                                                                                                         
-                                                                                
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                  
-                                                                                                                         
-                                                           
-               
-                  
+    /// <summary>
+    /// The shot-down shuttle's crew bodies: every landing heard, and none lying on air (rule DV118, view only; K256k).
+    /// <list type="bullet">
+    /// <item>A body whose landing is marked without a contact of its own (it settled on the ground, or came to rest) gets its metal thud
+    /// then (<see cref="LandThuds"/>): every landing is heard.</item>
+    /// <item>A body that landed on something up high and later slides or tumbles off it and drops at least <see cref="DropThudFromM"/> m
+    /// to the ground gets one more thud there (<see cref="DropThuds"/>).</item>
+    /// <item>A curved hull panel's collider is its convex hull: over the panel's hollow it spans the open side like a lid. A body coming
+    /// to rest only on such lids, with the drawn metal (or the ground) more than <see cref="HollowFromM"/> m under every bone, settles down
+    /// onto that metal before it freezes (<see cref="HollowSettles"/>), so it never lies in the air over a panel's hollow.</item>
+    /// <item>The fall measured from the top of its flight (<see cref="FellFromTopM"/>) and the height of where it landed
+    /// (<see cref="LandedOverM"/>), for the proofs.</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzShuttleCrewFall
     {
         public static bool LandSounds = true, DropThud = true, HollowSettle = true;
         public static float DropThudFromM = 1.0f, HollowFromM = 0.15f, HollowMaxM = 2.5f;
-                                                                                                                                    
-                                                                
+        /// <summary>Proof: thuds asked for landings without a contact, thuds of drops after a high landing, bodies settled out of a
+        /// panel's hollow and the largest settle (m).</summary>
         public static int LandThuds, DropThuds, HollowSettles; public static float HollowLargest;
 
         float topY = float.MinValue, landY = float.NaN, fellTop = -1f; bool dropDone;
@@ -107,7 +107,7 @@ namespace OpenZ
             return best;
         }
 
-                                                                                                                                                
+        /// <summary>The moment Landed turns true (Update, RestCheck): the fall's numbers, and the thud when no contact asked for one.</summary>
         void LandedNow(OzBodyLanding land)
         {
             landY = BodyPos.y; LandedOverM = BodyPos.y - GroundY(BodyPos);

@@ -6,21 +6,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                               
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                               
-                                                                                                     
-                                                                                                                                         
-                                   
-                                                                                                                                         
-                                                                                                                                          
-                  
+
+    /// <summary>
+    /// K256g3 Play proof: the shuttle's visible leg suspension (rule DV118, view only; owner items 334 + 367), on level 16 in Play (menu
+    /// OpenZ/V1.1/Shuttle: K256g3 Suspension Proof, Editor/OzShuttleSuspensionMenu.cs). Counted PASS / FAIL lines and full-screen pictures
+    /// from the normal RTS camera, uncropped: 10-frame strips of each landing (0.3 s before the touchdown, the touchdown, +0.1, +0.2, +0.3 s,
+    /// the deepest point, +0.62 s, the rebound's top, +1.1 s, settled). Set-up: the CPU teams removed, morning (day clock 0.10, held), 60 fps.
+    /// Orders are given through the rules (SendWaypoints, the R key's repair order), no desktop input. Stages:
+    ///  S1 a normal landing at 70 m, S2 one at 35 m: the hull's whole sink, its overshoot and rebound, the settle, the rock, the struts' splay
+    ///     and slide, the pistons out in the air, the planted pads (slide and sink measured on the drawn feet), the hiss, the thud, the creak,
+    ///  S3 a take-off at 70 m: the pads stay down while the legs unload (s), the hiss and the clunk;
+    ///  S4 a crash landing (the rules' proof switch) at 70 m: K256e's crash as before (its own checks), the legs locked as they touched,
+    ///     the level settle's dip;
+    ///  S5 the repair station's deck at 70 m (half health, R): the same landing on the deck, the pads on the deck (6 cm), no part in it.
+    /// Output: <see cref="Folder"/> (the work tree's records, milestones/shuttle_suspension_k256g3, found upward at run time). Test only.
+    /// </summary>
     public sealed class OzShuttleSuspensionProof : MonoBehaviour
     {
         public static string Report = "idle";

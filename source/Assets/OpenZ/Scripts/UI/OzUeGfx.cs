@@ -1,7 +1,7 @@
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                             
+// 1.2 item 6, View/OzUnitEditor.cs: small building blocks of the unit editor's STATS box, TABLE and unit card, made only of the game's
+// own UI kit (Hud.Node / Img / Label / Plate / Kit, HudButton, OzText, OzUi tokens): flat fills, hairlines, the segmented switch cells
+// (DESIGN_SPEC 3.4: a kit well, flat cells, the selected cell a vertical gradient), invisible hot zones that carry clicks, and the
+// editor's colour tokens of spec 3.2 that the stats panels use. Sizes in canvas units, positions from the parent's top-left.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -14,7 +14,7 @@ namespace OpenZ
     {
         // ---- tokens (DESIGN_SPEC 3.2 / 3.4; set colours: OzUeSets.Colour)
         public static readonly Color DarkInk = new Color32(0x17, 0x13, 0x0A, 255);
-        public static readonly Color PanelFill = new Color32(29, 33, 31, 255);                                                               
+        public static readonly Color PanelFill = new Color32(29, 33, 31, 255);                 // the "md" plate's own body (Panels/panel_md)
         public static readonly Color RowLine = new Color32(67, 75, 69, 56);                    // rgba(67, 75, 69, .22)
         public static readonly Color GridLine = new Color32(67, 75, 69, 66);                   // rgba(67, 75, 69, .26)
         public static readonly Color SepLine = new Color32(86, 96, 90, 89);                    // rgba(86, 96, 90, .35)

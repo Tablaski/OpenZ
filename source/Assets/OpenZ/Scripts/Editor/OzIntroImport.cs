@@ -4,9 +4,9 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                 
+    /// <summary>
+    /// Robots (IC_Alan / IC_Brad): Generic rig, Preserve Hierarchy ON, the Armature|ic_* takes renamed to ic_* (the empty Key|...
+    /// blendshape takes dropped), loop clips flagged. Props: baked transforms, no animation. Normal maps as NormalMap.</summary>
     public sealed class OzIntroImport : AssetPostprocessor
     {
         const string Root = "Assets/OpenZ/Intro/";
@@ -24,7 +24,7 @@ namespace OpenZ.EditorTools
             var m = (ModelImporter)assetImporter;
             m.globalScale = 1f;
             m.useFileScale = true;
-                                                                                                                                            
+
             // read their vertices at run time: Read/Write on for those two, off for the rest
             m.isReadable = assetPath.EndsWith("IC_Shuttle.fbx") || assetPath.EndsWith("IC_FuelCan.fbx");
             m.importBlendShapes = true;
@@ -75,7 +75,7 @@ namespace OpenZ.EditorTools
             t.maxTextureSize = 4096;
             t.textureCompression = TextureImporterCompression.CompressedHQ;
             if (assetPath.EndsWith("IC_CanRing_BaseColor.png")) t.alphaIsTransparency = true;
-                                                                                                                                        
+            // end title (staging intro_end_title_v1 README): metal / smoothness maps are linear data; the 4136 face maps keep full size
             if (assetPath.Contains("_MetalSmooth")) { t.sRGBTexture = false; t.alphaIsTransparency = false; }
             if (assetPath.Contains("/EndTitle/OPENZ_Logo3D_Face")) t.maxTextureSize = 8192;
             if (assetPath.Contains("/EndTitle/OPENZ_Logo3D_Face") || assetPath.Contains("/EndTitle/OPENZ_BulletHole")) t.wrapMode = TextureWrapMode.Clamp;

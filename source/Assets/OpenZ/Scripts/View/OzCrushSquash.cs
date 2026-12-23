@@ -4,58 +4,58 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                                
-                            
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                  
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                               
-                         
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                             
-                                                           
-               
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                             
-                  
+
+    /// <summary>
+    /// destroy it). Replaces the old whole-model flat scale.
+    /// <list type="bullet">
+    /// <item>DENTS WHERE THE BIZON PRESSES. The target's own meshes (a runtime copy per part, only this target, only from the first press) are
+    /// pushed down only where the Bizon's real underside (its two tracks and its belly between them, OzCrushRide.UnderAt, measured from its
+    /// drawn meshes) comes down on them this frame. A grid over the target's footprint (<see cref="CellM"/>) keeps the lowest the underside has
+    /// been over each spot (the dent stays: it never springs back), so the pressed band grows front to back with the climb. The press has a
+    /// soft edge (<see cref="FalloffSlope"/>: the panels beside a track bend down toward it) and never goes below the hull's own strength
+    /// (<see cref="FloorK"/> x its crushed height: the hull keeps about half its height under the tracks).</item>
+    /// <item>A WRECK, NOT A SHEET. In a pressed column only the upper part folds (the lower <see cref="KeepLow"/> of the pressed height keeps its
+    /// shape: tracks, wheels, the hull's lower walls); the folded layer gets uneven dents (two noise scales, <see cref="DentM"/>) and the walls
+    /// bulge out (<see cref="BulgeM"/>), so it keeps its volume and reads as crumpled armour; the normals follow the dents. A few small parts
+    /// (antennas, lamps, ladder rails, boxes) are torn off and thrown aside when the track reaches them (<see cref="MaxPiecesOff"/>).</item>
+    /// <item>THE GUN NEVER SINKS IN. Each gun barrel bends down at its mantlet and kinks (two thirds of the bend at the mantlet) as far as the
+    /// Bizon's underside forces it, never below the ground or the hull under it; where a track then rolls over it, it is flattened to half its
+    /// thickness.</item>
+    /// <item>THE TURRET FALLS OFF LATER. The turret stays on until the Bizon's underside or front actually reaches it; then it is torn off its
+    /// ring (a metal tear, sparks), shoved ahead of the Bizon's front and aside by it, tilts, slides off the hull, falls, lands (a crash and
+    /// dust) and lies on its side out of the Bizon's way (<see cref="TurretFall"/>). A target the Bizon never reaches keeps its turret until
+    /// the death, which knocks it off the same way.</item>
+    /// </list>
+    /// R17 / R19 / R20 (14j) stay: OzRamImpactLook.CrushLook gets the crush's progress (char, smoke and fire, grinding chips, the wobble).
+    /// The death of a dented target keeps this wreck (OzBizonCrushView.CrushedBreakAt): it burns, smoulders and sinks like every wreck.
+    /// Switches: <see cref="Deform"/> (off: nothing dented, the old break at the death), <see cref="TurretFall"/>, <see cref="BarrelBend"/>.
+    /// </summary>
     [DefaultExecutionOrder(1020)]
     public class OzCrushSquash : MonoBehaviour
     {
         public static bool Deform = true, TurretFall = true, BarrelBend = true, HoldHeading = true;
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                               
+        /// <summary>Grid cell (m), the soft edge's slope (m down per m sideways), the hull's strength (pressed height = this x its height, at
+        /// least <see cref="HresMin"/> m), the floor the drawn press never passes (x that), the lower share of a pressed column that keeps its
+        /// shape, the dents' and the bulge's size (m, x the hull's size), the Bizon's travel over a spot until it has given way (m).</summary>
         public static float CellM = 0.18f, FalloffSlope = 1.2f, HresMin = 0.32f, FloorK = 0.82f, KeepLow = 0.55f, DentM = 0.11f, BulgeM = 0.09f, YieldM = 1.2f;
         public static int MaxCells = 4096, MaxPiecesOff = 3;
         /// <summary>The turret: how far the Bizon's underside must reach into it before it is torn off (m), its sideways shove on the hull and on
         /// the ground (m/s2, top speed m/s: on the hull it slides on ahead of the Bizon and tips off the far edge; on the ground the Bizon's
         /// front pushes it aside out of its way), the gap it keeps ahead of the Bizon's front (m).</summary>
         public static float TurretHitM = 0.05f, ShoveLatAccelHull = 2.5f, ShoveLatMaxHull = 2f, ShoveLatAccel = 12f, ShoveLatMax = 5f, ShoveGap = 0.06f;
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                                
-                                                                                                                                                    
+        /// <summary>1.5 owner N5 (kit bizon_crush_turret_late): the turret stays on its ring
+        /// until the front of the Bizon's TRACKS' bottom run (where its weight bears; not its tall front / front plate) is this far past the
+        /// ring's middle (m); while on it is pressed down into the caving roof as far as the Bizon's underside over it needs, at most
+        /// <see cref="TurretSinkK"/> x its body height, never so far that a barrel's root goes under the roof, at most TurretSinkRate m/s;
+        /// torn under the Bizon it is dragged along (DragShare x its speed) and squeezed out sideways (m/s2, m/s); ahead of the Bizon's front a
+        /// shove catches up at most ShoveCatchUp m/s faster than the Bizon (no jump). Off: the v3 rule (its box 5 cm into the underside).</summary>
         public static bool TurretLate = true;
         public static float RingPastM = 0f, TurretSinkK = 0.35f, TurretSinkRate = 2.5f, DragShare = 0.8f, SqueezeAccel = 18f, SqueezeMax = 5f, ShoveCatchUp = 6f;
         /// <summary>1.5 N5, the frames check: how far the last turret was pressed into the roof (m), why it was torn.</summary>
         public static float LastTurretSinkM;
         public static string LastTearWhy = "";
 
-                                                
+        // statistics (the frames check / proof)
         public static int Begun, PartsDeformed, PartsUnreadable, DeformPasses, TurretBreaks, TurretLandings, TurretRests, BarrelBends, PiecesOff, Crunches;
         public static float LastAmount, LastBarrelDeg, LastTurretTravelM, LastDeformMs, MaxDeformMs, LastPressM, LastBreakAfterTouchS = -1f;
         public static string LastTurretState = "", LastType = "";
@@ -383,9 +383,9 @@ namespace OpenZ
             T = fill;
         }
 
-                                                                                                                                    
-                                                                                                                                                
-                                                                                                                                            
+        // ------------------------------------------------------------------------------------------------ the support for the ride
+        /// <summary>OzCrushRide: the target's support at a world point (m above the target's ground; float.MinValue = no hull there): its whole
+        /// top until the Bizon's front track has passed over it, then giving way over <see cref="YieldM"/> to its crushed height.</summary>
         public float SupportAt(Vector3 w, float frontAlong)
         {
             if (!begun || nx == 0) return float.MinValue;
@@ -814,8 +814,8 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                                          
-                                                                                                               
+        /// <summary>1.5 owner N5: the Bizon's TRACKS are on the turret ring: the front of their bottom run (OzCrushRide.RunFrontAlong) is
+        /// <see cref="RingPastM"/> past the ring's middle, the ring under the Bizon (not beside it).</summary>
         bool TracksOnRing()
         {
             var c = tLocal.center; var ring = turret.TransformPoint(new Vector3(c.x, tLocal.min.y, c.z));
@@ -824,9 +824,9 @@ namespace OpenZ
             LastTearWhy = "the Bizon's tracks on its ring"; return true;
         }
 
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                          
+        /// <summary>1.5 owner N5: on its ring with the Bizon's front / belly over it: pressed straight down into the caving roof as far as the
+        /// underside over its body needs (+2 cm), never springing back, at most <see cref="TurretSinkK"/> x its body height, never so far that a
+        /// barrel's root goes under the (pressed) roof there, at most <see cref="TurretSinkRate"/> m/s. Held there every frame.</summary>
         void PressTurret(float dt, bool pressing)
         {
             if (!tHomeSet || !turret || !turret.parent) return;
@@ -856,8 +856,8 @@ namespace OpenZ
             if (tSink > 1e-4f) turret.localPosition = tHomeL + turret.parent.InverseTransformVector(-K.MultiplyVector(Vector3.up) * tSink);
         }
 
-                                                                                                                                                 
-                                                                                   
+        /// <summary>1.5 owner N5: up to ~400 points of the turret's body (its own space; barrels, antennas, hatch lids left out): its mesh where
+        /// readable, else its parts' box corners (once, at the contact).</summary>
         Vector3[] TurretPoints()
         {
             var l = new List<Vector3>(256); var w2l = turret.worldToLocalMatrix;
@@ -874,8 +874,8 @@ namespace OpenZ
             return l.ToArray();
         }
 
-                                                                                                                                                  
-                                                                                                                                                     
+        /// <summary>1.5 owner N5: torn UNDER the Bizon (its front long past it): dragged along by the tracks and squeezed out sideways from under
+        /// them (to the side it sits on), scraping; it then slides off the hull's side and falls. Never thrown ahead of the Bizon's front.</summary>
         void Squeeze(float h, Vector3 dir, Vector3 lat, Vector3 pos)
         {
             float va = Vector3.Dot(tVel, dir), want = Mathf.Max(0f, ride.SpeedAlong) * DragShare;

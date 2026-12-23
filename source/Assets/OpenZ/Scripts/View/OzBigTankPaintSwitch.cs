@@ -2,18 +2,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                         
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                       
-                                                                                                                        
-                  
+
+
+    /// <summary>
+    /// drawn with their main body + turret paint DESERT or the old GREEN so he can compare both in game.
+    /// DESERT (the R15 game-frame calibrated maps) is now the paint on disk (Models/BigTanks/textures/{bizon,mammoth}_{body,head}_albedo.png),
+    /// so every level, the Unit editor, the menu and the wrecks show it with no switch at all; this switch now flips to the OLD GREEN maps
+    /// (Resources/OpenZ/BigTanks/GreenPaint/) and back. Only the albedo (_BaseMap) of the four shared materials
+    /// Materials/Units/{BizonV2,MammothV2}_{body,head} changes, at runtime, in memory: tracks, wells, normals, every other material and the
+    /// team colour / decals (in the albedo itself and its alpha paint mask) stay. The views draw those shared materials (TeamPaint only adds
+    /// property blocks), so live tanks, tanks dropped later and their wreck pieces all follow at once.
+    /// Never written to the .mat files: DESERT puts the materials' own maps back, and leaving Play / quitting does too.
+    /// </summary>
     public static class OzBigTankPaintSwitch
     {
         public const string Dir = "OpenZ/BigTanks/GreenPaint/";

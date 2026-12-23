@@ -2,42 +2,40 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                             
-                                                                                                                               
-                                                                                                                         
-                          
-       
-                                                                                                                               
-                                                                                                                          
-                                                                                                                                
-                                                                                                                         
-                                                                                                                            
-                                                                                                                             
-                                                                                                                               
-                                                                             
-                                                                                                                           
-                                           
-                                                                                                                               
-                                                                                                                                
-                                                                                                       
-                                                                                                                            
-                                                                                                                      
-                                                                                                                                   
-                                                                                                                                  
-                                                                
-                                                                                                                             
-                                                                                                                            
-                                                                                           
-                                                                                                                             
-                                                                                                                                 
-                            
-                  
+    /// <summary>
+    ///
+    /// Zod has no follow offsets: CloneMinionWayPoints (zobject.cpp) hands every minion the leader's identical waypoints, each
+    /// minion path-finds to the same point and the squad walks one behind the other (stacked in Zod, single file with the
+    /// OpenZ spacing); only ScuffleUnits spreads it when idle. So the V is an OpenZ change, done in the sim, deterministically:
+    ///  - while the squad leader walks a MOVE (player, bot, attack-move or rally order; the minion holds the same cloned
+    ///    waypoint), each minion steers straight at its slot behind the leader instead of walking its own copy of the path:
+    ///    member i (1..) sits in row r = (i + 1) / 2 on side (-1)^i: RowBack x r px behind the leader, SideOut x r px to the
+    ///    side (grunt 3 = a V, tough 2 = one behind, pyro / laser 4 = a V of two rows; members 15.6+ px apart, above the 14 px
+    ///    squad spacing of ZSeparation, so the gate never has to hold them);
+    ///  - the V turns with the leader's heading, smoothed over ~0.1 s (HeadingBlend per tick, no trigonometry), so corners
+    ///    swing it instead of snapping it;
+    ///  - a slot must be free ground the robot can stand on in its own A* component, reachable in a straight line (the robot's
+    ///    box swept along it, ZReach), outside bridge / lane keep-clear areas and clear of units outside the squad (the V never
+    ///    steps into a vehicle's or another squad's way): else the V squeezes (half width, then single
+    ///    file straight behind the leader), and where even that fails (a bridge deck and its approach, a 1-tile gap, a wall
+    ///    between) the minion walks its own Zod path again (single file over the bridge) and re-opens the V after it;
+    ///  - a minion in the V walks at its leader's pace (a leader on a road, a minion on the verge beside it) and, behind its slot,
+    ///    hurries at up to CatchUp (1.5, below Zod's running 1.8) x that pace until it is back in the V (a turn, the V re-forming
+    ///    after a bridge); the leader's speed is never changed;
+    ///    the movement gate, pushes and spacing of the pathing layer apply unchanged; the stuck guard, crowd arrival and the
+    ///    watchdog see the order's own goal as the rest of the minion's path (progress = the squad advancing), and a minion
+    ///    more than MaxLag px behind its slot leaves the formation and walks its own path.
+    /// The leader is never touched: its path, speed and arrival are Zod's; the minions stop with it (Zod clears their orders
+    /// when the leader's MOVE ends) and stand in the V. Toggle ZWorld.FormationDeviation (static; PlayerPrefs oz_vformation_sim,
+    /// off in 'Zod exact').
+    /// </summary>
+
+
     public static class ZFormation
     {
-                                                                                                        
-                                                                                                                                   
-                                                                                                                        
+
+        /// <summary>Row distance behind the leader and side offset per row (px; 16 px = 2 m).</summary>
+        /// 12 / 10 px -> 16 / 13 px (a 2.6 m diagonal), x BodyScale of the squad's type.
         public const int RowBack = 16, SideOut = 13;
         /// <summary>Squad spacing / V offset scale per robot type: the v3 bodies are 15-20 % wider than the BS-01 grunt.</summary>
         public static double BodyScale(string type) => type == "tough" ? 1.2 : type == "psycho" || type == "pyro" || type == "laser" || type == ZElectro.Type ? 1.15 : 1.0;   // electrobot_v1 (a squad of 1: completeness)
@@ -102,7 +100,7 @@ namespace OpenZ.Sim
             formOn = true; FormTicks++;
             if (FormSqueeze < 0.99) { if (FormSqueeze > 0.01) FormSqueezedHalf++; else FormSqueezedFile++; }
             PS.stillX = double.NaN;                                                             // standing in the V while the leader waits is not frozen
-            formPts ??= new System.Collections.Generic.List<(int x, int y)>(1);                                                                            
+            formPts ??= new System.Collections.Generic.List<(int x, int y)>(1);                // the rest of the "path" is the order's own goal: the stuck
             formPts.Clear(); formPts.Add((Waypoints[0].x, Waypoints[0].y));                     // guard measures progress to it and crowd arrival only
             cur.pfPoints = formPts; cur.pathFindingId = 0; cur.gotPfResponse = true;           // happens there (never at the slot); re-planned on exit
             double dx = sx - (PosX + (WidthPix >> 1)), dy = sy - (PosY + (HeightPix >> 1));

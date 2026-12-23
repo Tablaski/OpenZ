@@ -3,31 +3,31 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                            
-                                       
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                       
-                                                                                                                                         
-                                               
-                                                                                                                                
-                                                                                                 
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                      
-                                                                                                                                    
-                  
+
+    /// <summary>
+    /// The steady turret of View/UnitAim.Steady.cs passed its ring test, but the battle and fight films still counted
+    /// flutters (3 / 3 / 14 and 6). Their per-frame headings, read frame by frame (the kit's tools/flutter_frames.py), show where they came
+    /// from; none was the slew itself:
+    ///  1. THE HULL UNDER THE GUN (most of them): one-frame steps of 0.4 to 1.3 deg in the barrels' world heading with no change of aim,
+    ///     then the slew's eased way back, at each shot pair and while the hull pivots in place. The barrels are pitched up then (their
+    ///     ballistic elevation plus the muzzle climb of up to 8 deg) and the hull rocks under them (the shot's rock and slide, the per-barrel
+    ///     side rock of the suspension, the slope): a rock about an axis that is not square to the barrels turns a raised barrel sideways.
+    ///     The solve then saw the target off by that much and slewed back: a back-and-forth of a degree on every shot.
+    ///  2. THE SHOT'S OWN POINT: after a shot that left on target the gun was sent to that shell's landing point (the sim's scatter) for
+    ///     0.35 s and then back to the target.
+    ///  3. GOAL FLIPS: a new target or an idle step taken and given up again within a few frames (the slew turned toward each).
+    ///  4. TRACKING NOISE: sub-degree wiggles of the aim point, followed by the slew one by one.
+    /// Fix (view only; the sim's targets, shots and timing are untouched; v1 and v2 the same code): every vehicle turret's yaw is slewed
+    /// in WORLD space: a critically damped, speed-limited slew (the gun's own smoothing and top speed, the waiting shot's deadline of
+    /// UnitAim.Steady.cs) of the barrels' world heading toward the goal's world heading under this frame's hull; after the last pose of
+    /// the frame (pitch and muzzle climb included) the yaw joint is set so the DRAWN barrels point exactly along that heading, whatever
+    /// the hull does under them (1). After a shot that left on target the gun stays on its live target (2). A new goal more than
+    /// <see cref="CombatJumpDeg"/> away is followed only when it has held <see cref="CombatCommitS"/> s (a committed aim with hysteresis:
+    /// a flip back within that time is never drawn); a waiting shot is followed at once (3). Within <see cref="CombatDeadDeg"/> of the goal
+    /// and nearly still, the turret holds (4). Shells still leave only when the muzzle is on them (the same tolerance and caps; the slew
+    /// arrives before the cap). The MLRS rack (its ripple keeps one aim) and the guns (cannons) keep the code before.
+    /// Switch: <see cref="CombatSteady"/>, and the layer only runs with <see cref="SteadyOn"/> (off = the turret code before k81b).
+    /// </summary>
     public partial class UnitAim
     {
         /// <summary>The switch (the Play checks turn it off for their comparison runs and back on).</summary>
@@ -70,11 +70,11 @@ namespace OpenZ
                 cH = nowW; cW = 0f; cGoal = goalW; cCandOn = false; cInit = true;
             }
             cSnaps = snaps;
-                                                                                                                                                
-                                                                                                     
-                                                                          
-                                                                               
-                                                                        
+            // the committed aim: small changes are tracked at once; a jump (a new target, an idle step) only after it has held CombatCommitS s;
+            // a waiting shot is followed at once (the shell must leave from a gun that points at it)
+
+
+
             if(obj.Type=="heavy" && held.Count==0 && Time.time-lastShot<.077f && Time.time<holdUntil)
             {
                 cGoal=cH=nowW;

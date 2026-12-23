@@ -5,24 +5,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                              
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                          
-                                                                                                                              
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                                         
-                                                                   
-                  
+
+    /// <summary>
+    /// View only: no rule, no sim state, no sim random number.
+    /// <para>THE SIREN: CrocodileView.OnNote played robot_croc_alarm (sd_robot_croc_alarm_a, a 1 s rising alarm) for every squad that started
+    /// to hurry away from a hunting crocodile. With <see cref="SirenOff"/> that one call is left out; the clip stays, and the level 16 briefing
+    /// (Zod/OzL16BriefingStage.cs, its own scripted chase) and the flyover lists keep their use of it.</para>
+    /// <para>THE WARNING: when a hunt starts (the crocodile's Warn state, CrocodileView.OnNote) it is watched for <see cref="WatchSec"/> s
+    /// while the animal still hunts. As soon as the attacked robot or the crocodile is inside the main camera's picture and not under the fog
+    /// of war (MAYHEM), and a robot of the player's side stands within <see cref="SpeakerM"/> m of the robot or the animal (the attacked
+    /// robot itself counts), the voice director says the robot line <see cref="LineId"/> (openz_sound_events.json: six lines, Alan's voice,
+    /// the robot call-out channel alan_alert on Voice/Robots at 0 dB like vo_sniper_warning / vo_grenade_warning, a shuffled bag that never
+    /// says the same line twice in a row). It goes out only into silence: no robot or announcer voice speaking or waiting
+    /// (AudioDirector.VoiceBusy), the robot line gap over (AudioDirector.RobotLineFree), the director would really say it now
+    /// (AudioDirector.SayWouldPlay: voices on, the ROBOT CHATTER setting, the line's 20 s cool-down, no briefing voice) and no crocodile shout
+    /// of the robots (vo_croc_hurry / flee / bank, 3D world sounds of CrocodileView) still sounding. While it speaks those shouts are left
+    /// out (<see cref="HoldsCrocLine"/>), so two robot voices never overlap. One line covers every hunt seen at that moment; a hunt that
+    /// ends, or is not seen within its watch, says nothing.</para>
+    /// </summary>
     public static class OzCrocAlert
     {
         /// <summary>The robot line event (openz_sound_events.json).</summary>
@@ -31,9 +31,9 @@ namespace OpenZ
         public static bool SirenOff = true;
         /// <summary>On = a robot of ours that sees a crocodile attack warns in words. Off = no warning line (1.4).</summary>
         public static bool LinesOn = true;
-                                                                                                                                         
+        /// <summary>How long a started hunt is watched for a moment to say the line (real seconds; the hunt must still be on).</summary>
         public const float WatchSec = 6f;
-                                                                                                                                      
+        /// <summary>A robot of the player's side within this many metres of the attacked robot or of the animal can say it.</summary>
         public const float SpeakerM = 24f;
         /// <summary>The picture's inner rim (share of the screen) a point must be inside to count as seen.</summary>
         public const float ScreenInset = 0.02f;

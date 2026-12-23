@@ -6,30 +6,30 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                        
-                                                                    
-                            
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                    
-                                                                                             
-                                                                                                                                     
-                                                                                                                                     
-                                                             
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                            
-               
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                 
-                                                                                                
-                  
+    /// <summary>
+    /// Version 1.1, items 331 + 332 for the guns and the buildings: a big falling piece must not sink into a gun or a building, as it
+    /// must not sink into a rock (OzRockSolid.All.cs). A gun (its base and its turret), a building (forts, factories, radars, repair
+    /// stations, bridges), a hut, and on level 16 the ruins and the pyramids have no collider, so every big piece passed through them:
+    /// the shuttle's break-up pieces and its crew, vehicle wreck pieces and flipped hulls, the radar dish, a building's big chunks, the
+    /// fort cannon's pieces. Now, the same way the rocks are solid:
+    /// <list type="bullet">
+    /// <item>every drawn part of such a static (each mesh of it, at least <see cref="MinPartM"/> long) gets a collider of exactly its
+    /// drawn shape (its own triangles; its box when a mesh cannot be read), on the rock layer of OzRockSolid, so only the big pieces meet
+    /// them (the colliders that include that layer: OzRockBody and the fort cannon's pieces); small chips, sandbags and every other
+    /// body keep their contacts as they were, and the units are rules, never physics;</item>
+    /// <item>the colliders are switched on only while a big piece is near (from OzRockSolid.ArmAround / ArmNear: every 0.2 s while a
+    /// big body moves, for 1.6 s) and off again soon after it rests; a collider is a child of its drawn part, so a turning turret, a
+    /// spinning radar dish or a gate door carries it;</item>
+    /// <item>the scripted landings (a tossed turret, a robot thrown by a blast, a felled tree, the fort cannon's toss) see the statics'
+    /// drawn boxes as they see the rocks (<see cref="Disc"/>, <see cref="Ball"/>, <see cref="Within"/>, <see cref="BoxHit"/>);</item>
+    /// <item>a static that dies (the rules destroy it) loses its colliders before its own break-up or wreck is made (its own pieces never
+    /// meet it); what rested on it wakes and falls (OzRockBody.SupportGone); a revived building is made solid again.</item>
+    /// </list>
+    /// Cost: the meshes are baked for the physics once per level on a background thread (each distinct mesh once), the colliders are made
+    /// ahead from <see cref="PrebuildAfter"/> s into the level in at most <see cref="BuildBudgetMs"/> a frame (switched off); after that
+    /// a static is only switched on and off. Idle (nothing near moving): nothing is done but a look at the frame's death events.
+    /// View only, no rule changes. Switch: <see cref="Enabled"/> (off = the statics as before).
+    /// </summary>
     [DefaultExecutionOrder(-41)]                                                                   // after ZGame's tick (-50), before OzRockSolid (-40) and CombatView (50)
     public sealed partial class OzStaticSolid : MonoBehaviour                                     // + OzStaticSolid.Made.cs (the colliders made, counted)
     {
@@ -41,8 +41,8 @@ namespace OpenZ
         public static bool Ruins = true;
         /// <summary>A drawn part shorter than this (m) on its longest side is left out (lamp lenses, small trims).</summary>
         public static float MinPartM = 0.3f;
-                                                                                                                                          
-                                                                 
+        /// <summary>A destroyed building's ruin is solid from this long (s) after its collapse (its own chunks rest or go within 17 s and
+        /// settle into its rubble as they always did).</summary>
         public static float RuinAfterS = 20f;
         public static bool On => Enabled && OzRockSolid.AllOn;
 
@@ -235,7 +235,7 @@ namespace OpenZ
             return o == null || o.Destroyed;
         }
 
-                                                                                                                                    
+        // ------------------------------------------------------------------ the physics bake (a background thread, each mesh once)
         static int BakeIndex(Mesh m)
         {
             if (!bakeIdx.TryGetValue(m, out int i)) { i = bakeList.Count; bakeList.Add(m); bakeIdx[m] = i; BakeMeshes = bakeList.Count; }
@@ -262,7 +262,7 @@ namespace OpenZ
             });
         }
 
-                                                                                                                                           
+        /// <summary>Its mesh is baked (or it is made as a box): its collider can be made now without cooking on the main thread.</summary>
         static bool Ready(Part p) => p.bake < 0 || p.bake < Volatile.Read(ref bakeDone);
 
         // ------------------------------------------------------------------ a part's collider (its drawn shape)
@@ -372,8 +372,8 @@ namespace OpenZ
             OzPieceGiveWay.Step(g);
         }
 
-                                                                                                                                          
-                                                                                                                                            
+        /// <summary>Queued parts first (nearest to where they were asked for), then (with <see cref="Prebuild"/>) every part of the level
+        /// ahead, while the frame's budget lasts; only parts whose mesh the background bake has finished. Nothing to do: no cost.</summary>
         static void BuildStep()
         {
             StartBake();
@@ -433,8 +433,8 @@ namespace OpenZ
             Woken += OzRockBody.SupportGone(gone) + OzFortGunBreakup.SupportGone(gone);
         }
 
-                                                                                                                                          
-                                                                                  
+        /// <summary>Every 0.5 s: a static the rules removed (no death event seen) is lost; a lost building the rules revived, or a static
+        /// whose view was replaced (a bridge's state), is listed again.</summary>
         static void Life(ZGame g)
         {
             foreach (var st in statics)
@@ -596,7 +596,7 @@ namespace OpenZ
             return c.transform.parent ? c.transform.parent.name : c.name;
         }
 
-                                                                                                                                           
+        /// <summary>Play check: the living static (`guns`: guns only, else buildings and huts) whose drawn box lies nearest `c`.</summary>
         public static bool Nearest(Vector3 c, bool guns, out Bounds box, out int simId, out string what, int skipId = 0)
         {
             EnsureListed(); box = default; simId = 0; what = "-"; float bd = float.MaxValue;

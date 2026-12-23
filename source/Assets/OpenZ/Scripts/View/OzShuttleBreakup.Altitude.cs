@@ -3,24 +3,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                          
-                                                                            
-                            
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                   
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                    
-               
-                  
+    /// <summary>
+    /// The shuttle's death at its drawn altitude (rule DV118, view only; the plain part: OzShuttleDeathPlan). Shot down in the air, the
+    /// ship breaks on the drawn kill moment where it is drawn: the blast bursts at the hull's middle up there, every piece starts at its
+    /// place on the drawn hull and falls with physics, the squad's bodies are thrown from their seats up there and fall among the pieces;
+    /// destroyed on the ground everything stays at ground level, as before.
+    /// <list type="bullet">
+    /// <item>Rifle-class fire (OzShuttleAim.Power up to <see cref="SmallArmsPower"/>) cracks the hull open in the air ("crack"): a low,
+    /// slow throw, the pieces tumbling harder, every body panel and the burning pieces trailing dark smoke while they fall, a smaller
+    /// dark cloud; rockets and shells keep the burst, a heavy shell the split. The whole-ship drop of the third round (the hull falling
+    /// whole and breaking on the ground) is a switch, <see cref="DropWhole"/>, off: on, the hull is held drawn all the way down.</item>
+    /// <item>The dead ship's hull is never hidden by its unit view before the break-up takes it (<see cref="KeepsDrawn"/>, the unit
+    /// view's one-line hook): a kill whose drawn round lands late is drawn up to its break.</item>
+    /// <item>Landing effects only where a piece lands (<see cref="LandingContact"/>): the body's first slam (the wreck crash, sparks,
+    /// scorch, dust, the camera kick, the debris rain), a heavy piece's crash with dust and every piece's first-contact landing sound
+    /// come when it touches the ground or the water, touches anything near them, or comes down on something lying still (a roof, a rock,
+    /// a piece that has landed); two pieces (or a piece and a body) knocking together up in the air make a quiet clank only.</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzShuttleBreakup
     {
         /// <summary>Switch: rifle-class fire in the air drops the whole ship first and it breaks where it hits the ground (the third
@@ -33,14 +33,14 @@ namespace OpenZ
         /// <summary>A knock of two flying pieces up in the air: heard from this speed (m/s), at most this many per piece.</summary>
         public static float AirClankFromMps = 2.5f; public static int AirClanksPerPiece = 2;
 
-                                                                                                                
+        // ------------------------------------------------------------------ counts (the Play proof reads them)
         public static int Cracks, CrackTrails, CrackPuffs, AirContacts, AirClanks, LandingContacts, LandingsOnTop, KeptDrawnFrames, DropHolds;
         /// <summary>The last break: the pads over the ground at the drawn kill moment (m), the blast's middle over the ground (m), the
         /// pieces' lowest and highest start over the ground (m), the farthest any modelled piece started from its place on the drawn hull
         /// (m: 0 in the air; on the ground the lift out of the ground), the highest landing contact (m over the ground).</summary>
         public static float LastBreakFeet = -1f, LastCentreUpM = -1f, LastSpawnLowM = -1f, LastSpawnHighM = -1f, LastSpawnOffM = -1f, LastLandingMaxM;
-                                                                                                                                           
-                                          
+        /// <summary>The last break's landing contacts: (what = ground, water, near, on top of a roof / rock /
+        /// lying piece / body).</summary>
         public static readonly List<string> LastLandings = new List<string>();
 
         float lastAirClank = -1f; int airClanks;
@@ -69,7 +69,7 @@ namespace OpenZ
             vo = (float)a; vu = (float)b; sp = (float)c;
         }
 
-                                                                                                                                   
+        /// <summary>After the break: where everything started (for the proof); the crack's trails and its smaller cloud.</summary>
         static void BreakEnd(string how, OzPlayableShuttle ps)
         {
             var root = ps ? ps.transform : null;

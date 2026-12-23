@@ -25,8 +25,8 @@ namespace OpenZ
         static readonly ShaderTagId forwardOnly = new ShaderTagId("UniversalForwardOnly");
         static readonly ShaderTagId unlit = new ShaderTagId("SRPDefaultUnlit");
 
-                                                                        
-                                                                             
+
+
         bool LiveSight => (gliding || viewOn) && active && FadeOn && !deathShot &&
                           viewData && sight != null && sight.lens && viewData.scriptableRenderer != null;
         bool LiveRack => gliding && LiveSight && hull != null && hull.lens;

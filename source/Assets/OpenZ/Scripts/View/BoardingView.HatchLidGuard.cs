@@ -4,34 +4,34 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                              
-                                                 
-                            
-                                                                                                                                             
-                                                                                                                                        
-                                                          
-                                                                                                                                            
-                                                                                                                                         
-               
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                              
-                                                                        
-                  
+
+    /// <summary>
+    /// held every frame for each rig of a hatch vehicle (ZObject.IsHatchVehicle: the light, medium and heavy tank and the mech) whose view is
+    /// shown (active, not dying, not destroyed):
+    /// <list type="bullet">
+    /// <item>every lid part (each mesh renderer under the rig's hinge that has a mesh, read once per hinge the first time it is seen; a part
+    /// RoundHatch.Build is taking out has its mesh cleared and is never one of them) is active, its renderer enabled, its scale and the
+    /// hinge's scale as they were when first seen;</item>
+    /// <item>the hinge stands on the lid's own pose (StepRig's: rest x the open share's turn about x, 0 closed .. hatchOpenDeg open) within
+    /// <see cref="LidPoseTolDeg"/>; an open share that is not a number (it would stay so: MoveTowards keeps a NaN) is set closed.</item>
+    /// </list>
+    /// What it puts back is counted and logged (the first 12 lines a Play). Nothing else is changed: the fog of war's and the camera's
+    /// per-picture holds (Renderer.forceRenderingOff, set and given back inside a camera's own picture) are not read or touched here; a dying
+    /// hull (its turret thrown, the wreck) is left to its death, and a hull hidden WHOLE by its own code (no body part drawn: the level 16
+    /// ending scene) is left hidden, lid and all (review fix). With the fix in (View/OzHatchLid.cs) the guard has nothing to do: its counters
+    /// stay 0 in the Play check's normal run (View/OzHatchLidCheck.cs).
+    /// </summary>
     public partial class BoardingView
     {
         /// <summary>The hinge may stand this far (deg) from the lid's own pose before it is put back on it.</summary>
         public static float LidPoseTolDeg = 2f;
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                              
+        /// <summary>Proof counters (a Play): passes made; repairs: a lid part (or a node between it and its hinge) switched on again, a lid
+        /// renderer enabled again, a scale put back, the hinge put back on the lid's pose, an open share that was not a number set closed; lid
+        /// parts found destroyed (they cannot be put back); lines logged; the last repair in words.</summary>
         public static int LidGuardPasses, LidGuardShown, LidGuardEnabled, LidGuardScale, LidGuardPose, LidGuardNaN, LidGuardGone, LidGuardLogged;
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                                       
+        /// <summary>Review fix (9 Nov): hull-frames left alone because the WHOLE hull was hidden by its own code (no body part drawn: the
+        /// level 16 ending scene switches every renderer of the units near its set off, View/Zod/ZodBriefing.EndingScene.cs; a melt / sink
+        /// hide). The guard only puts a lid back on a hull that is drawn, so it never draws a lone lid where the hull is meant to be hidden.</summary>
         public static int LidGuardHullHidden;
         public static string LidGuardLast = "";
         /// <summary>All repairs made (the check's one number).</summary>
@@ -44,7 +44,7 @@ namespace OpenZ
             public Transform hinge; public Vector3 hingeScale;
             public readonly List<Renderer> rends = new List<Renderer>();
             public readonly List<Vector3> scales = new List<Vector3>();
-            public readonly List<Renderer> body = new List<Renderer>();                                                                                                           
+            public readonly List<Renderer> body = new List<Renderer>();                                   // review fix: the hull's own parts (not the lid), read when first drawn
         }
         readonly Dictionary<int, LidSet> lidSets = new Dictionary<int, LidSet>();                         // by the hinge's instance id
         static readonly List<Renderer> lidScan = new List<Renderer>();
@@ -67,8 +67,8 @@ namespace OpenZ
                 var r = kv.Value;
                 if (r == null || !r.hinge || !r.view || r.obj == null || !r.obj.IsHatchVehicle || r.obj.Destroyed || r.view.Dying || !r.view.gameObject.activeInHierarchy) continue;
                 var s = LidSetOf(r);
-                if (!HullDrawn(s, r)) { LidGuardHullHidden++; continue; }                                                                                                            
-                                                    
+                if (!HullDrawn(s, r)) { LidGuardHullHidden++; continue; }                                 // review fix: the whole hull hidden by its own code: leave the lid with it
+                // 1. the lid drawn, at its own size
                 for (int i = s.rends.Count - 1; i >= 0; i--)
                 {
                     var rr = s.rends[i];
@@ -114,9 +114,9 @@ namespace OpenZ
             return s;
         }
 
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                               
+        /// <summary>Review fix: true when the hull itself is drawn (one of its own opaque body parts outside the hinge is active and enabled).
+        /// The body parts are read the first time the hull is seen drawn; while none was found yet (a hull first seen hidden) it reads again.
+        /// The knock-off takes at most 3 parts a unit, so a hull that lost its lid always has body parts left drawn.</summary>
         bool HullDrawn(LidSet s, Rig r)
         {
             if (s.body.Count == 0)

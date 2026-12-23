@@ -16,8 +16,8 @@ namespace OpenZ
         public static OzRallyKeyCore.Route Last { get; private set; } = OzRallyKeyCore.Route.None;
         public static int LastFrame { get; private set; } = -1;
 
-                                                                                                                                         
-                                                                                                            
+        /// <summary>PlayerInput, before its own reading of the repair key (no Ctrl, no Alt). True = this press belongs to the build menu
+        /// or its rally tool: PlayerInput sends no repair order and cycles no robot squad for it.</summary>
         public static bool Take(PlayerInput input)
         {
             if (!OzBindings.Pressed(OzAction.RepairVehicles)) return false;                                  // most frames: nothing more is read

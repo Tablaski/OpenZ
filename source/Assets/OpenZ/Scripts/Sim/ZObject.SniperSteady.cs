@@ -2,37 +2,37 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                        
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                              
-                                           
-                                                                                                                                          
-                                                                                       
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                                 
-                                                                     
-                                                                          
-                                                                                                                               
-                                                                                                                                      
-                                                                                                                            
-                                                                                                                                       
-                                                                                                                              
-                                                                                                                                       
-                                                         
-                                                                                                                                     
-                                                                                                                                      
-                  
+    /// <summary>
+    /// OpenZ deviation DV120 "the sniper stands and fires" (Zod has no such rule; the model is DV83 for the Electrobot,
+    /// ZObject.ElectroSteady.cs). Snipers already never step aside from a shell or a grenade (b49, ZObject.Calm.cs CalmStandsFirm).
+    /// <para>What still made them walk about in a fight without anything to dodge: (1) a walking robot never fires and never takes a
+    /// new target (zobject.cpp:1615, ZObject.cs CheckPassiveEngage; snipers are not FiresOnMove): on an agro walk, a help walk (DV53) or
+    /// the approach of an attack towards ONE enemy it walked on past every other enemy already in its 144 px; (2) an agro walk turns
+    /// back to where it began when its target leaves the leash (zobject.cpp:2233-2328): there and back; (3) every walk stopped at the
+    /// very edge of the range and every idle check (0.5 s) started a new one for an enemy just outside it (Zod's agro: range + 40 px),
+    /// so the enemies' own small moves and each kill gave the next 3-20 px step: start, stop, start. Headshots (DV116) end fights about
+    /// 1.7 times as fast, so these steps came 1.75 times as often, and the view turned each one into "get up, step, lie down"
+    /// (View/BS01Stance.Steady.cs).</para>
+    /// <para>DV120, for a sniper on foot (the fort's roof sniper has his own step and is not touched): a firing position with a margin on
+    /// both sides (hysteresis), so the edge of the range no longer decides every step:
+    /// (1) on an agro or help walk, or on the approach of an attack whose own target is not in range, an enemy it can kill from where
+    /// it stands (a robot, or a vehicle or gun whose crew it can snipe) stops it once that enemy is <see cref="ZWorld.SniperStandBand"/>
+    /// px inside its range, at once when it comes nearer by itself or is the one it already shoots at (standing, any enemy in range
+    /// keeps it there): an agro / help walk ends there and it engages; an attack waits while it fires and goes on afterwards (its own
+    /// target in range first, as Zod). Not an attack the player ordered himself: that one it does at once and until it is done (DV16:
+    /// the player's order wins over every automatic behaviour). On an agro walk under way it also closes in that far on its own target before it
+    /// stands (never into water, not when that target comes nearer);
+    /// (2) an agro walk never turns back: it stays where the chase ended;
+    /// (3) in position: while its squad has fired in the last <see cref="ZWorld.SniperHoldSecs"/> s and an enemy stands within
+    /// <see cref="ZWorld.SniperEdgeBand"/> px outside its range, it keeps its spot (no new agro walk, no walk to a flag, a vehicle or
+    /// a crate; a waiting attack waits on). An enemy farther out, or that long without a shot, and it moves on as one walk;
+    /// (4) while it stands and fires, robots of its own team that do not are not allowed to push it about (the spacing layer's overlap
+    /// push, ZSeparation.PushShare): they go round it. Vehicles of its team still get their room (vehicles first, ZYield.cs).
+    /// A move, a force move, entering, a fort entry, a grenade crate, a repair and every step aside of the spacing layer (also the one
+    /// for a vehicle of its team) are never held.</para>
+    /// Deterministic: sim state and object order only, no random draw. Switch ZWorld.SniperSteadyDeviation: View/ZGame.cs sets it at
+    /// every start (off in 'Zod exact'); off in headless worlds and in the counted checks unless they set it (OzV11Kit.GameSwitches).
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV120 applies to this unit: a sniper on foot (not the fort's roof sniper), the switch on.</summary>
@@ -69,13 +69,13 @@ namespace OpenZ.Sim
             }
             else if (agro) { KillWP(); ZWorld.SniperAgroEnded++; Engage(t); }                // an agro / help walk ends here
             else { StopMove(); if (!snStood) ZWorld.SniperAttackHeld++; Engage(t); }        // an attack waits
-            PS.lastProgress = World.Time; PS.stillX = double.NaN; PS.heldTicks = 0; PS.wait = ZPathWait.None;                                     
+            PS.lastProgress = World.Time; PS.stillX = double.NaN; PS.heldTicks = 0; PS.wait = ZPathWait.None;   // standing to fire is not "stuck"
             World.SniperStands++;
             return true;
         }
 
-                                                                                                                                        
-                                                                                                                              
+        /// <summary>DV120, CheckPassiveEngage, after the enemies in range (none) and before a new waypoint: an enemy is only within the
+        /// agro reach (range + 40 px). In position (<see cref="SniperKeepsPosition"/>): no new waypoint this check.</summary>
         bool SniperInPosition(double time)
         {
             if (!SniperSteady || !SniperKeepsPosition(time)) return false;
@@ -106,10 +106,10 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                         
-                                                                                                                                           
-                                                                                                                                        
-                                                
+        /// <summary>DV120, ProcessAgroWP: on an agro walk under way its target came into range but is still in the outer
+        /// <see cref="ZWorld.SniperStandBand"/> px of it: it walks on (closes in) instead of stopping at the very edge. Not when it stands
+        /// (a new agro or help walk on a target already in range: it fires from where it stands, Zod), not when the target comes nearer
+        /// by itself, not into water.</summary>
         bool SniperCloseIn(ZObject t)
         {
             if (!SniperSteady || t == null || ZWorld.SniperStandBand <= 0 || !IsMoving) return false;
@@ -142,12 +142,12 @@ namespace OpenZ.Sim
 
         /// <summary>DV120: an enemy worth stopping for: a robot, or a vehicle / gun whose crew it can snipe now.</summary>
         bool SniperStopsFor(ZObject o) =>
-            o != null && o.IsUnit && !o.Destroyed && o.KillAt < 0 && o.Owner != Team.Neutral && o.Owner != Owner && CanAttackObject(o) && (o.Kind == ZKind.Robot || o.CanBeSniped() || ToughSteady);                                                                           
+            o != null && o.IsUnit && !o.Destroyed && o.KillAt < 0 && o.Owner != Team.Neutral && o.Owner != Owner && CanAttackObject(o) && (o.Kind == ZKind.Robot || o.CanBeSniped() || ToughSteady);   // DV123: a Tough stops for any unit it can hit (ZObject.ToughSteady.cs)
 
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                          
-                                                        
+        /// <summary>DV120: the enemy (not <paramref name="except"/>) it stops for (or, standing, does not walk on from): the one it already
+        /// shoots at, if still in range; else the nearest in range with a clear shot (ties by object order) - while it walks, only one
+        /// that is SniperStandBand px inside the range or comes nearer (it does not stop at the very edge; standing, it does not walk off
+        /// from an enemy at the edge either).</summary>
         ZObject SniperStopTarget(ZObject except, bool walking)
         {
             if (AttackObject != null && AttackObject != except && SniperStopsFor(AttackObject) && WithinAttackRadius(AttackObject)) return AttackObject;
@@ -169,13 +169,13 @@ namespace OpenZ.Sim
         /// <summary>DV120 switch (see ZObject.SniperSteady.cs). View/ZGame.cs sets it at every start (off in 'Zod exact'); headless
         /// default off.</summary>
         public static bool SniperSteadyDeviation = false;
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                                   
+        /// <summary>DV120: a sniper's walk stops for an enemy (and an agro walk closes in on its own target) this many px inside its range
+        /// (one tile: 128 px from it, still outside a grunt's 120). The three numbers were chosen with the counted check (K248b kit,
+        /// tools/headless.py band: 0-24 px, 0-32 px, 0-3 s tried): the fewest walks and short steps with the fights at most 20 % longer.</summary>
         public static int SniperStandBand = 16;
         /// <summary>DV120: in position, an enemy this many px outside its range does not start a new walk while its squad fires.</summary>
         public static int SniperEdgeBand = 16;
-                                                                                                              
+        /// <summary>DV120: "fires": a shot of the squad in the last this many s (or a target held).</summary>
         public static double SniperHoldSecs = 1.0;
         /// <summary>DV120 part (4): a firing sniper takes no share of the overlap push against robots of its team.</summary>
         public static bool SniperNoPush = true;

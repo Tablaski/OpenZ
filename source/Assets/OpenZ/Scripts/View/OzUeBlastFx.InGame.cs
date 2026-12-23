@@ -1,4 +1,4 @@
-                                                                                                                                             
+
 // softer flash, for their uses in the game (View/OzExpInGame.cs). One explosion at scale k is the same explosion seen k times as big about
 // its origin O: every place k times as far from O, every size x k, and its clock and speeds x sqrt(k), so a thrown piece still falls under
 // the real gravity on the same arc as its smoke trail (lengths x k, times x sqrt k). flashK scales its flash (the glow and white-hot heart
@@ -30,11 +30,10 @@ namespace OpenZ
             => z.AddLight(Mp(at), color, power * flashK, range * k, life * sk, decayPow, flicker, whiteHot);
         void GroundL(Vector3 flat, float s, bool electro = false, bool blast = false) => z.GroundLight(Mp(flat), s, electro, blast, k);
         void ScorchL(Vector3 at, float s, int priority = 1)
-        {                                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                               
+        {
             OzUeArctic.ScorchIsBlast = priority >= 1;
-            try { z.Scorch(Mp(at), s * k, priority); } finally { OzUeArctic.ScorchIsBlast = false; }
+            try { z.Scorch(Mp(at), s * k, priority); }
+            finally { OzUeArctic.ScorchIsBlast = false; }
         }
         void UeRingL(Vector3 flat, float radiusM, float life, float delay, Color color) => z.UeRing(Mp(flat), radiusM * k, life * sk, delay * sk, color);
     }

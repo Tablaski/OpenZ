@@ -2,21 +2,21 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                        
-                                                                                                                                 
-                                                                                                         
-                            
-                                                                                                                                    
-                                                                                                                                  
-                                                                                           
-                                                                                                                                 
-                                                                                         
-                                                                                                                                 
-                                                                                                                                          
-               
-                  
+
+
+    /// <summary>
+    /// Nothing here touches the sim: damage, range, cooldowns and hit rolls stay the Zod Engine's (zobject.cpp:2102-2213). These
+    /// classes only decide WHEN a visible round / bolt / crack / pose happens on top of the sim's rolls:
+    /// <list type="bullet">
+    /// <item>MgBurst: the psycho's machine gun. Every Zod client fire tick (rpsycho.cpp:151-172, one bullet per 0.17 s) arms it; it
+    /// plays MG bursts whose rounds sit exactly on the round onsets of the burst clip being heard (6-10 rounds at 12-15 rounds/s,
+    /// 0.10-0.30 s pauses), about 11 visible rounds/s against the grunt's 1 bolt/s.</item>
+    /// <item>SniperCadence: an aimed shot every 1.05-1.6 s (Zod's client: 0.78 s, rsniper.cpp:151-175) with a visible aim before
+    /// it; the killing roll always shows at once. Damage keeps Zod's 0.4 s rolls.</item>
+    /// <item>PickStance: stand / kneel / prone, random but stable per engagement (hash of unit id and engagement number).</item>
+    /// <item>ToughTimeline: carry -> raise -> settle (ready) -> fire recoil -> Zod's 0.7-1.0 s aim hold (rtough.cpp:211) -> lower.</item>
+    /// </list>
+    /// </summary>
     public static class WeaponsV2Logic
     {
         // ------------------------------------------------------------------------------------------ deterministic random
@@ -41,8 +41,8 @@ namespace OpenZ
             public MgClip(string name, float dur, float[] onsets) { this.name = name; this.dur = dur; this.onsets = onsets; }
         }
 
-                                                                                                                                                 
-                                                                                                                    
+        /// <summary>
+        /// the round onsets measured on them (tools/clips.json). A burst fires one tracer on every onset.</summary>
         public static readonly MgClip[] MgClips =
         {
             new MgClip("wv2_mg_1", 0.950f, new[] { 0.008f, 0.056f, 0.124f, 0.196f, 0.264f, 0.336f, 0.408f, 0.480f }),
@@ -52,7 +52,7 @@ namespace OpenZ
             new MgClip("wv2_mg_5", 1.000f, new[] { 0.008f, 0.060f, 0.128f, 0.204f, 0.280f, 0.356f, 0.432f, 0.504f }),
             new MgClip("wv2_mg_6", 1.000f, new[] { 0.008f, 0.056f, 0.124f, 0.200f, 0.272f, 0.344f, 0.420f, 0.496f, 0.564f, 0.632f }),
         };
-                                                                                                                                                    
+        /// <summary>Pause between bursts (s) and how long one Zod client fire tick keeps the gun armed (the psycho's tick is 0.14-0.2 s).</summary>
         public const float MgPauseMin = 0.10f, MgPauseMax = 0.30f, MgArmHold = 0.40f;
 
         public sealed class MgBurst
@@ -115,7 +115,7 @@ namespace OpenZ
             /// <summary>A new target: the first visible shot waits for the aim.</summary>
             public void Engage(float now) { EngagedAt = now; NextAllowed = Math.Max(NextAllowed, now + SniperFirstAim); }
 
-                                                                                                                                         
+            /// <summary>Zod's client clock wants to draw a shot: allowed when the aim is done, or always for the killing roll.</summary>
             public bool Allow(float now, bool kill) => Allow(now, kill, false);
 
             /// <summary>hold = the body is not steady yet (retry: going prone): only the killing roll shows.</summary>
@@ -222,9 +222,9 @@ namespace OpenZ
         /// <summary>Settle wobble after a kick or a raise: a damped 2.4 Hz swing, 0 at age 0.</summary>
         public static float Wobble(float age) => age < 0f || age > 1.5f ? 0f : (float)(Math.Exp(-age / 0.22f) * Math.Sin(age * Math.PI * 2 * 2.4));
 
-                                                                                                           
-                                                                                                                                   
-                                                                                                                                          
+        // ------------------------------------------------------------------------------------------ laser
+        /// <summary>Zod's laser draws one 16 px (2 m) white-cored green dash moving at 300 px/s (elaser.cpp:9, bullet_n00/01.png);
+        /// OpenZ fires a double tap of 1.7 m dashes per visible shot (Star Wars blaster rhythm), 0.085 s apart, at Zod's speed.</summary>
         public const int LaserBoltsPerShot = 2;
         public const float LaserBoltGap = 0.085f, LaserBoltLength = 1.7f;
     }

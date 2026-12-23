@@ -6,31 +6,31 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                          
-                                                        
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                        
-                                                                            
-                                                                                                                                       
-                                                                                                                                  
-                            
-                                      
-                                                                                                                                        
-                                                                                        
-                                                                                                                
-                                                                                                                                            
-                                                                                                      
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                               
-               
-                                                                                                                               
-                  
+    /// <summary>
+    /// K432 Play proof (a flying, burning shuttle's puffs appear on its hull: View/FxV3/OpenZDamageStates.ShipCarry.cs), on level 16 in
+    /// Play (menu OpenZ/V1.1/Shuttle: K432 Puffs On The Hull Proof, Editor/OzShipPuffCarryMenu.cs). Set-up as the K413 proof: the CPU
+    /// teams' orders removed, the other teams hold their fire, day clock 0.10 held, 60 fps, the full smoke set. Health is set straight in
+    /// the rules (test only) and given back at the end.
+    /// The probe (LateUpdate at order 207, after the smoke step at 205) reads the real particles of the three channels the ship's damage
+    /// puffs use (FxCh_leg_smoke, FxCh_leg_spark, FxCh_leg_fire) near the flying ship (within 16 m of its middle, the ship 6 m or more over
+    /// the ground, and never a particle more than 3 m under its drawn root, so no ground unit's smoke or fire counts). Each particle is
+    /// taken once, the first frame it is half visible (its age past 15 % of
+    /// its life: the channel's alpha sin(pi x 1.08 t) reaches 0.5 there), and its distance from the nearest damage point of THAT frame
+    /// (the ship's points, the flame tongue 0.4 m under the fire point) is written down: how far from its point the puff APPEARS.
+    /// <list type="bullet">
+    /// <item>C0 the fix is on.</item>
+    /// <item>C1 burning (20 %), 8 s at cruise: smoke appears within 1.2 m of its point (median; 90 % within 2.5 m), embers within 1.0 m
+    /// (median), puffs laid with the hull's velocity. Picture K432_air_fire_70m.</item>
+    /// <item>C2 battered (45 %), 8 s at cruise: smoke within 1.2 m (median). Picture K432_air_smoke_70m.</item>
+    /// <item>C3 the old puffs (the test switch off), burning, 5 s at cruise: the smoke appears further out (median at least 1.2 m and 1.5 x
+    /// C1's): the fault seen again, so the probe can see it. Picture K432_air_fire_before_70m.</item>
+    /// <item>C4 the flame tongues in flight ride on the hull: within 1.0 m of the fire point (median), none more than 3 m.</item>
+    /// <item>C5 standing burning: the old calls exactly (nothing carried while it stands), the beat still lays its puffs. Picture
+    /// K432_ground_fire_70m. Plus, for the eye, K432_air_fire_night_70m (clock 0.62) and the item's own close view at night (the
+    /// closest camera, 25 m): K432_air_fire_night_close (the fix) and K432_air_fire_night_close_before (the old puffs).</item>
+    /// </list>
+    /// <see cref="Folder"/>
+    /// </summary>
     [DefaultExecutionOrder(207)]
     public sealed class OzShipPuffCarryProof : MonoBehaviour
     {
@@ -127,7 +127,7 @@ namespace OpenZ
         Tally Begin(string name) { cur = new Tally { name = name }; return cur; }
         Tally End() { var t = cur; cur = null; return t; }
 
-                                                                                                            
+        // ------------------------------------------------------------------ helpers (the K413 proof's own)
         void Start()
         {
             g = ZGame.I; W = g ? g.World : null; input = FindFirstObjectByType<PlayerInput>(); rts = FindFirstObjectByType<RtsCamera>();

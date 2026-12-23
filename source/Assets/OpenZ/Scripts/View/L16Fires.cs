@@ -4,32 +4,32 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                                  
-                                                                                               
-                            
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                        
-                                                                                                                                     
-                                                                                                                                 
-                                                                                 
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                
-                                                                                                                               
-                                                                                                                            
-                                                                             
-                                                                                                                                    
-                                                                                                                                    
-                                                      
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                              
-               
-                                                                                      
-                  
+
+
+    /// <summary>
+    /// View only: nothing here is read by the rules, a fire cannot hurt a unit.
+    /// <list type="bullet">
+    /// <item><b>Data</b>: Resources/OpenZ/Night/L16_fires.json (the 20 fires: kind, clock values, flame / light / smoke points; the
+    /// light table of the four kinds). The models stand in the scene under this object: Fire_&lt;id&gt; with the children Out (the
+    /// cold state, shown by day) and Lit (the glowing state: embers, glowing ash; for a bowl its glowing coals).</item>
+    /// <item><b>Clock</b>: the level's own day and night clock, the switch test of the street lamps (NightGrade.LightsOn). Campfires
+    /// catch first, then the bowls, then the torches site after site from west to east; at dawn the torches burn down first, the
+    /// campfires last. Catching takes catchSeconds, going out dieSeconds.</item>
+    /// <item><b>Light</b>: each fire is one fixture of the night light budget (NightBudgetShare, the same list the vehicle headlights
+    /// and the base lamps are in), so the fires come out of the game's budget of real lights, not on top of it. Of the fires the
+    /// budget grants, never more than maxReal (8) carry a real light at one moment, a light that is fading out counted in (Cap:
+    /// own ranking without the flicker, a holder keeps its light until another leads by 25 %, the newcomer waits until the old
+    /// light is dark); the others keep flame, embers, halo and the ground pool the lamps use. Flicker = fast noise + a slow
+    /// breath, own seed per fire; steady with the calm-screen option.</item>
+    /// <item><b>Flame</b>: the ground fire's own flame tongues (OpenZPyroFire.Tongue), drawn only, only for fires on screen.</item>
+    /// <item><b>Smoke and sparks</b>: a thin column over a campfire and a bowl, a spark pop when a fire catches; a pale wisp over a
+    /// campfire for the first 40 s after dawn.</item>
+    /// <item><b>Sound</b> (own 3D sources like the level's waterfalls, every request in the sound log): amb_fire_lightup_big /
+    /// amb_fire_lightup_torch when a fire catches (at most 3 at once), amb_fire_campfire_loop for the four burning campfires and
+    /// bowls nearest the listener, amb_fire_torch_loop for the four nearest torches, amb_fire_dying when one goes out.</item>
+    /// </list>
+    /// Play check: Readout(), LitNow, BurningNow, RealNow, MaxRealSeen, TonguesDrawn.
+    /// </summary>
     public sealed class L16Fires : MonoBehaviour
     {
         public static L16Fires I { get; private set; }

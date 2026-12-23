@@ -4,28 +4,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                  
-                            
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                            
-                                                          
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                                
-                                                                                                                                               
-                       
-                                                                                                                                              
-                                                                                                          
-               
-                                             
-                  
+
+    /// <summary>
+    /// Robots drawn smaller than full size, view only, nothing of the rules changes.
+    /// <list type="bullet">
+    /// <item>The size comes from the Options row ROBOT SIZE (UI/OzRobotSizeOption.cs, saved, default 100 %), 100 to 60 % in fives
+    /// (<see cref="Steps"/>, the vehicle size row's steps). Live: the row's click changes every robot on the next frame.</item>
+    /// <item>What is drawn smaller: every robot view of both teams (grunt, psycho, tough, sniper, pyro, laser, the heroes, the fort defenders,
+    /// Evil Zod) about its root, which is its feet on the ground, so it stays on the ground. Everything under the root follows by itself
+    /// (body, gun, muzzle, ragdoll bones, the shadow it casts, a headshot's pieces, a squashed robot's remains). The figures BoardingView
+    /// makes for a robot (walking to a vehicle and in, out again, the crew in a seat or hatch) are made at the same size: a clone of the
+    /// robot's view is that size already, a new figure is scaled at its birth (BoardingView.SpawnFigure), an exit figure takes the size its
+    /// robot will have (<see cref="ExitScaleX"/>).</item>
+    /// <item>What follows the drawn size: the map's pick box, the selection frame and ring, the health bar (OzHeroSquadView.Tall), the aim
+    /// point shots and hit sparks go to and the fallback muzzle (UnitView.AimPos / MuzzlePos, BoardingView.AimPoint), the water line of a
+    /// wading robot (OpenZWading), the melt of a dying robot (UnitView Death.Melt, LavaMelt), the promotion pop's height (VeteranMarks).</item>
+    /// <item>What stays: the rules (no rules file reads this class), the sim footprint, paths, speeds, hit chances, ranges and the view's unit
+    /// spacing.</item>
+    /// <item>At 100 % nothing is ever written: no robot is taken in, every reader returns exactly 1 (<see cref="Of(UnitView)"/>), so the game
+    /// draws byte for byte as before. Going back to 100 % writes back the exact size the view had.</item>
+    /// </list>
+    /// Check: Editor/OzV15RobotSizeCheck.cs.
+    /// </summary>
     [DefaultExecutionOrder(66)]   // after UnitView (60: its exit grow and fort-well writes), before BoardingView and FactoryView (70: they clone the drawn robot)
     public class OzRobotScale : MonoBehaviour
     {
@@ -86,7 +86,7 @@ namespace OpenZ
         /// The tool leaves a dying view's own writes as they are.</summary>
         public static Vector3 Dying(UnitView v, Vector3 s) { float k = Of(v); return k == 1f ? s : s * k; }
 
-                                                                                                                                          
+        /// <summary>A share of a dying robot's scale made with <see cref="Dying"/>, without its drawn size (y itself at 100 %).</summary>
         public static float Unscaled(UnitView v, float y) { float k = Of(v); return k == 1f ? y : y / k; }
 
         /// <summary>The root's x scale this robot view is drawn at from this frame on: a view the tool has not taken in yet (made this frame,
@@ -154,8 +154,8 @@ namespace OpenZ
             AnyApplied = any;
         }
 
-                                                                                                                                               
-                                                                                                                           
+        /// <summary>The root's scale = the size the view itself gave it x k. A size the view wrote this frame is taken as its new full size; a
+        /// dying view's own death writes (a melt) are left as they are (they are made with <see cref="Dying"/>).</summary>
         static void Apply(Transform t, St s, float k, bool dying)
         {
             var cur = t.localScale;

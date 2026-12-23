@@ -4,24 +4,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                             
-       
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                   
-       
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                          
-                                                                                                                                     
-                                                   
-                  
+
+
+
+    /// <summary>
+    ///
+    /// Causes found: (1) the sim kills every robot of a splash in the tick of its MissileExploded and CombatView threw all of them
+    /// on that one frame (the whole squad in sync); (2) an MLRS shot is drawn as an 8-rocket ripple (MlrsSalvo): rocket 1 is the
+    /// sim's and lands on the sim's blast, rockets 2-8 are cosmetic and land 0.15-1.05 s later spread over Zod's 10 m splash, so a
+    /// robot standing next to where a ripple rocket was about to land was already flying (it had died from rocket 1, metres away).
+    ///
+    /// Fix (view only; the sim, its damage and its death tick are untouched): a robot killed by a blast is thrown when the blast's
+    /// shock front reaches it, distance / WaveSpeed after the impact (+ a per-robot 0-Jitter s from its id), from the blast point;
+    /// for an MLRS shot the ripple rocket that lands nearest to the robot counts when it is nearer than rocket 1: the robot flies
+    /// when THAT rocket lands (never before an impact next to it). Until then the robot view holds its pose (UnitView.HoldForDeath),
+    /// then UnitView.Die runs as before (ragdoll + Zod flight / pop / melt); its death cry waits with it (AudioDirector).
+    /// The answer is cached per robot and frame, so AudioDirector (order 40) and CombatView (order 50) agree. Survivors' knock-downs
+    /// (HitReactions) get the same distance delay.
+    /// </summary>
     public static class BlastWave
     {
         /// <summary>Off = every splash death on the impact frame (the old behaviour).</summary>
@@ -48,7 +48,7 @@ namespace OpenZ
         static readonly Dictionary<int, Entry> cache = new Dictionary<int, Entry>();
         static int cacheFrame = -1;
 
-                                                                                                                                   
+        /// <summary>Statistics (Play proof): robot deaths delayed, of them thrown by a ripple rocket, largest delay (s).</summary>
         public static int Delayed { get; private set; }
         public static int ByRipple { get; private set; }
         public static float MaxSeen { get; private set; }
@@ -98,16 +98,16 @@ namespace OpenZ
             return delay;
         }
 
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                           
-                                                                   
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                       
+        /// <summary>H0 round 2 (GP3): the sniper's crack now flies at Zod's 37.5 m/s like every drawn round (rsniper.cpp:173 EBullet,
+        /// ebullet.cpp:7), so a killing round is in the air for up to ~0.5 s. The rule that robots fly on the impact frame,
+        /// never before, then holds for rounds too: a robot killed this frame by a Hitscan hit of its killer is thrown when that round
+        /// (drawn at once for a killing roll, WeaponsV2Runner / LegacyMatch.Shot / OpenZPyroFire) reaches it, from the killer's side
+        /// (CombatView keeps its own 'from'). View only: the sim's death tick and damage are untouched. Crushes and older hits (no Hitscan
+        /// of the killer on it this frame) fall at once as before.
+        /// H0 round 3 (reviewer): the hold is the DRAWN round's flight, not killer centre -> victim centre / 37.5: from the muzzle the round
+        /// leaves (WeaponsV2Runner.DrawnMuzzle) to the body point it hits (AimPos), through the same head-arrival formula the drawing
+        /// code uses (WeaponsV2Runner.HeadTime / OpenZFxPlayer.ShotHeadTime; the pyro's flame: distance / 37.5 m/s). Round 2's sniper
+        /// throw came 4-5 frames after the crack's head had arrived (it starts 1.5 m out and is 2.6 m long).</summary>
         static float BulletDelay(ZGame g, ZEvent e, ZObject o, out Vector3 from)
         {
             from = default;
@@ -139,9 +139,9 @@ namespace OpenZ
             return OpenZFxPlayer.ShotHeadTime(LegacyMatch.ShotWeapon(type), dist, LegacyMatch.ShotSpeed(gameSpeed));
         }
 
-                                                                                                                                   
-                                                                                                                                          
-                                                             
+        /// <summary>H0 round 3 (GP3 proof): a robot killed by a round: its sim death (Time.time), when BulletDelay throws it, when
+        /// CombatView really threw it (UnitView.Die). The drawing code notes when ITS killing round arrives (DrawnKills, the same frame).
+        /// View-side statistics only, the last 64.</summary>
         public struct BulletKill { public int killer, victim, frame, thrownFrame; public string type; public float dist, deathAt, throwAt, thrownAt; }
         public struct DrawnKill { public int killer, victim, frame; public float at; }
         public static readonly List<BulletKill> BulletKills = new List<BulletKill>();

@@ -2,30 +2,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                                                             
-                     
-                            
-                                                                                                                                     
-                                                                                                                                              
-                                                                                                                                    
-                                                                                                                                       
-                                                                
-                                                                                                                                     
-                                                                                                           
-                                                                                                         
-               
-                                                                                                       
-                  
+    /// <summary>
+    /// K256g2 (rule DV118, view only): the playable shuttle shot down in the air hands its landing mark over to the real shadows of
+    /// what falls, instead of cutting it. Made by OzPlayableShuttle.Touches.cs at the drawn kill (OnBrokenUp) whenever the mark is still
+    /// drawn or the ship's own shadow is not full; it owns the mark (OzShuttleShadow) and the real shadow's cross-fade (OzShuttleRealShadow)
+    /// from then on:
+    /// <list type="bullet">
+    /// <item>over <see cref="Sec"/> s the cross-fade's u runs from where it stood (0 in the air) to 1; k = smoothstep(u) is the real
+    /// shadow, 1 - k the mark: the two always add up to one (before: the mark went from 1 to 0 and the full shadow came in one frame).</item>
+    /// <item>THE REAL SHADOW: the falling hull (the drop: the root falls whole) and the pieces of a burst or split (found under the
+    /// break-up's holder, taken in at once, before their first frame: OzShuttleRealShadow.Adopt) cast through the same dithered caster
+    /// at k; at 1 every renderer gets its own mode back.</item>
+    /// <item>THE MARK: K256g's mark (its strength and look) under the falling hull, or under the pieces' middle (their mass-weighted
+    /// centre moved by where the ship's root was at the kill: no jump), drawn x (1 - k), then gone.</item>
+    /// <item>The falling hull keeps its own self-shadow (OzShuttleSelfShadow) while k is under 1.</item>
+    /// </list>
+    /// Switch: <see cref="Enabled"/> = false is K256g's cut (the mark goes, the shadows come at once).
+    /// </summary>
     [DefaultExecutionOrder(210)]
     public sealed class OzShuttleShadowHandOver : MonoBehaviour
     {
         public static bool Enabled = true;
         public static float Sec = 0.6f;
-                                                                                                                                         
-                                                                                    
+        /// <summary>Proof: hand-overs begun / finished, pieces taken in; of the last one: the worst |mark weight + real shadow - 1|, the
+        /// largest change of either in one frame, its length (s), frames.</summary>
         public static int Started, Finished, PiecesTaken, LastFrames;
         public static float LastSumErr, LastMarkStepMax, LastRealStepMax, LastSec;
         public float K { get; private set; }
@@ -85,7 +85,7 @@ namespace OpenZ
             {   // the break-up's holder (a burst or split: made before the kill's call; a drop: when the hull hits the ground)
                 lookAt = Time.unscaledTime + 0.05f;
                 var hgo = GameObject.Find("OZ_ShuttleBreakup_" + shipId);
-                if (hgo) { pieces = hgo.transform; int n = real != null ? real.Adopt(pieces) : 0; PiecesTaken += n; OzShuttleSelfShadow.Scrub(pieces); }                                                                                   
+                if (hgo) { pieces = hgo.transform; int n = real != null ? real.Adopt(pieces) : 0; PiecesTaken += n; OzShuttleSelfShadow.Scrub(pieces); }
             }
             u = Mathf.MoveTowards(u, 1f, dt / Mathf.Max(0.05f, Sec));
             K = u * u * (3f - 2f * u);

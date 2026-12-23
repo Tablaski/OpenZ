@@ -1,10 +1,10 @@
-                                                                                                                           
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                     
+// OpenZ (GPL-3.0)
+// The red fort fell: OpenZVoiceV3.PlanNuke holds the bomber for the intro (the announcer's explanation, then the commander's nuke line
+// with the red button). On the blue side the commander is not there; this scene takes his slot, in the in-game comms window (a little
+// bigger than his): EvilZod presents the World-Domination-inator (the doors part, the spotlights snap on, the giant blue bomb), asks for
+// the power switch, the sidekick scurries in with the giant blue nuke button, EvilZod takes it, winds up and his fist lands on the cap
+// on "fireworks": the clunk, and onPress launches the strike (OpenZNukeStrike.LaunchNow), so the blue bomb drops because he pressed it.
+// Never in bot matches, test mode, capture takes or automated checks, never over another blue scene.
 using System;
 using UnityEngine;
 
@@ -52,7 +52,7 @@ namespace OpenZ
         {
             var l = ZodLayout.InGame();
             l.wellW = 400f; l.wellH = 300f; l.eyebrow = "COMMS · EVIL HQ"; l.channel = "CH 02"; l.scale = WindowScale;
-                                                                                                                                            
+
             // (top-left, clear of the HUD's centred top bar), not the commander's in-game place 212 u down
             var br = ZodLayout.Briefing(); l.anchor = br.anchor; l.x = br.x; l.y = br.y;
             return l;

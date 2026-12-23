@@ -3,21 +3,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                         
-                                                                                           
-                  
+
+    /// <summary>
+    /// 1.5 quick fix round 14d (gate B10-turret): a vehicle a Mammoth has rammed (the rules' RamDoomed, from the contact) keeps its turret
+    /// and gun locked on its hull for the whole lift, flip and landing, until its death is drawn. View only (the rules never read a turret).
+    /// Before: DV188 held the aim goal, but the gun's world-bearing hold (motion_v1) and the fight layer (UnitAim.Combat.cs) still worked in
+    /// world heading, measured from the hull's and the barrels' forward projected on the ground; while the hull turns over, those projections
+    /// swing through 180 deg and vanish, so the turret's heading jumped 90-180 deg from one frame to the next and the barrel swung into the
+    /// the others dropped (no snap; as UnitAim.Quiet.cs), the slews stop (no speed carried on), the traverse loop stops; every frame after:
+    /// no aim, no world-bearing hold, no fight layer, the turret and the gun keep their angles on the hull (they turn only with it), the
+    /// recoil slides home. Robots: untouched. Switch <see cref="RamLockOn"/> (proof only).
+    /// </summary>
     public partial class UnitAim
     {
         public static bool RamLockOn = true;
-                                                                                                                        
+        /// <summary>Proof: frames a doomed vehicle's turret stood locked on its hull; doomed vehicles locked.</summary>
         public static int RamLockFrames, RamLocks;
         bool ramLocked;
 

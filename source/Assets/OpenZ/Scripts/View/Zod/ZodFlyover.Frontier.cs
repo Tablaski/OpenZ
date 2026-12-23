@@ -84,8 +84,8 @@ namespace OpenZ
                 return new ZodShotList {level=level,open=1.05f,lastMin=2.2f,maxTotal=17.4f,
                     shots=new[]{sweep, Home34(2.85f,false)}};
 
-                                                                         
-                                                                          
+
+
             var dawn=FrontierGlide("blue_base_dawn",3.2f,own.Bank(-6,8),own);
             sweep.cutWord="same";sweep.cutAt=1;sweep.cutCue=2;
             var target=FrontierGlide("red_fort",4.2f,enemy.Bank(9,11),enemy);

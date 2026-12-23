@@ -4,31 +4,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                                                  
-                                                                                                                      
-                                                                                                                                            
-                                                                                                                      
-                                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                                   
-                                                                                         
-                                                                                                                                      
-                                                                                                                                                     
-                                                                                                                                           
-                                                                                                                        
-                                                                          
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                        
-                                                                  
-                  
+
+
+    /// <summary>
+    /// (the collector's grab, the crate pops on the grab frame). The view of a grenade crate map item, on Z_grenades:
+    ///    riveted iron straps, handles, an open-slat lid showing six grenade.glb grenades in a rack), not code boxes;
+    ///    halo pulsing .88 + sin(T .9) .12): it hovers HoverBase above its glow ring, bobs and spins, an amber halo blooms at night;
+    ///  * collected: a pop-out (scale 1 -> 1.18 in 0.09 s, then to 0 in 0.24 s while it spins up and rises), an amber spark ring and a
+    ///    for the collector's grab frame (UnitView.Grab), never before the sim's pickup;
+    ///  * destroyed: the crate bursts into its 9 modelled break pieces (GrenadeCrate_Pieces.fbx, WreckPieces physics: thrown, tumble,
+    ///    missile (ZWorld.DeathDebris: o.Grenades missiles, +-130 px, 3-4 s) from the crate's grenade sockets on the high ballistic arc to
+    ///    that missile's x / y, landing exactly at its explodeTime, where the sim's own blast is drawn (grenade blast).
+    /// View only: reads the sim (missile lists, events), never writes it.
+    /// Crate/Use v2 | Revert to v1) sits on its block feet; collected, the crate stays put, the lid swings open to 105 deg in 0.30 s (ease
+    /// out, sfx_crate_lid_open_1/2), the grenades inside lift 3.5 cm, and at 0.35 s (or the collector's grab frame, max 0.5 s) the ammo
+    /// pickup sound + a scale punch 1 -> 1.12 -> 0 about the crate centre with a small dust / sparkle puff; never the burst on collect.
+    /// </summary>
     [DisallowMultipleComponent]
     public class GrenadeCrateV2 : MonoBehaviour
     {
@@ -43,9 +34,9 @@ namespace OpenZ
         public static readonly List<string> Trace = new List<string>();
 
         // task_grenade_crate_v2: the hinged lid model
-                                                                                                                                           
-                                                                                                                                            
-                                                                                    
+        /// <summary>
+        /// On collect it settles (glides down onto its feet in V2SettleT while the spin eases out) as the lid
+        /// opens, then pops as before. false = v2 sits still on its feet.</summary>
         public static bool V2Hover = true;
         public static float V2SettleT = 0.2f;
         Vector3 settlePos; Quaternion settleRot, popRot = Quaternion.identity; bool settling;
@@ -272,10 +263,10 @@ namespace OpenZ
             Note($"pop #{SimId()} at {c}");
         }
 
-                                                                                   
-                                                                                                                                           
-                                                                                                                                        
-                                                                                   
+        // ------------------------------------------------------------------ burst
+        /// <summary>CombatView Death of a grenade crate: 0 = not this view (old path), 1 = collected (Zod deletes a picked-up box the same
+        /// tick: the pop-out owns it, no blast, no pieces), 2 = destroyed: pieces, one flying grenade per sim debris missile, the break
+        /// sound (the caller adds LegacyMatch.CrateDeath's small blast).</summary>
         public static int OnDeath(ZGame game, ZObject o, CombatAudio au)
         {
             if (!Enabled || game == null || o == null || !game.StaticViews.TryGetValue(o.Id, out var go) || !go) return 0;
@@ -341,7 +332,7 @@ namespace OpenZ
             int id = SimId(); if (id < 0) return;
             var crate = g.World.GetAny(id); if (crate == null || crate.Destroyed || crate.Grenades <= 0) return;
             var c = g.CenterWorld(crate);
-            foreach (var o in g.World.Objects)
+            foreach (var o in g.World.UnitObjects)
             {
                 if (o.Kind != ZKind.Robot || o.IsMinion || o.Destroyed || o.KillAt >= 0 || !o.IsMoving || !o.CanPickupGrenades()) continue;
                 if (!g.Views.TryGetValue(o.Id, out var uv) || !uv || !uv.CanGrab || uv.Grabbing) continue;

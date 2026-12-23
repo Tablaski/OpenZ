@@ -4,10 +4,10 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                    
-                  
+    /// <summary>
+    /// 1.2 item 6 (UI/OzUeControlsRoot.cs; spec 3.4): the small controls of the editor's bottom band, built from the HUD kit: every
+    /// clickable part is a HudButton (polled by the HUD, its tooltip "TITLE|body|KEY", its click sound), drawn the prototype's way.
+    /// </summary>
     public static class OzUeW
     {
         public static readonly Color DarkInk = new Color32(0x17, 0x13, 0x0A, 255);       // text on the amber / khaki selected cells
@@ -49,14 +49,14 @@ namespace OpenZ
             return b;
         }
 
-                                                                                                                                          
-                                                       
+        /// <summary>Spec E177 / the HUD tooltip: the prototype's lines "title|line|line" as the HUD's "TITLE|body|KEY" (the further lines
+        /// one under the other in the body).</summary>
         public static string Tip(string title, string key = null, params string[] lines)
             => title + "|" + (lines != null && lines.Length > 0 ? string.Join("\n", lines) : "") + "|" + (key ?? "");
     }
 
-                                                                                                                                           
-                                                                                                                             
+    /// <summary>A segmented switch (spec 3.4 .seg): a GM900 well with a 1 u GM400 edge, flat cells with 1 u GM600 separators, the selected
+    /// cell a vertical gradient (amber, or the team colours), hover = INK text on a 5 % white wash, dim cells DIM.</summary>
     public sealed class OzUeSeg
     {
         public enum Look { Amber, Red, Blue, Neutral }
@@ -139,8 +139,8 @@ namespace OpenZ
         public void SetActive(bool on) { if (Rt && Rt.gameObject.activeSelf != on) Rt.gameObject.SetActive(on); }
     }
 
-                                                                                                                                   
-                                     
+    /// <summary>A key cap (spec 3.4 kbd: GM700 fill, 1 u GM400 edge, a 2 u bottom edge, 11 u INK), its colours settable (the green
+    /// PLAY button's cap).</summary>
     public sealed class OzUeKeycap
     {
         public RectTransform Rt; readonly Image fill; readonly Image[] edge; readonly Image bottom; readonly OzText label;
@@ -160,8 +160,8 @@ namespace OpenZ
         }
     }
 
-                                                                                                                                        
-                                                                    
+    /// <summary>A flat icon button (spec E033-E036): 24 x 24, GM950 55 % fill, 1 u GM500 edge; hover AMBER_LO edge and an INK icon; the
+    /// icon an "on" colour when lit (the turned compass).</summary>
     public sealed class OzUeIconButton
     {
         public HudButton B; public Image Icon; readonly Image fill; readonly Image[] edge;
@@ -187,8 +187,8 @@ namespace OpenZ
         }
     }
 
-                                                                                                                                           
-                                                                                                   
+    /// <summary>A checkbox row of the background popover (spec E017-E019): a 16 u box (checked = AMBER with a dark tick, unchecked = GM900
+    /// with a 1 u GM400 edge) and a 13 u INK_2 label 8 u after it; the whole row clicks.</summary>
     public sealed class OzUeCheck
     {
         public HudButton B; readonly Image box; readonly Image[] edge; readonly RawImage tick; readonly OzText label;

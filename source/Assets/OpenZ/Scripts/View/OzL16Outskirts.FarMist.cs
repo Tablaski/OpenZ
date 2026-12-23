@@ -1,16 +1,16 @@
-                                                                                                                                  
-                                                        
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                         
-                                              
-                                                                                                                                         
-                                                                                                                                       
-                                                 
-                                                           
+// OpenZ (GPL-3.0) - Level 16: the mist beyond the rim without a hard end, and the ground a drop meets out there (testing the free
+// camera.
+// Round 4's mist (BuildMist) lay over the land's grid only: at the grid's outer edge, Reach metres beyond the rim, it stopped at its
+// full strength (about 0.45), a straight hard line across the haze of a low, turned camera (the FREE CAMERA option shows the land up to
+// 380 m beyond the rim on a 16:9 screen, 580 m on a 32:9 one; the fixed view about 30 m). Now the same mist runs on over the far plain at that strength
+// to the plain's own end (FarMistOut from the map's middle), beyond every view: one mesh, the same material, tone and night. On the
+// land's grid its points and strengths are round 4's (every other point of the grid, now with the grid's last point too); beyond the
+// grid the plain is flat and the mist's lines there are at most FarMistCell apart. Every line runs through the whole mesh, so the grid's
+// points and the plain's meet without a seam.
+// The rain (OzJungleWeather.FarGround.cs) asks FarGround where a drop lands beyond the plateau, where the level has no collider: on this
+// land, on its pools' water, or in a low shot on the flyover's far water. It used to land at height 0 there: under the land, or over a
+// dip or a pool. On the plateau nothing changes.
+// Play check: return OpenZ.OzL16Outskirts.FarMistStatus();
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -51,7 +51,7 @@ namespace OpenZ
             if (b > g1 + 1f) { int n = Mathf.CeilToInt((b - g1) / step); for (int i = 1; i <= n; i++) { at.Add(Mathf.Lerp(g1, b, i / (float)n)); grid.Add(-1); } }
         }
 
-                                                                                                                                                      
+        /// <summary>From BuildMist: the mist over the land's grid and the far plain in one mesh. False = not made (round 4's mist is made).</summary>
         bool FarMist(Vector3[] land)
         {
             mistEnd.Clear(); mistEndR4.Clear(); MistPoints = MistTriangles = 0;

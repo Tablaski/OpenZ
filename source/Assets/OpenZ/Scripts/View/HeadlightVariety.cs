@@ -2,24 +2,24 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                               
-                                                                                                                             
-                            
-                                                                                     
-                                                                                                        
-                                                                                                                           
-                                                              
-                                                                                                                                  
-                                           
-                                                                                                                                    
-                                                                                
-               
-                                                                                                                                 
-                                                                                                
-                  
+
+
+    /// <summary>
+    /// View only, pure
+    /// logic (VehicleLights applies it to the lamp glows, the haze cones, the real headlight spot and the NightPool impostor).
+    /// Deterministic per vehicle id (the same vehicle always looks the same, the Sim is never read or written), VERY subtle:
+    /// <list type="bullet">
+    /// <item>glow size (lens, hot bulb, halo) 5 steps of 3.5 %: 0.93 .. 1.07;</item>
+    /// <item>lamp power (glow channel, cone, pool, real spot intensity) continuous 0.89 .. 1.11;</item>
+    /// <item>beam reach (cone length, pool length, spot range) 5 steps of 5.5 %: 0.89 .. 1.11, loosely following the power
+    /// (a brighter lamp mostly reaches a bit further);</item>
+    /// <item>colour temperature: 30 % a bit warmer (x 1.03 / 0.995 / 0.90), 40 % as is, 30 % a bit cooler (x 0.955 / 1.0 / 1.10),
+    /// luminance kept within 0.5 %;</item>
+    /// <item>35 % of the vehicles have one lamp a little weaker (x 0.84 .. 0.92): the lamp on HeadlightFaults' failing side, so the
+    /// weak lamp is the one that goes first when the vehicle is shot up.</item>
+    /// </list>
+    /// Size, colour and reach are stepped so the glow / cone meshes stay shared (at most 15 glow variants x 5 reach variants per
+    /// </summary>
     public static class HeadlightVariety
     {
         public static bool Enabled = true;

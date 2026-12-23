@@ -13,9 +13,9 @@ namespace OpenZ
         /// <summary>The ship's other night lights and the landing lights' rule (set at the view's bind; null = the lamps' own rule).</summary>
         public OzShuttleNightLights Night;
 
-                                                                                                                                     
-                                                                                                                                    
-                                                                                       
+        /// <summary>The landing lamps' heads onto a point on the ground (each one <paramref name="spread"/> m to its own side of it,
+        /// lamp 0 to +<paramref name="side"/>), eased at <paramref name="rate"/>, never more than <paramref name="maxDeg"/> off its
+        /// housing's direction; on = false: back to the housing's direction.</summary>
         internal void AimLanding(bool on, Vector3 at, Vector3 side, float spread, float maxDeg, float rate, float dt)
         {
             if (dead || dt <= 0f) return;
@@ -56,8 +56,8 @@ namespace OpenZ
             else if (!on && has) { NightBudgetShare.Fixtures.Remove(f); f.RealK = 0f; f.ShadowK = 0f; f.Budgeted = false; }
         }
 
-                                                                                                                                         
-                                                                                    
+        /// <summary>The two lamps never take one of the NEARBY LIGHTS shadows (they draw none): their budget ids begin "vehicle_" as the
+        /// headlights' do, so such a shadow goes to a lamp that casts it.</summary>
         internal void KeepOffNearbyShadows()
         {
             foreach (var L in lamps) if (L != null && L.fix != null && L.fix.Id != null && !L.fix.Id.StartsWith("vehicle_")) L.fix.Id = "vehicle_" + L.fix.Id;

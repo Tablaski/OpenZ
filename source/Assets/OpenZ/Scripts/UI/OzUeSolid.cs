@@ -4,14 +4,14 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                            
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor's floating cards: UI/OzUeCard.cs, UI/OzUeHelpCard.cs, UI/OzUeBackdropMenu.cs, UI/OzUeBalance.cs): an
+    /// opaque backing under a card's plate. The game's plate body (Panels/panel_*.png) is 94 % opaque, so a card that floats over the
+    /// field let the words of what stood behind it show faintly through its rows (a unit's name and rank labels, its HP numbers, the fire
+    /// of a fight). The backing is the plate's own shape (Panels/panel_*_mask: the same cut corners and the same slicing as the body) in
+    /// GM950, drawn right under the body and over its shadow: the card looks as it did over the dark floor and hides what is behind it.
+    /// The panels along the edges (top bar, counts, play bar, zoom, dock, stats box) keep the game's plate.
+    /// </summary>
     public static class OzUeSolid
     {
         public const string Name = "OzSolid";
@@ -20,8 +20,8 @@ namespace OpenZ
         /// <summary>Checks: backings made since the program started.</summary>
         public static int Made;
 
-                                                                                                                                      
-                                                                    
+        /// <summary>Puts the opaque backing under the plate body `body` (as Hud.Plate returns it) of the kit size "lg" / "md" / "sm";
+        /// returns the body, so the call wraps Hud.Plate.</summary>
         public static Image Under(Image body, string size)
         {
             if (!body) return body;
@@ -37,7 +37,7 @@ namespace OpenZ
 
         static string Mask(string size) => "Panels/panel_" + (size == "lg" || size == "sm" ? size : "md") + "_mask";
 
-                                                                                                                                                
+        /// <summary>The Play proof: the panel's backing as it stands (empty = none): opaque, filling the panel, right under the body.</summary>
         public static string Describe(RectTransform panel, out bool ok)
         {
             ok = false;
@@ -55,9 +55,9 @@ namespace OpenZ
                    + (under ? "right under the plate body" : "NOT UNDER THE BODY") + (img.sprite ? " (" + img.sprite.name + ")" : " (flat)");
         }
 
-                                                                                                                         
-                                                                                                                                       
-                                                           
+        // ------------------------------------------------------------------------------------------------ counted check
+        /// <summary>Menu 2: the backing's sprite has its plate's size, cut corners and slicing for the two plates the cards use ("md",
+        /// "sm"), so it covers the body exactly.</summary>
         public static int SelfCheck(StringBuilder log)
         {
             if (log == null) log = new StringBuilder();

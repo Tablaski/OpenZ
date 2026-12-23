@@ -4,42 +4,42 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                                                                                            
-                     
-                                                                                                                                             
-                                                                                                                               
-                                                                                                                                          
-                                                                                                                                      
-                                                
-                                                                                                   
-                            
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                            
-                                                                                                                                            
-                                                        
-               
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                        
-                  
+
+    /// <summary>
+    /// DUST DEVIL (ONE since 1.5 kit one_dust_devil_r7: <see cref="Count"/>; two before), drawn as real swirling dust. View only: the rules
+    /// never see it.
+    /// <para>Before 1.5: Atmosphere built each devil as one URP Particles/Unlit system of soft round dots (0.6-1.6 m growing to 3.5 m, alpha
+    /// 0.22, 50 a second, 3.5 s: about 175 live a devil) orbiting and rising: a pale streak of round beige dots, unlit.</para>
+    /// <para>1.5 pass 6a REWORK (pass 5: the kit's lit-puff column read from the RTS camera as a STACK OF ROUND PUFFS, worse than the old
+    /// streak). No round sprite anywhere now. Each devil ("DustDevil0"; "DustDevil1" only with <see cref="Count"/> 2; children of the
+    /// Atmosphere as before, same start places,
+    /// same 2.5 m/s meandering wander inside the same box, the same day / night amount) is:</para>
+    /// <list type="bullet">
+    /// <item>COLUMN: <see cref="Layers"/> nested open funnel meshes (narrow at the foot, flaring with height, 9-11 m) drawn with OpenZ/DustDevil
+    /// (Shaders/OpenZDustDevil.shader): a scrolling, twisting streak noise (helical streaks that spin round and rise, slower at the top),
+    /// soft alpha (the walls fade where they are seen edge-on, so no outline; fade in at the foot, out towards the top; soft against the
+    /// ground and units), lit by the sun with wrap + a soft self shadow on the far side + sky; the ground's own dust colour under the foot.
+    /// The column leans back against its travel and with the level's wind and sways slowly (vertex shear, eased in with the height).</item>
+    /// <item>GROUND SWIRL: a flat soft ring of the same streak noise round the foot (3 m), spinning.</item>
+    /// <item>WISPS + GRIT: stretched streak particles only (the desert sand streaks' material): dust wisps whipping round the foot and fine
+    /// sand grains (3-7 cm) thrown up and round.</item>
+    /// </list>
+    /// Cost: 4 mesh draws a devil (a few hundred vertices each) + 2 small particle systems (caps 40 + 40). Switch <see cref="On"/> (false
+    /// before the level loads = the old devils); if the devil material never comes (<see cref="FailAfterS"/>), <see cref="Failed"/> and the
+    /// Atmosphere builds the old devils, so the devils are never lost. All numbers are public statics, read every frame (tune in Play).
+    /// </summary>
     public sealed class OzDustDevils : MonoBehaviour
     {
         public static bool On = true;
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                                
-                                                                                                                                                             
+        /// <summary>
+        /// How many devils the desert builds, read once when they are built (here and
+        /// for the old devils in Atmosphere.BuildDevils). 1 = "DustDevil0" alone, at its old start place (40, -60), with the same seed and
+        /// heading draw, look, size, wander, speed, box and ground trace as before. Two devils wander on their own in the same box, so they met
+        /// and stood together. 2 = as before the kit (a before / after look: set it in Play before the level loads; every Play start puts 1 back).</summary>
         public static int Count = 1;
         /// <summary>The Atmosphere's day / night amount (1 by day, 0.3 at full night), set every frame by Atmosphere.UpdateDesertParticles.</summary>
         public static float Strength = 1f;
-                                                                                                                  
+        /// <summary>True when the devil material never came: the Atmosphere then builds the old devils.</summary>
         public static bool Failed { get; private set; }
 
         // ------------------------------------------------------------------ numbers (public statics: tune in Play, then copy here)
@@ -75,9 +75,9 @@ namespace OpenZ
         /// <summary>The dust colour: the ground's own dust colour mixed this far towards a pale sand (the old devils' colour without a surface).</summary>
         public static float Pale = 0.3f;
         public static readonly Color PaleSand = new Color(0.9f, 0.8f, 0.64f), Fallback = new Color(0.86f, 0.74f, 0.56f);
-                                                                                                                     
+        /// <summary>Seconds (real) to wait for the devil material before giving up (<see cref="Failed"/>).</summary>
         public const float FailAfterS = 6f;
-                                                                                                                         
+        /// <summary>The devil material (Resources; its shader OpenZ/DustDevil is kept in player builds by it).</summary>
         public const string MaterialPath = "OpenZ/FX/DustDevil/OZ_DustDevil";
 
         // ------------------------------------------------------------------ the Play check's numbers
@@ -104,8 +104,8 @@ namespace OpenZ
         readonly List<Devil> devils = new List<Devil>();
         MaterialPropertyBlock mpb;
 
-                                                                                                                                                  
-                                                                   
+        /// <summary>Atmosphere.BuildDesertParticles (Play, the desert preset): the devils' keeper under the Atmosphere (one only); the devils are
+        /// built as soon as the devil material is there.</summary>
         public static OzDustDevils Make(Transform atmosphere, Material grit)
         {
             if (!atmosphere) return null;

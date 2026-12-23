@@ -5,57 +5,51 @@ using System.Text;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                                                               
-                                                                                                                              
-                                                                                                                             
-                                                                                                                                
-                                                                                                                              
-                                                                                                                                  
-                                                                                                       
-      
-                                                                                                                 
-                                                                                                                                 
-                                                                                                                          
-                                                                                                                               
-                                                                
-                                                                                                                                  
-                                                                                                                                  
-                                                             
-                                                                                              
-                                                                                                                              
-                                                                                                                              
-                                                                                                                             
-                                                                                                                            
-                                                                                                                                     
-                                                                    
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                               
-                                                                                                                              
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                               
-                                                                                                                              
-                                                                                                                              
-                                                                                                                              
-                                                                                                                               
-                                                                                                                                                            
-                                                                                                                                                      
-                                                                                                                              
-                                             
-                                                                                                                         
-                                                                                                                                
-                                                                                                                      
-                                                                             
-                                                                                                                              
-                                                                                      
-                                                                                                                                   
+
+
+    // ============================================================================================================================
+    // The in-game music as ONE plain C# state machine: no UnityEngine call in this file, so the headless harness
+    // only feeds it inputs (time, the view-side fort readings, Zod's danger mood, game over / end screen, Zod speaking) and turns
+    // its commands into AudioSource Play / Pause / UnPause / Stop / volume. It never writes sim state.
+    //
+    // Layers: Off -> Regular <-> ToDrama -> Drama -> ToRegular -> Regular ... ; End (the end screen: end music).
+    //  - Regular: the shuffled playlists of music_v2 (calm / battle from Zod's danger state), each cycle alternating the level's
+    //    own songs (one guest of the other level per cycle) with the added songs of the same mood ("zopen" clips); a song
+    //    crossfades into the next at its measured tail; never the same song twice in a row; a mood switch crossfades 2 s and a
+    //    song left within resumeWindow comes back where it was.
+    //  - Drama (DramaDetector): an attack on either fort, held 3 s on a leaky hold, fades the regular song out (3 s, equal power)
+    //      BIG attack:        >= 2 engaged units worth >= 6 (>= 4 while the fort takes hits);
+    //      fort UNDER FIRE:   the fort building took a hit from the other side within 4 s (the same record as the "fort under
+    //                         attack" line) and the engaged strength is >= 3 from any number of units, or >= 2 engaged units:
+    //                         one tank or missile launcher, a Tough squad (2 robots, rockets), a squad with grenades; a lone
+    //                         robot or a lone jeep never (a jeep, and a robot without grenades, cannot hurt a fort at all).
+    //    Engaged = MusicFortReader, measured to the fort's WALLS (where shots at a building land, DV26), so a unit shelling the fort
+    //    from its full range counts; fights anywhere else never do.
+    //    It ends when the attack stops: no engaged attacker worth >= 3 left for 12 s and no fort hit for 10 s, or 60 s without a hot
+    //    reading (big or under fire: a lone robot or jeep left at the fort, one tank fighting the fort's guns without hitting the
+    //    fort), and never before 30 s. A fort that stays UNDER FIRE holds the drama (one tank, missile launcher or Tough squad still
+    //    then the drama fades out (4 s) and pauses and the SAME regular song unpauses 1 s later from the same sample (3 s in).
+    //    play, with no exception during play (a heavy attack waits too). While the limit is 5 min the siege rules (longer holds
+    //    for a drama within 180 s of the last) never happen (their code stays for a shorter limit), and the drama resume (a drama
+    //    back within 180 s continues its paused track if 30 s of it are left) only after music off / on mid-drama or at a fort's
+    //    fall (the game-over latch below can start the drama 20 s or more after a fade back). A drama track that ends mid-attack
+    //    crossfades into a different one. The tracks play strongest first (openz_music_meta.json intensity, never the same one
+    //    twice in a row), each at least +4 LU over the level's battle songs in its first 60 s and to its end (MusicDramaGain).
+    //  - Game over: the detector freezes. A drama that is playing (or was fading out less than half-way) plays on through the
+    //    fort's fall, the nuke and the celebration; an attack under way at the fall (hot >= 1 s, big or under fire) starts it
+    //    unless a drama faded back less than 20 s before (the end of the match: only this 20 s grace, not the 5-minute limit,
+    //    applies to the fall; unchanged code). The end screen fades everything out (2.5 s) under the sting; a drama's own lift
+    //    first comes off to the old +1.5 dB in 0.1 s (endLiftOff; it starts one frame after the sting, with it on Enter / Space and on the safety release),
+    //    so the sting stands over it as before music_drama. The end music (victory lap + menu songs / menu songs) fades in 1 s before the sting ends.
+    //  - oz_music off: every voice fades out 0.6 s; the regular, drama and end voices are PAUSED (kept); on again they resume
+    //    where they were (nothing restarts).
+    //  - Voices: 4 slots; a slot is Idle, Pending (a start / unpause waiting for its delay), Playing or Paused (a silent
+    //    bookmark). At most two slots are audible, and two only while one of them fades. Every transition retargets the current
+    //    levels (a reversal mid-fade continues from where it is: no jumps); a voice already on its way out when a new
+    //    transition starts is sped up (0.6 s) so a third voice never sounds.
+    //  - Zod: a subtle duck (-2.5 dB, eased 0.8 s in / 1.5 s out) only while his window is up; with the other voice ducks the
+    //    deepest wins (never summed); while the game is paused only the release runs.
+    // ============================================================================================================================
 
     public enum MusicLayer { Off, Regular, ToDrama, Drama, ToRegular, End }
     public enum MusicPool { Calm, Battle, Drama, Victory, Menu }
@@ -65,14 +59,14 @@ namespace OpenZ
     {
         public int id; public string name; public MusicPool pool;
         public float length, tail = 4f, gainDb, dramaIn; public float[] entries;
-                                                                                                                                        
+        /// <summary>Measured intensity (music_v2 scale: level, onsets, tempo, brightness; openz_music_meta.json "intensity").</summary>
         public float intensity;
         /// <summary>The sound event this clip came from (the sound coverage report counts its triggers / plays).</summary>
         public string eventId;
-                                                                                                                                             
+        /// <summary>zopen = one of the added zopenmusic / zopendramatic tracks (sound table line "zopen"); guest = music_v2 guest.</summary>
         public bool zopen, guest;
-                                                                                                                                     
-                                                                                                   
+        /// <summary>music_drama (5 Nov): a drama track's own lift over the regular songs, dB (MusicDramaGain, measured per track and
+        /// level); null = MusicCoreConfig.dramaDb (a drama clip without a measured row).</summary>
         public float? dramaDb;
         public override string ToString() => name;
     }
@@ -122,27 +116,27 @@ namespace OpenZ
     public sealed class MusicCoreConfig
     {
         // ---- drama detector (Zod px, 1 tile = 16 px; weights of hostile mobile units; cannons, cranes and the fort defender never count)
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                              
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                  
-                                                            
+        /// <summary>
+        /// the point DV26 building reach measures shots at a building to), no longer to its centre (the walls stand 64-89 px out
+        /// from it, the corners 108-113 px). rIn: attackers counted within 16 tiles of the walls (a missile launcher shelling the
+        /// walls from its full 160 px range: 231-274 px from the centre, past the old 256 px line in 30-32 of 72 directions);
+        /// rCore: the fort area their target / waypoint must be in, 6 tiles from the walls (the same line as the old 11 tiles from
+        /// the centre beside fort_front's N / S walls, 80-81 px out; beside the W / E walls, 64-65 px out, the old area reached
+        /// 111-112 px off the walls and now 96; at the corners, 108-113 px out, it grows from 63-68 px to 96. proof/fort_geometry.txt:
+        /// nothing in the old fort area on L02 / L07 / L16 / L17 drops out; on L17 the blue light and medium tanks parked north of the
+        /// blue fort, 96 px off its walls (177 / 193 px from its centre), are now inside it. 11 tiles from the walls would take in
+        /// L17's Z6 flag, 138 px off the red fort's west wall, and its robot factory, 145 px: fights there are not fort attacks);
+        /// rOut: the overlay's "out" figure only.</summary>
         public float rIn = 256f, rCore = 96f, rOut = 320f;
         public float wRobot = 1f, wJeep = 2f, wApc = 2f, wLight = 3f, wMedium = 4f, wMissile = 4f, wHeavy = 5f, wOther = 2f;
         public int minUnits = 2;
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                             
-                                                                                                                                 
-                                                                                                               
+
+        /// <summary>HOT, either of: BIG = >= minUnits engaged worth >= hotScore (>= hotScoreUnderFire while the fort took a hit within
+        /// engaged strength is >= fireScore from any number of units (3: one light tank, a grunt squad of 3 with grenades) or >=
+        /// fireUnits engaged units (2: a Tough squad, default_settings unit.tough.group_amount=2, robots 1 point each, the one squad
+        /// that hurts a fort without grenades; two robots with grenades); a lone robot (1) or a lone jeep (2, 1 unit) never.
+        /// WARM (the drama holds): engaged strength >= warmScore. HEAVY: >= heavyUnits worth >= heavyScore hitting the fort (the
+        /// overlay / Force check only: with no exception to the 5-minute limit it shortens nothing).</summary>
         public float hotScore = 6f, hotScoreUnderFire = 4f, hitWindow = 4f, warmScore = 3f, calmAfterHit = 10f;
         public float fireScore = 3f; public int fireUnits = 2;
         public float heavyScore = 12f; public int heavyUnits = 3;
@@ -157,9 +151,9 @@ namespace OpenZ
         /// tank fighting the fort's guns without hitting the fort, is not, so 60 s after the last hot reading the drama fades back.
         /// The siege terms (Chain) stay 0 while cooldown (300 s) is longer than siegeMemory (180 s): every drama is a first one.</summary>
         public float exitHold = 12f, exitHoldChain = 12f, exitHoldMax = 48f, minDrama = 30f, minDramaChain = 15f, minDramaMax = 90f, hotLapse = 60f, siegeMemory = 180f;
-                                                                                                                                     
-                                                                                                                 
-                                                                                                        
+        /// <summary>
+        /// cooldown s, with no exception during play, a heavy attack and a fort under fire too. heavyInterlude /
+        /// heavyInterludeChain are not read by any rule (only the old status line used them).</summary>
         public float cooldown = 300f, heavyInterlude = 25f, heavyInterludeChain = 10f;   // cooldown: at most one drama per 5 minutes
         // ---- transitions (real seconds)
         public float toDramaOut = 3f, toDramaIn = 2f, toDramaDelay = 0.75f;
@@ -169,21 +163,21 @@ namespace OpenZ
         /// comes 300 s after a fade back at the earliest, the paused one is dropped after 180 s) and at a fort's fall (the game-over latch).</summary>
         public float dramaResumeWindow = 180f, dramaResumeMinLeft = 30f;
         public float minXfade = 2.5f, maxXfade = 8f, quickOut = 0.6f, startFade = 2f, endedFade = 1f, offFade = 0.6f;
-        public float endFade = 2.5f, endLead = 0.3f, endFadeIn = 1f, endNoSting = 3f, endLiftOff = 0.1f;                                                                                                                            
-                                                                                                                                                           
-                                                                                                                                                           
-                                                                                                                                                                                  
+        public float endFade = 2.5f, endLead = 0.3f, endFadeIn = 1f, endNoSting = 3f, endLiftOff = 0.1f;
+        /// <summary>dramaDb: the drama's lift over the regular songs for a drama clip WITHOUT a row in MusicDramaGain (never weaker than what it replaces;
+        /// every shipped drama track has its own measured lift, MusicTrack.dramaDb, about +4 LU over the battle songs). endLiftOff: at the end screen that
+        /// lift comes off to dramaDb in 0.1 s (linear in dB, endFade as before), so the sting stands over the drama as before music_drama (proof/endsting_margins.txt).</summary>
         public float dramaDb = 1.5f, victoryDb = -3f, menuDb = -6f;
-                                                                                                                                    
-                                                                                                        
+        /// <summary>Not read by the drama pick (MusicCore.PickDrama: strongest first by intensity, music_drama 5 Nov); the scenario
+        /// report still counts with it how many dramas are weaker than the song they replace.</summary>
         public float dramaIntensityTol = 0.15f;
         // ---- game over
-                                                                                                                
-                                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                
-                                                                
+        /// <summary>At the game over the drama plays on when it is on, when its fade back is less than half-way
+        /// (gameOverReverseLevel), or when an attack (big or under fire) has been hot for gameOverHotHold s at the fall; never within gameOverGrace
+        /// s of a fade back (no drama -> regular -> drama). The fall is the end of the match: only this grace applies to it, not the
+        /// 5-minute limit (unchanged code; since music_drama a fort under fire is hot too, so most forts destroyed by an attack end
+        /// with the drama). dramaOnGameOver (off by default): a drama for every game
+        /// over, gameOverDramaDelay s after the fall.</summary>
         public float gameOverReverseLevel = 0.5f, gameOverHotHold = 1f, gameOverGrace = 20f, gameOverDramaDelay = 2.5f;
         public bool dramaOnGameOver = false;
         // ---- Zod's duck (very subtle, eased)
@@ -224,16 +218,16 @@ namespace OpenZ
         /// <summary>Why the last flip happened (log / overlay).</summary>
         public string Why { get; private set; } = "";
 
-                                                                                                                                                     
+        /// <summary></summary>
         public static bool Hot(in FortReading f, MusicCoreConfig c) => Big(f, c) || UnderFire(f, c);
         /// <summary>BIG: >= minUnits engaged hostile units with a weighted strength >= hotScore (>= hotScoreUnderFire while the fort
         /// took an enemy hit within hitWindow s).</summary>
         public static bool Big(in FortReading f, MusicCoreConfig c) =>
             f.alive && f.units >= c.minUnits && (f.score >= c.hotScore || (f.sinceHit <= c.hitWindow && f.score >= c.hotScoreUnderFire));
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                      
-                                                                   
+        /// <summary>UNDER FIRE: the fort building took a hit from the other side within hitWindow s (the same record and window as the
+        /// "fort under attack" line) and the engaged strength is >= fireScore from any number of units, or >= fireUnits units are
+        /// engaged: one light tank (3), a missile launcher (4), a grunt squad with grenades (3 x 1), a Tough squad (2 robots); a lone
+        /// robot (1) or a lone jeep (2, one unit) never.</summary>
         public static bool UnderFire(in FortReading f, MusicCoreConfig c) => f.alive && f.sinceHit <= c.hitWindow && (f.score >= c.fireScore || f.units >= c.fireUnits);
         /// <summary>HEAVY: >= heavyUnits engaged worth >= heavyScore while the fort takes hits (the Force check and the overlay only:
         /// the 5-minute limit has no exception).</summary>
@@ -683,7 +677,7 @@ namespace OpenZ
                 {
                     FadeTo(s, 0f, C.endFade, AtSilence.Stop);
                     if (s.track.pool == MusicPool.Drama && s.extraDb > C.dramaDb)
-                    {                                                                                                                                                                                                                                                                                                                                                                                                                            
+                    {   // end-sting fix (5 Nov, the lead's call): the drama's measured lift comes off to the old dramaDb in endLiftOff s, linear in dB, while the same fade runs; this tick is one frame after the sting (OpenZVictory.Release plays it from its coroutine, after AudioDirector.Update), the sting's own frame after Enter / Space and after the safety release (OpenZVictory.Update, execution order -44, before AudioDirector)
                         lift += $", {s.track.name}'s lift {s.extraDb:+0.0;-0.0} -> {C.dramaDb:+0.0;-0.0} dB in {C.endLiftOff:0.0#} s";
                         s.liftTo = C.dramaDb; s.liftRate = (s.extraDb - C.dramaDb) / Math.Max(0.01f, C.endLiftOff);
                     }
@@ -725,8 +719,8 @@ namespace OpenZ
 
         MusicPool NextEndPool() { if (endIdx + 1 < endSeq.Count) endIdx++; return endSeq[endIdx]; }
         float PoolDb(MusicPool p) => p == MusicPool.Victory ? C.victoryDb : p == MusicPool.Menu ? C.menuDb : p == MusicPool.Drama ? C.dramaDb : 0f;
-                                                                                                                                            
-                                                                                                                                        
+        /// <summary>music_drama (5 Nov): a drama track's lift over the regular songs: its measured one (MusicTrack.dramaDb, MusicDramaGain)
+        /// or, for a drama clip without a measured row, MusicCoreConfig.dramaDb. The scenario backend uses the same function.</summary>
         public static float DramaDbOf(MusicTrack t, MusicCoreConfig c) => t != null && t.dramaDb.HasValue ? t.dramaDb.Value : c.dramaDb;
 
         /// <summary>Listening check: crossfade the regular playlist to its next song now (Regular only).</summary>
@@ -850,12 +844,12 @@ namespace OpenZ
         void SetLayer(MusicLayer l) { if (Layer == l) return; Layer = l; layerSince = now; }
 
         // ================================================================================================================ playlists
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                      
-                                                                  
+        /// <summary>Next track of a pool: calm / battle / victory / menu alternate the level's own songs (+ one guest per cycle, never
+        /// first) with the added zopen songs; every source cycles all of its tracks before one repeats; never the track heard last.</summary>
+        /// <summary>
+        /// The match's first track is drawn uniformly from the WHOLE pool (the level's own songs, guests and the added zopen
+        /// songs), never AvoidFirst (the track that opened the previous match, AudioDirector remembers it). Pick() used to open every
+        /// match with one of the level's few own songs.</summary>
         public string AvoidFirst;
         public string FirstPicked { get; private set; }
         MusicTrack PickFirst(MusicPool pool)
@@ -895,11 +889,11 @@ namespace OpenZ
         public string DramaLast = "", DramaBag = "";
         public int DramaPicks { get; private set; }
 
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                 
-                                                                                            
+        /// <summary>
+        /// Every pick is the most intense track (openz_music_meta.json "intensity") not played yet in this round, never the
+        /// drama track that played last (also across the end of a round, a match restart and a new start of the game: DramaLast)
+        /// and, where the round allows, not the one before it either (no A B A). When every track has played, a new round starts
+        /// from the strongest again. A pool of one track simply plays that track.</summary>
         MusicTrack PickDrama(MusicTrack replacing, bool next)
         {
             var b = bags[(int)MusicPool.Drama];
@@ -991,18 +985,18 @@ namespace OpenZ
         }
     }
 
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                                
-                                                                                                                               
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                          
-                                              
+    /// <summary>
+    /// regular songs (dB, on top of its sound-table gain), so it sits at least +4 LU over the mean of the battle songs it replaces,
+    /// both in its first 60 s from the cue (a drama usually plays 30-60 s: the moment it comes in) and from the cue to its end.
+    /// Measured 5 Nov with ffmpeg (EBU R128: loudnorm analysis, ebur128 true peak) on the shipped clips: the drama tracks from their
+    /// dramaIn cue (to the end, first 60 s), the battle songs of each pool (mus_l02_attacking: L02 and L16; mus_l07_attacking;
+    /// mus_l17_attacking) whole, all with their sound-table gains: battle means -14.92 / -14.95 / -14.92 LUFS; the drama tracks'
+    /// first 60 s -14.78 .. -15.59 LUFS in game (so the old flat +1.5 dB put them only +0.8 .. +1.7 LU over when they come in).
+    /// Lift = the larger of the two readings, rounded to 0.1 dB: +3.9 .. +4.7 dB, +3.95 .. +4.07 LU over in the first 60 s and
+    /// +4.0 .. +4.75 LU to the end. Capped so the true peak at the music voice (file + table gain + this lift + the Music bus -12 dB at
+    /// the MUSIC slider's top) stays at most -1 dBTP and the voice volume at most 1: no clipping, no limiter; the loudest drama voice
+    /// (tools/measure_loudness.py).</summary>
+
     public static class MusicDramaGain
     {
         static readonly Dictionary<string, Dictionary<string, float>> byLevel = new Dictionary<string, Dictionary<string, float>>
@@ -1012,8 +1006,8 @@ namespace OpenZ
             ["l17"] = new Dictionary<string, float> { ["M4_assault_Breach_Vector"] = 4.1f, ["M4_assault_Stone_Teeth"] = 4.5f, ["M8_fort_Hardpoint"] = 4.7f, ["M8_fort_Siren_Battery"] = 4.6f, ["zopendramatic1"] = 4.5f, ["zopendramatic2"] = 3.9f, ["zopendramatic3"] = 3.9f },
         };
 
-                                                                                                                                           
-                                                                                                                
+        /// <summary>The measured lift of drama track <paramref name="track"/> in level music <paramref name="lv"/> (AudioDirector.MusicLv:
+        /// l02 for L02 and L16, l07, l17), null when it has no row (MusicCoreConfig.dramaDb is used).</summary>
         public static float? For(string lv, string track)
         {
             if (lv == null || track == null || !byLevel.TryGetValue(lv, out var t) || !t.TryGetValue(track, out var db)) return null;

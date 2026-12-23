@@ -4,17 +4,17 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                          
-                            
-                                                                                                                               
-                                                                                                                                          
-                                                                                                                                  
-                                                     
-               
-                                                                                                                                       
-                  
+    /// <summary>
+    /// Version 1.1, item 205: cuts a model's own mesh into real pieces, the way the vehicles' wreck fragments are cut (WreckPieces: the
+    /// model's triangles clipped at a wall, every vertex attribute interpolated, nothing invented), for OzFortGunBreakup.
+    /// <list type="bullet">
+    /// <item><see cref="Islands"/>: the separate solid parts a mesh already holds (triangles joined by shared corners).</item>
+    /// <item><see cref="Split"/>: one plane through a piece: both sides keep their surface; the open cut is closed on both sides by a cap
+    /// (the convex outline of the cut, in the cap sub-mesh drawn with the wreck's burnt core material), so a piece reads as solid
+    /// broken metal, never as a hollow shell.</item>
+    /// </list>
+    /// Mesh space throughout (the pieces keep their source's object space, so paint bands and decals stay where they were). View only.
+    /// </summary>
     public static class OzMeshSlice
     {
         public struct V { public Vector3 p, n; public Vector2 u0, u1; public Color c; public Vector4 t; }
@@ -126,7 +126,7 @@ namespace OpenZ
             for (int s = 0; s < into.sub.Length && s < p.sub.Length; s++) foreach (int i in p.sub[s]) into.sub[s].Add(b0 + i);
         }
 
-        [System.ThreadStatic] static List<V> tPolyA, tPolyB;                                                                                                                                   
+        [System.ThreadStatic] static List<V> tPolyA, tPolyB;
 
         static V Lerp(in V a, in V b, float k) => new V
         {

@@ -5,19 +5,19 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                              
-                                                                                                                                 
-                                                                                                              
-                                                                                                                              
-                                                                                          
-                                                                                                                                           
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                
-                                                                                                                                    
-                                                                                                           
-                  
+    /// <summary>
+    /// veterancy_v1, deviation DV12 "veteran crews" (Sim/ZVeterancy.cs): everything the player sees and hears of it. The view
+    /// only READS the sim (ZObject.Veteran / Kills / PromotedAt and the Promoted event); nothing here writes sim state, uses sim
+    /// random numbers or changes sim timing, so a lockstep peer's sim is unaffected by what its screen shows.
+    ///  * a golden star right next to Zod's small health bar (selected / hovered / damaged units: OpenZUnitOverlay.Draw calls
+    ///    <see cref="BarStar"/>), popping in with a bounce for 1.2 s after the promotion;
+    ///  * a golden star in the top-right corner of the unit panel's portrait (OpenZHud.RefreshUnitPanel calls <see cref="PortraitStar"/>);
+    ///  * on promotion: a golden star + "VETERAN" chip rises over the unit for 2.6 s (any team, on screen), Alan's promotion line
+    ///    for the player's crews (vo_promoted) and Rachel's "Unit promoted." when that crew is off screen (ann_unit_promoted);
+    ///  * buttoned up: BoardingView never pops a veteran commander out of the hatch (<see cref="ButtonedUp"/>);
+    ///  * quicker aim: UnitAim slews a veteran's turret / torso <see cref="AimBoost"/> x faster (<see cref="AimSlew"/>). View only:
+    ///    Zod's sim has no aim time; UnitAim only holds the DRAWN shot until the gun points at the target.
+    /// </summary>
     [DefaultExecutionOrder(40)]                                                          // after ZGame ticked (-50), before CombatView (50) clears the events
     public class VeteranMarks : MonoBehaviour
     {
@@ -25,7 +25,7 @@ namespace OpenZ
         public static readonly Color Gold = new Color(1f, 0.80f, 0.26f, 1f), GoldHi = new Color(1f, 0.93f, 0.62f, 1f), Rim = new Color(0.30f, 0.17f, 0.04f, 1f);
         /// <summary>Turret / torso slew speed factor for veteran crews (view only).</summary>
         public static float AimBoost = 1.35f;
-                                                                                                   
+        /// <summary>Star size next to the health bar (reference px) and in the portrait.</summary>
         public static float BarStarSize = 13f, PortraitStarSize = 34f;
         [Tooltip("Alan's promotion line for the player's crews")] public bool voice = true;
         [Tooltip("Rachel's 'Unit promoted.' when the promoted crew is off screen")] public bool announce = true;
@@ -37,12 +37,10 @@ namespace OpenZ
         readonly List<Pop> pops = new List<Pop>();
 
         // ------------------------------------------------------------------ static hooks (one line each in the patched files)
-                                                                                                                              
-                                                                                                                      
-                                                                                                                                  
-                                                                                                                                           
-                                                                                                                                      
-        public static bool ButtonedUp(ZObject o) => o != null && o.VeteranActive && !(ZWorld.VeteranLidRule && o.Kind == ZKind.Vehicle && o.HasLid);
+        // ------------------------------------------------------------------ static hooks (one line each in the patched files)
+        /// <summary>BoardingView guard: a veteran crew stays inside, the hatch commander never pops out (the lid itself still
+        /// follows Zod's rolls in the sim; the veteran perk is the reduced snipe chance, ZObject.SnipeChanceAgainst).</summary>
+        public static bool ButtonedUp(ZObject o) => o != null && o.VeteranActive && !o.VeteranLidRuled;
 
         /// <summary>UnitAim.LateUpdate: swap the unit's slew for a faster one while its crew is veteran (and back if the crew
         /// changes). baseSlew / on are two fields of the UnitAim.</summary>
@@ -102,17 +100,17 @@ namespace OpenZ
             if (vet) PortraitScale(img, PopScale(u));                                      // u2_followups: the star's mesh is built again at every new bounce scale and on every show of the HUD (PortraitScale below)
         }
 
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                       
+        /// <summary>
+        /// fps_exit_stuck_light_star.webp; it is THIS star: UnitPanel/Portrait/VetStar). An Image builds its mesh from GetPixelAdjustedRect():
+        /// on the pixel-perfect HUD (OpenZHud.cs Canvas.pixelPerfect; the unit panel's nested canvas inherits it) that is the rect snapped to
+        /// whole screen pixels THROUGH THE TRANSFORM OF THAT MOMENT. The star is switched on (OnEnable: SetAllDirty) on the promotion tick, when
+        /// PopScale is 0: the snap at a scale near 0 makes a mesh hundreds of units wide and off centre. Changing localScale never marks a
+        /// Graphic dirty, so that mesh was kept and drawn at scale 1 once the bounce ended (13x, the owner's star). With the HUD on, the canvas
+        /// re-snapped the moving star every frame; with it off (Alt+F and the F10 hide key: OpenZHud.SetVisible) nothing did. Now every new scale
+        /// and the first frame the HUD shows again rebuild the mesh (SetVerticesDirty + SetLayoutDirty); the last bounce frame builds it at 1.
+        /// Off (<see cref="PortraitMeshFix"/> false) = as before. Nothing changes while the scale stays 1 (no rebuild then).</summary>
         public static bool PortraitMeshFix = true;
-                                                                                                                       
+        /// <summary>Proof: the star's meshes rebuilt by a new scale or a show; of them on a show of the HUD.</summary>
         public static int PortraitRebuilds, PortraitShowRebuilds;
         static bool portraitHidden;
         static void PortraitScale(Image img, float s)
@@ -251,7 +249,7 @@ namespace OpenZ
             p.cg = p.rt.gameObject.AddComponent<CanvasGroup>(); p.cg.blocksRaycasts = false; p.cg.interactable = false;
             p.img = MakeStar(p.rt, "Star", 30f);
             var srt = p.img.rectTransform; srt.anchorMin = srt.anchorMax = new Vector2(0.5f, 1f); srt.pivot = new Vector2(0.5f, 1f); srt.anchoredPosition = Vector2.zero;
-                                                                                                                                              
+            // the chip is sized to its measured text (was a fixed 64 u box with 0.2 em tracking, the word overran it) and centred under the star
             // the chip is sized to its measured text (was a fixed 64 u box with 0.2 em tracking, the word overran it) and centred under the star
             p.chip = Hud.Chip(p.rt, "Chip", new OzRect(0, 34, 64, 20), "VETERAN", OzUi.A(OzUi.GM950, 0.92f), Gold, 11, 0.12f, OzUi.A(Gold, 0.6f), 3);
             float cw = Mathf.Ceil(OzControlsTable.TextWidth(p.chip.text) + 22f), pw = Mathf.Max(84f, cw + 8f);
@@ -291,7 +289,7 @@ namespace OpenZ
 
         Camera Cam() => hud && hud.rts ? hud.rts.GetComponent<Camera>() : Camera.main;
 
-                                                                                                                                           
+
         // on both shoulder pads of every veteran robot (fitted per robot type from its baked shoulder part: the top-outer face of the
         // pad, parented to the upper-arm bone so they ride the animation; subtle metallic gold with a faint glow so they read at RTS
         // zoom and at night; they pop in with a bounce at the promotion and fly off with the pop death), plus the promotion effect: a
@@ -403,7 +401,7 @@ namespace OpenZ
             return t;
         }
 
-                                                                                                             
+        /// <summary>Two stacked "^" bars (unit width, thin, flat shaded): the sergeant's chevrons.</summary>
         static Mesh ChevMesh()
         {
             if (chevMesh) return chevMesh;

@@ -3,25 +3,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                          
-                                                                                                                                   
-                                                                             
-                                                                                                                                  
-                                                                                                                             
-                                                                                                                                  
-                                                                                                                                
-                               
-                  
+
+    /// <summary>
+    /// the kick of the unit that fires must read at the RTS camera (~55-70 m, ~20 px per metre at 2560x1600). The authored peaks
+    /// were rifle 7.7 cm + body jolt 3.3 cm (tough 13 / 6.6 cm), tank turret 33 cm + barrels 38 cm + hull 2.75 deg: the robots'
+    /// 1-2 px did not read. Per weapon class (bigger gun = bigger kick), the gains below scale UnitView.ApplyRecoil's weapon shove,
+    /// body jolt and hull tilt, add a body rock about the feet for the robots (the 3.5 m BS-01's head moves ~4-6 px at the peak)
+    /// and scale RobotWeaponPose's muzzle climb (OnRound). Same envelopes and timing (UnitView.Recoil / RobotWeaponPose.Kick), so
+    /// the kick still starts on the shot frame; no sim change. The tough keeps its own 7 deg body rock (RobotWeaponPose /
+    /// BS01Stance), the pyro its near-zero flamer kick (pyro_fire_v2), the crane's hatch rifle never jolts its hull (NB24); tank /
+    /// cannon barrel slides (UnitAim) are unchanged (33-38 cm already read).
+    /// Peaks (envelope peak 1.13; menu "Recoil: report" prints the live table): grunt rifle 16.2 cm + body 8.8 cm + 3.4 deg rock;
+    /// psycho 12.7 / 6.1 cm + 1.8 deg per kick; sniper 17.4 / 10.8 cm + 5.1 deg; laser 12.7 / 6.8 cm + 2.5 deg; tough 19.0 /
+    /// 12.2 cm (+ its own rock); light tank hull 14.9 cm + 4.5 deg; medium 14.0 cm + 4.2 deg; heavy 18.4 cm + its own spring rock
+    /// x1.15; jeep 12.2 cm + 3.8 deg; MLRS unchanged (its own rack kick); cannons 11.8 cm + 3.5 deg (tower guns unchanged: they
+    /// sit on the ring mount).
+    /// </summary>
     public static class RecoilFeel
     {
-                                                                                                 
+        /// <summary>Options switch (Batch C menu): off = the authored kicks as before.</summary>
         public static bool Enabled = true;
         /// <summary>One knob over every gain above 1 (1 = the table; 0 = the authored kicks).</summary>
         public static float Gain = 1f;
@@ -150,7 +150,7 @@ namespace OpenZ
             transform.rotation = Quaternion.AngleAxis(-deg * r, Vector3.Cross(Vector3.up, aim)) * transform.rotation;   // top away from the aim
         }
 
-                                                                                                                                                  
+        /// <summary></summary>
         public void DebugKick() { if (Obj != null && !Dying) OnFire(); }
     }
 }

@@ -5,35 +5,35 @@ using System.Text;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                      
-                                                                        
-                            
-                                                                                                                                           
-                                                                                                                                      
-                                                               
-                                                                                                                                       
-                                                                 
-                                                                                                                                        
-                                                                             
-               
-                                                                                                                           
-                                                                                                                                      
-                                                                                                                                     
-                                                                                      
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                              
-                  
+    /// <summary>
+    /// 1.2 item 60, deviation DV142: CUSTOM UNIT STATS in the levels. The unit stats the player keeps in the Unit editor (its Custom set,
+    /// on this computer) can be played in a level: the battlefield screen's UNIT STATS selector (OPENZ | CUSTOM, shown only while a
+    /// Custom profile with at least one change exists; UI/OpenZMainMenu.UnitStats.cs), armed by the player's own DEPLOY and read before
+    /// tick 0 by View/OzLevelStats.cs. The values reach the rules through the one mechanism the Unit editor uses (View/OzUeStatsApply.cs:
+    /// a fresh parse of the game's settings with the Custom values written in, the rule values a set gives, the shuttle's own values),
+    /// here BEFORE the map's objects are made, so every unit of every team is made from the Custom rows exactly as the game makes a unit:
+    /// the player's and the CPU's, neutral / empty vehicles and guns, the map's start squads, the head start, every unit built later,
+    /// the hero squads (they follow the grunt's row), PLAY AS BLUE too.
+    /// <list type="bullet">
+    /// <item><see cref="ApplyCustomStats"/> (ZWorld.Create, right after the settings are parsed): each row of <see cref="CustomStats"/> is
+    /// copied into this world's own row of that unit (World.S), so CreateObject, the squads' sizes, the drivers, the factories' build
+    /// times and every later reading of the row use it.</item>
+    /// <item><see cref="CustomShuttle"/> (ZWorld.CreatePlayableShuttle): the shuttle's hit points and flight speed are set on the ship
+    /// itself, as the Unit editor sets them on its ships.</item>
+    /// <item>The rule values a set may change (the sniper balance, the Electrobot's bolt cycle, the rifle pairs) are statics: the level
+    /// start sets them and puts them back (View/OzLevelStatsPlan.cs).</item>
+    /// </list>
+    /// Values the player did not change stay OpenZ's (the rows are a fresh parse with only the changed values written in).
+    /// Deterministic: the rows are set once, before the world is built, from the saved text (parsed with the invariant culture, whole
+    /// numbers in the int fields); nothing is read during the match; no random draw, no clock. The same text gives the same match on
+    /// every computer and on REPLAY (the level start keeps the text the DEPLOY read).
+    /// Switch <see cref="CustomStatsDeviation"/>, static like the others: View/ZGame.cs sets it at every level start (off in 'Zod exact',
+    /// off unless the player picked CUSTOM and his DEPLOY armed it); off by default, so headless worlds, the parity rows and the tests
+    /// are unchanged. Off, or no rows given: nothing happens (OPENZ = the game's own numbers, tick for tick).
+    /// </summary>
     public sealed partial class ZWorld
     {
-                                                                                                                                                   
+        /// <summary>DV142 switch: worlds built while it is on take <see cref="CustomStats"/>. Set by View/ZGame.cs at every level start.</summary>
         public static bool CustomStatsDeviation = false;
         /// <summary>DV142: the Custom rows and shuttle values the next world is built with (null = none). Set by View/OzLevelStats.cs.</summary>
         public static ZCustomStats CustomStats;
@@ -63,7 +63,7 @@ namespace OpenZ.Sim
             CustomStatsShuttles++;
         }
 
-                                                                                                                                                      
+        /// <summary>The checks and the parity rows measure the game's own numbers whatever a Play session left: the switch off and no rows.</summary>
         public static CustomStatsHold CustomStatsOff() => new CustomStatsHold();
         public sealed class CustomStatsHold : IDisposable
         {
@@ -105,21 +105,23 @@ namespace OpenZ.Sim
             }
         }
 
-        /// <summary>The twelve values of a unit's row (the fields View/OzUeStatsApply.cs writes and copies).</summary>
+        /// <summary>Copy the customizable values of a unit's row.</summary>
         public static void Copy(ZUnitSettings from, ZUnitSettings to)
         {
             to.group_amount = from.group_amount; to.move_speed = from.move_speed; to.attack_radius = from.attack_radius;
             to.attack_damage_radius = from.attack_damage_radius; to.attack_missile_speed = from.attack_missile_speed; to.build_time = from.build_time;
             to.attack_damage = from.attack_damage; to.attack_damage_chance = from.attack_damage_chance; to.attack_speed = from.attack_speed;
             to.attack_snipe_chance = from.attack_snipe_chance; to.health = from.health; to.max_run_time = from.max_run_time;
+            to.flame_burst_seconds = from.flame_burst_seconds; to.flame_cooldown_seconds = from.flame_cooldown_seconds;
         }
 
-        /// <summary>The same twelve values (exact).</summary>
+        /// <summary>Compare the customizable values of two unit rows exactly.</summary>
         public static bool Same(ZUnitSettings a, ZUnitSettings b) =>
             a != null && b != null && a.group_amount == b.group_amount && a.move_speed == b.move_speed && a.attack_radius == b.attack_radius
             && a.attack_damage_radius == b.attack_damage_radius && a.attack_missile_speed == b.attack_missile_speed && a.build_time == b.build_time
             && a.attack_damage.Equals(b.attack_damage) && a.attack_damage_chance.Equals(b.attack_damage_chance) && a.attack_speed.Equals(b.attack_speed)
-            && a.attack_snipe_chance.Equals(b.attack_snipe_chance) && a.health.Equals(b.health) && a.max_run_time.Equals(b.max_run_time);
+            && a.attack_snipe_chance.Equals(b.attack_snipe_chance) && a.health.Equals(b.health) && a.max_run_time.Equals(b.max_run_time)
+            && a.flame_burst_seconds.Equals(b.flame_burst_seconds) && a.flame_cooldown_seconds.Equals(b.flame_cooldown_seconds);
 
         /// <summary>One line per row (sorted by unit) and the shuttle's values, exact (logs, the checks' fingerprints).</summary>
         public string Text()

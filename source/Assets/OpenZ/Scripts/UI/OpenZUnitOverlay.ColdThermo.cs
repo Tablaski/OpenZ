@@ -5,15 +5,15 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                                  
-                                                                 
-                                                                                                                                           
-                                                             
-                  
+    /// <summary>
+    /// Kit l10_robot_freeze (N41): the cold of a robot swimming in the arctic water (ZObject.ColdTicks, the rules' own count that freezes it at
+    /// full, Sim/ZWorld.ColdSwim.cs) as a small ice-blue thermometer over the robot, the lava thermometer's shape (UI/OpenZUnitOverlay.Thermo.cs)
+    /// with its own pool. It fills in 14 s of swimming, turns from blue to white as it fills, empties twice as fast on land and is gone once
+    /// the robot is warm. Over each robot itself (not its squad's frame). Not drawn for a robot the fog hides or whose bars the radar rule hides.
+    /// Drawn only: the rule off or any other map costs one bool.
+    /// 1.6 kit hud16_thermo_icons: drawn as the thermometer art (UI/OpenZUnitOverlay.ThermoArt.cs), icy blue deepening as it fills, unless
+    /// <see cref="ThermoArt"/> is off (then the look above).
+    /// </summary>
     public partial class OpenZUnitOverlay
     {
         readonly List<Thermo> coldThermos = new List<Thermo>();

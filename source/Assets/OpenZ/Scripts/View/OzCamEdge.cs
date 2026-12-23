@@ -22,7 +22,7 @@ namespace OpenZ
     {
         /// <summary>Off = the old limit everywhere.</summary>
         public static bool Enabled = true;
-                                                                                                           
+        /// <summary>Canvas units kept free around every panel: "clear" means clear by this much.</summary>
         public const float MarginU = 8f;
         /// <summary>The exit button's place on the unit panel (panel-local, as built by the HUD): it stands above the panel's top edge.</summary>
         public const float ExitX = 330f, ExitY = -38f, ExitW = 132f, ExitH = 32f;

@@ -5,24 +5,24 @@ using Object = UnityEngine.Object;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                          
-                            
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                             
-                                                                          
-                                                                                                                                                  
-                                                                                                                                           
-                                                                                                                                           
-                                                             
-               
-                                                                              
-                  
+
+    /// <summary>
+    /// On top of the blind
+    /// sectors seen from the gun (AttackRangeRings.BlindFromGun.cs; the same sectors, the rules' own cells, redrawn when a blocker goes):
+    /// <list type="bullet">
+    /// <item>the blind ground gets a slightly darker grey (blindVeilDay / blindVeilNight, its strength blindDarkDay / blindDarkNight), so
+    /// every blind sector reads as one even grey area beside the open ground, also where there are many; it fades in and out with the ring.
+    /// The grey reads grey on every ground: the shader OpenZ/BlindGrey (Resources/OpenZ/FX/OzBlindGrey.shader) darkens the ground exactly as
+    /// the plain overlay does and pulls it toward a neutral grey of its own brightness (blindGreyWarm on sand, rock and soil, blindGreyCool on
+    /// green grass, jungle and the night's blue cast), so green grass turns grey instead of a darker green; without the camera's opaque copy
+    /// (or with blindGreyGround off) the plain darkening is drawn;</item>
+    /// <item>the ring's dots over each blind arc turn grey and faint (blindDotGreyDay / blindDotGreyNight, blindDotAlphaDay / blindDotAlphaNight:
+    /// semi-transparent, never fully gone): the team-coloured dot fades out where the grey one comes in, eased over the arc's ends, so the
+    /// open arcs stay in the team colour and the blind arcs read grey. The grey dots are the ring's own dots (same place, size and crawl),
+    /// drawn unlit with no glow right after the ring.</item>
+    /// </list>
+    /// The side lines from the gun and the marks stay as they are. View only.
+    /// </summary>
     public partial class AttackRangeRings
     {
         [Header("Blind arcs: grey ring dots")]
@@ -51,12 +51,12 @@ namespace OpenZ
         Material greyDotMat;
         Ring greyRing; Blind greyBlind; int greyRingFrame = -1, greyCountFrame = -1;
 
-                                                                                                                                       
+        /// <summary>This frame's grey ring dots (over a blind arc, k over 0.5) of rings that show blind sectors (the proof).</summary>
         public int BlindGreyDots { get; private set; }
 
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                        
+        /// <summary>Build's hook: a ring dot's colour (alpha a) at the ring angle ang (rad), dot index d. With the grey dots on, a dot over a
+        /// blind arc of its ring's own sectors (drawn this frame) keeps the team colour at alpha a x (1 - k) and leaves the rest, a x k, to
+        /// its grey twin (DrawBlindGreyDots); off: K333b's dimmed dot (BlindRingDot). The proof's counts stay BlindRingDot's.</summary>
         Color32 BlindRingDotGrey(Ring r, int d, float ang, byte a)
         {
             var ca = BlindRingDot(r, ang, a);
@@ -154,7 +154,7 @@ namespace OpenZ
         Material greyFillMat; bool greyFillTried; int greyFillFrame = -1; bool greyFillOk; string greyShaderWhy = "ok";
         static readonly int GreyFullAId = Shader.PropertyToID("_FullA"), GreyWarmId = Shader.PropertyToID("_DesatWarm"), GreyCoolId = Shader.PropertyToID("_DesatCool");
 
-                                                                                                                                                                  
+        /// <summary>This frame the blind ground is drawn grey with OpenZ/BlindGrey (else the plain darkening: why in <see cref="BlindGreyGroundWhy"/>).</summary>
         public bool BlindGreyGroundOn { get; private set; }
         public string BlindGreyGroundWhy { get; private set; } = "-";
 

@@ -4,13 +4,13 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                    
-                                                                        
-                  
+
+    /// <summary>
+    /// Material / MaterialPropertyBlock.SetColor treat the colour as sRGB and linearise it channel by channel, so a linear HDR glow
+    /// such as 2.4 x (0.06, 0.45, 1) reached the shader as (0.02, 1.19, 7.6): royal blue, blown out, and a small stun tint became
+    /// invisible (the live NukeFx "pale white ball", NightV2 lamp and HarbourDetails lessons). Every electro colour is written with
+    /// SetVector in linear values, read back and restored the same way.
+    /// </summary>
     public static class ElectroColour
     {
         public static bool LinearSpace => QualitySettings.activeColorSpace == ColorSpace.Linear;

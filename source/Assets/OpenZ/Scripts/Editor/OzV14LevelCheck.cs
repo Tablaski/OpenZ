@@ -11,32 +11,32 @@ using UnityEngine.Video;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                           
-                                                               
-                                                                                                                    
-                                                                                                                         
-                                                                                                                              
-                                                                                                                    
-                                                                                
-                                                                            
-                                                                                                                                              
-                                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                     
-                                                                                                          
-                  
+    /// <summary>
+    /// Two menus. Nothing is saved; every switch a check sets is put back.
+    /// OpenZ/Checks/V1.4/Level warm lists (edit mode or Play):
+    ///  W1 every level of the menu has its list Resources/OpenZ/Shaders/Levels/&lt;id&gt;_warm with variants in it;
+    ///  W2 each list holds every shader of its scene that the shared list holds; W3 and none that only other scenes use;
+    ///  W4 the start rule: levels of 1.4 on (L07, a made-up L08) start ahead on both sides, L02 / L16 / L17 exactly as before
+    ///     (OzStartAhead.Wanted with its own defaults: L16 blue only), and with OzLevelWarm.On off nothing changes;
+    ///  W5 the build hook is in place (a new map gets its list at every build).
+    /// OpenZ/Checks/V1.4/Level cards and loading warm-up (Play, main menu):
+    ///     15-30 s long (OzPreviewStandard numbers in the release check, tools/release_check_levels.py); L07: the owner's one exception, OwnerKeep;
+    ///  C2 every card, selected in the level select for <see cref="CardSeconds"/> s: its picture is live within 3 s, the picture's texture
+    ///     is the clip's own size; C3 per card: new pictures a second at least 0.85 x the clip's rate (or the screen's lower cap), worst frame
+    ///     at most 1.2 x the cards' median worst + 5 ms, frames a second at least 0.9 x the cards' median: every card plays the same way;
+    ///  C4 the loading screen's warm-up with a cold driver emulated (40 variants of 57 ms, OzShaderWarm's emulation): it runs one variant a
+    ///     frame within the budget, the shared list waits meanwhile, it ends at 1 and a second call is done at once.
+    /// </summary>
+
+
     public static class OzV14LevelCheck
     {
         const string Tag = "[OpenZ V1.4 level check]";
         public const float CardSeconds = 8f, WarmUpSeconds = 3f;
-                                                                                                                                                            
-                                                                                                                                                           
-                                                                                                                                                          
-                                                                     
+
+
+
+        // (size and frame rate are still checked, C2-C4 as for every card). Same pin as tools/release_check_levels.py OWNER_KEEP (kits/l07_preview_warm):
         const string KeepId = "L07", KeepFile = "Assets/OpenZ/Resources/OpenZ/Menu/L07_preview.mp4", KeepMd5 = "185eab6a80384cdc09154894824f3d21"; const float KeepSeconds = 12f;
         static bool OwnerKeep(string id, int clips, float len)
         {
@@ -178,7 +178,7 @@ namespace OpenZ.EditorTools
             float cap = OzMenuVideo.ScreenCap();
             foreach (var r in rows)
             {
-                bool keep = OwnerKeep(r.id, r.clips, r.len);                                                                                                        
+                bool keep = OwnerKeep(r.id, r.clips, r.len);                                                   // 1.4: L07's owner exception (count and length only)
                 Check($"C1 {r.id}: {r.clips} clips, on screen {r.clip} {r.w}x{r.h} {r.fps:0.##} fps {r.len:0.0} s (standard: 2-3 clips, {wantW}x{wantH} {wantFps:0} fps, 15-30 s{(keep ? "; owner exception 5 Nov 2026: L07 keeps his chosen 12 s shot, 1 clip, this exact file" : "")})",
                       ((r.clips >= 2 && r.clips <= 3 && r.len >= 15f && r.len <= 30f) || keep) && r.w == wantW && r.h == wantH && Mathf.Abs(r.fps - wantFps) < 0.5f);
                 Check($"C2 {r.id}: live picture after {r.firstPic:0.00} s (3 s at most), its texture {r.rtW}x{r.rtH} = the clip's {r.w}x{r.h}", r.firstPic >= 0f && r.firstPic <= 3f && r.rtW == r.w && r.rtH == r.h);

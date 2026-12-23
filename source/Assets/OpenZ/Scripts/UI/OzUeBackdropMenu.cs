@@ -4,14 +4,14 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                                  
-                  
+
+
+    /// <summary>
+    /// the gear: the floor styles (the ten dark ones, and since 1.3 item 26 two light ones) as pictures drawn by the floor's own shader (OzUeFloorThumb.shader, the prototype's thumbnail
+    /// camera), one click switches the floor at once; then SHOW: floor lines, name labels on every unit, floor light motion. It closes on a
+    /// click outside, Esc (P4's Esc chain, priority EscPopover) or the gear again. 2 columns, 3 when two would not fit the canvas's height.
+    /// A VIEW header on top holds the zoom row (ruler, zoom %, out, fit, in, compass: UI/OzUeZoomBar.cs) at its right end.
+    /// </summary>
     public sealed class OzUeBackdropMenu
     {
         public const float Width2 = 300f, Width3 = 440f, HeadH = 36f, ThumbLabelH = 22f, OptH = 22f;
@@ -19,10 +19,10 @@ namespace OpenZ
         /// makes the last button's edge 10 u in, as the DAY / NIGHT switch).</summary>
         public const string ViewWord = "VIEW";
         public const float ViewRowRight = 6f;
-                                                                                                                                                                  
-                                                                                                                                              
-                                                                                                                                            
-                                                                                  
+        /// <summary>
+        /// background's three settings, rows under SHOW (View/OzUeArctic.cs): SNOW COVER deep / packed / off, SNOW ON VEHICLES grows / full /
+        /// off, SNOWFALL. They act on the Arctic floor (dimmed while another background is chosen). With 13 pictures the popover is laid in
+        /// 2 columns where they fit, else 3, else 4 (440 u wide, as 3).</summary>
         public const string ArcticCoverWord = "Arctic snow cover", ArcticCapsWord = "Arctic vehicle snow", ArcticFallWord = "Arctic snowfall";
         public const float ArcticSegW = 134f;
         public static readonly float[] ArcticCoverCells = { 40f, 56f, 36f }, ArcticCapsCells = { 52f, 44f, 36f };
@@ -45,7 +45,7 @@ namespace OpenZ
         bool open, built; int cols = 2; float panelW = Width2, panelH;
         RectTransform anchor;
         public bool IsOpen => open;
-                                                                                                                                                      
+        /// <summary>1.5 kit ue_bottom_left_r10 (A36): the VIEW header, the zoom row's parent (UI/OzUeControlsRoot.cs builds the row there).</summary>
         public RectTransform ViewHead => headV;
         public UeBox Box { get; private set; }
 
@@ -115,13 +115,13 @@ namespace OpenZ
             return h;
         }
 
-                                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                       
-                                                                  
+        /// <summary>1.6 kit ue16_arctic_backdrop_fix1 (lane 7 Dec, seen at UI SCALE 145 % and 160 %
+        /// one way to lay the popover out: picture columns, option columns, width. The layouts are tried in this order and the first
+        /// that ends above the bottom bar (and under the top bar) is used; the last one where none does. 2, 3 and 4 picture columns are
+        /// the layouts of before (300 / 440 / 440 u wide, one column of options); 5 and 7 are the short ones for the big UI scales
+        /// (562 / 782 u wide: the pictures stay 104 u wide, so the names under them read; the option rows stand in 2 / 3 columns).
+        /// Heights with 13 pictures and 6 option rows: 1061.7, 826.8, 640.8, 476.1, 360.8 u. With the Arctic kit's switch off: the old
+        /// two layouts and the old rule (Pick, TopFor).</summary>
         public struct Lay { public int cols, opt; public float w; public Lay(int cols, int opt, float w) { this.cols = cols; this.opt = opt; this.w = w; } }
         public const float Width5 = 562f, Width7 = 782f;
         /// <summary>The play bar's top over the canvas's bottom (UI/OzUeBottomLayout.cs: the bar at 950 of 1080, the dock under it); the
@@ -212,9 +212,9 @@ namespace OpenZ
             Panel.TL(px, py, panelW, panelH);
         }
 
-                                                                                                                                                                   
-                                                                                                                  
-                                                                                                                                   
+        /// <summary>The 2-column popover's height (spec E013: 722 u with 10 styles; 1.3 item 26: 828.9 u with 12. 3 columns: 601 u, 4 rows, as with 10).</summary>
+        /// 1.5 kit ue_bottom_left_r10 (A36): + the 36 u VIEW header on top: 864.9 u with 2 columns, 637 u with 3.
+        /// 1.6 kit ue16_arctic_backdrop: 13 styles and the three Arctic rows: 1061.7 u with 2 columns, 826.8 with 3, 640.8 with 4.
         public static float Height(int cols) => Height(LayOf(cols));
 
         /// <summary>1.6 kit ue16_arctic_backdrop_fix1: a layout's height (the same sum as before, with the option rows in the layout's columns).</summary>
@@ -251,7 +251,7 @@ namespace OpenZ
             if (open) return;
             open = true; Opens++;
             if (!built)
-            {                                                                         
+            {   // spec E015: the pictures are made once, when the popover first opens
                 built = true;
                 for (int i = 0; i < OzUeBackdrop.StyleCount; i++) { var m = OzUeFloor.ThumbMaterial(i); pics[i].material = m; pics[i].color = m ? Color.white : (Color)OzUeBackdrop.Looks[i].floor; }
             }
@@ -298,7 +298,7 @@ namespace OpenZ
             Paint();
             lines.Set(OzUeBackdrop.FloorLines); labels.Set(OzUeBackdrop.NameLabels); motion.Set(OzUeBackdrop.Motion);
             if (arcticCover != null)
-            {                                                                                                                             
+            {   // 1.6 kit ue16_arctic_backdrop: the Arctic rows (dimmed while another background is chosen: they act on the Arctic floor)
                 bool arc = OzUeArctic.Chosen;
                 for (int k = 0; k < 3; k++) { arcticCover.SetDim(k, !arc); arcticCaps.SetDim(k, !arc); }
                 arcticCover.Select(OzUeArctic.Cover); arcticCover.Tick(); arcticCaps.Select(OzUeArctic.Caps); arcticCaps.Tick();

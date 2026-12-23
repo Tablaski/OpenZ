@@ -1,15 +1,15 @@
-                                                                                                                  
+// OpenZ (GPL-3.0) - version 1.2, owner items 65 / 75: the blue side's own channel card on the battlefield screen.
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                                            
-                                                                                                                                           
-                  
+    /// <summary>
+    /// While the blue side is picked (OzPlayBlue.BoxOn: the faction screen's pick, the old box), the battlefield screen's comms strip no
+    /// longer stays empty (item 65 hid the broken NO SIGNAL card): it shows the blue side's own channel: General EvilZod's live feed from
+    /// the evil HQ (OzEvilStage, idling in his stance, his eyes glowing), the eyebrow COMMS · EVIL HQ, the speaker GENERAL EVILZOD and the
+    /// company's name as the line. A level card clicked, he says one of its lines (ZodBriefing.EvilLines.cs). Opened by BlueCommsRules when the strip would
+    /// otherwise be empty, folded when the side changes or the screen is left; the stage is built on the first need and goes dark with it.
+    /// </summary>
     public sealed partial class ZodBriefing
     {
         OzEvilStage evilStage; bool evilCardOn;

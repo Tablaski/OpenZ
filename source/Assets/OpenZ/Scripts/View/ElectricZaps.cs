@@ -5,33 +5,33 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                            
-                            
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                   
-                                                                  
-                                                                                                                                
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                               
-                                                                   
-               
-                                                                                                                               
-                                                                                                         
-                  
+
+    /// <summary>
+    /// Rare short-circuit zaps on damaged electrical parts.
+    /// <list type="bullet">
+    /// <item>Where: buildings at damage stage >= 1 (health <= 50 %, OpenZDamageStates' smoke line; not bridges, not ruins), half of
+    /// them on the factory / fort gate kit when it is there (gate_* lamp lenses, light strips, door frames: GateKitView), damaged
+    /// vehicles (health <= 50 %), broken or fallen street lamps (NightLights: Damage >= 1 or broken glass), and the crane's welder
+    /// at work (<see cref="Arc"/>, called by CraneArmRig).</item>
+    /// <item>What: a small jagged arc with 0-1 forks between two REAL surface points (vertices of the part's own mesh, 0.25-1 m
+    /// apart; the renderer's bounds face when a mesh is not readable), re-shaped every ~40 ms, two bursts with a dark gap ("zzt-zzt",
+    /// 0.12-0.28 s); a pale blue-white HDR core + glow (bloom), NOT the Electrobot's big royal-blue bolt; gravity sparks and a white
+    /// core flash at the first end (FxManager.WeldSparks) and a few more at the other end on the second burst; a 0.1 s blue-white
+    /// point light that lights the ground (FxManager.AddLight); the crackle on the zap frame (sd_robot_death_short_circuit_a/b,
+    /// sd_robot_death_arc_crackle, Electro/eb_spark_a-c; lamps: sd_lamp_spark_a-c) through CombatAudio, so OzSoundLog lists it.</item>
+    /// <item>How often: every 6-20 s per object (x0.6 under 25 % health; lamps 7-22 s), first zap 1.5-10 s after the damage is seen,
+    /// each object on its own random clock (unsynced). Global gates: >= 0.45 s between zap starts, <= 3 at once, on screen only
+    /// (an off-screen object tries again 2-6 s later, silently). <see cref="Report"/> logs the zap count and the mean interval
+    /// per object (the row's "zap rate per object logged").</item>
+    /// </list>
+    /// View only (UnityEngine.Random, never the sim's Rng). Arcs are drawn by OpenZElectroFx's one ElectroArcs mesh (pushed in
+    /// LateUpdate at 95, rendered at 97); without OpenZElectroFx the sparks, light and sound still play.
+    /// </summary>
     [DefaultExecutionOrder(95)]
     public class ElectricZaps : MonoBehaviour
     {
         public static ElectricZaps I { get; private set; }
-                                                             
+        /// <summary>Options switch (Batch C menu).</summary>
         public static bool Enabled = true, AutoCreate = true;
         public static float DamagedAt = 0.5f, BadAt = 0.25f, MinGap = 0.45f, EveryMin = 6f, EveryMax = 20f, LampMin = 7f, LampMax = 22f;
         public static int MaxActive = 3;
@@ -67,7 +67,7 @@ namespace OpenZ
             return I;
         }
 
-        void Awake() { if (I && I != this) { Destroy(gameObject); return; } I = this; rate.Clear(); }                                                           
+        void Awake() { if (I && I != this) { Destroy(gameObject); return; } I = this; rate.Clear(); }
         void OnDestroy() { if (I == this) I = null; }
 
         // ------------------------------------------------------------------ scheduling
@@ -98,7 +98,7 @@ namespace OpenZ
             var nl = NightLights.I;
             var fixtures = nl != null ? nl.Fixtures : null;
             if (fixtures != null)
-                for (int fi = 0; fi < fixtures.Count; fi++)                                                                                                       
+                for (int fi = 0; fi < fixtures.Count; fi++)
                 {
                     var f = fixtures[fi];
                     if (f == null || !f.IsLamp || !f.LampGO || !f.LampGO.activeInHierarchy || (f.Damage < 1 && !f.GlassBroken)) continue;
@@ -222,7 +222,7 @@ namespace OpenZ
                         float err = Mathf.Abs(d - 0.55f); if (err < bestErr) { bestErr = err; best = j; }
                     }
                     var na = t.TransformDirection(s.n[i]).normalized;
-                                                                                                                                       
+                    // 0.45 m along the tangent, i.e. off the part into the air. Now: its farthest own vertex (>= 8 cm), else no zap here.
                     // 0.45 m along the tangent, i.e. off the part into the air. Now: its farthest own vertex (>= 8 cm), else no zap here.
                     if (best < 0) best = farD >= 0.08f ? far : -1;
                     if (best < 0) continue;
@@ -341,8 +341,8 @@ namespace OpenZ
             return sb.ToString();
         }
 
-                                                                                                                                    
-                                                                                    
+        /// <summary>Menu "Zaps: show one now" (Play): one zap on the damaged (else any) building / vehicle nearest the view centre,
+        /// ignoring the per-object clock (the global gate still applies).</summary>
         public static string ShowOne()
         {
             var z = Ensure(); var game = ZGame.I;

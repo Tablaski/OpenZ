@@ -1,10 +1,10 @@
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                         
+// OpenZ (GPL-3.0)
+// BS-01's shots look down at him from EvilZod's side of the lens: behind him the frame
+// holds the deck and the wall only up to about 1.3 m, from the doors to x 4.6, and there the console reads as a plain box with the
+// dim green scope as a round spot. The same pieces as EvilZod's own background are put where that camera looks: two short banners on
+// stands in front of the console (a red star banner and a blue eagle banner, the stage's own cloth, swaying like the others), the
+// round eagle-and-star emblem on the console's face (over the scope), a soft warm light from the floor on them. Darker and softer than
+// BS-01 (the stage's depth of field blurs them as it does EvilZod's banners). EvilZod's side of the room is not touched.
 using UnityEngine;
 
 namespace OpenZ
@@ -14,7 +14,7 @@ namespace OpenZ
         /// <summary>The light on BS-01's banners and emblem (intensity, range m).</summary>
         public static float BsBackdropLightI = 2.2f, BsBackdropLightRange = 3.6f;
 
-                                                                                          
+        /// <summary>Called at the end of BuildSet, after the military dressing.</summary>
         void BuildBsBackdrop(Material rodM, Material capM)
         {
             var blueTex = Resources.Load<Texture2D>(SetFolder + "evil_banner");

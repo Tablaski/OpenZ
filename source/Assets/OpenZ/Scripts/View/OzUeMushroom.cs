@@ -5,42 +5,42 @@ using C = OpenZ.OzUeMushroomCurve;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                  
-                                                                           
-                            
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                  
-                                                                                                                                         
-                                                                                                                      
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                  
-                                                                               
-                                                                                                                                           
-                                                                                                                           
-               
-                                                                                                                        
-                  
+
+    /// <summary>
+    /// projects ported to URP with bloom. The levels' nuke (NukeFx, OpenZNukeMushroom, OpenZ/Nuke) is not changed by a byte: this
+    /// file is reached only from OzUeNuke.Impact, the editor's own impact.
+    /// <list type="bullet">
+    /// <item><b>What it keeps</b>: the levels' blast as it is, NukeFx.Trigger at the same moment: the white flash and the exposure flash,
+    /// the flash light, the white-hot heart of the first 2 s, the shockwave ring with its dust wall and shove (the rules' kill wave
+    /// stays on that ring), the side explosions and debris, the ground fog rings, the rumble and every sound, the bloom sustain.</item>
+    /// <item><b>What it replaces</b>: the levels' mushroom of that blast: the OpenZ/Nuke cap and stem meshes, the fireball riding the cap
+    /// and the glow shell around it are hidden (their renderers off; NukeFx runs on unchanged), and the puff cloud is not made
+    /// (OpenZNukeMushroom.Enabled is false only while NukeFx.Trigger runs, then put back). The fire light (the ground lit by the
+    /// fireball) and the heat shimmer follow this cloud's glow, and the fog hole sits on this cloud's cap.</item>
+    /// <item><b>The cloud</b>: a unit sphere (64 x 64, the cap) and an open cylinder (radius 1 at the top, 0.8 at the foot, 32 x 16, the
+    /// stem) with OpenZ/UeNukeMushroom (Resources/OpenZ/UnitEditor/OzUeNukeMushroom.shader), on the source's timeline
+    /// (View/OzUeMushroom.Curve.cs): rises to H and spreads its cap to 0.75 H in 6.9 s, white-yellow core and orange crust first,
+    /// cooling to orange, then thinning into dark wisps; additive, HDR (DisplayMatch 1.63: the source's colours as its screen showed
+    /// them, tools/colour_match.py), so the hot parts sit 2-10 x over the URP bloom threshold and glow. Size: the mean cloud (size
+    /// 1.05 of the source's 0.9 .. 1.2) spreads its cap to the kill ring (30 m): about 40 m high and 60 m across; each drop point
+    /// gives its own size (a hash of the point, no global random draw).</item>
+    /// <item><b></b><see cref="On"/>
+    /// NUKE draws the levels' own blast with its mushroom exactly as in 1.3 (OzUeNuke calls NukeFx.Trigger itself).</item>
+    /// </list>
+    /// Checks: View/OzUeMushroomCheck.cs (Play stage, frames at 0 / 1 / 2 / 4 / 7 / 10 s), menu OpenZ/V1.4/Unit Editor.
+    /// </summary>
     public sealed class OzUeMushroom : MonoBehaviour
     {
         /// <summary>On (default): the editor's NUKE shows this cloud in place of the levels' mushroom. Off: the levels' blast as in 1.3.</summary>
         public static bool On = true;
         public const string ShaderRes = "OpenZ/UnitEditor/OzUeNukeMushroom", ShaderName = "OpenZ/UeNukeMushroom";
-                                                                                                                                         
-                                                                                                                              
-                                                          
-        public static float DisplayMatch = 2.7f;                                                                   
-                                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                              
+        /// <summary>HDR gain on the cloud's colour: our URP ACES (OpenZ_PostFX) shows the source's colours as its own ACES did (fit over
+        /// the whole cloud and life: mean error 7 of 255, tools/colour_match.py). At night it eases like the levels' fireball
+        /// (x NukeFx.NightGainMul at NightK 1).</summary>
+        public static float DisplayMatch = 2.7f;
+
+        /// <summary>
+        /// 28.3 m across at size 1.05), the same proportions and timing; the blast's rules and the ground dust ring do not read it.</summary>
         public const float CloudRingM = 12f * 1.18f;
         /// <summary>Checks only: a fixed size (0.9 .. 1.2) instead of the drop point's own; 0 = the point's own.</summary>
         public static float FixedSize = 0f;
@@ -194,7 +194,7 @@ namespace OpenZ
             float p = C.Progress(t);
             gainNow = DisplayMatch * Mathf.Lerp(1f, NukeFx.NightGainMul, NightGrade.NightK);
             Set(capMat, C.CapTime(t), p, C.Opacity(t), 1f);
-            Set(stemMat, C.StemTime(t), p, C.StemOpacity(t), C.StemFade(t));                                                                                                               
+            Set(stemMat, C.StemTime(t), p, C.StemOpacity(t), C.StemFade(t));
         }
 
         void Set(Material m, float time, float p, float op, float fade)
@@ -244,8 +244,8 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ the meshes (built once)
-        static Mesh CapMesh() { if (!capMesh) capMesh = Sphere(160, 120); return capMesh; }                                            
-        static Mesh StemMesh() { if (!stemMesh) stemMesh = Cylinder(1f, 0.8f, 1f, 96, 48); return stemMesh; }                                            
+        static Mesh CapMesh() { if (!capMesh) capMesh = Sphere(160, 120); return capMesh; }
+        static Mesh StemMesh() { if (!stemMesh) stemMesh = Cylinder(1f, 0.8f, 1f, 96, 48); return stemMesh; }
 
         /// <summary>The source's unit sphere (width and height segments as given), z turned over into Unity's axes.</summary>
         static Mesh Sphere(int ws, int hs)

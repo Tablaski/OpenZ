@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                        
-                                                                                             
-                  
+
+    /// <summary>
+    /// born inside a building's footprint (factory / fort creation point) is drawn at <see cref="ExitStartScale"/> and grows smoothly to
+    /// full size as its drawn centre leaves that footprint (by how deep inside it still is, eased, never shrinking again); safety: full
+    /// size after <see cref="ExitMaxSeconds"/>. The sim, pick boxes and paths are unchanged.
+    /// </summary>
     public partial class UnitView
     {
         public const float ExitStartScale = 0.87f, ExitMaxSeconds = 15f;
@@ -17,23 +17,23 @@ namespace OpenZ
         public const float ExitDoorAirM = 0.08f, ExitMinScale = 0.62f, ExitGrowRunM = 2.5f;
         /// <summary>Check: the smallest doorway fit scale used so far and how many exits needed one below 1.</summary>
         public static float ExitFitMin = 1f; public static int ExitFitted;
-                                                                                   
+        /// <summary>Proof: vehicles that started the grow / finished it.</summary>
         public static int ExitGrowStarted, ExitGrowDone;
-                                                                                                                                        
-                                                
+        /// <summary>Check: vehicles whose hull was held on the door axis / released, and the largest turn (deg) the path steering asked
+        /// for while a hull was held.</summary>
         public static int ExitStraightStarted, ExitStraightDone; public static float ExitStraightMaxOffDeg;
-                                                                                         
+        /// <summary>Proof: the scale factor this view draws at now (1 = full).</summary>
         public float ExitScaleNow => exitGrowing ? exitCur : 1f;
 
         bool exitGrowing; float exitCur = 1f, exitDepth0, exitAge; Vector3 exitBase = Vector3.one; ZObject exitFrom;
         bool exitStraight; float exitYaw, exitStraightAge;
         bool exitDoor, exitLane; Vector3 exitDir, exitDrawn; float exitRear, exitDoorAlong, exitFit = ExitStartScale;
-                                                                                                                
+        /// <summary>Check: units the building push-out left alone while they were on their exit move.</summary>
         public static int ExitLaneSkips;
 
-                                                                                                                                   
-                                                                                                                               
-                                                                          
+        /// <summary>True while this unit (vehicle or robot) is still on the exit move out of the building that made it. The view's
+        /// building push-out skips it: inside the vehicle factory it shoved a new hull up to 3 m to the side, so the hull slid
+        /// through a door post as soon as it was past the door.</summary>
         bool ExitInside()
         {
             if (!exitLane) return false;
@@ -101,8 +101,8 @@ namespace OpenZ
             if (exitFit < 0.999f) { ExitFitted++; ExitFitMin = Mathf.Min(ExitFitMin, exitFit); }
         }
 
-                                                                                                                                     
-                                                                                                      
+        /// <summary>A vehicle born inside a building starts with its hull on the door axis (creation point -> exit point; the repair
+        /// bay: centre -> entrance) and keeps it there while the exit move runs (ExitHull).</summary>
         void ExitStraightBind()
         {
             int ax = 0, ay = 0, bx = 0, by = 0;

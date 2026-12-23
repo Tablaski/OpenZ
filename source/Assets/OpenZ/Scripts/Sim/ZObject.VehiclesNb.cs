@@ -2,31 +2,31 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                               
-                                                                                                                                
-                            
-                                                                                                                                      
-                                                                                                                              
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                   
-                                                                                                                                          
-                                                                                                                               
-                                                                                                                                
-                                                               
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                 
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                     
-               
-                                                                                                                                  
-                  
+
+
+    /// <summary>
+    /// static switch (default on, ZGame sets them at every start from PlayerPrefs; off in 'Zod exact' and in every parity run).
+    /// <list type="bullet">
+    /// <item><b>DV30 heavy tank twin barrels</b>: the two barrels fire one after the other (one-two, not together), each
+    /// shot with half of Zod's heavy tank damage so the total matches. Zod fires ONE missile of `Damage` every attack_speed
+    /// (zobject.cpp:2102-2213, heavy 5000 HP every 4.088 s). With DV30 the cycle, range, lead, scatter, missile speed, splash radius
+    /// and the target's dodge stay Zod's; the cycle's missile carries floor(Damage / 2) and a second missile carrying the rest
+    /// (Damage - floor(Damage / 2): the pair always sums to Zod's Damage exactly) leaves <see cref="ZWorld.HeavyPairGap"/> s later
+    /// with Zod's own lead + scatter at the same target (or the first shell's point when the target is gone). Its MissileFired
+    /// event carries flag2 = true (second barrel), which no Zod consumer reads for MissileFired. A heavy that dies or loses its
+    /// driver before the second shell does not fire it.</item>
+    /// <item><b>DV31 crane driver shoots back</b>: when the crane is under
+    /// attack its driver pops out of a hatch and shoots back. Zod's crane has no weapon (Damage 0, never CanAttack, never agros). With DV31
+    /// a crewed crane checks every 0.5 s (like CheckPassiveEngage) for an enemy unit that is attacking IT (AttackObject == crane,
+    /// or an Attack / Agro waypoint on it) and stands within the driver's rifle range with a clear line (Zod's engage barrier +
+    /// DV23 sight); the first such unit in object order becomes its target. The driver pops out of the cab hatch
+    /// (<see cref="ZWorld.CraneGunPopSeconds"/>, the lid + rise) and fires the grunt's rifle: Zod's grunt damage, hit chance and
+    /// cycle (zobject.cpp:2102-2213 hitscan branch; no snipe: a crane is not a sniping unit). The crane keeps its orders (repair
+    /// missions, moves), never gets an agro waypoint, never engages anyone who is not shooting at it; CanAttack() stays false, so
+    /// Zod's passive engage, auto-grab and the CPU's unit logic see the same crane as before.</item>
+    /// </list>
+    /// Deterministic: sim time and the world's own Zod rand() stream only, no frame time, no view state (multiplayer-ready rule).
+    /// </summary>
     public partial class ZObject
     {
         // ------------------------------------------------------------------ DV30 heavy tank twin barrels
@@ -39,7 +39,7 @@ namespace OpenZ.Sim
         /// heavy tank = the first barrel's half, and the second barrel is loaded for HeavyPairGap s later.</summary>
         int HeavyPairFirst(double time, ZObject t, bool playerGiven, int tx, int ty)
         {
-            if (!ZWorld.HeavyPairDeviation || Kind != ZKind.Vehicle || (Type != "heavy" && !MammothPair) /* 1.5 DV180 / DV181: the Mammoth's two barrels one-two (Sim/ZBigTanks.cs) */ || t == null) return Damage;
+            if (!ZWorld.HeavyPairDeviation || UsesHeavy1996 || Kind != ZKind.Vehicle || (Type != "heavy" && !MammothPair) /* 1.5 DV180 / DV181: the Mammoth's two barrels one-two (Sim/ZBigTanks.cs) */ || t == null) return Damage;
             int first = Damage / 2;
             hpDamage = Damage - first; hpSecondAt = time + ZWorld.HeavyPairGap; hpTargetId = t.Id; hpPlayerGiven = playerGiven;
             hpTx = tx; hpTy = ty;
@@ -69,7 +69,7 @@ namespace OpenZ.Sim
             m.CalcExplodeTime(CenterX, CenterY, MissileSpeed, time);
             World.AddMissile(m);
             World.Emit(ZEventType.MissileFired, this, t, tx, ty, (float)(m.explodeTime - time), m.radius, false, true);   // flag2: second barrel
-            t?.DodgeMissile(tx, ty, m.explodeTime - time);
+            World.AlertBehaviorThreat(t, m, ZThreatKind.Shell, cadenceShot: false);
         }
 
         // ------------------------------------------------------------------ DV31 crane driver shoots back
@@ -123,7 +123,7 @@ namespace OpenZ.Sim
         {
             cgNextShot = time + u.attack_speed; cgLastShot = time;
             if (CoverMiss(t, World.Rng.Roll(), u.attack_damage_chance)) { World.Emit(ZEventType.Hitscan, this, t, t.CenterX, t.CenterY, 0, 0, false); return; }   // miss (DV122: a kneeling / lying sniper is a smaller target, Sim/ZObject.ProneTarget.cs)
-            t.DamageHealth(u.Damage * ZWorld.CrewRifleMul);                                // bundle_exe2_gameplay (9): a squad's rifle, not one grunt's
+            t.DamageHealth(u.Damage * ZWorld.CrewRifleMul, Id);
             World.UpdateObjectHealth(t, Id);
             World.Emit(ZEventType.Hitscan, this, t, t.CenterX, t.CenterY, 0, 0, true, false);
             if (t.Destroyed) cgTarget = null;
@@ -232,10 +232,10 @@ namespace OpenZ.Sim
         public const double CraneGunPopSeconds = 0.7;
         /// <summary>Seconds the driver stays up after his last shot (then he drops back in and the lid closes).</summary>
         public const double CraneGunLinger = 2.0;
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                           
+        /// <summary>
+        /// The lone crew rifles of the deviations (DV31 crane driver, DV41 fort roof defender, DV15 APC driver
+        /// without passengers) hit with a grunt SQUAD's rifle (Zod's 3 grunts x 11 HP = 33 HP per hit, the firepower a Zod APC driven
+        /// by a grunt squad has, vapc.cpp:341), same hit chance, cycle and range. Applies only while the deviation itself is on.</summary>
         public const int CrewRifleMul = 3;
     }
 }

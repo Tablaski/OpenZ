@@ -1,7 +1,7 @@
 // OpenZ (GPL-3.0) - the announcer line at the start of the level briefing.
 // The start-of-mission briefing opens with a stretch in which nobody talks: the window is up, the glove corrects the name plate
 // (ZodBriefing.GeneralJoke.cs), and only then Zod clears his throat and speaks. One announcer line fills that stretch. It starts
-                                                                                                                                             
+// (ZodBriefing.GeneralJoke.cs), and only then Zod clears his throat and speaks. One announcer line fills that stretch. It starts
 // before his next sound when the half second would leave it no room, on its own 2D source at the announcer's level (bus Voice/Announcer: master + the ANNOUNCER
 // volume setting, like the queued announcer lines), and its start and end are written to the sound log.
 // Nothing on the briefing clock moves for it: it plays only when it is over before his next sound is due (no joke = no quiet
@@ -14,7 +14,7 @@ namespace OpenZ
     public sealed partial class ZodBriefing
     {
         public const string StartLineId = "ann_briefing_start", StartLineRes = "OpenZ/Audio/Voice/announcer_briefing_start_1", StartLineBus = "Voice/Announcer";
-                                                                                                                                              
+        /// <summary></summary>
         public const float StartLineDelay = 0.5f;
         /// <summary>The window clock's longest step (a long first frame counts as this much): the line starts once one more step could leave it no room.</summary>
         const float StartLineStep = 0.1f;
@@ -47,7 +47,7 @@ namespace OpenZ
             if (StartLineSkipped(p)) return;                                                            // the two robots' own opening: no start line (ZodBriefing.L16Owner.cs)
             var clip = Resources.Load<AudioClip>(StartLineRes);
             if (!clip) { Debug.LogWarning("[ZodCameo] briefing start line: Resources/" + StartLineRes + " is missing"); return; }
-                                                                                                        
+            // the quiet stretch ahead: up to his "Ahem." while the joke runs, else up to his first word
             float room = StartLineRoom(p);
             if (clip.length > room)
             {
@@ -63,7 +63,7 @@ namespace OpenZ
             Debug.Log("[ZodCameo] briefing start line: " + lastStartLine);
         }
 
-                                                                                                                         
+        /// <summary>The quiet stretch ahead: up to his "Ahem." while the joke runs, else up to his first word.</summary>
         float StartLineRoom(Perf p) => joke != null && !joke.finished && !joke.ahemOn ? joke.ahemAt - (p.t - joke.start) : -p.t;
 
         /// <summary>Seconds the line could still wait and fit before his next sound (large when the clip is missing: the delay rules).</summary>
@@ -73,7 +73,7 @@ namespace OpenZ
             return startLineClip ? StartLineRoom(p) - startLineClip.length : float.MaxValue;
         }
 
-                                                                                                                                       
+        /// <summary>Stops the line if it still plays and writes its end to the sound log ("END" = played out, "STOP" = cut).</summary>
         void StartLineStop(string outcome)
         {
             if (!startLineOn) return;

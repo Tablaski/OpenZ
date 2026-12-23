@@ -5,12 +5,12 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                       
-                                                                                                                       
-                                                                                                                            
-                                                                  
-                  
+
+    /// <summary>
+    /// vehicles, cannons) switch on TeamLit's stylize mode: de-grime (blurred-mip blend), black parts lifted to a dark
+    /// gunmetal, soft wrap shading, a warm key, more ambient, a bright rim, clean team paint (narrow shade range), a softer
+    /// matte-satin finish. Buildings and terrain keep their look.
+    /// </summary>
     public static class OpenZStyle
     {
         static readonly string[] UnitPrefabs = { "robot", "tough", "jeep", "light", "medium", "heavy", "apc", "missile_launcher", "crane", "gatling", "gun", "howitzer", "missile_cannon" };
@@ -40,8 +40,8 @@ namespace OpenZ.EditorTools
             EditorUtility.SetDirty(m);
         }
 
-                                                                                                                                     
-                                                                                                                         
+        /// <summary>
+        /// rocks and cliffs (de-grimed, flat facets, soft warm fill, no rim), soft palette props; warmer post.</summary>
         [MenuItem("OpenZ/Apply Desert Style (reference look)")]
         public static string ApplyEnvStyle()
         {

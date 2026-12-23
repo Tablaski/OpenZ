@@ -9,7 +9,7 @@ namespace OpenZ
     {
         sealed class FarShapeRow { public float[] v, n; public byte[] c; public int[] t; }
 
-                                                                                                                                                      
+        /// <summary>The near shapes (their mesh names; a copy "_001" is the same shape) that get a far tree shape, in FarShapeData's order.</summary>
         static readonly string[] FarKinds = { "FL_TreeCanopyA_lite", "FL_TreeCanopyB_lite", "FL_TreeCanopyC_lite", "FL_TreeButtressA_lite", "FL_TreeKapokA_lite", "FL_TreeKapokB_lite", "FL_TreeVineA_lite", "FL_TreeEmergentA_lite" };
 
         static readonly FarShapeRow[] FarShapeData =

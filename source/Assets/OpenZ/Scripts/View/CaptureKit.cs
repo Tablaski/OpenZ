@@ -7,21 +7,21 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                    
-                                                                                               
-                            
-                                                                                                                          
-                                                                                                                           
-                                                                                                                         
-                                                                                                                                    
-                                                                                                                       
-                                                               
-                                                                                                                          
-                                                                                                              
-                                                                                             
-               
-                  
+    /// <summary>
+    /// Video capture kit (plan/04 sec. 6 / 6b, BR17). Off in normal play: active with the command line `-showcase`,
+    /// `-demo`, `-cinematic` or `-maptop`, or after Ctrl+Shift+F12 in game (editor and build).
+    /// <list type="bullet">
+    /// <item>F8 demo mode: the CPU plays both sides (a red Zod bot is added / removed). `-demo` starts with it on.</item>
+    /// <item>F9 cycles the cinematic camera: orbit (selected unit, else the red fort), low chase behind the selected unit,
+    /// low flyover fort to fort along the map, crane-up from the ground to the overview, back to the RTS camera. HUD and
+    /// cursor hidden in the cinematic modes; eased, no jumps. `[` / `]` slower / faster. `-cinematic` starts in the flyover.</item>
+    /// <item>F10 HUD toggle (OpenZHud), F11 pause the bots only, `+` / `-` game speed 1x / 2x / 4x, N a full day/night
+    /// cycle in 60 s (again: back to the normal clock).</item>
+    /// <item>`-level L02|L17` (build) loads that level from the menu; `-maptop` renders an orthographic top-down image of
+    /// the level at midday, HUD hidden, pixel-aligned to the Zod 16 px grid (16 px = 2 m, 4096 px wide), into
+    /// builds/captures/&lt;level&gt;_maptop.png, then quits (build) or logs (editor).</item>
+    /// </list>
+    /// </summary>
     public class CaptureKit : MonoBehaviour
     {
         public static CaptureKit I { get; private set; }
@@ -49,7 +49,7 @@ namespace OpenZ
         {
             if (I) return;
             var go = new GameObject("CaptureKit"); DontDestroyOnLoad(go); I = go.AddComponent<CaptureKit>();
-            Enabled = !global::OpenZ.OzRelease.IsRelease && (Arg("-showcase") || Arg("-demo") || Arg("-cinematic") || Arg("-maptop"));                                                             
+            Enabled = !global::OpenZ.OzRelease.IsRelease && (Arg("-showcase") || Arg("-demo") || Arg("-cinematic") || Arg("-maptop"));
         }
 
         /// <summary>A dev exe's -demo: the level is a bot match, for this run only.</summary>
@@ -214,9 +214,9 @@ namespace OpenZ
             t.rotation = Quaternion.Slerp(t.rotation, want, 1f - Mathf.Exp(-dt * 3f));
         }
 
-                                                                                                      
-                                                                                                                                  
-                                                                                                                                          
+        // ------------------------------------------------------------------ menu preview flyby (UI1)
+        /// <summary>Records the cinematic fort-to-fort flyover as JPG frames at a fixed step (Time.captureFramerate), HUD hidden,
+        /// at the given time of day; ffmpeg turns them into Resources/OpenZ/Menu/&lt;level&gt;_preview.mp4 for the level cards.</summary>
         public IEnumerator RecordPreview(string dir, float seconds, int fps, float timeOfDay) { return RecordPreview(dir, seconds, fps, timeOfDay, 0, 0, 0); }
 
         /// <summary>bundle_final_flybys: the same fort-to-fort flyover (same path, speed, settle), rendered at width x height
@@ -240,10 +240,10 @@ namespace OpenZ
             Debug.Log($"[OpenZ] preview frames: {n} -> {dir}");
         }
 
-                                                                                                                               
-                                                                                                                            
-                                                                                                                           
-                                                                                         
+        /// <summary>
+        /// SmoothDamp 0.6 s) on a custom leg a -> b: the eased leg from u0 to u1 is recorded in `seconds`; the camera first
+        /// settles parked at u0 for `settle` s (real time, the staged battle starts meanwhile). The bots are paused so the
+        /// staged units (<see cref="StageBattle"/>) fight where they were put.</summary>
         public IEnumerator RecordFlyby(string dir, float seconds, int fps, float timeOfDay, int width, int height, Vector3 a, Vector3 b, float u0, float u1, float settle)
         {
             Directory.CreateDirectory(dir);
@@ -332,9 +332,9 @@ namespace OpenZ
             Debug.Log($"[OpenZ] flyby capture: resumed at GPU {GpuTemp()} C after {w:0} s");
         }
 
-                                                                                                                                     
-                                                                                                                             
-                                                                                             
+        /// <summary>
+        /// (side b / r, a unit type, a tile); every unit gets hpK x its health so the fight lasts the clip, then each one is
+        /// ordered to attack the nearest staged enemy. Returns a one-line summary.</summary>
         public static string StageBattle(string spec, float hpK)
         {
             var G = ZGame.I; if (!G || G.World == null) return "no game";
@@ -369,12 +369,12 @@ namespace OpenZ
             return s;
         }
 
-                                                                                                                     
-                                                                                                                                
-                                                                                                                         
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                
+        // A Catmull-Rom camera spline and a look-at spline, arc-length
+        // parametrised, one ease over the whole move (slow start, glide, slow settle), gentle banking into turns, a low Perlin
+        // handheld drift (a short stronger kick on big explosions), and a minimum distance (buildings 13 m past their half size,
+        // units 8 m) that only lifts the camera, eased. Frame by frame at a fixed step (Time.captureFramerate).
+
+
         bool cineOn, cineRun; Vector3[] cineCam, cineLook; float cineDur, cineT, cineBank, cineKick, cineLift, cineLiftVel;
         float[] cineArc, cineEase; Vector3 cinePrevFwd; Quaternion cineRot; bool cineRotInit;
         public static int CineFrames { get; private set; }
@@ -471,9 +471,9 @@ namespace OpenZ
             cam.transform.SetPositionAndRotation(pos, cineRot);
         }
 
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                     
+        /// <summary><see cref="CineUpdate"/>
+        /// width x height, `seconds` x fps frames at a fixed step; parked at the start for `settle` s first (real time: a staged battle
+        /// gets going). Bots paused, the hit flash off for this session only (never the player's setting).</summary>
         public IEnumerator RecordCine(string dir, float seconds, int fps, float timeOfDay, int width, int height, Vector3[] cam, Vector3[] look, float settle)
         {
             Directory.CreateDirectory(dir);
@@ -582,8 +582,8 @@ namespace OpenZ
             yield return RecordCine(dir, seconds, fps, tod, width, height, cam, look, settle);
         }
 
-                                                                                                                                
-                                                                                     
+        /// <summary>Last menu flyby result (Play proofs / the queue note).</summary>
+
         public static string LastMenuFlybyV2 = "none";
         float[] rainSave;                                                                                  // the storm take's rain tunables, put back after it
 
@@ -599,14 +599,14 @@ namespace OpenZ
             return Mathf.Max(0f, t);
         }
 
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                              
+        /// <summary>
+        /// dolly toward the low sun: it starts looking down on the bridges and the river (26 deg), glides and tilts up so the drawn sun
+        /// (FlybySky: HDR disc + bloom halo over the painted dawn sky) rises into the frame centre-right (the briefing's 7 deg offset) and
+        /// ends on the horizon (2.5 deg under it). kind "storm" (L17): a forced rain thunderstorm at night with the fog banks (no flyby
+        /// sky: the camera looks down into the streets), wet ground and puddles given time to build, a staged clash on the central
+        /// avenue (a red armour column from the east, blue robots + a medium tank from the west, ~55 m apart, contact mid-clip), the
+        /// camera gliding east along the avenue over the canal crossing at 16-20 m, two lightning flashes on cue (close / mid).
+        /// storyboard = 8 frames along the path (no battle, short waits) to check the framing before the real take.</summary>
         public IEnumerator MenuFlybyV2(string kind, string dir, float seconds, int fps, int width, int height, float tod, bool storyboard)
         {
             var G = ZGame.I; var W = G.World;
@@ -623,7 +623,7 @@ namespace OpenZ
                 float yaw = Mathf.Atan2(toSun.x, toSun.z) * Mathf.Rad2Deg - ZodFlyover.LowSunOffsetDeg;   // the sun 7 deg right of centre
                 Vector3 F = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, P = Vector3.Cross(U, F);
                 Vector3 C = ZGame.PxToWorld(W.Map.WidthPix / 2, W.Map.HeightPix / 2);
-                                                                                                                                         
+
                 // while rising 36 -> 40 m (over the 28-30 m canyon rims, so the far mesas read from above like the briefing horizon shot)
                 // and tilting 22 -> 3.5 deg: the river, the bridges and the palms first, then the sun rises into the frame over the mesas
                 float back = Mathf.Min(62f, ToEdge(C, -F, wM, hM, 8f));
@@ -635,7 +635,7 @@ namespace OpenZ
             }
             else
             {
-                if (tod < 0f) tod = 0.45f;                                                                                                                           
+                if (tod < 0f) tod = 0.45f;                                                                  // the approved take: dusk (sky in the puddles, lamps on)
                 if (dn) { dn.running = false; dn.timeOfDay = tod; dn.Apply(tod); }
                 var wx = OzWeather.I;
                 if (wx)
@@ -653,7 +653,7 @@ namespace OpenZ
                 cam = new[] { A + new Vector3(62f, 19f, -18f), A + new Vector3(90f, 17f, -16f), A + new Vector3(118f, 16f, -14.5f), A + new Vector3(143f, 19f, -19f) };
                 look = new[] { A + new Vector3(92f, 0f, 0f), A + new Vector3(116f, 0f, 1f), A + new Vector3(140f, 1f, 2f), A + new Vector3(161f, 2.5f, 4f) };
                 if (!storyboard)
-                {                                                                                                                              
+                {   // the approved take: ~38 m apart round the canal crossing, contact a few seconds in, right where the camera looks mid-clip
                     var E = Vector3.right; var Pz = Vector3.forward;
                     string red = Row("r", new[] { "light", "heavy", "light" }, A + E * 150f, Pz, 5f) + Row("r", new[] { "jeep", "missile_launcher" }, A + E * 157.5f, Pz, 6f);
                     string blue = Row("b", new[] { "tough", "medium", "grunt" }, A + E * 114f, Pz, 4f) + Row("b", new[] { "pyro", "psycho" }, A + E * 108f, Pz, 6f);

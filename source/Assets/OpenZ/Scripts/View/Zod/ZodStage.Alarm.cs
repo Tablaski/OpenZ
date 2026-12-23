@@ -1,4 +1,4 @@
-                                                                                                                                   
+// OpenZ (GPL-3.0)
 // beacons on arms off the HQ wall behind Zod (between him and the tactical board, between him and the banner, far right), on for
 // the whole nuke transmission (ZodBriefing: Kind.Nuke, from the window opening to its close). Each has a red glass dome that flares
 // whenever its reflector faces the camera, and a red spot light that sweeps across the room (soft, not blinding: the light's
@@ -131,7 +131,7 @@ namespace OpenZ
             }
         }
 
-                                                                  
+        /// <summary>Proof: the alarm state in one line.</summary>
         public string AlarmStatus() => $"HQ alarm {(AlarmOn ? "ON" : "off")}, w {alarmW:F2}, beacons {beacons.Count}, spot {(beacons.Count > 0 && beacons[0].spot ? beacons[0].spot.intensity : 0f):F2}, " +
                                        $"klaxon {(klaxonSrc && klaxonSrc.isPlaying ? "playing vol " + klaxonSrc.volume.ToString("F3") : "off")}, calm {OzMotion.Reduced}";
     }

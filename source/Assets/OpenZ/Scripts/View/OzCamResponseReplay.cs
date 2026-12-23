@@ -1,8 +1,8 @@
-                                                                                                                                   
-                                                                                             
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                 
+// OpenZ (GPL-3.0) - version 1.4, camera_response: camera input replayed through RtsCamera's own frame steps, for the counted check
+// Editor/OzV14CamResponseCheck.cs and the kit's off-project proof. Never called by the game.
+// One frame here is what RtsCamera.Update hands its steps (v1.3 item 35): the free turn or the middle-button drag of the frame's mouse
+// travel, the wheel, then FeelStep with the scroll direction (keys or the screen edge) and SHIFT. The frame times and the input scripts
+// are made from a seed (no clock, no engine random), so a run gives the same numbers every time.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -47,9 +47,9 @@ namespace OpenZ
         /// <summary>The rates counted as fast frames (the path must not change at all).</summary>
         public static bool Fast(string rate) => rate == "60" || rate == "60j" || rate == "60r";
 
-                                                                                                                                      
-                                                                                                                                
-                                                                                                                                     
+        /// <summary>Frame times (s) for `seconds`: "60" even 60 fps; "60j" 60 fps with up to 1.5 ms either way (a frame limiter's own
+        /// jitter); "60r" 60 fps with frames of 15.0 / 18.4 ms in an uneven run (rule ticks 1 or 2 a frame); "60h" "60j" with a
+        /// 100 ms frame every 2 s; "45", "40", "25" even; "40j", "25j" with 10 % either way; "30u" 28.3 / 38.3 ms in turn.</summary>
         public static List<float> Trace(string rate, float seconds, int seed)
         {
             var r = new Rng(seed); var l = new List<float>(); double t = 0; int k = 0; double nextHitch = 1.0;
@@ -77,11 +77,11 @@ namespace OpenZ
             return l;
         }
 
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                                         
-                                                                                                                                     
-                                                                                                                        
+        /// <summary>The input scripts, each from the first frame: "key" 2 s scroll to the east, then released; "keyshift" the same
+        /// with SHIFT from 0.5 s; "edge" 1.5 s at the west screen edge; "drag" the middle button 600 px/s for 1 s; "wheel" 6 notches
+        /// out (one each 50 ms, from 70 m to 185 m), then 6 in from 1 s; "turn" the free look 600 px/s across and 100 px/s down for 1 s; "mixed" 20 s of
+        /// all of them in turn from the seed (scroll in eight directions, SHIFT, wheel bursts, drags, turns). perNotch: one notch in
+        /// the input's units. Give the trace a second or more after the input (the release, the zoom's ease).</summary>
         public static List<In> Script(string name, IList<float> dts, float perNotch, int seed)
         {
             var l = new List<In>(dts.Count); double t = 0, prev = 0;
@@ -116,7 +116,7 @@ namespace OpenZ
             return l;
         }
 
-                                                                                                                                     
+        // ------------------------------------------------------------------ the counted replay check (editor and off-project proof)
         public static readonly string[] Scripts = { "key", "keyshift", "edge", "drag", "wheel", "turn", "mixed" };
         /// <summary>One check line.</summary>
         public struct Line { public bool pass; public string text; }

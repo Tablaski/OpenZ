@@ -1,7 +1,7 @@
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                         
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit snow16_plates (30 Nov 2026): the 55-70 s mark a blast leaves on the
+// snow (View/OzL10LifeR3.cs OzL10Dents.DrawNatural, pictures from View/OzSnowDents16.cs). Multiply blend: the pixel under the mark is
+// multiplied by lerp(1, _Tint, alpha x _Fade), so the mark can only darken the snow a little in its own shade: no lit rim by day, no glow
+// at night, and it takes the ground's light, fog and weather as they are. No branches, no early returns.
 Shader "Hidden/OpenZ/L10SnowMark"
 {
     Properties

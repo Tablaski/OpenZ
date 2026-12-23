@@ -4,20 +4,20 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                              
-                                                           
-                                                                                
-                                                                                                                                               
-                                                                                                            
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                          
-                  
+
+    /// <summary>
+    /// The dock's team switch
+    /// RED / BLUE / NEUTRAL, the Unit editor's major buttons. 36 u high (UI/OzUeBottomLayout.cs TeamSegH; the count row under it 28 u), 13.5 u
+    /// labels, every cell tinted by its OWN team as the player sees it (YOUR TEAM COLOUR: OzUeDock.ApplyLooks gives each cell its look):
+    ///  OFF   a very dark, desaturated tint of the team colour (red a deep dark red, blue an almost grey dark blue, neutral a dark grey), the
+    ///        label a muted light tint of the same colour;
+    ///  HOVER (the mouse on an OFF cell) one step brighter, the label brighter;
+    ///  ON    the full team colour (OzUi RedHi / Red, BlueHi / Blue; neutral the khaki it had), a bright label (white; dark ink on the khaki),
+    ///        a 1 u outline (RedText / BlueText; dark olive on the khaki), a step brighter under the mouse;
+    ///  a CHANGE (a click, or the 1 / 2 / 3 keys) flashes a 2 u outline on the new cell for 0.35 s (reduced motion: 0.12 s), so a team
+    ///        picked from the keyboard is seen at once (the Unit editor's HUD has no focus walk: its buttons are polled under the mouse).
+    /// The same calls as OzUeSeg (UI/OzUeWidgets.cs), which the count row, the tabs and DAY / NIGHT keep with their look.
+    /// </summary>
     public sealed class OzUeTeamSeg
     {
         /// <summary>One team's tints (sRGB, as drawn): the OFF and HOVER fill (top, bottom) and label, the ON fill, label, outline and flash.</summary>

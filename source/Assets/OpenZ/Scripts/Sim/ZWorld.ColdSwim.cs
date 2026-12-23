@@ -3,52 +3,52 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                           
-                                                                                                                                          
-                                                                                        
-                                                                                                                                                          
-                                                                                                                  
-                                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                                        
-                                                                                                                               
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                                      
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                    
-                                                                                                                             
-                                                                                                                                                
-                                                                
-                                                                                                                                                    
-                                                                                                                                                     
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                                  
-                                                                                                                                                
-                                               
-                  
+
+    /// <summary>
+    /// Zod has no such rule: level 10's water is plain
+    /// shallow water there. Before this kit no rule of the project counted cold at all.
+    ///   where      every map of the snow biome (ZMapData.planet "arctic", "ice", "snow" or "winter": <see cref="BiomeIsCold"/>; level 10 today). A later
+    ///              snow level gets the rule by its planet alone. Every other map: nothing runs, nothing changes.
+    ///   swimming   a robot whose centre is on an OPEN WATER tile: a Water / DeepWater tile that is not ice (map ice layer 2 = ice sheet, 3 = a crossing
+    ///              slab that holds; a slab that is broken is open water until it refreezes). Not on land, not on a ford or ice, not on a
+    ///              bridge deck (none on level 10), never inside a vehicle (a robot that gets in is no longer an object). Vehicles and the Bizon
+    ///              never count. Not the fort roof defender, not EvilZod (his own death look; a boss in a lake by accident would be a cheap end).
+    ///   cold       ZObject.ColdTicks: +1 every tick the robot swims, -<see cref="OzColdSwim.DrainPerTick"/> every tick it does not (it drains twice as
+    ///              fast as it builds). <see cref="OzColdSwim.FullTicks"/> = 1400 ticks = 14 s of swimming in a row from warm.
+    ///   frozen     at full: ZObject.ColdFrozen, then the normal death with no killer and no kill credit (SetHealth(0) + UpdateObjectHealth, as the
+    ///              ice crossing's sinking); the view shows the robot frozen in a block of ice that bobs 3 s and sinks (View/OzColdSwimView.cs).
+    ///   routes     on such a map the robots' path weight of every open-water tile is x <see cref="OzColdSwim.OpenWaterPathMul"/> (fords and ice keep
+    ///              Zod's water weight), and a straight line over open water is no straight line for a robot (the A* decides), so the computer's
+    ///              squads and every automatic route walk round the lakes over land and the fords. A player's click INTO the water still walks
+    ///              in, and where water is the only way the route still swims (his risk: the thermometer over the robot warns him).
+    ///              Route study (the 30 key places of level 10, 435 routes): Zod's weights put a 10-tile swim on a route and
+    ///              61 routes had a swim longer than 82 px (70 % of the slowest robot's 14 s); at x5 the longest swim on any route is 2.4 tiles
+    ///              and the routes are 8.7 % longer on average.
+    ///   retreat    the weights alone still froze 5 to 15 computer robots in a 15-minute match (squad members walking in their leader's V formation
+    ///              straight over water, attack moves, members idle where the order ended; headless matches 3 Dec). So while a COMPUTER team's robot
+    ///              swims with <see cref="OzColdSwim.RetreatTicks"/> (3 s) of cold or more, its squad leader gets a move to the nearest dry land
+    ///              (<see cref="ColdShore"/>: a land tile with no open water round it), again every <see cref="OzColdSwim.RetreatEveryTicks"/>
+    ///              per squad while it is still in the water (the computer's own next order may send it back; the rule then turns it again).
+    ///              This retreat is for computer teams only: the human player's orders into the water are kept, the thermometer warns him.
+    ///   automatic  (review fix 3 Dec) no automatic placement leaves a robot in the water: (1) a group move to a point on land never gives a
+    ///              robot an arrival spot on open water (ZSlots.Candidates hook, <see cref="ColdSlotWet"/>); a click INTO the water keeps every
+    ///              spot; (2) a HUMAN squad with no order running (leader idle: no waypoint, not moving, no target) that has a member cold in the water is walked to dry land
+    ///              (<see cref="ColdStraggler"/>), unless its last order was a click into the water or a stop in it (ZObject.ColdOrderWet):
+    ///              that stays the player's own risk; (3) a computer team's move whose goal is open water goes to the nearest dry land instead
+    ///              (<see cref="ColdBotGoals"/>, SendWaypoints hook), so the retreat and the computer's own orders no longer undo each other.
+    /// Deterministic: whole ticks and tile tests, object order, no random draw, no float. Switch <see cref="OzColdSwim.On"/> (the game sets it at
+    /// every start: <see cref="OzColdSwim.Game"/> and not 'Zod exact'; headless default off). Off: no grid change, no tick work, no fingerprint
+    /// part: the match is today's bit for bit.
+    /// </summary>
     public static class OzColdSwim
     {
         /// <summary>The rule switch read by the rules (grids at the world's creation, every tick, the fingerprint). False = today's game exactly.</summary>
         public static bool On = false;
-                                                                                                                                            
+        /// <summary>The build's choice for the game: ZGame sets <see cref="On"/> = Game and not 'Zod exact' at every level start.</summary>
         public static bool Game = true;
         /// <summary>Ticks of swimming from warm to frozen (100 ticks a second: 14 s).</summary>
         public const int FullTicks = 1400;
-                                                                                                
+        /// <summary>Cold lost per tick out of the water (twice as fast as it builds).</summary>
         public const int DrainPerTick = 2;
         /// <summary>Factor on a robot's path weight of an open-water tile on a cold map (Zod's water weight x this; fords and ice x 1).</summary>
         public const int OpenWaterPathMul = 5;
@@ -70,23 +70,23 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-                                                                                                                                                    
-                                                                                                                                     
+        /// <summary>Counters (checks, the view's proof lines): robots frozen (human / computer teams), robot ticks spent swimming, the highest cold
+        /// any robot reached (ticks), robots that started a swim, open-water tiles weighted, swims that ended before full.</summary>
         public int ColdFrozenHuman, ColdFrozenCpu, ColdSwimTicks, ColdTopTicks, ColdSwimStarts, ColdWaterTiles, ColdSwimsSurvived;
         /// <summary>Counters: computer squads sent to the nearest land, robots whose nearest land was not found within the search.</summary>
         public int ColdRetreats, ColdRetreatNoShore;
-                                                                                                                              
-                                                                                                                                            
-                                                               
+        /// <summary>Counters (review fix): human squads walked out of the water while idle, computer move goals on open water
+        /// moved to land, robot arrival spots on open water skipped, computer squads sent back to land more than 3 times in a row (retreats
+        /// at most 2 s apart), the longest such run.</summary>
         public int ColdStragglersHuman, ColdBotGoalsMoved, ColdSlotsSkipped, ColdRetreatLoops, ColdRetreatRunTop;
         bool coldKnown, coldMap;
         readonly List<ZObject> coldBridges = new List<ZObject>();
         double coldBridgesAt = -1;
 
-                                                                                                    
-        public bool ColdWaterMap { get { if (!coldKnown) { coldKnown = true; coldMap = Map != null && OzColdSwim.BiomeIsCold(Map.planet); } return coldMap; } }
+        /// <summary>This map is of the snow biome (its planet), whatever the switch says.</summary>
+        public bool ColdWaterMap { get { if (!coldKnown) { coldKnown = true; coldMap = Map != null && Map.HasIce && OzColdSwim.BiomeIsCold(Map.planet); } return coldMap; } }
         /// <summary>The rule runs on this map now.</summary>
-        public bool ColdSwimLive => OzColdSwim.On && ColdWaterMap;
+        public bool ColdSwimLive => ColdWaterMap && (DuelIsReplica ? replicaColdWater : OzColdSwim.On);
 
         /// <summary>Tile (tx, ty) is open water: Water / DeepWater and not ice (layer 2 sheet, 3 crossing). A crossing's state is not read here.</summary>
         public bool ColdOpenWaterTile(int tx, int ty)
@@ -168,12 +168,12 @@ namespace OpenZ.Sim
             if (SendWaypoints(o.Owner, lead, new[] { ZWaypoint.Move(sx * 16 + 8, sy * 16 + 8, false) })) ColdRetreats++;
         }
 
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                             
-                                                                                 
+        /// <summary>A HUMAN team's robot cold for 3 s in the water while its squad has no order running: its leader (or the robot itself when it
+        /// is alone) has no waypoint, does not move and has no target, and it stands on land, or in the water while its last order did NOT
+        /// send it into the water (<see cref="ZObject.ColdOrderWet"/>: an arrival spot it could not reach, a formation that left a member in
+        /// the lake). The leader gets one move to the nearest dry land round it (its members follow), at most once every RetreatEveryTicks per
+        /// squad. Never moved: a squad still on its way or fighting, and a robot whose last order was a click into the water or a stop in it
+        /// (that is the player's own risk; the thermometer warns him).</summary>
         void ColdStraggler(ZObject o)
         {
             var lead = o.Leader ?? o;
@@ -192,12 +192,12 @@ namespace OpenZ.Sim
         /// <summary>Counter (checks): self-started walks (a grab of a flag / vehicle / crate) dropped from a human squad the player clicked into the water.</summary>
         public int ColdGrabsDropped;
 
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                                           
+        /// <summary>Fix1 round 2 (N41, exe of 6 Dec): a HUMAN team's robot that swims where the player's click put it (its own or its leader's
+        /// <see cref="ZObject.ColdOrderWet"/>) does not walk out of the water by its own idle rules: when every waypoint of its leader is a walk
+        /// the robots started themselves (ZObject.CheckPassiveEngage's grab of a flag, a vehicle or a crate: not given by the player, attackTo;
+        /// it starts when the 20 s calm start ends), the leader and its members drop it at once (the DV84 watch then counts that grab as failed
+        /// and leaves the target alone for a while). Kept: every order of the player (playerGiven), a chase or attack of an enemy, a squad
+        /// with no wet mark (walked out by ColdStraggler as before). Computer teams never come here. Whole numbers / bools only.</summary>
         void ColdKeepClick(ZObject o)
         {
             var lead = o.Leader ?? o;
@@ -260,9 +260,9 @@ namespace OpenZ.Sim
         readonly Queue<int> coldQ = new Queue<int>();
         bool[] coldSeen;
 
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                               
+        /// <summary>The nearest DRY tile (8-neighbour steps over the robots' passable tiles, fixed order): passable for a robot, with no open water
+        /// within <paramref name="margin"/> tiles round it (2: the squad's V trailing its leader stays on land; 1 where the land is too narrow),
+        /// within <see cref="OzColdSwim.RetreatSearchTiles"/> steps.</summary>
         public bool ColdShore(int tx, int ty, int margin, out int sx, out int sy)
         {
             sx = sy = -1;
@@ -287,7 +287,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                                               
+        /// <summary>Dry land for a retreat: robot-passable, and no open water or broken slab within <paramref name="margin"/> tiles.</summary>
         bool ColdDry(int x, int y, int margin)
         {
             if (!Path.TilePassable(x, y, true)) return false;
@@ -332,15 +332,15 @@ namespace OpenZ.Sim
     {
         /// <summary>Kit l10_robot_freeze (ZWorld.ColdSwim.cs): cold of this robot in ticks (0 warm .. OzColdSwim.FullTicks frozen); the view's
         /// thermometer reads it. ColdFrozen: it froze solid (its death is the ice block).</summary>
-        public int ColdTicks;
-        public bool ColdFrozen;
+        internal int ColdTicks;
+        internal bool ColdFrozen;
         /// <summary>A computer squad leader: the tick of the rule's last move to dry land (none: a large negative number).</summary>
-        public long ColdRetreatTick = long.MinValue / 2;
+        internal long ColdRetreatTick = long.MinValue / 2;
         /// <summary>A computer squad leader: retreats in a row (each within 2 s of the last), for the counters only.</summary>
-        public int ColdRetreatRun;
+        internal int ColdRetreatRun;
         /// <summary>The robot's last order (SendWaypoints, rule live) ended in the water: a move / forced move to a wet tile, or a stop given in
         /// the water. Such a robot idle in the water is the player's choice and is never walked out (ZWorld.ColdStraggler).</summary>
-        public bool ColdOrderWet;
+        internal bool ColdOrderWet;
         /// <summary>0 warm .. 1 frozen (view only).</summary>
         public double ColdShare => ColdTicks <= 0 ? 0 : ColdTicks >= OzColdSwim.FullTicks ? 1 : ColdTicks / (double)OzColdSwim.FullTicks;
     }

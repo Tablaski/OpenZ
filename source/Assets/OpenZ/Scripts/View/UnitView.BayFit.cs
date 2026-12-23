@@ -4,12 +4,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                 
-                  
+
+    /// <summary>
+    /// on a repair trip it is drawn on its kind's clear lane through the bay (<see cref="BayHold"/>, eased in before the door and out after
+    /// it), its hull is held on the door axis inside the bay (<see cref="BayHull"/>), and the hoist asks how high its hull is under the hook
+    /// (<see cref="BayTopUnder"/>). The rules' place of the vehicle is never written. Off (OzRepairBayFit.On false) = as before.
+    /// </summary>
     public partial class UnitView
     {
         int bayStation = -1; float bayW, bayCrab; bool bayHolding; OzRepairBayFit.Fit bayFit; OzRepairBayFit.Shape bayShape; string bayShapeKey;
@@ -17,16 +17,16 @@ namespace OpenZ
         static readonly List<LODGroup> bayLods = new List<LODGroup>(4);
         static readonly HashSet<Renderer> bayLodSkip = new HashSet<Renderer>();
 
-                                                                                                           
+        /// <summary>Proof: the drawn offset's share now (0..1) and the fit in use (null = none).</summary>
         public float BayWeight => bayW;
         internal OzRepairBayFit.Fit BayFitNow => bayFit;
         internal float BayYawNow => yaw;
         internal float BayRootLift => yOffset;
         internal Quaternion BayTiltNow => tilt;
 
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                                         
+        /// <summary>UnitView.Sync's slope samples, after the deck-edge clamp: on a repair trip, the deck under its own track cells (front half,
+        /// rear half), so it climbs the door ramp on its tracks and its nose never goes into the deck's front edge (Play proof round 2: the
+        /// samples 0.7 m off the middle were dropped, so it stayed on the ground until its middle was over the deck). Off the deck: as before.</summary>
         void BaySamples(Vector3 p, Vector3 fwd, Vector3 right, ref float hc, ref float hf, ref float hb, ref float hr, ref float hl)
         {
             if (bayFit == null || !OzRepairBayFit.On || !OzRepairBayFit.DeckOn || bayFit.shape == null) return;

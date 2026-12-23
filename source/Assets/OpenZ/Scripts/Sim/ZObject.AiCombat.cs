@@ -3,36 +3,36 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                   
-                                                                  
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                  
-                                                                              
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                               
-                                                                                                                                    
-                                                                                                                                  
-                                              
-                  
+
+    /// <summary>
+    /// own switch (off = Zod; 'Zod exact' turns them off, ZGame):
+    /// <para>DV53 squad help.
+    /// Zod has no retaliation: a robot only agros on an enemy inside its own attack radius + 40 px,
+    /// so an attacker that out-ranges the squad (sniper 144, laser 136, heavy 144 vs a grunt's 120) kills it member by member.
+    /// Now, when an enemy unit's shot or blast hurts a unit (hitscan hit, missile / grenade damage), every IDLE unit of that side
+    /// (no waypoint, no target, not stunned) that can attack the shooter and sees it - its squad mates always, other units when the
+    /// victim is inside their own agro radius (attack radius + agro_distance) - gets Zod's AGRO waypoint on the shooter with a leash
+    /// long enough to reach it (+32 px): it closes in, fires, and walks back when the shooter leaves the leash (Zod's agro return).
+    /// At most one call per victim per second. Orders, fights and moves in progress are never touched; cannons stay put.</para>
+    /// <para>DV54 capture run. Zod only
+    /// starts a run when the target is within move_speed x stamina and skips one run in five (zobject.cpp:2058-2079). A move onto a
+    /// flag and an enter order now always start the run when the unit has stamina (>= 0.3 s); it runs for its max_run_time (Zod's
+    /// stamina drain, run_unit_speed 1.8x), then walks; recharge unchanged. Zod's 1-in-5 roll is still drawn where Zod draws it.</para>
+    /// <para>DV55 close grab.
+    /// DV38 keeps a player-ordered unit where it was sent (no
+    /// auto-grab); now a held unit still takes an empty vehicle within <see cref="ZWorld.CloseGrabPx"/> (5 tiles) / a flag within
+    /// <see cref="ZWorld.CloseGrabFlagPx"/> (Zod's own flag distance) that it
+    /// sees and can reach, and on a human team only the closest eligible idle unit (squad = one unit) goes for any auto-grab.</para>
+    /// <para>DV56 CPU commits idle groups. The Zod bot orders only a
+    /// 15-35 % wave per round, one unit per target (mutual nearest), so with few targets a big group stands by its fort. Every
+    /// <see cref="ZBot.COMMIT_INTERVAL"/> s, when <see cref="ZBot.COMMIT_MIN"/>+ of its units (leaders / vehicles) have stood idle
+    /// for <see cref="ZBot.COMMIT_IDLE"/> s, the Normal CPU keeps the <see cref="ZBot.COMMIT_KEEP"/> nearest its fort as a defence
+    /// and sends the rest together (attack-move, Zod's bot waypoint) to the foreign flag nearest them, else into the enemy fort
+    /// (robots) / at the nearest enemy (vehicles); same bot regions as MatchTargets_3. The Easy CPU keeps Zod's rounds.</para>
+    /// Laser bots that did not shoot from a bridge were a DV23 fix, not a deviation: the bridge rail tiles (class Impassable along the
+    /// deck) blocked the sight line like a cliff; ZSight now clears every bridge footprint tile and the map's side-face tiles one
+    /// tile round it ("bridges never block").
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV53 squad help. PlayerPrefs oz_squad_help.</summary>
@@ -43,24 +43,27 @@ namespace OpenZ.Sim
         public static bool CloseGrabDeviation = true;
         /// <summary>DV56 CPU commits idle groups. PlayerPrefs oz_bot_commit.</summary>
         public static bool BotCommitDeviation = true;
-                                                                                                                                  
-                                                                                
+        /// <summary>DV71 the CPU builds Lasers sometimes (ZBot.LaserPick). ZGame turns it on at every start (off in 'Zod exact');
+        /// headless checks keep Zod's picks unless they switch it on.</summary>
         public static bool BotLaserDeviation = false;
         public const int HelpLeashExtra = 32, CloseGrabPx = 80;
         /// <summary>DV55: a held unit (DV38) still takes a FLAG it sees within this many px: Zod's own auto_grab_flag_distance
         /// (zsettings.cpp:277, default_settings.txt:244). Empty vehicles keep CloseGrabPx. One unit per flag, the closest, as before.</summary>
         public static int CloseGrabFlagPx = 220;
         public const double HelpCooldown = 1.0;
-                                                                                                                        
+        /// <summary>Statistics (checks / proofs): help calls, AGRO waypoints they gave, capture runs started.</summary>
         public static int HelpCalls, HelpOrders, CaptureRuns;
 
         /// <summary>DV53: victim v was just hurt by enemy unit a.</summary>
         internal void HelpCall(ZObject v, ZObject a)
         {
             if (!HelpDeviation || v == null || a == null || !v.IsUnit || !a.IsUnit || a.Destroyed || a.KillAt >= 0) return;
-            if (v.Owner == Team.Neutral || a.Owner == Team.Neutral || a.Owner == v.Owner) return;
+            if (v.Owner == Team.Neutral || a.Owner == Team.Neutral || AreAllied(a.Owner, v.Owner)) return;
             if (Time < v.helpNext) return;
             v.helpNext = Time + HelpCooldown;
+            // Zod's planner checks the response time and combat value before moving a helper.
+            foreach (var bot in Bots)
+                if (bot.Team == v.Owner && !bot.Ignored && bot.Difficulty == ZBotDifficulty.Zod) return;
             HelpCalls++;
             var sq = v.Leader ?? v;
             foreach (var u in Objects)
@@ -71,7 +74,7 @@ namespace OpenZ.Sim
                 bool mate = u == sq || u.Leader == sq;
                 int agro = u.AttackRadius + S.agro_distance;
                 if (!mate && !ZObject.Within(u.CenterX, u.CenterY, v.CenterX, v.CenterY, agro)) continue;
-                if (!u.CanSee(a) || u.SkipUnreachable(a)) continue;                                  // DV153: a fort tower gun in reach is never dropped as 'unreachable' (Sim/ZObject.TowerAnswer.cs)
+                if (!u.CanAutomaticallyApproachTowerGun(a) || !u.CanSee(a) || u.SkipUnreachable(a)) continue;
                 double dx = u.CenterX - a.CenterX, dy = u.CenterY - a.CenterY;
                 int leash = Math.Max(0, (int)Math.Ceiling(Math.Sqrt(dx * dx + dy * dy)) - agro) + HelpLeashExtra;
                 u.Waypoints.Add(new ZWaypoint { mode = u.ChaseMode(a), refId = a.Id, x = a.CenterX, y = a.CenterY, leash = leash });   // DV153: a fort tower gun out of reach: an ATTACK to a spot with a clear shot; else Zod's AGRO
@@ -82,15 +85,15 @@ namespace OpenZ.Sim
 
     public partial class ZObject
     {
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                              
-                                                                                                                                   
+        /// <summary>
+        /// back off, regroup, to a waiting bay: bridge decks, crowds; not in Zod) do not stop a robot from engaging an enemy in range
+        /// (Zod's robots engage only when standing, and in Zod they would be standing there), nor does the server's own nudge
+        /// (ScuffleUnits' unowned MOVE, zserver.cpp:974-1041: a few px in Zod, a long shuffle on a crowded bridge deck).</summary>
         public bool LayerShuffle
         {
             get
             {
-                if (!ZWorld.HelpDeviation || Waypoints.Count == 0 || Waypoints[0].mode != WpMode.Move || Waypoints[0].playerGiven) return false;                                       
+                if (!ZWorld.HelpDeviation || Waypoints.Count == 0 || Waypoints[0].mode != WpMode.Move || Waypoints[0].playerGiven) return false;   // with DV53 ("never stand useless")
                 int r = Waypoints[0].refId;
                 return (r <= ZPathing.RefStepAside && r >= ZPathing.RefBay) || (r == -1 && !Waypoints[0].attackTo);
             }
@@ -164,7 +167,7 @@ namespace OpenZ.Sim
         /// <summary>DV56 (see ZObject.AiCombat.cs), once per AI tick after Zod's order round.</summary>
         void CommitIdleGroups()
         {
-            if (!ZWorld.BotCommitDeviation || Difficulty != ZBotDifficulty.Normal) return;
+            if (!ZWorld.BotCommitDeviation || Difficulty == ZBotDifficulty.Easy) return;
             var units = new List<ZObject>(); var targeted = new List<ZObject>();
             CollectOurUnits_3(units, targeted);
             var idle = new List<ZObject>(); var seen = new HashSet<int>();
@@ -191,8 +194,8 @@ namespace OpenZ.Sim
             foreach (var t in W.Objects)
             {
                 if (Gone(t) || !VisibleToBot(t)) continue;
-                if (t.Kind == ZKind.MapItem && t.Type == "flag" && t.Owner != Team) flags.Add(t);
-                else if (t.Owner != Team && t.Owner != Team.Neutral && !t.Destroyed && (t.IsUnit || t.IsFort)) hostile.Add(t);
+                if (t.Kind == ZKind.MapItem && t.Type == "flag" && !W.AreAllied(Team, t.Owner)) flags.Add(t);
+                else if (!W.AreAllied(Team, t.Owner) && t.Owner != Team.Neutral && !t.Destroyed && (t.IsUnit || t.IsFort)) hostile.Add(t);
             }
             int sent = 0;
             foreach (var u in wave)

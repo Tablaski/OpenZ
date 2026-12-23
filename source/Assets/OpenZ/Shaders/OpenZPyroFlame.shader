@@ -1,15 +1,15 @@
-                                                                                                                     
-                                                                                                               
-                                                                                                                                    
-                                                                                                                                
-                                                        
-                                                                                                                                 
-                                                                                                                
-                                                                                                                         
-                                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                 
-                                                                                                                              
+
+
+// OpenZ/PyroFlame: the flame flipbook of our earlier projects, ported line for line (billboard vertex stage + flame fragment shader).
+//  * vertex: each sprite's 4 vertices carry its centre; the quad corner is rotated and scaled in VIEW space, the 4x2 flipbook frame
+//    is picked (per-sprite seeded UV mirroring = 4 variants per frame) and the whole sprite fades before its centre reaches its
+//    floor (no hard line where a quad cuts the ground).
+//  * fragment: taps stay inside the sprite's own atlas cell; sticky licks (soft > 0) get the 9-tap blur and a flattened erosion;
+//    noise erosion eats the edges more as the sprite ages; HDR = rgb x (2.6 + 3.4 core) x (1 + boost); additive
+//    (SrcAlpha, One), fragments under .008 alpha are discarded.
+//  * OpenZ additions: the colour is mapped through _LegacyToUrp rows (tools/color_fit.py: one linear map, so it holds
+//    for any pile of sprites), a soft-particle depth fade where a sprite meets a wall / hull, and URP fog like OpenZ/FxAdditive.
+// Textures are imported LINEAR (sRGB off): three.js samples legacy-flame.png / legacy-noise.png as raw values (NoColorSpace).
 Shader "OpenZ/PyroFlame"
 {
     Properties
@@ -205,10 +205,10 @@ Shader "OpenZ/PyroFlame"
                 }                                                                 // fx16_pyro_flame_smooth: end of the unstreaked path
                 // The shooter project -> URP (linear map, tools/color_fit.py)
                 col = max(0.0, float3(dot(_LegacyToUrpR.xyz, col), dot(_LegacyToUrpG.xyz, col), dot(_LegacyToUrpB.xyz, col))) * _Gain;
-                                                                                          
-                                                                                                                                                 
-                                                                                                                                   
-                                                                                                                    
+
+
+                // soft particles: fade where the sprite meets a hull / wall / the ground.
+                // OUTSIDE the burning surface: a .35 m fade dimmed every lick lying on a robot or a hull to ~25 %, i.e. the sticky
                 float softDepth = _SoftDepth * lerp(1.0, 0.15, saturate(vSoft));
                 if (softDepth > 0.0)
                 {

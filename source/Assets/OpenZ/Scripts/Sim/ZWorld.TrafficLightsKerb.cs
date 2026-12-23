@@ -2,19 +2,19 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                    
-                                                                                    
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                           
-                                                             
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                                        
-                  
+
+    /// <summary>
+    /// OpenZ deviation DV209 "level 17's traffic lights stand at the kerb" (1.5, kit traffic_lights_53, owner addition 53, 12 Nov
+    /// <para>The traffic lights of the city levels are drawn at x0.48 of the old size (as tall as the street lamps beside them). Their arm is
+    /// shorter now, so on level 17 each pole moves to the kerb along its arm (the heads stay over the same lane, kit l18_street_r3's rule).
+    /// Level 17's two lights are DV67 map items (Sim/ZWorld.DetailProps.cs, footprint from <see cref="ZDetailPropsData"/>): their item moves
+    /// with the drawn pole, C01 from tile (41, 98) to (43, 98), C02 from (68, 98) to (66, 98). Nothing else: the same hit points, the same rules
+    /// (explosives only, no sight block); they block no tile, as at their old tiles (not passable at load), so every path stays as it was.
+    /// Level 18's lights are view only (no map item).</para>
+    /// <para>Switch <see cref="TrafficLightsKerbDeviation"/>: View/ZGame.cs turns it on at every level start, off in 'Zod exact' (oz_zod_exact = 1,
+    /// where DV67 has no props at all); static default off, so headless worlds and every older counted check keep the two items where they were.
+    /// Read once, when the world adds its detail props. Data only: no float, no random draw. Parity row: Editor/OpenZParity.V15TrafficLights.cs.</para>
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV209 on: level 17's two traffic-light items on their kerb tiles (ZDetailPropsData). Off = the tiles before 1.5 (41, 98) / (68, 98).</summary>

@@ -3,21 +3,21 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                       
-                                                                                               
-                                                                                                                                                  
-                                                                                                                                           
-                                                                                                                                
-                                                                
-                                                                                                                                                
-                                                                                                                                
-                                                                                                                                                     
-                      
-                  
+
+    /// <summary>
+    /// ONE thermometer drawing for the cold thermometer over robots
+    /// swimming in arctic water (UI/OpenZUnitOverlay.ColdThermo.cs) and the heat thermometer over robots in lava (UI/OpenZUnitOverlay.Thermo.cs).
+    /// Three kit sprites (Resources/OpenZ/Kit/Bits, drawn by the kit's tools/make_thermo_art.py at 16 px per canvas unit, mip mapped):
+    ///   thermo_body    dark outline, light glass, three tick marks on the right; drawn as is;
+    ///   thermo_liquid  the bulb and the column in grey shades; tinted (cold: icy blue deepening, heat: orange-red deepening to red) and cut by a
+    ///                  vertical fill from the bottom: fillAmount <see cref="ThermoArtFill0"/> at 0 % (the bulb full, the column empty) to
+    ///                  <see cref="ThermoArtFill1"/> at 100 % (the column at its top) - the same level the old fill bar showed;
+    ///   thermo_front   the glass glints over glass and liquid.
+    /// The level, the show / hide rules (no flashing exists today) and both pools stay as they were; only the drawing of one pooled thermometer
+    /// changes. No allocation per frame: the three images are made once per pooled thermometer, the sprites are looked up once.
+    /// <see cref="ThermoArt"/> false (or a sprite missing) = today's look exactly (the old tube / square bulb / fill bar, same place, same colours),
+    /// switched live.
+    /// </summary>
     public partial class OpenZUnitOverlay
     {
         /// <summary>The switch: true = the thermometer art; false = today's rectangles (tube, square bulb, fill bar) exactly.</summary>
@@ -60,8 +60,8 @@ namespace OpenZ
             return i;
         }
 
-                                                                                                                                           
-                                                                                                             
+        /// <summary>Which look this pooled thermometer draws now (art when the switch is on and the sprites exist); builds the art's three
+        /// images the first time, and swaps the old and the new images only when the look changes.</summary>
         static bool ThermoArtUse(Thermo t)
         {
             bool want = ThermoArt && ThermoArtReady();

@@ -4,36 +4,36 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                          
-                                           
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                            
-                                                             
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                                         
-                                                                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                                   
-                                                                 
-                  
+    /// <summary>
+    /// K394: the drawn rounds of a fort's roof defender (the sniper, DV111; the grunt with the rule off) leave his muzzle and fly to their
+    /// drawn target point: straight at the flying shuttle and at anything his line clears, and only over the fort's real parapet when the
+    /// straight line would run through it.
+    /// <para>The fault: ShotClearance (the rule that bends a straight round over a bank or a fort) asked FortGunView.TopAt for the fort's
+    /// height, and TopAt counts every point of a live fort's footprint as solid up to its WallTop (8.76 m) plus the 0.3 m margin. The roof
+    /// man's muzzle is at 7.3-7.8 m (deck 6.37 m + kneeling / standing), under that block wherever he stands, so EVERY round of his was bent
+    /// over a waypoint 1.2-8 m over his muzzle: the tracer's (and the vapour trail's) second leg left that point high above him.
+    /// </para>
+    /// <para>The fix (view only, two hooks): a muzzle on a fort's roof deck (<see cref="OnRoofDeck"/>, fort-local) no longer meets its own
+    /// fort in TopAt; instead <see cref="OverParapet"/> (called first in ShotClearance.Bend) walks his line over the fort's real parapet
+    /// (<see cref="Parapet"/>, measured on the FortBase mesh: side walls 7.05 m with a 7.5 m bump and two 7.32 m vents, front 7.21 m, rear 7.05 m with a
+    /// 7.67 m hump; the thin flag pole and lamp posts left out) every 5 cm: under the wall top + margin anywhere = one waypoint on the wall's outer edge just over it (the round leaves his
+    /// muzzle, clears the wall, goes on to its target), else the round stays straight (the terrain and other forts are still tested as
+    /// before). The towers and the gun block are not obstacles here: the rules never let him fire through them (FortDefenderLineClear).
+    /// Tower guns, the fort's big gun and everything else keep the old test (their muzzles are above the deck band).</para>
+    /// <para><see cref="OverParapet"/>
+    /// line from his muzzle (View/ShotLine.cs; FortGunView.MeshTopAt: the wall in front of him does not stop it). The check's AFTER run counts one
+    /// leg per round; its BEFORE run shows the same path.</para>
+    /// </summary>
     public static class OzK394RoofShots
     {
         /// <summary>The kit's switch (the K394 check's BEFORE run turns it off for its run and puts it back).</summary>
         public static bool On = true;
 
         // ------------------------------------------------------------------ the roof deck (fort-local metres, the fort view's frame)
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                                                       
-                                                             
+        // ------------------------------------------------------------------ the roof deck (fort-local metres, the fort view's frame)
+        /// <summary>Where a roof man's muzzle can be: over the deck (soles 6.37-6.42 m, muzzle up to ~8.5 m aiming high) out to the
+        /// nothing else has a muzzle 5.8-9.0 m up inside the fort's walls), never over the gun block. Tower guns (pads 9.25 m) and the
+        /// fort's big gun (>= 9.3 m) are above it.</summary>
         public const float DeckMinY = 5.8f, DeckMaxY = 9.0f, DeckHalfX = 7.55f, DeckZ0 = -7.8f, DeckZ1 = 6.25f;
         public const float GunHalfX = 3.6f, GunZ0 = -4.1f, GunZ1 = 2.95f;
 
@@ -57,8 +57,8 @@ namespace OpenZ
             return !(Mathf.Abs(l.x) < GunHalfX && l.z > GunZ0 && l.z < GunZ1);
         }
 
-                                                                                                                                 
-                                                                    
+        /// <summary>FortGunView.TopAt: this muzzle (fort-local) is on the fort's roof deck: the fort's block is not its obstacle
+        /// (<see cref="OverParapet"/> handles its walls).</summary>
         public static bool OnRoofDeck(Vector3 lm) => On && InDeckBand(lm);
 
         /// <summary>The parapet's top (fort-local metres) at (x, z); float.MinValue on the deck inside it and past its outer faces.</summary>

@@ -3,28 +3,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                            
-                            
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                              
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                            
-                           
-                                                                                                                                        
-               
-                                                        
-                  
+    /// <summary>
+    /// K423, the kickflip travels forward through the whole roll and its long whoosh is heard every time (view only; the plain part:
+    /// View/OzShuttleKickflip.Forward.cs; the flip: View/OzShuttleKickflip.Core.cs and View/OzPlayableShuttle.Kickflip.cs).
+    /// <list type="bullet">
+    /// <item>THE LEAD: each drawn frame the hull is shifted along the flight's own direction just so far that its picture stays level with the
+    /// level ship's along the flight's screen line (OzKickflipForward.LeadSolve, from the main camera's picture): the rise and the swing move it
+    /// only across that line, so on screen it keeps its cruise pace forward through the whole roll while it swings out, over and across round its
+    /// way (the spiral). The room test and the whole-arc-in-view test read the arc with the same lead.</item>
+    /// <item>THE WAY LEFT: with a route the start test measures the way to the next middle point (where the ship slows and turns).</item>
+    /// <item>THE WHOOSH WATCH: the long whoosh is started through the director with its voice handed back; that voice is watched to its end
+    /// (played out, cut short by another sound, or virtual = silenced by the audio engine's voice limit) and the outcome goes into the sound
+    /// log and the proof's counts. Its rows are action sounds now (the flip's rows used the lowest foley priority, 176: the first to be
+    /// dropped or silenced when many sounds play). While it is at its loudest the music and the ambience bed step back 4 dB (the director's
+    /// eased duck).</item>
+    /// <item>THE PROOF'S EYE: per drawn frame the hull's on-screen pace along the flight's screen line against the level path's.</item>
+    /// </list>
+    /// View only: the rules never know about any of it.
+    /// </summary>
     public sealed partial class OzPlayableShuttle
     {
-                                                                                                                                              
-                                                                                                                                                 
+        /// <summary>K423 proof counts: the long whooshes started with a voice, started without one (dropped: the reason is in the sound log),
+        /// played to their end with a real voice, cut short, frames a whoosh voice was virtual (silenced by the engine's voice limit).</summary>
         public int KickWhooshFired { get; private set; }
         public int KickWhooshDropped { get; private set; }
         public int KickWhooshFull { get; private set; }
@@ -32,15 +32,15 @@ namespace OpenZ
         public int KickWhooshVirtualFrames { get; private set; }
         /// <summary>A whoosh voice is being watched now.</summary>
         public bool KickWhooshWatching => kickWhOn;
-                                                                                                                                           
-                                                                                            
+        /// <summary>K423 proof: this flip's hull pace on screen along the flight's screen line against the level path's (lowest, highest),
+        /// the frames counted, under 50 %, backwards; the largest lead drawn (m).</summary>
         public float KickFwdMinShare { get; private set; } = 9f;
         public float KickFwdMaxShare { get; private set; } = -9f;
         public int KickFwdFrames { get; private set; }
         public int KickFwdStall { get; private set; }
         public int KickFwdBack { get; private set; }
         public float KickLeadMax { get; private set; }
-                                                                                                                                                              
+        /// <summary>K423 proof: the drawn hull's largest distance from the level hull along the flight's screen line in a frame's own picture (px).</summary>
         public float KickFwdOffsetPx { get; private set; }
 
         AudioSource kickWhSrc; AudioClip kickWhClip; float kickWhMaxT; bool kickWhOn; int kickWhVirtual;
@@ -125,7 +125,7 @@ namespace OpenZ
         void KickWhooshWatchTick()
         {
             if (!kickWhOn) return;
-            if (AudioListener.pause) return;                                                                                                                                              
+            if (AudioListener.pause) return;                                                             // the game paused: the voice waits with it (no outcome yet, never a false "CUT")
             bool same = kickWhSrc && kickWhSrc.clip == kickWhClip && kickWhClip;
             if (same && kickWhSrc.isPlaying)
             {
@@ -143,9 +143,9 @@ namespace OpenZ
             kickWhSrc = null;
         }
 
-                                                                                                                        
-                                                                                                                                              
-                                                                                                                           
+        // ================================================================== the proof's eye: the hull's pace on screen
+        /// <summary>KickflipDraw, the picture's pose on: the drawn hull's middle and the level one's, projected with this frame's camera (the
+        /// last frame's points too, so a moving camera does not count), the pace along the flight's screen line.</summary>
         void KickForwardMeasure()
         {
             var cam = Camera.main; if (!cam) return;

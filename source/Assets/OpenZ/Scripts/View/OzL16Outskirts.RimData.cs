@@ -1583,8 +1583,8 @@ namespace OpenZ
             (5, "PLT_Tree_rim_tree_315", new[] { new Vector3(200.45f, 9.42f, -155.51f), new Vector3(201.09f, 9.40f, -155.26f), new Vector3(201.14f, 9.36f, -155.78f), new Vector3(200.74f, 9.35f, -156.02f), new Vector3(200.50f, 9.28f, -155.05f), new Vector3(200.97f, 9.18f, -154.72f) }),
         };
 
-                                                                                                                                               
-                                                                                                                                      
+        /// <summary>Each edge plant's run in its cell's joined far mesh (that mesh's point and triangle counts, the plant, the run's start and
+        /// count), found off the engine by round 5b's own method and proven on the saved far meshes (tools/edge_runs5e.py).</summary>
         static readonly (string cell, int points, int triangles, string plant, int start, int count)[] RimEdgeRuns =
         {
             ("P_0_-1", 8589, 5187, "PLT_BushBroadleafA_0069", 6678, 156),

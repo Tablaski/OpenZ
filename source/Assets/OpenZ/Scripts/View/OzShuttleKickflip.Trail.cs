@@ -2,16 +2,16 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                      
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                         
-                  
+    /// <summary>
+    /// K390, the kickflip's exhaust as one smooth trail per jet (view only; plain C#, shared by the game's drawing in
+    /// View/OzPlayableShuttle.KickTrails.cs and the counted check). A trail is a chain of points born at the jet's mouth at a FIXED
+    /// rate in time (<see cref="Interval"/> s, whatever the frame rate: between two frames the mouth and the jet's axis are interpolated,
+    /// so a fast roll at 30 fps still gives a smooth curve), each blown out along the axis the jet had at its birth (an exhaust speed,
+    /// slowed by the air: <see cref="Drag"/>) plus a share of the ship's own speed, and gone after <see cref="Life"/> s. The drawing
+    /// joins them into one ribbon (a hot core and a soft glow, fading with age): no separate puffs, no gaps. The newest point is the
+    /// mouth itself while the jet emits, so the ribbon always starts at the nozzle. Nothing allocated per frame, no random draw, no
+    /// clock of its own (the caller hands in the seconds: 0 on a paused frame = the trail stands still).
+    /// </summary>
     public sealed class OzKickTrail
     {
         /// <summary>The seconds between two points (fixed), the longest a point lives (s), the air's slowing (1/s).</summary>

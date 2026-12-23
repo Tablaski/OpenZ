@@ -29,8 +29,6 @@ namespace OpenZ
         int inFlight;
 
 
-                                                                               
-                                                                                  
         public static void Begin()
         {
             if (Active) return;
@@ -101,8 +99,8 @@ namespace OpenZ
         {
             var old = Interlocked.Exchange(ref owner, null);
             if (ReferenceEquals(old, null)) return;
-                                                                            
-                                                                
+
+
             if (Volatile.Read(ref old.inFlight) != 0 &&
                 !SpinWait.SpinUntil(() => Volatile.Read(ref old.inFlight) == 0, 100))
                 Interlocked.CompareExchange(ref error, "Recorder audio sink did not return promptly.", null);

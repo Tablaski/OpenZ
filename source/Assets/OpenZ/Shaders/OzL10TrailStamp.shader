@@ -1,8 +1,8 @@
-                                                                                                                               
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                        
-                                                                          
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit l10_u3 (Unity step U3): draws the trail stamps (effects kit
+// trails\L10_Trail_*) into the level's one trail picture (View/OzL10Trails.cs), effects spec section 8 "Blend": three channels, R depth,
+// G packed, B bank. Pass 0 (Min): R = min(s, 0.5), G neutral, B = clear factor (a new trench clears an older bank). Pass 1 (Max): R neutral,
+// G = stamp packed, B = max(s - 0.5, 0). Height (m, deep snow) = (R - 0.5) x 0.8 + B x 0.8. Vertices are (world x, world z, 0) under an
+// orthographic projection of the map rectangle set by the command buffer.
 Shader "Hidden/OpenZ/L10TrailStamp"
 {
     Properties

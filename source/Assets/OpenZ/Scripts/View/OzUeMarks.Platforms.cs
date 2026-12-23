@@ -4,10 +4,10 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                       
-                                                                                                                                             
-                  
+
+    /// <summary>
+    /// hit, hovered or picked, its words only when hovered or picked, "HIGH PLATFORM  5405 / 20000 HP" over "Ctrl + right-click attacks it".
+    /// </summary>
     internal sealed partial class OzUeMarks
     {
         /// <summary>Checks (the last frame): the platform words shown (2 = both lines) and the first line.</summary>

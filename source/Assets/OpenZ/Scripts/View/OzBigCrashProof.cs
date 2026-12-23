@@ -6,23 +6,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                           
-                                                                                                                                  
-                                                                                                              
-                                                                                                                                   
-                                                                                                                                            
-                                                                                                            
-                                                                                                                        
-                                                                                                                                          
-                                                                                 
-                                                                                                                                               
-                         
-                  
+    /// <summary>
+    /// 1.3 item 7 Play proof: the shuttle's BIG crash landing (rule DV154, Sim/ZWorld.ShuttleBigCrash.cs; the show View/OzPlayableShuttle.BigCrash.cs)
+    /// on level 16 in Play (menu OpenZ/V1.3/Shuttle: 7 Big Crash Proof (Level 16, Play), Editor/OzV13BigCrashMenu.cs). Counted PASS / FAIL
+    /// lines, a picture at fixed moments of each crash (for the frame sheets: s before / after the contact on the rules' clock), the sound
+    /// log of each crash (every row from 1 s before the contact to 4 s after it) and the camera shake every frame (a CSV per stage).
+    /// Set-up as the K402 proof (View/OzCrashShakeProof.cs): the CPU teams removed, morning (day clock 0.10, held), 60 fps, the normal RTS
+    /// camera at 70 m on the ship. Orders through the rules (SendWaypoints; the rules' proof switches), no desktop input. Stages:
+    ///  P1 TODAY's crash (DV154 off for this one landing): the reference (its sparks, its sounds, its shake);
+    ///  P2 a BIG crash on screen at full health: more spark sprays than P1, the harder sound (wreck_crash twice, dst_turret_crash,
+    ///     dst_fortgun_break_metal), a stronger shake peak than P1, a quarter of the full health lost, the banter asked (said once voiced);
+    ///  P3 a big crash with the ship at 15 % health: it ends at the floor (10 %) and stands, not destroyed;
+    ///  P4 a big crash with CAMERA SHAKE ON EXPLOSIONS off and P5 with CALM MODE on: no kick, no shake (the same gate);
+    ///  P6 three more big crashes: the banter line never the same twice in a row, nor "Dang it!" and "Dammit! I told you I should drive!"
+    ///     back to back (counted once the lines are voiced; before that a NOTE).
+    /// <see cref="Folder"/>
+    /// time). Test only.
+    /// </summary>
     public sealed class OzBigCrashProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -127,21 +127,21 @@ namespace OpenZ
             OzMotion.Reduced = false;
             Check($"P4 / P5 the shake option off and calm mode: no kick ({off.kicks} / {calm.kicks} of {off.asked} / {calm.asked} asked), no camera shake (peaks {off.peak:F2} / {calm.peak:F2} px)", off.drawn && calm.drawn && off.kicks == 0 && calm.kicks == 0 && off.peak < 0.05f && calm.peak < 0.05f);
             var lines = new List<int> { OzPlayableShuttle.BigBanterLast };
-            for (int k = 0; k < 3; k++) { int said0 = OzPlayableShuttle.BigCrashBanters; var x = new Seen(); yield return Crash("P6." + (k + 1), "p6_big_crash_" + (k + 1), true, -1, x); if (OzPlayableShuttle.BigCrashBanters > said0) lines.Add(OzPlayableShuttle.BigBanterLast); }                                                                                             
+            for (int k = 0; k < 3; k++) { int said0 = OzPlayableShuttle.BigCrashBanters; var x = new Seen(); yield return Crash("P6." + (k + 1), "p6_big_crash_" + (k + 1), true, -1, x); if (OzPlayableShuttle.BigCrashBanters > said0) lines.Add(OzPlayableShuttle.BigBanterLast); }   // only a line really picked: a banter left out (a voice setting, a cooldown) is no repeat
             if (AudioDirector.Has(OzPlayableShuttle.BigCrashBanterId))
             {
-                bool never = true; for (int i = 1; i < lines.Count; i++) never &= !OzPlayableShuttle.BigBanterSameJoke(lines[i], lines[i - 1]);                                                                        
+                bool never = true; for (int i = 1; i < lines.Count; i++) never &= !OzPlayableShuttle.BigBanterSameJoke(lines[i], lines[i - 1]);   // nor "Dang it!" / "Dammit! I told you I should drive!" back to back
                 Check($"P6 the banter never the same (nor the other wording of 'I told you I should drive!') twice in a row: lines {string.Join(", ", lines.ConvertAll(i => (i + 1).ToString()))}, {lines.Count - 1} of 3 said (at least 2) (repeats counted {OzPlayableShuttle.BigCrashBanterRepeats})", never && lines.Count - 1 >= 2 && OzPlayableShuttle.BigCrashBanterRepeats == 0);
             }
             else Note("P6 the banter is not voiced yet: the never-twice rule is counted headless in the pick (repeats " + OzPlayableShuttle.BigCrashBanterRepeats + ")");
             Finish();
         }
 
-                                                                                                                                                            
+        /// <summary>One crash landing (the rules' proof switches), the camera on the ship at 70 m; hpPct > 0 = the ship's health first set to it.</summary>
         IEnumerator Crash(string S, string tag, bool big, int hpPct, Seen r)
         {
             yield return WaitFor(() => s.ShuttleState == ZShuttleState.Landed && s.ShuttleLevelled && !ship.CrashOn, 30f); yield return Wait(1.0f);
-            s.SetHealth(hpPct > 0 ? s.MaxHealth * hpPct / 100 : s.MaxHealth);                                                                                
+            s.SetHealth(hpPct > 0 ? s.MaxHealth * hpPct / 100 : s.MaxHealth);                       // the proof's own starting health (a repair, not a rule)
             var q = Free(s.CenterX, s.CenterY, 320, 700); if (q == null) { Check($"{S} a landing place", false); yield break; }
             OzPlayableShuttle.ProofRoughNext = true; OzPlayableShuttle.ProofBigNext = big;
             Select(s); Move(q[0], q[1]);
@@ -179,7 +179,7 @@ namespace OpenZ
                 rows.Append((e.t - tc).ToString("F3", Inv)).Append(',').Append(e.src).Append(',').Append(e.key).Append(',').Append(e.clip ?? "").Append(',').Append((e.outcome ?? "").Replace(',', ';')).Append('\n');
                 bool play = e.outcome != null && e.outcome.StartsWith("PLAY");
                 if (play && e.key == "wreck_crash") r.wreck++;
-                if (play && (e.key == "dst_turret_crash" || (e.src == "CA" && e.key == "debris"))) r.turret++;                                                                                                   
+                if (play && (e.key == "dst_turret_crash" || (e.src == "CA" && e.key == "debris"))) r.turret++;
                 if (play && e.key == "dst_fortgun_break_metal") r.tear++;
                 if (e.key == OzPlayableShuttle.BigCrashBanterId) { r.banterRows++; if (play) r.banterPlays++; else r.banter = e.outcome; }
             }

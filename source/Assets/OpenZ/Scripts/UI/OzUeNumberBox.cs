@@ -1,10 +1,10 @@
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                      
-                                                
+// 1.2 item 6, View/OzUnitEditor.cs: a Custom value input (DESIGN_SPEC E096 / E128 / E146, 6.6). The game has no text field: this is a
+// polled entry. A click gives it the keyboard (everything typed is selected first, the first key replaces it); Enter applies and leaves,
+// Esc goes back to the value it had, a click anywhere else applies; the mouse wheel over it or Up / Down step the value 1 % (Shift 10 %,
+// at least one step) and apply at once; a right-click puts the base set's value back. While it has the keyboard every game and editor
+// key is silenced (OzUeHooks.SetTyping). A non-number: toast TYPE A NUMBER and the old value comes back. Look (spec 3.2 CUSTOM_EDIT):
+// fill SET_CUSTOM 6 % (16 % with the keyboard), edge rgba(150, 160, 150, .35) (hover SET_CUSTOM 55 %; changed or typing: SET_CUSTOM +
+// a 1 u inner glow), text INK, changed #BFF2FB.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -34,7 +34,7 @@ namespace OpenZ
         static string atFocus;
         static bool hooked;
         static readonly object TypingOwner = new object();
-                                                                   
+        /// <summary>Counts for the checks and the proof.</summary>
         public static int Applied, Rejected, Stepped, Resets;
 
         public static bool AnyFocused => focused != null;
@@ -174,7 +174,7 @@ namespace OpenZ
                 OzSfx.Ui("ui_error");
                 return;
             }
-            if (OzUeSets.SetCustom(Id, Stat, v)) { Applied++; OzSfx.Ui("ui_click"); OzUeToast.Show(OzUeSets.EditToast(Id, Stat, false)); }                                                     
+            if (OzUeSets.SetCustom(Id, Stat, v)) { Applied++; OzSfx.Ui("ui_click"); OzUeToast.Show(OzUeSets.EditToast(Id, Stat, false)); }   // "EVERY JEEP, BOTH TEAMS: CUSTOM HEALTH 2000 HP"
         }
 
         void Step(int dir, bool big)

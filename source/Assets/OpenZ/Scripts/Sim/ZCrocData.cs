@@ -2,13 +2,13 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                 
-                                                                          
-                  
+    /// <summary>
+    /// Level 16 "Jungle": the crocodiles' fixed places (map px of the animal's middle, heading in radians with +y = south; kind 0 lurks,
+    /// 1 swims its stretch with head and back showing, 2 swims it nose-only) and the 0.5 m cells the level draws as water (the ground of
+    /// the level's own height field lies 2 cm or more under the pool's surface; one bit per cell, rows from the north-west, lowest bit
+    /// first). Level data like the harbour wrecks (ZWrecksData); written by a tool from the placement list and the ground model:
+    /// if either changes, run the tool again. Rule: ZWorld.Crocodiles.cs.
+    /// </summary>
     public static class ZCrocData
     {
         public const string MapFile = "p02_bb_orig16.map";

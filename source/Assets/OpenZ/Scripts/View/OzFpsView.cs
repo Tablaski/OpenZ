@@ -1,6 +1,6 @@
-                                                                                                                                                  
-                                                                                                                                                     
-                                                                                                                                         
+
+// OpenZ (GPL-3.0)
+// View only: the rules (Scripts/Sim) are not touched, the unit is moved by the game's normal move orders.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -9,60 +9,60 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                            
-                                                                                                                                                         
-                                                                                                                                                          
-                                                                
-                                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                                     
-                                                                                                                                                  
-                                                                                                                                                      
-                                                                                                                                                          
-                                                                    
-                                                                                                                                                              
-                                            
-                                                                                                                                                       
-                                                                                                                                                       
-                                                                                                                                                          
-                                                                                                                                                       
-                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                                  
-                                                   
-                                                                                                                                                        
-                                                                                                                                                      
-                                                                                                                                                    
-                                                                                                                                                         
-               
-                                                                                                                                            
-                                                                                                                                                      
-                                                                                                                                                  
-                                                                                                                                                        
-                                                                                                                                                       
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                             
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                                                          
-                  
+    /// <summary>
+    /// Version 1.4 kit fps_view: the first-person view of one own unit. Hidden: in no controls table, help page, tooltip, text or key list.
+    /// <list type="bullet">
+    /// <item>The key: Alt+F (F = first person; Alt+Enter is the Windows player's fullscreen switch, ProjectSettings allowFullscreenSwitch). With exactly
+    /// one own unit selected that can see (a robot, an own crewed vehicle or gun; not the shuttle) it goes in, else the quiet ui_disabled. Alt+F again or
+    /// Esc leaves (that Esc never opens the pause menu).</item>
+    /// <item>The view: the player's own camera at the unit's eye (a robot's head bone; a tank's or the mech's hatch, a jeep's seat, a gun's top), the
+    /// unit's own model held off from drawing (Renderer.forceRenderingOff, given back exactly), field of view <see cref="FovDeg"/>, near clip
+    /// <see cref="NearClip"/>; a copy of the unit's real gun mesh (its materials and team paint) in the lower right pointing where the player looks,
+    /// with a small kick at each of the unit's own shots; a small crosshair; the HUD, the selection rings and the cursor hidden; a thin "ESC" for
+    /// <see cref="HintSeconds"/> s. The RTS camera stays enabled (the fog of war's gate and its hidden units stay exactly as they are) but its Update
+    /// does nothing while the view holds the camera (one hook line, <see cref="HoldsCamera"/>); its focus follows the unit (the listener, the weather and
+    /// the scenery that read it stay with the player's eye).</item>
+    /// <item>Mouse look: the free look's own rate (RtsCamera.FreeLookSpeed, deg per pixel), yaw free, pitch <see cref="PitchMin"/> .. <see cref="PitchMax"/>,
+    /// the cursor locked and hidden.</item>
+    /// <item>Moving: the bound scroll keys (W A S D) and the arrows: forward / back / strafe relative to the look, only through the game's normal move
+    /// order (PlayerInput's right-click waypoint, SEND_WAYPOINTS): a point <see cref="StepPx"/> px (3 tiles) ahead in the wanted direction, sent again
+    /// only when a key goes down or up, the wanted way turned more than <see cref="TurnDeg"/> deg, or the unit is within <see cref="NearPx"/> px (a tile)
+    /// of the point or its walk ended (fix round 3: each player move drops the unit's target, DV16, so a straight walk sends one order per 2 tiles), a
+    /// stop order on release. A gun does not walk. The unit's own auto-fire stays as it is; no new shooting.</item>
+    /// <item>MAYHEM fog of war: the fog's cloud sheets are drawn only for a camera above them, so for this eye on the ground the fog's shader gets
+    /// <see cref="IdFowUnder"/> (_OzFowUnder, a global, zero while the view is off): the ground not explored yet carries a wall of cloud up to
+    /// <see cref="FogWallTop"/> m over the cloud's floor, which covers that ground, every building on it and the sky low over it (the units there
+    /// stay held off by the fog as always).</item>
+    /// <item>Leaving: Esc, Alt+F, the unit dies, gets in (leaves the map) or its crew gets out, the level ends, the pause menu opens, a scene takes the
+    /// camera: back to the RTS camera centred on the unit (or where it was last), the old zoom and tilt, the field of view and near clip, the cursor,
+    /// the HUD and the rings back, the keys back to their RTS meaning. Fix round 3: when the level ends (or another script took the camera's follow
+    /// while the view was on) the RTS camera's follow, focus and zoom stay as the ending set them (OpenZEnding glides to the fort and orbits it).</item>
+    /// </list>
+    /// Hook lines in game files (each reads one member, false while the view is off): View/RtsCamera.cs Update (<see cref="HoldsCamera"/>),
+    /// View/PlayerInput.cs Update (PlayerInput.FpsViewStep in View/PlayerInput.FpsView.cs), View/OzBindings.cs Control (<see cref="On"/>: every bound
+    /// action silent), UI/OpenZPauseMenu.cs Update (<see cref="EscTaken"/>); fix round 2: the "only sounds in view" gates of View/CombatAudio.cs,
+    /// View/AudioDirector.cs and View/MechFoley.cs (<see cref="Own"/>, <see cref="On"/>: the unit's own shots, steps and tracks are heard). Fix round 2
+    /// also holds off the vehicle's crew figure, which BoardingView keeps outside the unit's view (View/BoardingView.FpsView.cs: CrewFigure, CrewBox),
+    /// closes the CONTROLS HELP card at the entry, and locks the cursor only while the window has the focus (alt-tab). Fix round 3: the level's end
+    /// leaves the RTS camera to the ending, a straight walk sends one move order per 2 tiles (the unit keeps firing), and other units' views (a
+    /// robot's own squad mates) with a part by the eye are held off as the crew figures are.
+    /// fps_view_fix (7 Nov 2026): (c) the model, the crew figure and the units by the eye are held off ONLY while the player's camera draws
+    /// (RenderPipelineManager begin / end of that camera, as the fog of war holds off its covered units): a renderer drawn at the start of a
+    /// picture is held for that picture and given back at its end, one already held off by other code is left alone, so between pictures every
+    /// renderer is exactly as the game set it and the leave has nothing to undo (the gatling gunner's back part the BS01 type kit hides while he
+    /// sits, the kit cables, anything another script switches meanwhile); (b) a vehicle's or a gun's copy is its barrel only (the thin parts
+    /// along the barrel's line: no mantlet, receiver, shield or housing block), centred at the bottom of the view and reaching forward like a
+    /// tank sight, sized by its thickness; (d) the moves are Alt + right-click moves (View/PlayerInput.FpsView.cs: an attack order never stops
+    /// the drive). The MAYHEM wall (a) is the fog shader's (Resources/OpenZ/FX/OzFogOfWar.shader).
+    /// The eye a little higher for every eye kind (<see cref="EyeLiftRobot"/> m over a robot's eyes,
+    /// <see cref="EyeLiftVehicle"/> m over a hatch, a seat or a top; the units by the eye are judged from the raised eye as before); a robot's
+    /// gun copy sits lower (its grip <see cref="GripRobot"/>: the copy is placed in camera space, so the raised eye alone does not move it on
+    /// the screen) and a chunky one is made smaller until its parts' boxes cover at most <see cref="RobotCoverMax"/> of the screen (an upper
+    /// bound of its pixels; at most down to <see cref="RobotFitMin"/> of its size); the vehicle and gun barrels (3 - 6 % of the screen) as they
+    /// were. The sky dome, the sun disc and its bloom while the view is on: View/FlybySky.FpsView.cs reads <see cref="On"/> and <see cref="Cam"/>.
+    /// Mark: fps_view_sky (7 Nov 2026): the eye a little higher for every eye kind, the robot copy lower and fitted, the sky in the view.
+    /// </summary>
+
     [DefaultExecutionOrder(31900)]                                                                       // LateUpdate after the game's scripts, before the 32000 readers of the camera's pose (OzShuttleCamFade, OzSoftCursor): this frame's pose is the eye's
     public sealed partial class OzFpsView : MonoBehaviour
     {
@@ -81,10 +81,10 @@ namespace OpenZ
         // from the map must not immediately take us back out.
         Mouse exitButton;
         public static int EnteredFrame = -1, LeftFrame = -1, EscFrame = -1;
-                                                                                                                                                       
-                                                                                                                                                         
-                                                                                                                                                          
-                                                                                                           
+        /// <summary>Fix round 2: a sound made by the viewed unit itself (its shots, steps, tracks, wheels, servos: within <see cref="OwnRadius"/> m of
+        /// its root) counts as in view for the game's "only sounds in view" gates (View/CombatAudio.cs PlayPitched, View/AudioDirector.cs Play, OnScreen
+        /// and CentreDist2, View/MechFoley.cs OnScreen): the eye is that unit, its own muzzle and feet sit under or behind the camera. False always while
+        /// the view is off (one static read), so every other sound goes exactly the way it went.</summary>
         public static bool Own(Vector3 p) => on && I && I.view && (p - I.view.transform.position).sqrMagnitude < OwnRadius * OwnRadius;
         /// <summary>How far from the viewed unit's root its own sounds are taken as its own (m): the heavy tank's muzzle is about 5 m out.</summary>
         public const float OwnRadius = 6f;
@@ -111,7 +111,7 @@ namespace OpenZ
             float cut = OzFpsFeel.CutOf(t);
             return 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.038f, OzFpsFeel.HideOthersAt*.76f, cut));
         }
-
+        /// on it, SEND_WAYPOINTS; no new rules), and the unit fires at its own rate while that order holds. Ground, sky, an own or a neutral
         // ------------------------------------------------------------------ fps_view_sky (2c): left click fires, like a first-person game
         // A visible hostile in range gets an ordinary attack. An empty point
         // inside the range ring consumes one normal shot without an order.
@@ -123,10 +123,10 @@ namespace OpenZ
 
         // ------------------------------------------------------------------ the numbers
         public const float FovDeg = 60f, NearClip = 0.05f, PitchMin = -60f, PitchMax = 60f, TurnReissue = 0.08f, HintSeconds = 2f, EyeTau = 0.05f;
-                                                                                                                                                   
-                                                                                                                                                              
+        /// <summary>Fix round 3: how far ahead the move order points (Zod px, 16 = one tile): 3 tiles; the next order goes when the unit is within
+        /// <see cref="NearPx"/> px of it (a tile), so a straight walk sends one order per 2 tiles (each player move drops the unit's target, DV16).</summary>
         public const int StepPx = 48, NearPx = 16;
-                                                                                                                                                                   
+        /// <summary>Fix round 3: a turn of the wanted way by more than this (deg) sends a new order at once (at most every <see cref="TurnReissue"/> s).</summary>
         public const float TurnDeg = 20f;
         /// <summary>A robot's gun copy: its length on screen (m in front of the eye), where its grip sits (camera space); the distance the copy's line
         /// meets the view's centre. fps_view_fix (b): a vehicle's or a gun's copy is its barrel at the lower middle (SightCross, SightNear below).</summary>
@@ -188,7 +188,7 @@ namespace OpenZ
             FireClicks = FireOrders = FireHeldOrders = FireNone = FireDriving = 0; LastFire = "";                 // fps_view_sky (2c)
         }
 
-                                                                                         
+        // ------------------------------------------------------------------ one session
         PlayerInput pi; ZGame g; RtsCamera rts; Camera cam; OpenZHud hud; SelectionOverlay sel; AttackRangeRings rings;
         ZObject unit; UnitView view;
         float fov0, near0; bool hudWas, hudPending, selWas, ringsWas;
@@ -218,8 +218,8 @@ namespace OpenZ
         /// <summary>1.5 fps_look_smooth: the look as drawn (the camera, the crosshair, the fire pick, the walk): Yaw / Pitch less the eased lag.</summary>
         public float LookYaw => Mathf.Repeat(yaw - lagYaw + 180f, 360f) - 180f;
         public float LookPitch => pitch - lagPitch;
-                                                                                                                                                   
-                                                             
+        /// <summary>Renderers of the unit held off in the last picture (fps_view_fix (c): only while the camera draws); renderers of the gun copy;
+        /// what the gun search found ("" = a gun).</summary>
         public int HiddenCount => heldModel;
         /// <summary>The range rings component held off by the view (null = none on the input).</summary>
         public AttackRangeRings Rings => rings;
@@ -238,8 +238,8 @@ namespace OpenZ
         /// <summary>Resources/OpenZ/FX/OzFogOfWar.shader's _OzFowUnder (a global): x 1 = the camera stands under the cloud sheets (this view), y the
         /// cloud wall's top over the cloud's floor (m), z the sky's distance (m). Zero whenever the view is off: every other picture is drawn as before.</summary>
         public static int IdFowUnder => idFowUnder >= 0 ? idFowUnder : (idFowUnder = Shader.PropertyToID("_OzFowUnder"));
-                                                                                                                                                    
-                                                                                                                                   
+        /// <summary>The cloud wall's top over the cloud's floor (m): over the crowns of the highest sheet and their relief (CLOUD BANKS 21 + 11 m),
+        /// over every building; the sky's distance at most <see cref="FogSkyMax"/> m (the camera's far clip below that).</summary>
         public const float FogWallTop = 40f, FogSkyMax = 1500f;
         static void FogUnder(Camera c) => Shader.SetGlobalVector(IdFowUnder, c ? new Vector4(1f, FogWallTop, Mathf.Min(c.farClipPlane, FogSkyMax), 0f) : Vector4.zero);
         /// <summary>The value the fog reads now (the Play check).</summary>
@@ -255,7 +255,7 @@ namespace OpenZ
         /// <summary>PlayerInput.FpsViewStep: the combo with the view off. In with exactly one own unit that can see, else the quiet refusal sound.</summary>
         internal static bool CanEnter(PlayerInput p) =>
             !On && p && p.Selection.Count == 1 && LeftFrame != Time.frameCount && Refuse(p, out _, out _) == null;
-
+        /// <summary>PlayerInput.FpsViewStep: the combo with the view off. In with exactly one own unit that can see, else the quiet refusal sound.</summary>
         public static bool TryEnter(PlayerInput p)
         {
             if (OzFpsFeel.DeathOrbit) return false;
@@ -301,7 +301,7 @@ namespace OpenZ
             var h = OpenZHud.I;
             if (h && h.Pause && h.Pause.IsOpen) return "the pause menu is open";
             if (h && h.Modal) return "a menu owns the screen";
-            string ue = OzFpsUe.Busy(); if (ue != null) return ue;                                                                                                                                               
+            string ue = OzFpsUe.Busy(); if (ue != null) return ue;   // 1.5 fps_in_ue: the Unit editor is no longer refused whole (the cause of "Alt+F does nothing there"); only its placing, typing and dialogs
             if (OzConfirm.Blocks) return "a question is open";                                               // fix round 1: its Esc is the question's
             if (ZodBriefing.BriefingActive || OzBlueCameo.BriefingActive || CaptureKit.CineActive || (ZodFlyover.Live != null && ZodFlyover.Live.Active)) return "a scene has the camera";
             return null;
@@ -416,7 +416,7 @@ namespace OpenZ
             Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
             deferDeathHud = OzFpsFeel.DeathOrbit;
             if (!deferDeathHud && !returning) RestoreViewControls();
-            OzFpsGlow.Left(cam);                                                                                                                                                                            
+            OzFpsGlow.Left(cam);                                                                             // fps_glow: the lights re-picked for the RTS focus now, Stop NaN kept on, oversized stars held
             if (!quiet && !deferDeathHud) AudioDirector.UI("ui_cancel");                                                       // quiet: the camera is being switched off (a scene unloads): no sound, nothing made
             Debug.Log($"[OpenZ FPS] out: {why}; the RTS camera on ({lastPos.x:0.0}, {lastPos.z:0.0}), {LastRestored} renderers given back, {LastStillOff} still off");
         }
@@ -521,24 +521,24 @@ namespace OpenZ
                 var m = Mouse.current;
                 if (m != null && Time.frameCount - EnteredFrame > 1 && Time.frameCount != lookSkipFrame) MouseLook(m.delta.ReadValue());   // not the frame the cursor was locked (its jump to the centre)   // 1.5 fps_look_smooth: the mouse's look, drawn eased
             }
-            if (OzFpsFortButton.Holds(unit)) { pointHeld = held = false; moveDir = sentKeys = Vector2.zero; lastPos = view.transform.position; return; }                                                                                                                                                            
+            if (OzFpsFortButton.Holds(unit)) { pointHeld = held = false; moveDir = sentKeys = Vector2.zero; lastPos = view.transform.position; return; }
             Walk(kb);
             if (Application.isFocused && Time.frameCount - EnteredFrame > 1) Fire(Mouse.current);         // fps_view_sky (2c): left click fires
             lastPos = view.transform.position;
         }
 
-                                                                                                   
-                                                                          
-                                                                                
+        /// <summary>fps_view_sky (2c): the left button (see <see cref="FireRetarget"/>).</summary>
+
+
         float pointCheckAt, rangeHintTo;
         public static int PointFires;
         // Keep only the last pick for a continuous press. A negative ID
         // means free aim. The next actual shot always uses a fresh pick.
         bool pointHeld;
         int heldTargetId;
-                                                                         
-                                                                       
-                                                                         
+
+
+
         internal static bool LocalPointSession(ZGame game, Team side)
         {
             if (!game || game.World == null || (side != Team.Red && side != Team.Blue)) return false;
@@ -724,7 +724,7 @@ namespace OpenZ
                     if (OzFpsShuttleView.Flies(unit)) { near = OzFpsShuttleView.Near(unit, sentTo); ended = false; }   // 1.5 fps_shuttle_badges: its next point once it is within its braking distance of this one (its waypoint list is always empty)
                     if (!turned && !near && !ended) return;                                                // straight on: the order under way holds
                     if (now - sentAt < TurnReissue) return;
-                    if (!turned && (to - sentTo).sqrMagnitude < 36) return;                                                                     
+                    if (!turned && (to - sentTo).sqrMagnitude < 36) return;                                // the same point: nothing new to say
                 }
             }
             held = true; moveDir = nd; sentKeys = d; sentAt = heardAt = now; sentTo = to;
@@ -844,8 +844,8 @@ namespace OpenZ
         // ------------------------------------------------------------------ the unit's own model, held off
         static bool Model(Renderer r) => r && (r is MeshRenderer || r is SkinnedMeshRenderer);
 
-                                                                                                                                                  
-                                                                                            
+        /// <summary>fps_view_fix (c): the unit's own model renderers (the set HoldFigures leaves to the model). Nothing is written here: they are
+        /// held off inside the camera's pictures only (<see cref="OnBeginCam"/>).</summary>
         void HideModel()
         {
             if (!view) return;
@@ -862,8 +862,8 @@ namespace OpenZ
             HoldFigures();
         }
 
-                                                                                                                                                
-                                                                                                                                                  
+        /// <summary>The leave: whatever the last picture still holds is given back (nothing normally: every picture gives back at its end), the
+        /// callbacks go, and the last picture's record is kept for the check (<see cref="LastHeldSet"/>, <see cref="LastForeignOff"/>).</summary>
         void ShowModel()
         {
             GiveBack(); Hook(false); CheckDrawOwn = false;
@@ -883,9 +883,9 @@ namespace OpenZ
             else { RenderPipelineManager.beginCameraRendering -= OnBeginCam; RenderPipelineManager.endCameraRendering -= OnEndCam; }
         }
 
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                                                
+        /// <summary>The player's camera begins a picture (before its culling and its shadows): every model renderer of the unit, of its crew figure
+        /// and of the figures by the eye that is drawn now is held off for this picture; one held off already (by the fog, the BS01 type kit, a
+        /// cable, anything) is not touched and is noted as the game's (<see cref="LastForeignOff"/>).</summary>
         void OnBeginCam(ScriptableRenderContext ctx, Camera c)
         {
             if (!on || I != this || c != cam || !view) return;
@@ -947,24 +947,24 @@ namespace OpenZ
         readonly HashSet<Transform> unitFigs = new HashSet<Transform>();
         static readonly List<Transform> figGone = new List<Transform>();
         Transform crewT;
-                                                                                                                                             
-                                                                                                                                                      
+        /// <summary>Fix round 3: a unit view whose root is within this distance of the eye (m) is looked at for parts near the eye (the long
+        /// hulls: a part 1.5 m from the eye has its root well inside it); one held off is given back past <see cref="UnitRootGive"/> m too.</summary>
         public const float UnitRoot = 10f, UnitRootGive = 11f;
         /// <summary>Renderers of the unit's own BoardingView crew figure held off now (the jeep's seated driver, a tank's, the APC's or the crane's
         /// hatch commander, a gun's gunner); 0 without one.</summary>
         public int CrewHeld { get; private set; }
         /// <summary>Figures under OZ_BoardingCrew and other units' views held off now (the crew and anything by the eye).</summary>
         public int FiguresHeld => figs.Count;
-                                                                                                                                                                 
+        /// <summary>Fix round 3: other units' views held off now for a part within <see cref="NearHide"/> m of the eye (a squad mate at 0.75 - 1.5 m).</summary>
         public int UnitsHeld => unitFigs.Count;
         public bool CrewFigureUp => crewT && crewT.gameObject.activeInHierarchy;
 
-                                                                                                                                                         
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                      
-                                                                                                                                                     
+        /// <summary>Every frame, after the eye is placed: BoardingView keeps a vehicle's (or a gun's) crew under its own root OZ_BoardingCrew, not under
+        /// the unit's view, so HideModel never sees it. The unit's own crew figure (BoardingView.CrewFigure) is held off with every part, the hidden
+        /// ones too (a hatch commander is spawned and popped up in BoardingView's LateUpdate, before this one: never drawn for a frame); any other
+        /// figure there with a part within <see cref="NearHide"/> m of the eye (a robot boarding or getting out by the hatch, a passenger) is held
+        /// off until it is <see cref="NearGive"/> m away. Fix round 3: the same for every other unit's view (the robot's own squad mates, which stand
+        /// 0.75 - 1.5 m from it, any robot, vehicle or gun the eye comes up to). All of them are given back at the leave, as the model is.</summary>
         void HoldFigures()
         {
             var crew = BoardingView.CrewFigure(unit.Id); crewT = crew ? crew.transform : null;
@@ -1065,16 +1065,16 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ fps_view_fix (b): a vehicle's or a gun's copy is its barrel, like a tank sight
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                      
-                                                                                                                
+        /// <summary>A part of a vehicle's or a gun's gun is a barrel part when it is at least this many times longer along the barrel's line than
+        /// it is thick (the light tank's barrel 2.6, the heavy's 4.7, the mech's spinning barrels 1.7, the gun's 2.4, the jeep's rotor 3.1, the
+        /// gatling's barrels 2.1; the blocks are under 1.2: the light and medium tank's mantlet 0.55, the gun's mantlet 1.15, the mech's receiver
+        /// 0.84, the jeep's receiver 1.1 and its shield band 0.06, the gatling's housing 1.1). Measured on the models
+        /// (kits/fps_view_fix/_work/gun_roots.py, asset_mesh_bounds.py, fbx_bounds.py, sight_sim.py).</summary>
         public const float BarrelThin = 1.5f;
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                   
+        /// <summary>The barrel copy: its thickness in front of the eye (m) and its longest length (m); the near end of its centre line in camera
+        /// space (below the bottom edge of the view: the barrel comes up from the lower middle); its line meets the view's centre GunConverge m
+        /// ahead. On a 16:9 screen the light tank's barrel covers about 3.4 % of it, x 0.42 .. 0.58, from the bottom edge up to 0.26 of the
+        /// height (the heavy's twin barrels x 0.43 .. 0.57 up to 0.20: sized by both together), as sight_sim.py drew it.</summary>
         public const float SightCross = 0.20f, SightLenMax = 1.1f;
         static readonly Vector3 SightNear = new Vector3(0f, -0.42f, 0.60f);
         /// <summary>The parts the copy took and the parts it left out (names and how thin each is; for the check and the log).</summary>
@@ -1124,8 +1124,8 @@ namespace OpenZ
             return true;
         }
 
-                                                                                
-                                                                                 
+
+
         static Material[] FirstPersonPaint(Material[] paints)
         {
             var surface=Resources.Load<Shader>("OpenZ/ServiceRifle");
@@ -1229,7 +1229,7 @@ namespace OpenZ
             bool detailed=robot && (unit.Type=="grunt" || FromHatch) && rs.Count==1 && root.name.StartsWith("BS01_Weapon_Grunt") && WarmGrunt();
             if (detailed && !FromHatch) closeActor=rs[0];
             var w2l = root.worldToLocalMatrix;
-                                                                                                                                                        
+            // each part's 8 box corners in the gun's own space (a robot's as before: the mesh's own box, so the approved robot copies stay as they are)
             var box = new List<List<Vector3>>(rs.Count);
             foreach (var r in rs)
             {
@@ -1525,7 +1525,7 @@ namespace OpenZ
             if (label.anchoredPosition != pos) label.anchoredPosition = pos;
             returnLabel.graphic.color = new Color(1f, 1f, 1f, .7f * Mathf.Clamp01((HintSeconds + fade - age) / fade));
         }
-
+        // ------------------------------------------------------------------ crosshair and the ESC hint
         void OnGUI()
         {
             if (!on || I != this || Event.current.type != EventType.Repaint) return;

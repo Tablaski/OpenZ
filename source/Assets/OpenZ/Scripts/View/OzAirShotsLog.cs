@@ -5,14 +5,14 @@ using UnityEngine.Profiling;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                        
-                  
+    /// <summary>
+    /// K337's Play proof (menu OpenZ/V1.1/Shuttle: K337 Missed Air Shots Proof): while a fight at the flying shuttle runs (the K256b weapons
+    /// gallery G, started by the same menu, or any fight), once a second: the drawn projectiles (live, the pool), the grenades, the kit's
+    /// counts (OzAirShots), the ground effects under the flying ship (OzShuttleBreakup), the frame time and the memory (managed heap, Mono
+    /// used, all allocated, garbage collections). Pictures of the first air bursts of misses (the frame it bursts and 0.3 s later, at the
+    /// camera the gallery holds). At the end (the gallery done, at least MinSeconds; at most MaxSeconds) the summary with its PASS / FAIL
+    /// lines. Output: the work tree's records, milestones/k337_missed_air_shots (found upward from the project at run time). Test only.
+    /// </summary>
     public sealed class OzAirShotsLog : MonoBehaviour
     {
         public static float MinSeconds = 180f, MaxSeconds = 1200f;

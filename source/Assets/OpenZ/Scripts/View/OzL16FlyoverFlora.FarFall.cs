@@ -1,14 +1,14 @@
-                                                                                                                                      
-                                           
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                        
-                                                                                                      
-                                                              
+
+// OpenZ (GPL-3.0) - Level 16: the far fall stands back with the far jungle it fell down, in every look (testing the free camera
+// The wall falls' sheet mesh (L16_WallFallSheets) holds, beside the four falls inside the map, a fifth one far north of it: a column of
+// falling water 68 m tall (x 104 to 121, z 93 to 152, 6.6 to 74.5 m up), made to fall down the jungle hill that closed the map there.
+// The low shots never draw it (Set, BuildFall: its cliff is not in a low shot). With the land beyond the rim (OzL16Outskirts.cs) that
+// hill's jungle is not drawn and the land under the column lies at about 0.5 m: a low, turned camera (the FREE CAMERA option) saw the
+// column hang over the land like a grey curtain of rain, its mist puffs 8 m up in the air. Now the steep camera draws the same sheet as
+// the low shots while the land beyond the rim is on (OzL16Outskirts.On): the four falls inside the map are untouched, the far fall's mist and
+// foam puffs stand back with it (L16WaterFx, SpotHeld), its far roar stays (the jungle's sound: a fall somewhere beyond the trees). The
+// game's fixed view never frames that place. FarFallHoldOn off = the steep camera draws it as before.
+// Play check: return OpenZ.OzL16FlyoverFlora.FarFallStatus();
 using UnityEngine;
 
 namespace OpenZ
@@ -28,7 +28,7 @@ namespace OpenZ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void FarFallResetStatics() { FarFallHoldOn = true; FarFallSets = FarSpotsHeld = 0; }
 
-                                                                                                                            
+        /// <summary>The map's size, then the sheet without the far fall (BuildFall, once) and the far fall's box.</summary>
         void FarFallEnsure()
         {
             if (map == Vector2.zero) { var rts = FindFirstObjectByType<RtsCamera>(); map = rts ? rts.mapSizeMeters : new Vector2(208f, 256f); }

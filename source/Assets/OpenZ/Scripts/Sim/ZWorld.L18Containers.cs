@@ -3,31 +3,31 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                               
-                                                                     
-                            
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                        
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                    
-               
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                   
-                  
+    /// <summary>
+    /// OpenZ 1.5 deviation DV201 "level 18's shipping containers in the water" (kit level18_containers). Z has no such object. Each of the
+    /// half-sunk, tilted rusty containers in level 18's water is a destructible map item made EXACTLY as the game's other destructible objects
+    /// in water, the Car Park's harbour wrecks (DV39, Sim/ZWorld.Wrecks.cs), on Zod's own rules for destroyable map barriers (rocks, huts, map
+    /// objects: orock.cpp:678-686, ohut.cpp:247, omapobject.cpp:77):
+    /// <list type="bullet">
+    /// <item>a neutral map item of <see cref="WreckType"/> with Zod's map-object hit points (map_item.map_item.health x MAX_UNIT_HEALTH = 1667),
+    /// attacked by explosives only (Toughs, tanks, cannons, the MLRS, grenades; rifles cannot hurt it) and hurt by any missile splash;</item>
+    /// <item>its whole footprint (<see cref="L18ContainerTiles"/>: 3 x 1 or 1 x 3 shallow-water tiles; 2 x 3 for the west one of the leaning pair) is a
+    /// destroyable impassable: robots and the amphibious Bizon path round it, units with explosives blast it when it is in their way, it bars a
+    /// line of fire like a rock (ZWorld.EngageBarrierBetween), the view keeps drawn units off it (ZClearance: HasDestroyableBarrier);</item>
+    /// <item>destroyed: the game's Death event, the kill, every footprint tile gets back its map class (WreckImpassables). No debris missile (Zod
+    /// throws one for map_object types only); the view breaks it up and leaves its wreck low in the water (View/OzL18Containers.cs);</item>
+    /// <item>not a car wreck (<see cref="ZObject.VehicleWreck"/> false): the Mammoth and the Bizon do not crush a steel box.</item>
+    /// </list>
+    /// The spots were chosen and are proven by the kit's counted check (Editor/OzV15L18ContainersCount.cs): every tile shallow water, passable
+    /// and free at map load; none in a lane's keep-clear area, none within 2 tiles of a flag, a building, a cannon or a start unit; every
+    /// bridge (standing or destroyed) 3 tiles or more off its span's side and 5 past its ends (the crane's approach and repair area); no robot
+    /// region split; the robots' fort-to-fort wade the same length and every way between the flags, the fort gates and a 9-tile lattice at most
+    /// 1 tile longer (the harbour wrecks' rule); the wade round a container from right beside it at most 4.5 tiles longer (as round the river
+    /// stumps, DV197); the Bizon's river crossing the same. Made at map load AFTER every other object (ZWorld.Create's last object step), so
+    /// every older object keeps its id; deterministic (fixed data of this file, object order, no random draw, no clock). Nothing here reads a
+    /// level id: the map file is tested (<see cref="L18Map"/>). Switch <see cref="L18ContainersDeviation"/>: the game sets it at every start
+    /// (View/ZGame.cs, off in 'Zod exact'); headless default off, so every older check, bot line and parity row keeps its numbers.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV201 switch (off = Zod: level 18's water is open everywhere, no container).</summary>
@@ -79,7 +79,7 @@ namespace OpenZ.Sim
             return -1;
         }
 
-                                                                                                                             
+        /// <summary>The checks and the parity report: DV201 held off until disposed (a Play session leaves it on).</summary>
         public static IDisposable L18ContainersOff() => new L18ContainersOffHold();
         sealed class L18ContainersOffHold : IDisposable
         {

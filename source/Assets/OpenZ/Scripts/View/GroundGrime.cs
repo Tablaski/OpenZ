@@ -7,23 +7,23 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                             
-                                                                                                                               
-                                                                                                                             
-                                                                                                                               
-                                                                                                                           
-                                                                                                                             
-                                                                                                                                
-                                                                                                                                
-                                                                                                                                  
-                     
-                  
+
+    /// <summary>
+    /// GW1's door prints (DoorWear) were invisible at the RTS camera, so every factory / fort door
+    /// now also gets a soft trodden fan (L02: lighter scuffed sand, clumps, one tyre / track scuff pair; L17: dusty concrete
+    /// scuff + dirt tracking), and every bridge gets sand / dust drifts on its deck ends and ramps spilling onto the approach,
+    /// a light dust film, darker worn wheel lanes and a few small bright metal scratches (per bridge seed, deterministic).
+    /// Terrain / deck conforming grid meshes lifted 3 cm (deck heights raycast on the drawn intact plate through a temporary
+    /// MeshCollider, ground heights from TrackSurface's rendered TER_* heights), drawn with OpenZ/Grime (2x multiply: keeps the
+    /// lit ground's shading day and night, Offset, no depth write: never z-fights). The deck part draws only while the bridge's
+    /// intact plate is shown (destroyed / waiting for repair = none). View only; Graphics.DrawMesh, no renderer or collider stays
+    /// in the scene.
+    /// </summary>
     [DefaultExecutionOrder(97)]
     public class GroundGrime : MonoBehaviour
     {
         public static bool On = true;
-                                                                           
+        /// <summary>Draw switch for before / after proof frames.</summary>
         public static bool Show = true;
         public static GroundGrime I { get; private set; }
         public int doorPatches, bridgesBuilt, deckTris, approachTris;
@@ -165,9 +165,9 @@ namespace OpenZ
             return mesh;
         }
 
-                                                                                                             
-                                                                                                                                         
-                                                                                                       
+        // ------------------------------------------------------------------------------------------ bridges
+        /// <summary>The bridge's INTACT plate: in the placed view itself, or RulesView's sibling "&lt;bridge&gt;_intact" variant made at
+        /// run time (L17's bridges start destroyed: the wear appears with the rebuilt deck).</summary>
         void Scan()
         {
             Transform zo = null;

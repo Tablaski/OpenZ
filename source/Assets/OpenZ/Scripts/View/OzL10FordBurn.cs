@@ -3,28 +3,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                      
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                              
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                              
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                          
-                                                                                        
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                                   
-                  
+
+    /// <summary>
+    /// View only: the rules (Sim/ZWorld.IceFordAttack.cs) wear the slab and keep a per-slab BURN HEAT (0..500, +10 a flame shot,
+    /// -1 a tick) and the SCORCH (the slab was worn by flame and has not healed above cracked). This draws, per slab, from those two:
+    ///   fire     burning fuel on the ice round the Pyros' aim point: the burning ground's own flame tongues (OpenZPyroFire.Tongue: the Pyro's
+    ///            fire, its material, its night handling), low and wide (fuel on ice), 3 tongues a patch, up to 7 patches a slab; the burnt
+    ///            area SPREADS from the aim point over the slab while the heat lasts (about 10 s of full fire to cover it); the fire's height
+    ///            and the patches' fade follow the heat, so it dies down over about 5 s after the last flame;
+    ///   steam    white steam where the flame meets the ice (the effects player's m12_smoke, the puff the Pyro's flame makes over water),
+    ///            thick while it burns, a few wisps for 6 s after; dark fuel smoke (leg_smoke, the burning wreck's colour) while the fire is
+    ///            strong; one pooled flickering fire light per burning slab (OzFireDesync.RuinLight: the ruins' light, night-graded there);
+    ///   sound    the fire crackle loop of a burning bridge (dst_fire_loop), at most 2 at once, level by heat; the cracking itself is the ice's
+    ///            own stage sound and crack look (the IceStage events of the rules: OzL10IceView, unchanged);
+    ///   marks    soot and a meltwater sheen on the slab (shader OpenZ/L10FordBurnMark, lit by the scene's light and sky: dark at night, no
+    ///            glow): a broken-edged soot patch per burnt fire patch and one wide meltwater film; the soot stays while the slab is
+    ///            scorched and fades as it heals (strength from the floor 2500 back to the cracked border 8500), then fades out in 4 s; a
+    ///            broken slab drops its marks at once (the ice view's floes take over).
+    /// Performance: nothing runs until a flame has reached a ford in this match (ZWorld.IceFordBurnEver); per frame one pass over the slabs
+    /// (24 on level 10); no allocation per frame (arrays per slab made once per match), no Find, pooled effects of the effects player.
+    /// Look hook (all public static): Orders, Shots, Stops, StageReached, Scorched, SlabsBurning (the rules' counters, copied each frame),
+    /// LastSlab / LastStrength / LastStage / LastHeat (the slab burnt last), TonguesDrawn, MarksDrawn, SteamPuffs, Loops. Switch <see cref="On"/>.
+    /// </summary>
     [DefaultExecutionOrder(951)]
     public sealed class OzL10FordBurn : MonoBehaviour
     {
@@ -43,11 +43,11 @@ namespace OpenZ
         /// 0.11 s -> SteamEvery at full heat, size 0.9-1.9 -> 0.8-1.5 m), cut by SteamNightCut at night (was 0.45) and greyer there (lit steam
         /// must not glow white); the fire light LightDay by day, LightNight at night (was 1 both).</summary>
         public static float SteamAlpha = 0.24f, SteamEvery = 0.22f, SteamNightCut = 0.75f, LightDay = 1f, LightNight = 0.55f;
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                       
+        /// <summary>Fix round after exe 17 (fb_d30 / fb_d36_dying at native pixels: the stage cracks of the ice view lie UNDER the soot, faint
+        /// white on pale ice, so the burnt slab read as "burnt" but not "cracked"): when the flame takes the slab to a worse stage, crack stars
+        /// (the ice blast stamps of OzL10IceBlast: dark lines with a white crushed core, drawn over the soot) run out from the burnt area, one
+        /// every CrackGap s: CracksHairline / CracksCracked / CracksCritical in all by that stage, blast radius CrackR1..3 (star radius x 1.6),
+        /// pushed CrackOut x their patch's distance from the aim point (inside the slab). Switch CrackStars.</summary>
         public static bool CrackStars = true;
         public static int CracksHairline = 1, CracksCracked = 3, CracksCritical = 6, CrackStarsMade;
         public static float CrackGap = 0.35f, CrackOut = 1.6f, CrackR1 = 1.1f, CrackR2 = 1.4f, CrackR3 = 1.7f;

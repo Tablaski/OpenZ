@@ -3,50 +3,50 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                             
-                                                   
-                                                                                                                                             
-                          
-                            
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                          
-                                                                   
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                           
-                                                                                                                                             
-                                                                                                                                      
-               
-                                                                                                                                  
-                            
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                 
-                                                                                                                                       
-                                                                                                                                                   
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                              
-                                                       
-                                                                                                                                       
-                                                                                                                                                    
-                                                                  
-                                                                                                                                                 
-                                                                                                    
-               
-                                                                                                                                          
-                                                                                                                            
-                  
+
+    /// <summary>
+    /// his frame: a Mammoth on the Unit editor floor beside a ramp platform, its nose up). View only; the rules are never read for it beyond
+    /// what UnitView already draws, never written.
+    /// <para>Causes (the planted running gear, View/UnitView.GroundGear.cs, measured on the Unit editor's 18 deg ramp with the Mammoth's own
+    /// link loop):</para>
+    /// <list type="bullet">
+    /// <item>The belt's ground samples ran along the flat BOTTOM OF THE BOX of the whole link loop (6.1 m on the Mammoth, 7.2 m on the Bizon), but
+    /// the real links touch only along their bottom run (4.5 m / 5.2 m): at the sprocket and the idler the loop rises 0.25 to 0.6 m. The box's
+    /// corners met a ramp, a crest or a bank 0.8 m before the real track did: on the ramp's foot the hull was pitched by the box (3.5 deg off
+    /// the real pose) with the whole track up to 18 cm in the air, the nose lifting early going up and staying high going down.</item>
+    /// <item>The pitch was the slope of the ground's upper hull right under the belt's middle, eased at 20 / s: a rigid see-saw. Over a crest
+    /// (the ramp's top, a platform's edge, a bank's lip) the hull stayed at the old slope with its nose up to 0.9 m in the air over the deck
+    /// until its middle passed the crest, then dropped 18 deg in a few frames; going down the nose hung out level, then dropped.</item>
+    /// <item>Beside a Unit editor platform (the owner's frame), belt stations over the platform's side wall within 0.7 m of the floor (and up
+    /// to 0.45 m between two probes: GearSlopeRun's "slope") read the platform's top: the belt's end climbed the wall: nose or tail up to
+    /// 6 deg and a roll, while the tank stood on the floor.</item>
+    /// <item>The ram's drawn lead (OzRamLunge, the DV188 push path, View/OzRamPush.cs) moves the Mammoth up to 1.2 m on along the ram AFTER its
+    /// tracks were planted on the ground at its rules' place, for up to 6 s: on a slope its hull was drawn at the height and pitch of the ground
+    /// 1.2 m behind it (on 18 deg: 37 cm into the slope uphill, floating downhill).</item>
+    /// <item>
+    /// centre's height: on the ramp's foot the pitch was half the ramp's (9 deg short), the track 53 cm in the air at one end.</item>
+    /// </list>
+    /// <para>Now, for the heavy tank (v1 / v2), the Mammoth and the Bizon (every other planted vehicle exactly as before):</para>
+    /// <list type="bullet">
+    /// <item>CONTACT: the Mammoth's and the Bizon's belt samples follow the real underside of their link loop (the pitch line from the prefab's
+    /// baked track paths, offset by the link's half thickness): the flat bottom run touches, the rising ends only where the ground rises into
+    /// them (a station past the loop never touches). The heavy tank keeps its box (its track mesh is no link loop). All three: 25 stations
+    /// a belt (<see cref="Stations"/>; was 13: a crest's crease reached 4 cm into the track between two).</item>
+    /// <item>PITCH: each belt's pitch is the best-fit line of the upper envelope of the ground under its WHOLE contact (front to back,
+    /// <see cref="FitPitch"/>): on a constant slope and in a valley (the ramp's foot) exactly the line through its front and back supports; over a
+    /// crest it tips over gradually as the crest passes under it (no see-saw, no nose in the air, no drop); a dip it bridges does not tip it.
+    /// The roll: the two belts' heights (left / right) as before. Both through a critically damped spring (<see cref="Hz"/>, no jumps, no
+    /// overshoot) never more than <see cref="MaxLagDeg"/> off what the ground allows; the height stays exact every frame (the lowest point of
+    /// each belt on the ground: never into it).</item>
+    /// <item>PLATFORMS (the Unit editor only: no level has one): a station across a platform's wall from the tank (a jump of more than
+    /// <see cref="WallStepM"/> between two probes <see cref="ProbeM"/> apart on the way from the centre) keeps the level the belt is on; the ramp's
+    /// foot and crest are continuous and read as they are.</item>
+    /// <item>THE RAM'S LEAD: the ground under the belts is read where the hull is drawn (the rules' place + the lead), so the lead only moves it
+    /// along; when the lead runs out the hull is back on its own ground (never left tilted).</item>
+    /// </list>
+    /// The hull still rides on the belts with its slight drive wobble, the shot's rock and the R21 start / stop rock (unchanged, on top).
+    /// Switches: <see cref="On"/> (off = everything as before), <see cref="ProfileOn"/> (off = the box's bottom as before).
+    /// </summary>
     public static class BigTankPitch
     {
         /// <summary>The switch (off = the planted gear exactly as before for every vehicle).</summary>
@@ -66,8 +66,8 @@ namespace OpenZ
         /// the stations whose ground the pitch line is fitted to.</summary>
         public static int Stations = 25;
         public static float RunDyM = 0.03f;
-                                                                                                                                              
-                                                                                        
+        /// <summary>Proof: frames drawn by this, belt stations kept on their level at a platform wall, stations read at the ram's lead, belts
+        /// given the real link profile, the largest spring lag clamped (deg).</summary>
         public static int Frames, Walls, LungeSamples, ProfileBelts;
         public static float MaxLagSeen;
 
@@ -152,8 +152,8 @@ namespace OpenZ
         // that can touch, scratch; the roll rate; this frame's ram lead and the one the samples were read at.
         float[] bpVel; float[][] bpDy; bool[][] bpUse, bpFit; float[] bpZ, bpG; float brVel; bool bpBig; int bpFrame = -1; Vector3 bpLunge, bpLungeRead;
 
-                                                                                                                                                  
-                                                                                                                             
+        /// <summary>Proof (N26, the frames check): the belts' mean target pitch this frame (deg, + = front up), the half length of the real track
+        /// contact and the half gauge of the belts (m, the root's rest space; -1 = not a big tank or no gear yet).</summary>
         public float BigPitchTargetDeg { get; private set; }
         public float BigContactHalfM { get; private set; } = -1f;
         public float BigGaugeHalfM { get; private set; } = -1f;
@@ -167,7 +167,7 @@ namespace OpenZ
             if (bpBig && TryGetComponent<OzRamLunge>(out var lg) && lg) { bpLunge = lg.Offset; bpLunge.y = 0f; }
         }
 
-                                                                                                                                         
+        /// <summary>GroundGearBefore's "still" test: the ram's drawn lead moved since the samples were read (read them again).</summary>
         bool BigResample()
         {
             BigFrame();
@@ -247,8 +247,8 @@ namespace OpenZ
             return x;
         }
 
-                                                                                                                                                   
-                                                                                                                                                    
+        /// <summary>Proof (N26, the frames check): from the DRAWN belt nodes, the deepest belt sample that can touch (the real underside of a link
+        /// loop, else the box bottom) below the ground under it (m, + = below) and the largest air under a belt's lowest such sample (m).</summary>
         public bool BigProofContact(out float sink, out float gap)
         {
             sink = -9f; gap = 0f;
@@ -273,10 +273,10 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                                 
-                            
+        /// <summary>GearInit, once the belts are made (a big tank, the switch on): each belt gets BigTankPitch.Stations ground stations (both
+        /// edges, along its box as MakeBelt lays them); a Mammoth's / Bizon's belt samples lie on the real underside of its link loop (the baked
+        /// pitch line of each side, OzTrackLinks), its pitch line is fitted over the loop's bottom run; the proof's contact half length and half
+        /// gauge.</summary>
         void BigProfileInit()
         {
             bpDy = null; bpUse = null; bpFit = null; bpVel = null; brVel = 0f; BigContactHalfM = -1f; BigGaugeHalfM = -1f;

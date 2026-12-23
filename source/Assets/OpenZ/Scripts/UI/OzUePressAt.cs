@@ -35,7 +35,7 @@ namespace OpenZ
             if (!merging0) InputSystem.settings.disableRedundantEventsMerging=true;
             InputSystem.onEvent+=OnEvent;
         }
-
+        // the dock is up every mouse event is kept (merging off), so the press event is seen where it happened; put back on Unhook.
         public static void Unhook()
         {
             if (users==0 || --users!=0) return;
@@ -53,7 +53,7 @@ namespace OpenZ
         public static bool Ctrl(bool fallback) => Down ? ctrl : fallback;
         public static bool Escape(Keyboard k) => k!=null &&
             ((escFrame==Time.frameCount && escDevice==k) || k.escapeKey.wasPressedThisFrame);
-
+        /// <summary>The press seen in this frame's input update: its screen point.</summary>
         public static bool FirstPerson(Keyboard k)
         {
             if (k==null) return false;

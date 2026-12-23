@@ -3,20 +3,20 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                    
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                                     
-                                                                                                                          
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                            
-                                                                                                                          
-                                                                                                                                    
-                                       
-                  
+
+
+
+    /// <summary>
+    ///  * Ctrl+Alt+W = the enemy fort falls now (win), Ctrl+Alt+L = our fort falls now (loss): OpenZVictory.DebugFortFalls, the real
+    ///    chain (RulesView -> strike -> nuke, TeamEliminated, GameOver -> ending -> end screen); only the last kill is sped up;
+    ///  * -ozend win|loss &lt;game seconds&gt;: the same at that match time (a real match on autopilot with -level L02 -demo first);
+    ///  * -ozfast &lt;x&gt;: game speed x until 25 s before -ozend (the unrecorded lead-in), real Zod speed from then on;
+    ///    vehicle (the one nearest the view centre), then it dies through the sim's own death path; Ctrl+Alt+K = the same at once for
+    ///    the APC / crane nearest the view centre (the true-60 kill -> settled wreck take of the modelled APC / crane kit);
+    ///  * -ozautopilot: a Zod CPU bot also plays OUR side in a normal match (not a bot match: Zod's briefing and the nuke
+    ///    transmission with the button smash stay live, which -demo / the capture kit switch off), so a real fight runs unattended.
+    /// Session only: nothing is saved.
+    /// </summary>
     public class OzDevEnding : MonoBehaviour
     {
         public static OzDevEnding I { get; private set; }
@@ -72,11 +72,11 @@ namespace OpenZ
             if (t >= endAt) { fired = true; if (endKind == "leave") FortFallAtGameOver.DebugLeave("-ozend leave at " + t.ToString("0")); else Fall(endKind != "loss", "-ozend at " + t.ToString("0")); }   // open_fixes_3nov: -ozend leave <s>
         }
 
-                                                                                                                                             
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                      
+        /// <summary>
+        /// 4 s before -ozkill the view flies to the APC / crane nearest the view centre
+        /// (RtsCamera.FlyTo, Zod's own fly-to), at the time it dies through the sim's death path (DamageHealth + UpdateObjectHealth, as
+        /// OpenZVictory.DebugFortFalls), so the real chain runs: Death event -> UnitView.Deaths -> WheeledBreakup.Tear (ApcCraneKit
+        /// variant, torn plates, clanks, sink) with every sound of a normal kill. Logged "-ozdev KILL" for the take script.</summary>
         void TimedKill(ZGame g)
         {
             if (killAt <= 0 || killDone) return;
@@ -102,7 +102,7 @@ namespace OpenZ
             else Debug.Log($"[OpenZ] -ozkill at {t:0}: no {killKind} left to kill");
         }
 
-                                                                                                                                   
+        /// <summary>The living APC / crane ("apc", "crane", or "any" of both) nearest the view centre (RtsCamera.focus).</summary>
         static Sim.ZObject Nearest(string kind)
         {
             var g = ZGame.I; if (!g) return null;

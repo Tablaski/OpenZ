@@ -1,16 +1,16 @@
-                                                                                                              
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                 
-                                                                                                       
-                                                                                                                                       
-                                                                                                                                      
-                                                                                     
-                                                                                                                                           
-                                                                                                                                   
-                                                                                                                                      
-                                                               
+// 1.2 item 6, View/OzUeSets.cs: what the player's Custom stats do, in plain terms, and the words that say it.
+//  * The field has ONE set in use for every unit, both teams. A Custom value belongs to a unit type (the jeep, the grunt ...): a change
+//    is used at once by every unit of that type on the field (red, blue and empty ones) and by every one placed later; the squad size
+//    only by squads placed after it (the robots of a squad on the field stay). A Custom change made while another set is in use switches
+//    the field to Custom (OzUeSets.cs CustomChanged), so a change is always seen at once; putting values back to the base set (a
+//    right-click on one value, Reset unit, "Custom from" the base set) never switches the field's set.
+//  * SAVE keeps the Custom values as the Custom profile (View/OzUeProfile.cs), the one the levels play when the player picks CUSTOM on
+//    the level screen (OPENZ, the game's own numbers, is the default there). Changes since the last SAVE stay in the Unit editor (its
+//    working copy, autosaved) until they are saved, or dropped by GO WITHOUT SAVING.
+//  * RESET STATS: every Custom value back to OpenZ's own numbers, the field on OpenZ, the saved profile removed (the file is not touched).
+//  * The words: a picked unit's name label "LASER  1868 / 2027 HP  ·  CUSTOM", the hover card's foot, the toast after an edit, the
+//    inspector's line by the Custom column. A unit the set in use does not list (the Electrobot, the heroes, the shuttle in ZodEngine
+//    and Z-Wiki) runs on OpenZ's values, and its words say so.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -21,7 +21,7 @@ namespace OpenZ
     {
         /// <summary>Checks: RESET STATS done, profiles saved, unsaved changes dropped, Custom changes that switched the field to Custom.</summary>
         public static int ResetAlls, ProfileSaves, Drops, SwitchesToCustom;
-                                                                                                                        
+        /// <summary>The last Custom change switched the field from another set to Custom (its toast says so).</summary>
         public static bool EditSwitched;
 
         /// <summary>Custom values (every unit, every editable stat) that differ from OpenZ's own numbers now.</summary>
@@ -31,7 +31,7 @@ namespace OpenZ
             {
                 var d = D; int n = 0;
                 foreach (var id in OzUeLiveStats.Units)
-                    for (int i = 0; i < (int)UeStat.Dps; i++)
+                    for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                     {
                         var st = (UeStat)i;
                         if (!Editable(id, st)) continue;
@@ -56,10 +56,10 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 var a = Slot(id);
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var o = d.openz[id][i];
-                    a[i] = Editable(id, (UeStat)i) && o.HasNumber ? o.value : double.NaN;                                                                 
+                    a[i] = Editable(id, (UeStat)i) && o.HasNumber ? o.value : double.NaN;                       // as a first session without saved values
                 }
             }
             d.customBase = UeSet.OpenZ; d.customName = DefaultName;
@@ -106,7 +106,7 @@ namespace OpenZ
                 if (!OzUeProfile.Saved) return CustomDiffFromOpenZ;
                 var saved = SavedValues(); int n = 0;
                 foreach (var id in OzUeLiveStats.Units)
-                    for (int i = 0; i < (int)UeStat.Dps; i++)
+                    for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                     {
                         var st = (UeStat)i;
                         if (!Editable(id, st)) continue;
@@ -129,7 +129,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 var a = Slot(id);
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var st = (UeStat)i;
                     var o = d.openz[id][i];
@@ -154,6 +154,7 @@ namespace OpenZ
         /// (fallback = true; its values come from OpenZ).</summary>
         public static UeSet RunningFor(string id, out bool fallback)
         {
+            id = OzUePlayground.GameUnitType(id);
             var s = InUse; fallback = false;
             if ((s == UeSet.ZodEngine || s == UeSet.ZWiki) && id != null && OzUeLiveStats.Known(id) && Cell(id, UeStat.Health, s).kind == UeCellKind.NotInSet) { fallback = true; return UeSet.OpenZ; }
             return s;
@@ -167,8 +168,8 @@ namespace OpenZ
         /// <summary>A set's name in the world labels' capitals: OPENZ, ZODENGINE, Z-WIKI, CUSTOM.</summary>
         public static string Caps(UeSet set) => Name(set).ToUpperInvariant();
 
-                                                                                                                                             
-                                                                      
+        /// <summary>The picked unit's name label's tail: "  ·  CUSTOM" in the set's colour ("  ·  OPENZ (NOT IN Z-WIKI)" for a unit that set
+        /// does not list); cached, no new string per frame.</summary>
         public static string LabelTag(string id)
         {
             int k = TagKey(id, out var run, out bool fb);
@@ -176,7 +177,7 @@ namespace OpenZ
             return labelTags[k] ??= "  ·  " + OzUeGfx.Col(Caps(run) + (fb ? " (NOT IN " + Caps(InUse) + ")" : ""), Colour(run));
         }
 
-                                                                                                                                          
+        /// <summary>The hover card's foot: "Custom stats: every LASER here runs them." (the set's words in its colour); cached.</summary>
         public static string CardFoot(string id)
         {
             int k = TagKey(id, out var run, out bool fb);
@@ -187,18 +188,18 @@ namespace OpenZ
             return s;
         }
 
-                                                                                                          
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                       
-                                                
+        // ------------------------------------------------------------------ the words of a Custom change
+        /// <summary>The toast after a Custom value was typed (back = put back to the base set's value by a right-click): every unit of the
+        /// type takes it at once, both teams; the squad size counts for squads placed from now on; the build time counts in the levels
+        /// (nothing is built here); a change that switched the field to Custom says so, a value put back never switches it (the words:
+        /// UI/OzUePlan.cs EditToast).</summary>
         public static string EditToast(string id, UeStat st, bool back)
         {
             string v = OzUeLiveStats.Format(st, CustomValue(id, st)), unit = StatUnit(st);
             return OzUePlan.EditToast(UnitName(id), StatName(st), v + (unit.Length > 0 ? " " + unit : ""), st == UeStat.Squad, st == UeStat.Build, back, Name(CustomBase), EditSwitched);
         }
 
-                                                                                                                                        
+        /// <summary>The toast of a whole unit's Custom values changed in the inspector ("Custom from ZodEngine", Reset unit).</summary>
         public static string UnitToast(string id, string what) => OzUePlan.UnitToast(UnitName(id), what, EditSwitched);
     }
 }

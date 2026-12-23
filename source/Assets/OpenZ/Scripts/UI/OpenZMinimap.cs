@@ -6,19 +6,19 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                         
-                                                                                                                        
-                                                                                                                                
-                                                                                                                               
-                                                                                                                               
-                                                                                                               
-                                                                                                                     
-                                                                                                                           
-                                                                                                                               
-                                                                                                                                                    
-                                                                                                                                                        
-                  
+    /// <summary>
+    /// Live minimap from the Zod tile grid (zmini_map.cpp) in the kit's tactical-map frame (guide 9.5, Minimap/mm_frame:
+    /// header band, amber tab, compass ticks, RED / BLUE zone legend, recessed 300 x 300 well with the screen overlay).
+    /// Terrain classes are coloured like Z's own level palettes, every zone tinted with its owner's colour (Zod: team colour x 0.4)
+    /// with a border line. On top, crisp kit markers: buildings (owner colour), flags,
+    /// every robot / vehicle / cannon (team colour, INK ring on selected own units), the camera frustum (Zod's yellow outline,
+    /// now a 1.5 u amber polyline), rally routes of your factories and pings (under attack, new unit, orders).
+    /// Left click / drag = fly the camera there; right click = order the selected units to that point with no target
+    /// (zplayer.cpp:2752-2780: attack-move unless near hostiles, Ctrl / Alt / Shift / Z like the map), or set rally points
+    /// when a production window is open. With the rally tool armed, a left click also sets a rally point.
+    /// 1.4 rally_minimap (UI/OzRallyMinimap.cs): with the rally tool armed (SET RALLY: the menu closes) a left click, or a right click with nothing
+    /// selected, sets the rally point as on the map (Shift = a route); the armed factory's route is drawn in full, with a ghost mark under the pointer.
+    /// </summary>
     [DefaultExecutionOrder(-40)]
     public class OpenZMinimap : MonoBehaviour
     {
@@ -34,44 +34,44 @@ namespace OpenZ
         public bool PointerOverMap => hud != null && MapRect && hud.hudVisible && OpenZHud.Contains(MapRect, hud.Pointer) && !hud.Modal;   // 1.5 N16: not while hidden
 
         OpenZHud hud; ZGame game; ZWorld W;
-        RectTransform panel, markers; RawImage img; Texture2D tex;
+        RectTransform panel, markers, radarLayer; RawImage img; Texture2D tex;
         Color32[] terrain, baseBuf, prevBase, buf;
         int k, tw, th, mw, mh;
-        int k0 = 4, ek = 1;                                                                                                                                           
+        int k0 = 4, ek = 1;                                                                       // ui_quality_v1: the look's reference density, edge width in texels
         int[] tileZone; Team[] shownOwners;
-        bool[] tinting;
-        // Indices of the bottom-left texel of each tile which is changing hands.
-        readonly List<int> tintTiles = new List<int>();
-        // Unit, flag and structure markers are separate UI sprites. The terrain
-        // image only needs a new upload when these decorations or its tint change.
-        struct Stamp
-        {
-            public int kind, x, y, w, h;
-            public bool Same(Stamp b) => kind == b.kind && x == b.x && y == b.y && w == b.w && h == b.h;
-        }
-        readonly List<Stamp> decoration = new List<Stamp>();
-        float renderedBlend = -1;
+        List<int>[] zoneTiles;
+        (Team owner, Color tint, Color edge, float strength)[] zonePaint;
+        readonly List<int> fadingZones = new();
+        bool textureReady;
+        float uploadedBlend;
+        enum StampKind { Bridge, BrokenBridge, Grenades, Rock }
+        readonly List<(StampKind kind, int x, int y, int w, int h)> stamps = new();
+        int stampCount;
+        bool stampsChanged;
         /// <summary>NB41 view rule (DV-view, parity report): enemy unit dots only while the player owns an intact radar.
         /// PlayerPrefs oz_radar_dots 0 = always show them (the old minimap).</summary>
         public static bool RadarRule { get { if (radarRule < 0) radarRule = PlayerPrefs.GetInt("oz_radar_dots", 1); return radarRule == 1; } set => radarRule = value ? 1 : 0; }
         static int radarRule = -1;
         public static bool HasRadar { get; private set; }
         float nextRefresh, zoneBlendAt = -10f;
-        Canvas mapCanvas;
-        bool deferredMap, deferredObjects;
         readonly Image[] frustum = new Image[4], frustumShade = new Image[4];
         readonly List<Image> linePool = new List<Image>(); int lineUsed;
         readonly List<Image> markPool = new List<Image>(); int markUsed;
-                                                                              
-                                                                                
-        sealed class MapMarker
+        readonly List<Image> unitPool = new List<Image>(); int unitUsed;
+        readonly List<Image> bldPool = new List<Image>(); int bldUsed;
+        sealed class RadarMarker
         {
-            public Image image;
-            public string rel;
-            public Vector2 position, size;
+            public Image Ring, Sweep, Building;
+            public ZObject Radar;
+            public Color BuildingColor;
+            public float Diameter;
         }
-        readonly List<MapMarker> unitPool = new List<MapMarker>(); int unitUsed;
-        readonly List<MapMarker> bldPool = new List<MapMarker>(); int bldUsed;
+        readonly List<RadarMarker> radarMarkers = new List<RadarMarker>();
+        readonly List<ZObject> sweepingRadars = new List<ZObject>();
+        internal IReadOnlyList<ZObject> SweepingRadars => sweepingRadars;
+        int radarUsed;
+        float radarSweepInterval;
+        double radarSweepStarted, nextRadarSweep;
         sealed class Ping { public Image img; public float t0, delay, r0, r1, dur; public Color c; public Vector2 at; }
         readonly List<Ping> pings = new List<Ping>();
         bool dragFly, rallyPress; Vector2 lastFly;
@@ -84,10 +84,9 @@ namespace OpenZ
         public void Build(OpenZHud h)
         {
             hud = h; game = h.game; W = game.World; mw = W.Map.width; mh = W.Map.height;
-            k0 = Mathf.Clamp(Mathf.CeilToInt(360f / Mathf.Max(mw, mh)), 2, 5);                                                                                 
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                            
+            k0 = Mathf.Clamp(Mathf.CeilToInt(360f / Mathf.Max(mw, mh)), 2, 5);                     // reference texels per tile: L02 (72x90) 4, L17 (110x128) 3
+            // were magnified 1.7-2x (soft zone borders and cliff lines). Now at least one texel per screen pixel (L02 7-8, L17 5-6 at
+            // 1600p); stripes, plate seams and outlines keep their reference proportions (ek texels = one reference texel).
             float mapPx = Mathf.Min(OzLayout.MinimapWell.w, maxSide) * OzPx.K;
             k = Mathf.Clamp(Mathf.CeilToInt(mapPx / Mathf.Max(mw, mh)), k0, 8);
             ek = Mathf.Max(1, Mathf.RoundToInt(k / (float)k0));
@@ -102,15 +101,10 @@ namespace OpenZ
                 Hud.Kit(panel, "Frame", "Minimap/mm_frame", new OzRect(0, 0, fr.w, fr.h), null, Image.Type.Simple);
             }
             else Hud.Plate(panel, "lg", 28f, OzUi.Amber);
-            mapCanvas = panel.gameObject.AddComponent<Canvas>();                                                   // nested canvas: per-frame frustum updates rebuild only this panel
-                                                                                                                         
-            string lvl = OzFrontier.Added(game.level) ? OzFrontier.Tag(game.level) : OzDesert.IsNew(game.level) ? OzDesert.Label(game.level) : game.level == "L01" ? "L01 · VIRGIN SOLDIERS" : game.level == OzCity.Finale ? "L20 · Z" : game.level == "L17" ? "L17 · CAR PARK" : OzCity.IsBridgeGame(game.level) ? OzCity.BridgeGameLabel : game.level == "L16" ? "L16 · JUNGLE" : game.level == "L02" ? "L02 · PSYCHOS" : OzVolcanic.Is(game.level) ? OzVolcanic.Label(game.level) : OzWinter.Is(game.level) ? OzWinter.OperationLabel : game.level;
-            // mm_frame has a baked 8-unit north marker at the centre of its top band.
-            // Keep the full cap height where possible, first reducing tracking on long names.
-            float titleWidth = fr.w * .5f - OzLayout.MinimapTitleX - 11f;
-            var levelTitle = Hud.Label(panel, "Level", lvl, 10, OzUi.Muted, .16f, OzStyle.Plain);
-            if (levelTitle.WidthAt(lvl) > titleWidth) levelTitle.Tracking = .055f;
-            levelTitle.At(OzLayout.MinimapTitleX, OzLayout.MinimapLevelY, OzH.L, false, titleWidth);
+            panel.gameObject.AddComponent<Canvas>();                                                   // nested canvas: per-frame frustum updates rebuild only this panel
+            string lvl = OzAiMapCatalog.Find(game.level) is OzAiMap converted ? converted.Title : game.level == "L17" ? "L17 · CAR PARK" : OzCity.IsBridgeGame(game.level) ? OzCity.BridgeGameLabel : game.level == "L16" ? "L16 · JUNGLE" : game.level == "L02" ? "L02 · DESERT" : OzVolcanic.Is(game.level) ? OzVolcanic.OperationLabel : game.level;
+            if (OzWinter.Is(game.level)) lvl = OzWinter.OperationLabel;
+            Hud.Label(panel, "Level", lvl, 10, OzUi.Muted, 0.16f, OzStyle.Plain).At(OzLayout.MinimapTitleX, OzLayout.MinimapLevelY, OzH.L, false, 200);
 
             // well: the map fitted keeping its aspect (zmini_map.cpp:24-59), letterbox bands hatched with coordinate ticks
             var well = OzLayout.MinimapWell;
@@ -137,6 +131,7 @@ namespace OpenZ
             tex = new Texture2D(tw, th, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "OpenZ_Minimap" };
             img.texture = tex;
             markers = Hud.Node("Markers", MapRect); markers.Fill(); markers.pivot = Vector2.zero;
+            radarLayer = Hud.Node("RadarMarkers", markers); radarLayer.Fill();
             for (int i = 0; i < 4; i++)
             {
                 frustumShade[i] = Hud.Img(MapRect, "FrustumShade" + i, OzUi.A(Color.black, 0.6f)); frustumShade[i].rectTransform.anchorMin = frustumShade[i].rectTransform.anchorMax = Vector2.zero;
@@ -149,34 +144,44 @@ namespace OpenZ
             tileZone = new int[mw * mh];
             for (int ty = 0; ty < mh; ty++) for (int tx = 0; tx < mw; tx++) tileZone[ty * mw + tx] = W.GetZoneIndex(tx * 16 + 8, ty * 16 + 8);
             shownOwners = new Team[W.Zones.Count];
-            tinting = new bool[W.Zones.Count];
-            tintTiles.Clear(); decoration.Clear(); renderedBlend = -1; zoneBlendAt = -10f;
-            RebuildZones(true, false);
+            zoneTiles = new List<int>[shownOwners.Length];
+            zonePaint = new (Team, Color, Color, float)[shownOwners.Length];
+            for (int z = 0; z < zoneTiles.Length; z++) zoneTiles[z] = new List<int>();
+            for (int tile = 0; tile < tileZone.Length; tile++)
+                if (tileZone[tile] >= 0) zoneTiles[tileZone[tile]].Add(tile);
+            textureReady = false;
+            stamps.Clear();
+            fadingZones.Clear();
+            System.Array.Copy(terrain, baseBuf, terrain.Length);
+            RebuildZones();
+            fadingZones.Clear();
             System.Array.Copy(baseBuf, prevBase, baseBuf.Length);
             RefreshObjects();
         }
 
         // ------------------------------------------------------------------ terrain (once)
         struct Pal { public Color32 ground, road, water, deep, cliff, cliffDark; public bool plates; }
-                                                                                                                                                         
-                                                                                                                                                        
+        /// <summary>fixes_r5 (A1): level 18's water on the minimap, MEASURED on a game frame of its river (owner_frames/level18/water_moving.mp4 at 2 s:
+        /// the median of three water patches, kits/fixes_r5/proof/minimap_l18_water_measure.txt); deep = 0.8 of it. Level 17 keeps its olive.</summary>
         public static readonly Color32 L18Water = new Color32(47, 46, 47, 255), L18Deep = new Color32(38, 37, 38, 255);
         Pal Palette()
         {
+            if (OzWinter.Is(game.level))
+                return new Pal { ground = OzWinter.MiniGround, road = OzWinter.MiniRoad, water = OzWinter.MiniWater,
+                    deep = OzWinter.MiniDeep, cliff = OzWinter.MiniCliff, cliffDark = OzWinter.MiniCliffDark };
             if (OzCity.IsBridgeGame(game.level))                                                              // fixes_r5 (A1): level 18 = level 17's city colours with its own water
                 return new Pal { ground = new Color32(86, 86, 84, 255), road = new Color32(118, 116, 110, 255), water = L18Water, deep = L18Deep,
                                  cliff = new Color32(172, 168, 158, 255), cliffDark = new Color32(138, 134, 126, 255), plates = true };
-            if (OzCity.Is(game.level))                                                                                                                   
+            if (W.Map.planet == "arctic") return new Pal { ground=new Color32(226,237,242,255), road=new Color32(167,202,221,255), water=new Color32(52,134,194,255), deep=new Color32(28,75,132,255), cliff=new Color32(177,207,226,255), cliffDark=new Color32(112,150,180,255) };
+            if (W.Map.planet == "city")                                                                        // Z level 17 (refs/zod_maps/L17_z1996.png)
                 return new Pal { ground = new Color32(86, 86, 84, 255), road = new Color32(118, 116, 110, 255), water = new Color32(92, 104, 58, 255),
                                  deep = new Color32(70, 82, 44, 255), cliff = new Color32(172, 168, 158, 255), cliffDark = new Color32(138, 134, 126, 255), plates = true };
-            if (game.level == "L16" || OzFrontier.Grove(game.level))
+            if (W.Map.planet == "jungle")
                 return new Pal { ground = new Color32(104, 122, 54, 255), road = new Color32(124, 122, 116, 255), water = new Color32(110, 96, 50, 255),
                                  deep = new Color32(86, 74, 38, 255), cliff = new Color32(132, 104, 70, 255), cliffDark = new Color32(104, 80, 52, 255), plates = false };
-            if (OzVolcanic.Is(game.level))                                                                    // level 7: ash and grey rock; lava tiles in lava orange (BakeTerrain)
+            if (W.Map.planet == "volcanic")                                                                    // level 7: ash and grey rock; lava tiles in lava orange (BakeTerrain)
                 return new Pal { ground = OzVolcanic.MiniGround, road = OzVolcanic.MiniRoad, water = new Color32(78, 168, 160, 255),
                                  deep = new Color32(56, 128, 128, 255), cliff = OzVolcanic.MiniCliff, cliffDark = OzVolcanic.MiniCliffDark, plates = false };
-            if (OzWinter.Is(game.level) || OzFrontier.Polar(game.level))   // 1.6 kit l10_route (level 10 The Wall): snow, packed-snow roads, ice blue water, grey rock
-                return new Pal { ground = OzWinter.MiniGround, road = OzWinter.MiniRoad, water = OzWinter.MiniWater, deep = OzWinter.MiniDeep, cliff = OzWinter.MiniCliff, cliffDark = OzWinter.MiniCliffDark, plates = false };
             return new Pal { ground = new Color32(158, 120, 80, 255), road = new Color32(126, 124, 118, 255), water = new Color32(78, 168, 160, 255),   // Z level 2; turquoise water like the 3D river
                              deep = new Color32(56, 128, 128, 255), cliff = new Color32(190, 136, 86, 255), cliffDark = new Color32(158, 106, 64, 255), plates = false };
         }
@@ -200,7 +205,7 @@ namespace OpenZ
                         for (int sx = 0; sx < k; sx++)
                         {
                             Color32 q = c;
-                            if (solid && !lava && !p.plates && (((ty * k + sy) * k0 / k) % 3 == 0)) q = p.cliffDark;                                             
+                            if (solid && !lava && !p.plates && (((ty * k + sy) * k0 / k) % 3 == 0)) q = p.cliffDark;       // striated sandstone (reference rows)
                             if (p.plates && (sx < ek || sy < ek) && cls == ZClass.Ground) q = Mul(q, 0.9f);        // riveted concrete plates
                             float f = n;
                             if ((eN && sy < ek) || (eS && sy >= k - ek) || (eW && sx < ek) || (eE && sx >= k - ek)) f *= 0.62f;   // crisp cliff outline
@@ -216,230 +221,313 @@ namespace OpenZ
         static Color32 Mul(Color32 c, float f) => new Color32((byte)Mathf.Clamp(c.r * f, 0, 255), (byte)Mathf.Clamp(c.g * f, 0, 255), (byte)Mathf.Clamp(c.b * f, 0, 255), 255);
         static Color32 Mix(Color32 a, Color c, float t) => new Color32((byte)Mathf.Lerp(a.r, c.r * 255f, t), (byte)Mathf.Lerp(a.g, c.g * 255f, t), (byte)Mathf.Lerp(a.b, c.b * 255f, t), 255);
 
-                                                                                                                                         
-        void RebuildZones(bool initial, bool interrupted)
+        // ------------------------------------------------------------------ zones (when an owner changes; cross-fade 300 ms, guide 7.3)
+        void RebuildZones()
         {
-            for (int i = 0; i < W.Zones.Count; i++)
+            for (int i = 0; i < W.Zones.Count; i++) shownOwners[i] = OzRadarLoss.ZoneOwner(W.Zones[i]);
+            for (int z = 0; z < zoneTiles.Length; z++)
             {
-                var owner = W.Zones[i].Owner;
-                tinting[i] = !initial && ((interrupted && tinting[i]) || owner != shownOwners[i]);
-                shownOwners[i] = owner;
-            }
-            tintTiles.Clear();
-            if (initial) System.Array.Copy(terrain, baseBuf, terrain.Length);
-            for (int ty = 0; ty < mh; ty++)
-                for (int tx = 0; tx < mw; tx++)
+                var owner = W.Zones[z].Owner;
+                bool neutral = owner == Team.Neutral;
+                Color tc = neutral ? default : TeamColors.Of(owner);
+                Color edge = neutral ? default : OzUi.Mark(owner);
+                var paint = (owner, tc, edge, zoneTint);
+                if (textureReady && zonePaint[z].Equals(paint)) continue;
+                zonePaint[z] = paint;
+                if (!fadingZones.Contains(z)) fadingZones.Add(z);
+                foreach (int tile in zoneTiles[z])
                 {
-                    int z = tileZone[ty * mw + tx]; if (z < 0) continue;
-                    if (!initial)
-                    {
-                        if (!tinting[z]) continue;
-                        tintTiles.Add(Idx(tx * k, ty * k + k - 1));
-                    }
-                    var owner = shownOwners[z];
-                    if (owner == Team.Neutral)
-                    {
-                        if (!initial) for (int row = 0; row < k; row++)
-                        {
-                            int start = Idx(tx * k, ty * k + row);
-                            System.Array.Copy(terrain, start, baseBuf, start, k);
-                        }
-                        continue;
-                    }
-                    var tc = TeamColors.Of(owner); var edge = OzUi.Mark(owner);
+                    int tx = tile % mw, ty = tile / mw;
                     bool eN = ZoneAt(tx, ty - 1) != z, eS = ZoneAt(tx, ty + 1) != z, eW = ZoneAt(tx - 1, ty) != z, eE = ZoneAt(tx + 1, ty) != z;
                     for (int sy = 0; sy < k; sy++)
                         for (int sx = 0; sx < k; sx++)
                         {
                             int i = Idx(tx * k + sx, ty * k + sy);
                             bool border = (eN && sy < ek) || (eS && sy >= k - ek) || (eW && sx < ek) || (eE && sx >= k - ek);
-                            baseBuf[i] = border ? Mix(terrain[i], edge, 0.85f) : Mix(terrain[i], tc, zoneTint);
+                            baseBuf[i] = neutral ? terrain[i] : border ? Mix(terrain[i], edge, 0.85f) : Mix(terrain[i], tc, zoneTint);
                         }
+                }
+            }
+        }
+
+        void BlendZones(Color32[] destination, float blend)
+        {
+            foreach (int z in fadingZones)
+                foreach (int tile in zoneTiles[z])
+                {
+                    int x = tile % mw * k, y = tile / mw * k;
+                    for (int sy = 0; sy < k; sy++)
+                    {
+                        int first = Idx(x, y + sy);
+                        for (int i = first; i < first + k; i++)
+                            destination[i] = Color32.Lerp(prevBase[i], baseBuf[i], blend);
+                    }
                 }
         }
         int ZoneAt(int tx, int ty) => tx < 0 || ty < 0 || tx >= mw || ty >= mh ? -1 : tileZone[ty * mw + tx];
 
-                                                                                                               
+        /// <summary>A zone changed owner: refresh now (the cross-fade runs over the next refreshes).</summary>
         public void FlashZones() => nextRefresh = 0f;
 
         // ------------------------------------------------------------------ objects (refreshHz)
-        void BlendTiles(Color32[] result, float fraction)
-        {
-            foreach (int start in tintTiles)
-                for (int r = start; r < start + k * tw; r += tw)
-                    for (int i = r; i < r + k; i++)
-                        result[i] = Color32.Lerp(prevBase[i], baseBuf[i], fraction);
-        }
-
-        bool ReadDecorations()
-        {
-            bool changed = false;
-            int n = 0;
-            foreach (var o in W.Objects)
-            {
-                int kind;
-                if (o.Kind == ZKind.Building)
-                {
-                    if (!o.IsBridge || o.Destroyed) continue;
-                    kind = 1;
-                }
-                else
-                {
-                    if (o.Kind != ZKind.MapItem || o.Destroyed || o.KillAt >= 0) continue;
-                    if (o.Type == "grenades") kind = 2;
-                    else if (o.IsDestroyableImpass) kind = 3;
-                    else continue;
-                }
-                var item = new Stamp { kind = kind, x = o.LocX, y = o.LocY, w = o.WidthPix, h = o.HeightPix };
-                if (n == decoration.Count) { changed = true; decoration.Add(item); }
-                else if (!item.Same(decoration[n])) { changed = true; decoration[n] = item; }
-                n++;
-            }
-            if (n < decoration.Count) { changed = true; decoration.RemoveRange(n, decoration.Count - n); }
-            return changed;
-        }
-
-        // Keep ownership transitions on their original clock even when no
-        // minimap pixels are being displayed. This includes interrupted blends.
-        bool AdvanceOwners()
-        {
-            bool zonesChanged = false;
-            for (int i = 0; i < W.Zones.Count; i++) if (W.Zones[i].Owner != shownOwners[i]) { zonesChanged = true; break; }
-            if (zonesChanged)
-            {
-                float kb = Mathf.Clamp01((OzMotion.Now - zoneBlendAt) / 0.3f);
-                // Interrupted captures restart at the exact in-between colours,
-                // including tiles belonging to a different recent capture.
-                if (kb < 1f) BlendTiles(prevBase, kb);
-                else System.Array.Copy(baseBuf, prevBase, baseBuf.Length);
-                RebuildZones(false, kb < 1f);
-                zoneBlendAt = OzMotion.Now;
-            }
-            return zonesChanged;
-        }
-
-        void RefreshGround() => PaintGround(AdvanceOwners());
-
-        void PaintGround(bool zonesChanged)
-        {
-            float blend = OzMotion.Reduced ? 1f : Mathf.Clamp01((OzMotion.Now - zoneBlendAt) / 0.3f);
-            if (!ReadDecorations() && !zonesChanged && renderedBlend == blend) return;
-            System.Array.Copy(baseBuf, buf, buf.Length);
-            if (blend < 1f) BlendTiles(buf, blend);
-            var stone = Mul(Palette().ground, 0.72f);
-            foreach (var d in decoration)
-            {
-                if (d.kind == 1) Rect(d.x, d.y, d.w, d.h, new Color32(132, 118, 96, 255), 1f, 0);
-                else if (d.kind == 2) Rect(d.x, d.y, d.w, d.h, OzUi.AmberHi, 0.7f, 1, OzUi.GM950);
-                else Rect(d.x, d.y, d.w, d.h, stone, 0.9f, 0);
-            }
-            tex.SetPixelData(buf, 0);
-            tex.Apply(false);
-            renderedBlend = blend;
-        }
-
         void RefreshObjects()
         {
-            RefreshGround();
-            PaintMarkers(true);
-        }
-
-        void PaintMarkers(bool refreshRadar)
-        {
-            var sel = hud.input.Selection;
-
-                                                                                                                       
-            int prevBuildings = bldUsed, prevUnits = unitUsed;
-            bldUsed = unitUsed = 0;
-            bool radar = refreshRadar ? !RadarRule : HasRadar;
-            var bounds = MapRect.rect;
+            bool zonesChanged = false;
+            for (int i = 0; i < W.Zones.Count; i++) if (OzRadarLoss.ZoneOwner(W.Zones[i]) != shownOwners[i]) { zonesChanged = true; break; }
+            if (zonesChanged)
+            {
+                float kb = Mathf.Clamp01((OzMotion.Now - zoneBlendAt) / 0.3f);                              // freeze the current blend as the start
+                // A second capture can interrupt an earlier fade. Keep both zones active.
+                if (kb < 1f) BlendZones(prevBase, kb);
+                else
+                {
+                    System.Array.Copy(baseBuf, prevBase, baseBuf.Length);
+                    fadingZones.Clear();
+                }
+                RebuildZones(); zoneBlendAt = OzMotion.Now;
+            }
+            float blend = OzMotion.Reduced ? 1f : Mathf.Clamp01((OzMotion.Now - zoneBlendAt) / 0.3f);
+            stampCount = 0;
+            stampsChanged = false;
+            var sel = hud.input.DisplaySelection;
+            var seat = hud.DisplayPlayer;
+            // texture layer: bridges, rocks, grenade crates (buildings, flags and units are crisp markers on top)
             foreach (var o in W.Objects)
             {
-                if (refreshRadar && !radar && o.Kind == ZKind.Building && o.Type == "radar" && !o.Destroyed && o.Owner == hud.Player) radar = true;
-                if (o.Kind == ZKind.Building && !o.IsBridge)
+                if (o.Kind == ZKind.Building)
                 {
+                    if (o.IsBridge && !o.Destroyed && !OzFogOfWar.Covers(o))
+                        Stamp(StampKind.Bridge, o.LocX, o.LocY, o.WidthPix, o.HeightPix);
+                    continue;
+                }
+                if (o.Kind != ZKind.MapItem || o.Destroyed || o.KillAt >= 0) continue;
+                bool grenades = o.Type == "grenades";
+                if ((grenades || o.IsDestroyableImpass) && !OzFogOfWar.Covers(o))
+                    Stamp(grenades ? StampKind.Grenades : StampKind.Rock, o.LocX, o.LocY, o.WidthPix, o.HeightPix);
+            }
+            var loss = OzRadarLoss.I;
+            if (loss && loss.ShowsMemory)
+                foreach (var pair in loss.Contacts)
+                {
+                    var contact = pair.Value;
+                    if (!contact.Fixed || !loss.ShowContact(pair.Key, contact)) continue;
+                    if (contact.Type == "bridge_vert" || contact.Type == "bridge_horz")
+                        Stamp(contact.Destroyed ? StampKind.BrokenBridge : StampKind.Bridge, contact.Left, contact.Top, contact.Width, contact.Height);
+                    else if (!contact.Destroyed && contact.Type == "grenades")
+                        Stamp(StampKind.Grenades, contact.Left, contact.Top, contact.Width, contact.Height);
+                    else if (!contact.Destroyed && contact.Kind == ZKind.MapItem)
+                        Stamp(StampKind.Rock, contact.Left, contact.Top, contact.Width, contact.Height);
+                }
+            if (stampCount < stamps.Count)
+            {
+                stamps.RemoveRange(stampCount, stamps.Count - stampCount);
+                stampsChanged = true;
+            }
+            if (!textureReady || stampsChanged || zonesChanged || uploadedBlend != blend)
+            {
+                System.Array.Copy(baseBuf, buf, buf.Length);
+                if (blend < 1f) BlendZones(buf, blend);
+                var rock = Mul(Palette().ground, .72f);
+                foreach (var (kind, x, y, w, h) in stamps)
+                {
+                    if (kind == StampKind.Rock) Rect(x, y, w, h, rock, .9f, 0);
+                    else if (kind == StampKind.Grenades) Rect(x, y, w, h, OzUi.AmberHi, .7f, 1, OzUi.GM950);
+                    else Rect(x, y, w, h, kind == StampKind.BrokenBridge ? new Color32(76, 68, 56, 255) : new Color32(132, 118, 96, 255), 1f, 0);
+                }
+                tex.SetPixels32(buf); tex.Apply(false);
+                uploadedBlend = blend;
+                textureReady = true;
+            }
+
+            // marker layer (guide 9.5): buildings in the owner colour, flags, then every unit (Zod draws every object)
+            bldUsed = unitUsed = radarUsed = 0;
+            bool highlightRadars = OzMapReadabilityOptions.Radars;
+            foreach (var live in W.Objects)
+            {
+                var o = live.Type == "flag" ? OzRadarLoss.Presented(live) : live;
+                if (o.Kind == ZKind.Building && !o.IsBridge && !OzFogOfWar.Covers(o))
+                {
+                    var im = NextPooled(bldPool, ref bldUsed, "Building", "Minimap/mm_building", Image.Type.Sliced);
                     var c = o.Destroyed ? new Color32(58, 56, 52, 255) : (Color32)(o.Owner == Team.Neutral ? (Color)OzUi.Neutral : OzUi.Mark(o.Owner));
-                    var a = PxInRect(o.LocX + o.WidthPix * 0.1f, o.LocY + o.HeightPix * 0.1f, bounds);
-                    var b = PxInRect(o.LocX + o.WidthPix * 0.9f, o.LocY + o.HeightPix * 0.9f, bounds);
-                    PlaceMarker(bldPool, bldUsed++, prevBuildings, "Building", "Minimap/mm_building", c,
-                        new Vector2(a.x, b.y), new Vector2(Mathf.Max(4f, b.x - a.x), Mathf.Max(4f, a.y - b.y)));
+                    if (im.color != (Color)c) im.color = c;
+                    var a = PxToLocal(o.LocX + o.WidthPix * 0.1f, o.LocY + o.HeightPix * 0.1f); var b = PxToLocal(o.LocX + o.WidthPix * 0.9f, o.LocY + o.HeightPix * 0.9f);
+                    im.rectTransform.anchoredPosition = new Vector2(a.x, b.y); im.rectTransform.sizeDelta = new Vector2(Mathf.Max(4f, b.x - a.x), Mathf.Max(4f, a.y - b.y));
+                    if (highlightRadars && o.Type == "radar" && !o.Destroyed && o.KillAt < 0 && (IsFriendlyRadar(o) || !OzFogOfWar.Covers(o)))
+                        MarkRadar(o, im);
                 }
                 else if (o.Kind == ZKind.MapItem && o.Type == "flag" && !o.Destroyed)
                 {
+                    var im = NextPooled(bldPool, ref bldUsed, "Flag", "Minimap/mm_flag", Image.Type.Simple);
                     var c = o.Owner == Team.Neutral ? (Color)OzUi.Ink2 : OzUi.Mark(o.Owner);
-                    var p = PxInRect(o.CenterX, o.CenterY, bounds);
-                    PlaceMarker(bldPool, bldUsed++, prevBuildings, "Flag", "Minimap/mm_flag", c,
-                        p + new Vector2(-2f, 0f), new Vector2(8, 9));
+                    if (im.color != c) im.color = c;
+                    var p = PxToLocal(o.CenterX, o.CenterY);
+                    im.rectTransform.anchoredPosition = p + new Vector2(-2f, 0f); im.rectTransform.sizeDelta = new Vector2(8, 9);
                 }
             }
-                                                                                                                               
             // Zod the radar has no effect, bradar.cpp: a view-only rule, listed in the parity report). Buildings, flags and zones
             // stay (map knowledge); enemy robots, vehicles and cannons need an intact radar of ours.
-#if UNITY_EDITOR // Probe701
-            if(!Probe701Fixture)
-#endif // Probe701
+            if (hud.IsGhostViewer && hud.GhostView == null) seat = Multiplayer.DuelRuntime.GhostVisionTeam;
+            bool radar = !RadarRule || loss && loss.Fog || hud.IsGhostViewer && seat == Team.Neutral;
+            if (!radar) foreach (var b in W.Objects) if (b.ProvidesRadarTo(seat)) { radar = true; break; }
             HasRadar = radar;
-            foreach (var o in OzViewLoops.MinimapUnits ? W.UnitObjects : W.Objects)   // 1.6 kit perf16_viewloops: the units of Objects in the same order (Sim/ZWorld.PerfRules.cs); off = every object
+            foreach (var o in W.UnitObjects)
             {
-                if (!o.IsUnit || o.Destroyed || o.KillAt >= 0) continue;
-                if (!radar && o.Owner != hud.Player && o.Owner != Team.Neutral) continue;
+                if (o.Destroyed || o.KillAt >= 0) continue;
+                if (!radar && !W.AreAllied(seat, o.Owner) && o.Owner != Team.Neutral) continue;
                 if (OzFogOfWar.Covers(o)) continue;   // 1.4 fog_hover_leak (View/OzFogOfWar.cs Covers): no dot for a unit the fog hides (the soft cover let it show through)
-                bool selected = o.Owner == hud.Player && sel.Contains(o.Leader ?? o);
+                bool selected = o.Owner == seat && sel.Contains(o.Leader ?? o);
                 string rel = o.Kind == ZKind.Robot ? "Minimap/mm_unit" : o.Kind == ZKind.Vehicle ? "Minimap/mm_vehicle" : "Minimap/mm_cannon";
                 float sz = o.Kind == ZKind.Robot ? 5f : o.Kind == ZKind.Vehicle ? 6f : 5f;
-                var p = PxInRect((float)o.PosX + o.WidthPix * 0.5f, (float)o.PosY + o.HeightPix * 0.5f, bounds);
-                if (selected) PlaceMarker(unitPool, unitUsed++, prevUnits, "Select", "Minimap/mm_select", OzUi.Ink, p, new Vector2(9, 9));
-                PlaceMarker(unitPool, unitUsed++, prevUnits, "Unit", rel, OzUi.Mark(o.Owner), p, new Vector2(sz, sz));
+                var p = PxToLocal((float)o.PosX + o.WidthPix * 0.5f, (float)o.PosY + o.HeightPix * 0.5f);
+                if (selected)
+                {
+                    var ring = NextPooled(unitPool, ref unitUsed, "Select", "Minimap/mm_select", Image.Type.Simple);
+                    ring.color = OzUi.Ink; ring.rectTransform.anchoredPosition = p; ring.rectTransform.sizeDelta = new Vector2(9, 9);
+                }
+                var im = NextPooled(unitPool, ref unitUsed, "Unit", rel, Image.Type.Simple);
+                var c = OzUi.Mark(o.Owner); if (im.color != c) im.color = c;
+                im.rectTransform.anchoredPosition = p; im.rectTransform.sizeDelta = new Vector2(sz, sz);
             }
-            // Only the slots leaving the visible prefix need deactivation.
-            for (int i = bldUsed; i < prevBuildings; i++) bldPool[i].image.gameObject.SetActiveFast(false);
-            for (int i = unitUsed; i < prevUnits; i++) unitPool[i].image.gameObject.SetActiveFast(false);
+            if (loss && loss.ShowsMemory)
+                foreach (var pair in loss.Contacts)
+                {
+                    var contact = pair.Value;
+                    if (!loss.ShowContact(pair.Key, contact)) continue;
+                    if (contact.Fixed && contact.Kind == ZKind.Building && contact.Type != "bridge_vert" && contact.Type != "bridge_horz")
+                    {
+                        var im = NextPooled(bldPool, ref bldUsed, "Last known building", "Minimap/mm_building", Image.Type.Sliced);
+                        im.color = contact.Destroyed ? new Color32(58, 56, 52, 255) : OzUi.Mark(contact.Team);
+                        var a = PxToLocal(contact.Left + contact.Width * .1f, contact.Top + contact.Height * .1f);
+                        var b = PxToLocal(contact.Left + contact.Width * .9f, contact.Top + contact.Height * .9f);
+                        im.rectTransform.anchoredPosition = new Vector2(a.x, b.y);
+                        im.rectTransform.sizeDelta = new Vector2(Mathf.Max(4, b.x - a.x), Mathf.Max(4, a.y - b.y));
+                    }
+                    else if (!contact.Fixed)
+                    {
+                        string marker = contact.Kind == ZKind.Robot ? "Minimap/mm_unit" : contact.Kind == ZKind.Vehicle ? "Minimap/mm_vehicle" : "Minimap/mm_cannon";
+                        var im = NextPooled(unitPool, ref unitUsed, "Last known contact", marker, Image.Type.Simple);
+                        im.color = contact.MapFeature ? OzUi.Mark(contact.Team) : OzUi.A(OzUi.Mark(contact.Team), .66f);
+                        im.rectTransform.anchoredPosition = PxToLocal(contact.X, contact.Y);
+                        im.rectTransform.sizeDelta = contact.MapFeature ? new Vector2(6, 6) : new Vector2(5, 5);
+                    }
+                }
+            for (int i = bldUsed; i < bldPool.Count; i++) bldPool[i].gameObject.SetActiveFast(false);
+            for (int i = unitUsed; i < unitPool.Count; i++) unitPool[i].gameObject.SetActiveFast(false);
+            for (int i = radarUsed; i < radarMarkers.Count; i++) radarMarkers[i].Ring.transform.parent.gameObject.SetActiveFast(false);
+            if (radarUsed > 0 && radarLayer.GetSiblingIndex() != markers.childCount - 1) radarLayer.SetAsLastSibling();
         }
 
-        void PlaceMarker(List<MapMarker> pool, int index, int previous, string name, string rel,
-                         Color color, Vector2 position, Vector2 size)
+        Image RadarRing(RectTransform parent, string name, Color color)
         {
-            if (index >= pool.Count)
+            var ring = Hud.Kit(parent, name, "Bits/ring", new OzRect(0, 0, 0, 0), color, Image.Type.Simple);
+            ring.rectTransform.anchorMin = ring.rectTransform.anchorMax = Vector2.zero;
+            ring.rectTransform.pivot = new Vector2(.5f, .5f);
+            ring.raycastTarget = false;
+            return ring;
+        }
+
+        void MarkRadar(ZObject radar, Image building)
+        {
+            if (radarUsed == radarMarkers.Count)
+            {
+                var root = Hud.Node("Radar", radarLayer); root.Fill();
+                var sweep = RadarRing(root, "Sweep", Color.white);
+                var ring = RadarRing(root, "Marker", OzUi.Ink);
+                foreach (var image in new[] { sweep, ring })
+                {
+                    var outline = image.gameObject.AddComponent<Outline>();
+                    outline.effectColor = new Color(0f, 0f, 0f, .8f);
+                    outline.effectDistance = Vector2.one;
+                }
+                radarMarkers.Add(new RadarMarker { Ring = ring, Sweep = sweep });
+            }
+            var mark = radarMarkers[radarUsed++];
+            mark.Radar = radar;
+            mark.Building = building;
+            mark.BuildingColor = building.color;
+            Vector2 buildingSize = building.rectTransform.sizeDelta;
+            mark.Diameter = Mathf.Max(12f, Mathf.Max(buildingSize.x, buildingSize.y) * 1.42f + 2f);
+            mark.Ring.transform.parent.gameObject.SetActiveFast(true);
+            var center = PxToLocal(radar.CenterX, radar.CenterY);
+            mark.Ring.rectTransform.anchoredPosition = mark.Sweep.rectTransform.anchoredPosition = center;
+            mark.Ring.rectTransform.sizeDelta = Vector2.one * mark.Diameter;
+        }
+
+        void DrawRadarSweeps()
+        {
+            const float sweepTime = .9f;
+            sweepingRadars.Clear();
+            bool hasActiveRadar = false;
+            for (int i = 0; i < radarUsed; i++)
+                if (IsFriendlyRadar(radarMarkers[i].Radar)) { hasActiveRadar = true; break; }
+
+            double now = Time.unscaledTimeAsDouble;
+            float interval = OzMapReadabilityOptions.RadarSweepSeconds;
+            if (!hasActiveRadar || !OzMapReadabilityOptions.Radars || OzMotion.Reduced)
+                radarSweepInterval = 0;
+            else if (radarSweepInterval != interval)
+            {
+                radarSweepInterval = interval;
+                radarSweepStarted = now;
+                nextRadarSweep = now + interval;
+            }
+            else if (now >= nextRadarSweep)
+            {
+                radarSweepStarted = now;
+                nextRadarSweep += interval * (1 + System.Math.Floor((now - nextRadarSweep) / interval));
+            }
+
+            float progress = (float)((now - radarSweepStarted) / sweepTime);
+            bool sweeping = radarSweepInterval > 0 && progress < 1f;
+            for (int i = 0; i < radarUsed; i++)
+            {
+                var mark = radarMarkers[i];
+                bool visible = sweeping && IsFriendlyRadar(mark.Radar);
+                mark.Sweep.gameObject.SetActiveFast(visible);
+                var color = visible ? Color.white : mark.BuildingColor;
+                if (mark.Building.color != color) mark.Building.color = color;
+                if (!visible) continue;
+                sweepingRadars.Add(mark.Radar);
+                mark.Sweep.rectTransform.sizeDelta = Vector2.one * (mark.Diameter + 4f + 36f * progress);
+                mark.Sweep.color = OzUi.A(OzUi.Mark(mark.Radar.Owner), 1f - progress);
+            }
+        }
+
+        bool IsFriendlyRadar(ZObject radar) => radar.ProvidesRadarTo(hud.DisplayPlayer);
+
+        /// <summary>Pooled marker: the pool entry's sprite follows `rel` (buildings and flags share one pool).</summary>
+        Image NextPooled(List<Image> pool, ref int used, string name, string rel, Image.Type type)
+        {
+            if (used >= pool.Count)
             {
                 var im = Hud.Img(markers, name, Color.white);
-                im.rectTransform.anchorMin = im.rectTransform.anchorMax = Vector2.zero;
-                pool.Add(new MapMarker { image = im });
+                im.rectTransform.anchorMin = im.rectTransform.anchorMax = Vector2.zero; im.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+                pool.Add(im);
             }
-            var marker = pool[index];
-            var r = marker.image;
-            bool newRole = marker.rel != rel;
-            if (newRole)
-            {
-                // OzKit holds one cached sprite per path. The same slot can
-                // become a building or a flag, a selection ring or a unit dot.
-                marker.rel = rel;
-                var sprite = OzKit.GetSprite(rel);
-                bool building = rel == "Minimap/mm_building";
-                if (r.sprite != sprite)
-                {
-                    r.sprite = sprite;
-                    r.type = building && sprite != null && sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
-                }
-                r.rectTransform.pivot = building ? Vector2.zero : new Vector2(0.5f, 0.5f);
-            }
-            if (index >= previous) r.gameObject.SetActiveFast(true);
-            if (r.color != color) r.color = color;
-            if (newRole || !marker.position.Equals(position))
-            {
-                marker.position = position;
-                r.rectTransform.anchoredPosition = position;
-            }
-            if (newRole || !marker.size.Equals(size))
-            {
-                marker.size = size;
-                r.rectTransform.sizeDelta = size;
-            }
+            var r = pool[used++];
+            var s = OzKit.GetSprite(rel);
+            if (r.sprite != s) { r.sprite = s; r.type = s != null && s.border != Vector4.zero ? type : Image.Type.Simple; }
+            bool bld = rel.EndsWith("mm_building", System.StringComparison.Ordinal);
+            if (bld || rel.EndsWith("mm_flag", System.StringComparison.Ordinal)) r.rectTransform.pivot = bld ? new Vector2(0, 0) : new Vector2(0.5f, 0.5f);
+            r.gameObject.SetActiveFast(true);
+            return r;
+        }
+
+        // Compare the ordered, visibility-filtered draw list, including remembered contacts.
+        void Stamp(StampKind kind, int x, int y, int w, int h)
+        {
+            var value = (kind, x, y, w, h);
+            int index = stampCount++;
+            if (index == stamps.Count) stamps.Add(value);
+            else if (stamps[index] == value) return;
+            else stamps[index] = value;
+            stampsChanged = true;
         }
 
         /// <summary>Zod px rectangle scaled by `shrink` around its centre (Zod draws 80 %), filled, with an optional outline.</summary>
         void Rect(int px, int py, int w, int h, Color fill, float shrink, int outline, Color edge = default, int minPx = 1)
         {
-            outline *= ek; minPx *= ek;                                                                                                         
+            outline *= ek; minPx *= ek;                                                                  // ui_quality_v1: reference proportions
             float cx = (px + w * 0.5f) * k / 16f, cy = (py + h * 0.5f) * k / 16f;
             float hw = Mathf.Max(minPx * 0.5f, w * shrink * k / 32f), hh = Mathf.Max(minPx * 0.5f, h * shrink * k / 32f);
             int x0 = Mathf.RoundToInt(cx - hw), x1 = Mathf.RoundToInt(cx + hw) - 1, y0 = Mathf.RoundToInt(cy - hh), y1 = Mathf.RoundToInt(cy + hh) - 1;
@@ -471,10 +559,11 @@ namespace OpenZ
         }
 
         /// <summary>Zod pixels to the map image's local position (origin bottom-left).</summary>
-        public Vector2 PxToLocal(float px, float py) => PxInRect(px, py, MapRect.rect);
-
-        Vector2 PxInRect(float px, float py, UnityEngine.Rect r)
-            => new Vector2(px / W.Map.WidthPix * r.width, (1 - py / W.Map.HeightPix) * r.height);
+        public Vector2 PxToLocal(float px, float py)
+        {
+            var r = MapRect.rect;
+            return new Vector2(px / W.Map.WidthPix * r.width, (1 - py / W.Map.HeightPix) * r.height);
+        }
 
         Vector3 PxToGround(Vector2Int px) { var p = ZGame.PxToWorld(px.x, px.y); p.y = game.GroundY(p.x, p.z); return p; }
 
@@ -482,9 +571,25 @@ namespace OpenZ
         static readonly int NightId = Shader.PropertyToID("_OZNight");
         void Update()
         {
-                                                                                                                           
             if (img) { float n = Mathf.Clamp01(Shader.GetGlobalFloat(NightId)); float k = Mathf.Lerp(1f, 0.62f, n); img.color = new Color(k, k, k * 1.04f, 1f); }
             if (hud == null || W == null || !MapRect) return;
+            if (Time.unscaledTime >= nextRefresh || (OzMotion.Now - zoneBlendAt < 0.35f)) { nextRefresh = Time.unscaledTime + 1f / Mathf.Max(1f, refreshHz); RefreshObjects(); }
+            DrawRadarSweeps();
+            if (hud.IsReplayViewer)
+            {
+                DrawFrustum();
+                var mouse = Mouse.current;
+                var menus = OpenZ.Multiplayer.DuelRuntime.I?.Menus;
+                if (mouse != null && hud.hudVisible && hud.game.Replay.Perspective == null && menus && menus.ReplayAllowsCameraInput &&
+                    UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() != true)
+                {
+                    var pointer = mouse.position.ReadValue();
+                    if (mouse.leftButton.wasPressedThisFrame) dragFly = OpenZHud.Contains(MapRect, pointer);
+                    if (dragFly && mouse.leftButton.isPressed && OpenZHud.Contains(MapRect, pointer)) FlyTo(pointer);
+                }
+                if (mouse == null || !mouse.leftButton.isPressed) dragFly = false;
+                return;
+            }
             var m = Mouse.current; var kb = Keyboard.current; if (m == null) return;
             Vector2 mp = hud.Pointer;
             bool modal = hud.Modal;
@@ -506,99 +611,16 @@ namespace OpenZ
             // right release: orders with no target, or rally points
             if (OzRightDrag.Click(m, OzRightDrag.SiteMinimap) && hud.hudVisible && !modal && ScreenToPx(mp, out var px))   // 1.4 RIGHT-DRAG SCROLL: a drag that ends here gives no order
             {
-                // 1.4 rally_minimap: selected units take their order first (as on the map); else the rally tool's factory (OpenZRallyPoints.Building:
-                // armed, the one it was armed for, the menu closed; else the open menu's) gets the point, Shift = one more point of a route
-                if (OzSelect16.RightForMenu(hud.input.Selection.Count)) { hud.Rally.AddPoint(px.x, px.y, shift); PingOrder(px); }   // 1.6 kit select16_building: the open menu owns the right-click (View/OzSelect16.cs)
-                else {
-                var act = OzRallyMinimap.RightClick(hud.input.Selection.Count, hud.Rally && hud.Rally.Building != null);
+                // The production menu or armed rally tool takes precedence over unit orders.
+                var act = OzSelect16.MenuOwnsRight(hud) ? OzRallyMinimap.RightAct.Rally :
+                    OzRallyMinimap.RightClick(hud.input.Selection.Count, false);
                 if (act == OzRallyMinimap.RightAct.Order) { Order(px, kb, mp); PingOrder(px); }
                 else if (act == OzRallyMinimap.RightAct.Rally) { hud.Rally.AddPoint(px.x, px.y, shift); PingOrder(px); }
-                }
             }
 
-#if UNITY_EDITOR // Probe701
-            Probe701Tick(false,false);
-        }
-        internal bool Probe701Fixture;
-        internal void Probe701Release(){ if(tex){Destroy(tex);tex=null;} }
-        internal string Probe701Test()
-        {
-            DrawMap(true);
-            if(!Probe701Fixture || unitUsed<1 || bldUsed<1 || !mapCanvas || !mapCanvas.isActiveAndEnabled ||
-               mapCanvas.rootCanvas!=hud.Canvas || hud==OpenZHud.I || game!=ZGame.I || !game || game.paused)
-                throw new System.InvalidOperationException("Map fixture not representative");
-            int actors=unitUsed,places=bldUsed;
-            var mark=unitPool[0];
-            var expected=mark.position;
-            int frame=Time.frameCount;
-            for(int i=0;i<3;i++)
-            {
-                hud.SetVisible(false);
-                var stale=new Vector2(-72,-102);
-                mark.image.rectTransform.anchoredPosition=mark.position=stale;
-                renderedBlend=drawnWidth=-1;
-                nextRefresh=0;
-                Probe701Tick(true,false);
-                if(!deferredMap || !deferredObjects || renderedBlend>=0 || drawnWidth>=0 || !mark.position.Equals(stale))
-                    throw new System.InvalidOperationException($"Hidden map missed deferral root={mapCanvas.rootCanvas==hud.Canvas} active={mapCanvas.isActiveAndEnabled}");
-                if(i==0)hud.SetVisible(true);
-                else Probe701Tick(i==1,i==1); // glide out, then abrupt view exit
-                if(Time.frameCount!=frame || deferredMap || deferredObjects || renderedBlend<0 || drawnWidth<=0 ||
-                   actors!=unitUsed || places!=bldUsed || !expected.Equals(mark.position) ||
-                   mark.image.rectTransform.anchoredPosition!=expected || !mark.image.gameObject.activeSelf)
-                    throw new System.InvalidOperationException("Late or incomplete minimap return "+i);
-                if(i!=0)hud.SetVisible(true);
-            }
-            return $"frame={frame} returns=3 actors={actors} places={places} frustum={drawnWidth}";
-        }
-        void Probe701Tick(bool active,bool glide)
-        {
-#endif // Probe701
-            bool due = Time.unscaledTime >= nextRefresh || OzMotion.Now - zoneBlendAt < 0.35f;
-            if (due) nextRefresh = Time.unscaledTime + 1f / Mathf.Max(1f, refreshHz);
-#if UNITY_EDITOR // Probe701
-            if (!hud.hudVisible && hud.Canvas && !hud.Canvas.enabled &&
-                (Probe701Fixture ? active : OzFpsView.On) && !(Probe701Fixture ? glide : OzFpsFeel.Gliding) &&
-#else // Probe701
-            if (!hud.hudVisible && hud.Canvas && !hud.Canvas.enabled && OzFpsView.On && !OzFpsFeel.Gliding &&
-#endif // Probe701
-                !OzUeHooks.Active && game && !game.paused && mapCanvas && !mapCanvas.overrideSorting &&
-                (mapCanvas.rootCanvas == hud.Canvas || !mapCanvas.isActiveAndEnabled))
-            {
-                deferredMap = true;
-                if (due)
-                {
-                    if (AdvanceOwners()) renderedBlend = -1f;
-                    bool radar = !RadarRule;
-                    if (!radar)
-                        foreach (var o in W.Objects)
-                            if (o.Kind == ZKind.Building && o.Type == "radar" && !o.Destroyed && o.Owner == hud.Player)
-                            { radar = true; break; }
-#if UNITY_EDITOR // Probe701
-            if(!Probe701Fixture)
-#endif // Probe701
-                    HasRadar = radar;
-                    deferredObjects = true;
-                }
-            }
-            else DrawMap(due);
-            DrawPings();
-        }
-
-        void DrawMap(bool due)
-        {
-            if (due) RefreshObjects();
-            else if (deferredObjects) { PaintGround(false); PaintMarkers(false); }
-            deferredObjects = deferredMap = false;
             DrawFrustum();
             DrawRally();
-        }
-
-        // A direct return, F10 or pause exit can enable the canvas after Update.
-        // Recreate any skipped presentation before the newly visible frame draws.
-        internal void RestoreHiddenMap()
-        {
-            if (deferredMap && hud && MapRect && W != null && game) DrawMap(false);
+            DrawPings();
         }
 
         void FlyTo(Vector2 mp)
@@ -618,7 +640,8 @@ namespace OpenZ
             if (pend != null) OzShuttleQueueInput.Click(pend.Count == 0, shift);                           // 1.2 item 9 (DV135): a Shift click here is a Shift click of the queue, as on the map (the units' current order, a flying shuttle's route go in front)
             foreach (var u in sel)
             {
-                var wp = ZWaypoint.Move(px.x, px.y, !(br?.NearHostiles(u) ?? false)); OzIceObeyNote.Mark(W, ref wp); /* 1.6 kit l10_ice_orders (N36): Sim/ZWorld.IceObey.cs */
+                var wp = ZWaypoint.Move(px.x, px.y, !(br?.NearHostiles(u) ?? false));
+                if (W.IceLive || W.ColdSwimLive) OzIceObeyNote.Mark(W, ref wp);
                 if (ctrl) wp.attackTo = true;
                 if (alt) wp.attackTo = false;
                 if (pend != null) { if (!pend.TryGetValue(u, out var l)) pend[u] = l = new List<ZWaypoint>(); l.Add(wp); }
@@ -675,8 +698,6 @@ namespace OpenZ
         /// <summary>The view frame as drawn: its four corners in the map picture's units (the screen's lower-left, lower-right,
         /// upper-right, upper-left corner on the ground).</summary>
         public Vector2[] Frame => fr;
-        readonly Vector2[] drawnFrame = new Vector2[4];
-        float drawnWidth = -1, drawnShade = -1;
         const float FrameReach = 3000f;                                                                   // free look: a corner ray is followed this far at most (m)
         void DrawFrustum()
         {
@@ -693,11 +714,6 @@ namespace OpenZ
             }
             float w = OzPx.Line(1.5f), ws = OzPx.Line(3f);
             if (!free) OzCamEdge.KeepFrameBottom(fr, ws * 0.5f);                                                    // the camera may look past the lower map edge: the frame's lower line stays on the map's lower border (OzCamEdge.cs)
-            bool changed = w != drawnWidth || ws != drawnShade;
-            for (int i = 0; i < 4; ++i) changed |= !fr[i].Equals(drawnFrame[i]);
-            if (!changed) return;
-            drawnWidth = w; drawnShade = ws;
-            for (int i = 0; i < 4; ++i) drawnFrame[i] = fr[i];
             for (int i = 0; i < 4; i++) { Line(frustumShade[i], fr[i], fr[(i + 1) % 4], ws); Line(frustum[i], fr[i], fr[(i + 1) % 4], w); }
         }
 
@@ -710,10 +726,10 @@ namespace OpenZ
             rt.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
         }
 
-        // ------------------------------------------------------------------ rally routes on the map (AMBER diamonds, dotted INK line)
+        // ------------------------------------------------------------------ rally routes on the map (amber diamonds, dotted green line)
         Image NextLine()
         {
-            if (lineUsed >= linePool.Count) { var im = Hud.Img(MapRect, "RallyDot", OzUi.Ink); im.rectTransform.anchorMin = im.rectTransform.anchorMax = Vector2.zero; im.rectTransform.pivot = new Vector2(0.5f, 0.5f); linePool.Add(im); }
+            if (lineUsed >= linePool.Count) { var im = Hud.Img(MapRect, "RallyDot", OzUi.Go); im.rectTransform.anchorMin = im.rectTransform.anchorMax = Vector2.zero; im.rectTransform.pivot = new Vector2(0.5f, 0.5f); linePool.Add(im); }
             var r = linePool[lineUsed++]; r.gameObject.SetActiveFast(true); return r;
         }
         Image NextMark()
@@ -722,32 +738,10 @@ namespace OpenZ
             var r = markPool[markUsed++]; r.gameObject.SetActiveFast(true); return r;
         }
 
-        // Cache the inputs to the pooled route drawing. Actual positions are compared,
-        // including the producer exit and uncommitted points. Mutating a route in place,
-        // changing selection or resizing the map must still repaint immediately.
-        struct Route
-        {
-            internal int start, end;
-            internal bool selected;
-        }
-        readonly List<Route> routes = new List<Route>(16);
-        readonly List<Vector2> pts = new List<Vector2>(64);
-        int pointCount, routeCount;
-        bool routeChanged;
-
-        void RoutePoint(int x, int y)
-        {
-            Vector2 value = PxToLocal(x, y);
-            if (pointCount >= pts.Count) { pts.Add(value); routeChanged = true; }
-            else if (!pts[pointCount].Equals(value)) { pts[pointCount] = value; routeChanged = true; }
-            pointCount++;
-        }
-
+        readonly List<Vector2> pts = new List<Vector2>();
         void DrawRally()
         {
-            int oldPoints = pointCount, oldRoutes = routeCount;
-            routeChanged = false;
-            pointCount = routeCount = 0;
+            lineUsed = markUsed = 0;
             var open = OzRallyMinimap.Factory(hud);                                                        // 1.4 rally_minimap: the armed rally tool's factory too (its menu is closed while it is armed)
             foreach (var b in W.Objects)
             {
@@ -755,45 +749,29 @@ namespace OpenZ
                 bool isOpen = b == open;
                 var list = isOpen && hud.Rally && hud.Rally.PendingFor(b) is IReadOnlyList<ZWaypoint> pend && pend.Count > 0 ? pend : (IReadOnlyList<ZWaypoint>)b.RallyPoints;
                 if (list.Count == 0) continue;
-                var route = new Route { start = pointCount, selected = isOpen };
-                if (b.GetCreationMovePoint(out int ex, out int ey)) RoutePoint(ex, ey);
-                for (int wi = 0; wi < list.Count; wi++) { var w = list[wi]; RoutePoint(w.x, w.y); }
-                route.end = pointCount;
-                if (routeCount == routes.Count) { routes.Add(route); routeChanged = true; }
-                else
-                {
-                    var prev = routes[routeCount];
-                    if (prev.selected != isOpen || prev.start != route.start || prev.end != pointCount)
-                    { routes[routeCount] = route; routeChanged = true; }
-                }
-                routeCount++;
-            }
-            Vector2Int gp = default;
-            bool ghost = OzRallyMinimap.Ghost(hud.Rally && hud.Rally.Armed, PointerOverMap) && open != null && ScreenToPx(hud.Pointer, out gp);
-            if (!ghost && !RallyGhostShown && !routeChanged && oldPoints == pointCount && oldRoutes == routeCount) return;
-
-            lineUsed = markUsed = 0;
-            for (int ri = 0; ri < routeCount; ri++)
-            {
-                var route = routes[ri];
-                float alpha = route.selected ? 1f : 0.5f;
-                for (int i = route.start + 1; i < route.end; i++)                                                        // 1 u dotted INK 50 % line
+                float alpha = isOpen ? 1f : 0.5f;
+                pts.Clear();
+                if (b.GetCreationMovePoint(out int ex, out int ey)) pts.Add(PxToLocal(ex, ey));
+                for (int wi = 0; wi < list.Count; wi++) { var w = list[wi]; pts.Add(PxToLocal(w.x, w.y)); }     // index loop: no boxed enumerator per frame
+                for (int i = 1; i < pts.Count; i++)
                 {
                     var a = pts[i - 1]; var c = pts[i]; float len = Vector2.Distance(a, c);
                     for (float s = 2f; s < len - 2f; s += 4f)
                     {
-                        var d = NextLine(); d.color = OzUi.A(OzUi.Ink, 0.5f * alpha);
+                        var d = NextLine(); d.color = OzUi.A(OzUi.Go, 0.5f * alpha);
                         d.rectTransform.anchoredPosition = Vector2.Lerp(a, c, s / len); d.rectTransform.sizeDelta = new Vector2(1.2f, 1.2f);
                     }
                 }
-                for (int i = route.start + 1; i < route.end; i++)
+                for (int i = 1; i < pts.Count; i++)
                 {
                     var mk = NextMark(); mk.color = OzUi.A(OzUi.Amber, alpha);
-                    mk.rectTransform.anchoredPosition = pts[i]; float s = i == route.end - 1 ? 8f : 6f; mk.rectTransform.sizeDelta = new Vector2(s, s);
+                    mk.rectTransform.anchoredPosition = pts[i]; float s = i == pts.Count - 1 ? 8f : 6f; mk.rectTransform.sizeDelta = new Vector2(s, s);
                 }
             }
             // 1.4 rally_minimap: the rally tool armed and the pointer over the map picture: a ghost mark there and the dotted line to it from the
-            // route's end (or the door), as the map's ghost flag; amber 50 %, the line INK 30 %
+            // route's end (or the door), as the map's ghost flag.
+            Vector2Int gp = default;
+            bool ghost = OzRallyMinimap.Ghost(hud.Rally && hud.Rally.Armed, PointerOverMap) && open != null && ScreenToPx(hud.Pointer, out gp);
             RallyGhostShown = ghost;
             if (ghost)
             {
@@ -803,7 +781,7 @@ namespace OpenZ
                 float glen = Vector2.Distance(gtail, gat);
                 for (float s = 2f; s < glen - 2f; s += 4f)
                 {
-                    var d = NextLine(); d.color = OzUi.A(OzUi.Ink, 0.3f);
+                    var d = NextLine(); d.color = OzUi.A(OzUi.Go, 0.3f);
                     d.rectTransform.anchoredPosition = Vector2.Lerp(gtail, gat, s / glen); d.rectTransform.sizeDelta = new Vector2(1.2f, 1.2f);
                 }
                 var gm = NextMark(); gm.color = OzUi.A(OzUi.Amber, 0.5f);

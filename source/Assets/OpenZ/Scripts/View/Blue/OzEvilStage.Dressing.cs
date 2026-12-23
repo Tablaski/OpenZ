@@ -1,21 +1,21 @@
-                                                                                                              
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                               
-                                                                                                         
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                          
-                                                          
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                    
-                                                                                                                                          
-                                                                                                         
-                                                                                                            
+// OpenZ (GPL-3.0) - version 1.2, the evil HQ: the wall behind BS-01 dressed as a military base (OzEvilStage).
+// Owner item 178.
+// (Item 147 before it: dim lights, HQ blueprints, a map
+// with offensive blue arrows, not too bright, not too distracting.) BS-01's shots look down at him from above (+14-17 deg) from EvilZod's
+// side of the lens: behind him the frame shows the floor and the back wall up to about 1.3 m, from the doors to x 4.6, the console in the
+// middle. EvilZod's side of the room (his wall, the banners, the flags, the doors' wall) is not touched. Now, in the bays between the wall
+// ribs (x 1.40 .. 5.88; dark, cool steel like the rest of the HQ, lit low, darker and softer than the robots):
+//  - riveted steel wall panels with batten straps over their seams, a dark kick plate, a trim at 2.95 m;
+//  - the console as a military instrument cabinet: a riveted panel face with toggle switches, two gauges, a dim scope, an access door, a
+//    louvre band; a steel hand rail where the bright strip was; small dim amber / dull green indicator lamps (OzEvilStage.SteelTex.cs);
+//  - a bundle of three pipes along the wall over the console, rising to the ceiling beside it, flanged and clamped; a junction box with a
+//    breaker lever, a pilot lamp and conduits under them;
+//  - a heavy bulkhead hatch (cut-corner coaming, riveted leaf, hand wheel, dogs, hinges, a hazard band on its sill and header) in the next bay;
+//  - a weapons rack with three rifles and an ammo crate in the last bay, a small dim campaign map (item 147's, blue arrows) in a steel frame
+//    over it; the tank and the World-Domination-inator blueprints stay spread on the console's top;
+//  - two caged bulkhead lamps on the ribs (warm, dim) instead of the picture lamp, the sconce and the blue floor strip; over the tactical
+//    board a steel hood with a dim warm strip instead of the bright bar (OzEvilStage.cs BuildBoardHood).
+// Everything is merged per material (OzEvilStage.Deck.cs: a few draws), no shadows cast, no text, no logos.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -72,7 +72,7 @@ namespace OpenZ
             ApplyMilitaryLook();
         }
 
-                                                                                                                    
+        /// <summary>The live values onto this stage's materials and lamps (also at the end of the build).</summary>
         public void ApplyMilitaryLook()
         {
             TunePbr(deckMat, DeckTint, DeckSheen, DeckBump, 0.35f); TunePbr(gratingMat, DeckTint, DeckSheen, DeckBump, 0.35f);
@@ -115,8 +115,8 @@ namespace OpenZ
             m.SetVector("_EmissionColor", (Vector4)((amber ? LampAmber : LampGreen) * UnityEngine.Random.Range(0.1f, ConsoleLampMax)));
         }
 
-                                                                                                                                           
-                                                               
+        /// <summary>Over the tactical board (called from BuildSet in the old bright bar's place): a steel hood, a dim warm strip under it,
+        /// steel corner plates on the board's frame.</summary>
         void BuildBoardHood()
         {
             EnsureDressingMats();

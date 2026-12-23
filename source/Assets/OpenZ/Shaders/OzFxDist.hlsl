@@ -1,13 +1,13 @@
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                           
-                                                                                                                                    
-                                                                                                                                     
-                                                                    
-                                                                                                                                       
-                                                                                                                                   
-                                                             
+
+// The OzFxDist pass of the smoke / fire shaders (OpenZ/FxAdditive, OpenZ/FxBlast, OpenZ/FxLit).
+// Why: the fog pass (Shaders/AtmosphereFullscreen.shader, a full-screen pass AFTER the transparents) knew only the opaque depth, and
+// see-through smoke writes no depth: every smoke pixel took the haze of whatever stood BEHIND it (far rock: heavy haze, the sky beside it:
+// the sky's haze and the horizon band), and the far land's edge cut a hard line through the smoke. This pass gives the fog pass the
+// smoke's own distance: View/OzSmokeFog.cs draws every transparent material that has this pass, back to front, into one R16G16 float
+// target per camera (cleared to 0) with Blend One OneMinusSrcAlpha:
+//     R = eye depth x cover composited front over back, G = cover composited the same way (R / G = the visible smoke's mean eye depth)
+// The fog pass then fogs the smoke's share (G) by that distance and only the rest by the distance behind it. Nothing else changes:
+// a pixel without smoke (G = 0) is fogged exactly as before.
 #ifndef OZ_FX_DIST_INCLUDED
 #define OZ_FX_DIST_INCLUDED
 

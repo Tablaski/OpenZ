@@ -1,27 +1,25 @@
-                                                                                                                                                 
+// OpenZ (GPL-3.0) - version 1.4, FOG OF WAR: the MAYHEM fog's look chosen by BIOME (the owner's cloud pick, 6 Nov 2026). Numbers only, no Unity.
 using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                    
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                                      
-                            
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                                  
-                                                                               
-                                                                                                                                                 
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                        
-               
-                                                                                                                         
-                  
+
+
+    /// <summary>
+    /// <list type="bullet">
+    /// <item>A level not in the table takes the biome its map names (<see cref="ByPlanet"/>, the level start: BiomeOf(level, planet)).</item>
+    /// <item>Each level names its biome (<see cref="LevelIds"/> / <see cref="LevelBiome"/>); a new level of a biome adds one row there and gets
+    /// that biome's look. A level not in the table is a DESERT level (1.4's rule before this kit: every level but L16, L17 and L07).</item>
+    /// <item>A biome's look (<see cref="Biomes"/>): the cloud style (by its name in View/OzFogOfWar.Looks.cs), the colour idea LAND (the ground's
+    /// colour, OzFogOfWar.Palette.Land) and the deep fog's cover range.</item>
+    /// <item>The easing (<see cref="Cover"/>): the cover drifts back and forth between its two values on an eased sine (zero speed at both ends,
+    /// never a fixed value, never a jump), one full swing in <see cref="PeriodS"/>, each level starting at its own point of the swing
+    /// (<see cref="PhaseOf"/>). The clock is the fog's own frame clock (OzFogOfWar.FowDt), so a recorded clip shows the real speed.</item>
+    /// <item>View only: the cover changes how much of the ground shows through the deep cloud; what is explored, what is hidden and every rule
+    /// stay as they are. MAYHEM only (<see cref="CoverFor"/>, <see cref="ColourFor"/>): every other match keeps today's numbers.</item>
+    /// </list>
+    /// The biome numbers are the palette numbers of OzFogOfWar (Desert 0, Jungle 1, City 2, Volcano 3 = LAVA, Arctic 4).
+    /// </summary>
     public static class OzFogBiomeLooks
     {
         public const int Desert = 0, Jungle = 1, City = 2, Lava = 3, Arctic = 4;
@@ -33,7 +31,7 @@ namespace OpenZ
             public float CoverMin, CoverMax;
         }
 
-                                                                                              
+        /// <summary></summary>
         public static readonly Look[] Biomes =
         {
             new Look { Biome = "DESERT", Style = "MIST LAYERS", Colour = "LAND", CoverMin = 0.85f, CoverMax = 1f },
@@ -61,8 +59,8 @@ namespace OpenZ
             return Fallback;
         }
 
-                                                                                                                                                 
-                                                              
+        /// <summary>The biome a map names itself (its grid file's "planet": desert, jungle, city, volcanic; an arctic map: arctic / ice / snow /
+        /// winter), -1 for none or an unknown name.</summary>
         public static int ByPlanet(string planet)
         {
             switch (planet == null ? "" : planet.Trim().ToLowerInvariant())
@@ -76,8 +74,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                
-                                                                                                                        
+        /// <summary>The level's biome at the level start: its row in the table; a level not in the table takes the biome its map names (review,
+        /// 6 Nov: a future jungle or arctic map gets its biome's look even before it has a row); else DESERT.</summary>
         public static int BiomeOf(string level, string planet)
         {
             for (int i = 0; i < LevelIds.Length; i++) if (LevelIds[i] == level) return LevelBiome[i];
@@ -108,12 +106,12 @@ namespace OpenZ
         /// <summary>The fastest change of a biome's cover (per second of the fog's clock).</summary>
         public static double MaxRatePerS(int biome) { var b = Biomes[Clamp(biome)]; return (b.CoverMax - b.CoverMin) * Math.PI / PeriodS; }
 
-                                                                                                                                               
-                                                                                                              
+        /// <summary>The cover on screen: the biome's eased cover in a MAYHEM match, unless the testing panel set one (manual) or a check set a
+        /// cover under 100 %; every other match: the session's cover as before the kit (1 = today).</summary>
         public static float CoverFor(bool mayhem, bool manual, float manualCover, float eased) => mayhem && !manual && manualCover >= 1f ? eased : manualCover;
 
-                                                                                                                                             
-                                                                                                    
+        /// <summary>The colour idea on screen: the biome's (LAND) in a MAYHEM match, unless the testing panel set one or a check set another
+        /// than TODAY; every other match: the session's colour as before the kit (TODAY).</summary>
         public static int ColourFor(bool mayhem, bool manual, int manualColour, int biomeColour, int today) => mayhem && !manual && manualColour == today ? biomeColour : manualColour;
     }
 }

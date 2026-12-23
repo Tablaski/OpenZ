@@ -1,21 +1,21 @@
-                                                                                                                                       
-                                                                                                                                        
-                                                       
-                                                                                                                                      
-                                                                                                     
-                                                                                                                                    
-                                                                                         
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                      
-                                      
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                    
-                                                                         
-                                                                                                                                       
-                                                                                                          
-                                                                                            
+
+
+// OpenZ (GPL-3.0)
+// Beyond the rim's edge (GroundMargin, 24 m outside the map) the level drew its own far jungle: trees half as tall again as the map's
+// own, at the widest zoom as their far, thinned leaf triangles, some with no ground under them. Now:
+//  - every plant whose foot stands beyond the rim's edge is not drawn; in a cell across the edge only those (also inside the cell's
+//    joined far mesh: their runs, OzL16Outskirts.FarRuns.cs), the rim's own plants stay;
+//  - the cells round 4 kept as groves hold the playable map's own trees instead: its tree species, each tree with the turn and size of
+//    one of the map's own trees of its kind (only turned about the upright), standing on the land's own ground (the foot at most FootMax
+//    m under it, never above it at the trunk's edge), in a grove round a point of the cell, clear of the pools, the level's landmarks
+//    and the rocks at the flume ends;
+//  - they are ordinary plants of their cell: near, the map's own near shape of the kind (its simpler one, as most trees on the map);
+//    far (the wide overview, and outside the camera's ground), the far shape of the kind's full tree as the map's own trees show it,
+//    joined into the cell's far mesh. So the level's distance rule (OzL16DrawAhead), the far shadows, the wind, the start flyover's
+//    low look and the endings treat them exactly as the map's own trees;
+//  - no fps reduction: in every cell they cost at most TreeShare of what the cell's hidden plants cost, near and far (triangles), with
+//    the same one far mesh per cell and fewer near objects; a cell left with nothing is not drawn at all.
+// Drawn only: no rule reads any of it. Play check: return OpenZ.OzL16Outskirts.TreeCheck();
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -38,7 +38,7 @@ namespace OpenZ
         /// anywhere round the trunk (FootRing m from the middle); this much over a pool's water (m); clear of a landmark part by this much
         /// beyond its own size and of a flume end's rocks by this much (m).</summary>
         public static float FootSink = 0.06f, FootMax = 0.2f, FootRing = 0.5f, PoolClear = 0.25f, MarkClear = 4f, RockClear = 12f;
-                                                                                                                                
+        /// <summary>The map's tree species (their full shapes; each also has its simpler near shape, name + "_lite").</summary>
         static readonly string[] TreeKinds = { "FL_TreeCanopyA", "FL_TreeCanopyB", "FL_TreeCanopyC", "FL_TreeButtressA", "FL_TreeKapokA", "FL_TreeKapokB", "FL_TreeVineA" };
         /// <summary>Counters: trees placed, cells holding them, cells left with nothing (not drawn), plants not drawn, cells whose far mesh
         /// lost its runs beyond the edge, cells left as round 4 had them (a run did not check out), species usable, slots.</summary>
@@ -75,7 +75,7 @@ namespace OpenZ
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetTreeStatics()
-        {                                                                                                                
+        {   // every Play session starts with round 5 on and the counters at 0 (the switch is read when the level starts)
             TreesOn = true; TreesPlaced = TreeCells = CellsEmptied = PlantsHidden = RunsCut = RunsRefused = KindsUsable = Slots = 0;
             NearSaved = NearAdded = FarSaved = FarAdded = 0; FootWorst = ShareWorst = 0f; RingWorst = -1f; TreeWhy = "";
         }
@@ -99,7 +99,7 @@ namespace OpenZ
             return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
-                                                                                                                                                     
+        /// <summary>The land's drawn height at (x, z): on the very triangles BuildSliced lays ((a, d, c) and (a, c, b) of each grid cell).</summary>
         float MeshY(float x, float z)
         {
             if (gh == null) return LandY;
@@ -418,8 +418,8 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ show (with the land), and the low look
-                                                                                                                                      
-                                                                                  
+        /// <summary>BuildSliced, when the land is shown: the plants beyond the edge go, the trees join their cells (their near shapes
+        /// in the cell's near level, their far shapes in its far mesh).</summary>
         void ApplyTrees()
         {
             foreach (var s in slots)
@@ -539,8 +539,8 @@ namespace OpenZ
             return sb.ToString();
         }
 
-                                                                                                                                     
-                                                                                                        
+        /// <summary>Play helper for the pictures: the normal RTS camera over a place (its limits hold): "flume_left", "flume_right",
+        /// "west" (the map's own trees beside the outer ones), "north"; height in m (0 = 80).</summary>
         public static string Frame(string what, float height = 0f)
         {
             var o = I; var cam = o ? o.rts : null; if (!cam) return "no RTS camera";

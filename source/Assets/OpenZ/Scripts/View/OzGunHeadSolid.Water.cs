@@ -1,4 +1,4 @@
-                                                                                                                                             
+// OpenZ (GPL-3.0) - 1.6, kit fx16_gun_head_solid_fix1 (tracker N93, round 2 after the check exe of 7 Dec): a thrown gun head that meets open
 // water sinks (level 10: it is gone), a head at an ice edge whose centre is over open water tips in. View only: nothing under Scripts/Sim.
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -6,30 +6,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                             
-                                                                                            
-                            
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                           
-                                                                                                                                               
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                                                                            
-               
-                                                                                                                                                      
-                                  
-                  
+    /// <summary>
+    /// What the check exe showed: (1) a head thrown into open water went to the shared water rule (OzWaterLanding), which holds a medium or large
+    /// piece floating with 60 % of its height under the surface, or on the bed where that is nearer. On level 10 the walk surface under the open
+    /// water lies a few centimetres under the water sheet (-0.19 against -0.20), so the head sat on it half out of the water "like on a shelf",
+    /// and the rule then drew round it, every frame it held it, the water shader's contact foam (OpenZWaterContact.hlsl: broken flecks on one
+    /// side of its waterline outline: the white dashed arc) and every 1.8-3.2 s a lap stamp. (2) round 1's ground counted that walk surface
+    /// under the water as support, so a head at an ice edge could lie with its lowest point, or its centre, over open water.
+    /// <para>Now (<see cref="WaterOn"/>), for the heads of <see cref="Types"/> only:</para>
+    /// <list type="bullet">
+    /// <item>the ground a head rests on (<see cref="Ground"/>) is the ice top where level 10 ice holds, the BED under open water (level 10: the
+    /// map's drawn open water, by the shore picture OzL10Shores16.LandAt, else its tile, is <see cref="DeepBedM"/> deep: its drawn lake bed lies
+    /// 1.4 m and more down and the water there is opaque), else ZGame.GroundY. Nothing over open water holds it up.</item>
+    /// <item>landing spot over open water: the arc ends with its lowest point on the surface in its stable pose; the shared splash of its size
+    /// (OzWaterLanding.Splash: droplets, the 1.5 landing stamp in the water itself (OzWaterBlast.Landing), the splash sound of its size); then it
+    /// sinks in <see cref="SinkSeconds"/> with a fading roll, bubbles at the surface for <see cref="BubblesFor"/> s (the level 10 hull's own
+    /// bubbles and its "l10_ice_bubbles" sound where the level has it). Level 10: it goes down to the deep bed and is gone (its renderers off).
+    /// Elsewhere it lies on the real bed (seen only where the water is shallow). The water rule never holds it: no contact foam, no laps.</item>
+    /// <item>a head that landed at an ice edge or a bank: when its centre of mass is over open water, or not over its contacts, it tips in: the
+    /// existing landing clang and dust where it hits, then in <see cref="TipInSeconds"/> it falls over the edge by <see cref="TipInDeg"/> into the
+    /// nearest open water along the way it leans (else the nearest within 4 m) and takes the open-water way above. Else it stays as round 1 laid it.</item>
+    /// </list>
+    /// Log: "[OpenZ N93] head into water ..." (water height, bed, depth, tipped in or not, sunk to, gone or on the bed). Switch <see cref="WaterOn"/>
+    /// (false = round 1 exactly).
+    /// </summary>
     public static partial class OzGunHeadSolid
     {
         public static bool WaterOn = true;
@@ -49,7 +49,7 @@ namespace OpenZ
             public bool tipIn, gone, l10;
         }
 
-                                                                                                                                               
+        /// <summary>Level 10: open water drawn at p (no holding ice; the shore picture says water, else the map tile is open water).</summary>
         public static bool L10Water(Vector3 p)
         {
             if (!OzL10IceView.I || IceHolds(p)) return false;
@@ -75,9 +75,9 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                          
-                                                                                                                                                 
-                                                                                                                                                                         
+        /// <summary>Ground: the ice top where level 10 ice holds, the bed under open water, else ZGame.GroundY.</summary>
+        /// <summary>The plan's ground probes, cached in 1 cm cells for the frame of the plan only (review 7 Dec: the tip loop asked up to 70,000
+        /// probes in the throw frame on bumps or at an edge; with the cache at most about 17,000 are made, the median 20-1,700: gatling\data\test_cache.json).</summary>
         static readonly Dictionary<long, float> planGround = new Dictionary<long, float>(4096);
         static int planGroundFrame = -1;
         public static int PlanProbes, PlanProbesMade;
@@ -251,7 +251,7 @@ namespace OpenZ
     {
         OzGunHeadSolid.WaterPlan headWater;
 
-                                                                                                                                                            
+        /// <summary>UpdateToss, the landing frame: this head goes into the water by its own way (the water rule is not asked, no clang on water).</summary>
         bool HeadSolidWet() => headWater != null && OzGunHeadSolid.On && OzGunHeadSolid.WaterOn;
 
         /// <summary>HeadAimRest: the landing spot is open water: the pose from its own shape, the arc's end with its lowest point on the surface.</summary>

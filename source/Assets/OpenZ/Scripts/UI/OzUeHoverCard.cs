@@ -1,8 +1,8 @@
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                            
+// 1.2 item 6, View/OzUnitEditor.cs: the hover card of a unit on the field (DESIGN_SPEC E170-E174): after 100 ms over a unit (never while
+// dragging or placing, never with the pointer over a panel, never while a card, sheet or dialog is open over the field, which would
+// stand over it: UI/OzUeHoverCard.Cover.cs), 22 u right of and 14 u above the mouse; it flips left before the stats box, under the mouse
+// before the top bar, and keeps 8 u clear of the unit's own name label (a prototype flaw fixed). Picture, name in the team colour, "red
+// vehicle", the HP bar and HP, five cells BUILD (first, amber) / HP / DMG / RANGE / DPS of the set in use with fixed widths, the foot line.
 using OpenZ.Sim;
 using UnityEngine;
 using UnityEngine.UI;
@@ -103,7 +103,7 @@ namespace OpenZ
                 val[i].Set(OzText.Tab(t));
                 if (i > 0) val[i].color = c.HasNumber ? (Color)OzUi.Ink : c.kind == UeCellKind.NotApplicable || c.kind == UeCellKind.NoRoll ? (Color)OzUi.Dim : (Color)OzUi.Muted;
             }
-            foot.Set(OzUeSets.CardFoot(id) + " Click: stats, Delete: remove");                                                                                                                      
+            foot.Set(OzUeSets.CardFoot(id) + " Click: stats, Delete: remove");                           // "Custom stats: every LASER here runs them." in the set's colour (View/OzUeSets.Reset.cs)
             float nh = footY + Mathf.Max(16.2f, foot.preferredHeight) + Pad;
             if (Mathf.Abs(nh - h) > 0.5f) { h = nh; card.sizeDelta = new Vector2(W, h); }
         }

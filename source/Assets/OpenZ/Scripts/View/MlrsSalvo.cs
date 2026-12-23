@@ -4,39 +4,36 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                              
-                                                                                                                                   
-                                                                                                                                 
-                  
+
+
+    /// <summary>
+    /// volleySpacingMs 190; spawnSpecialRocket: one MUZZLE flash + mlrsLaunch per rocket). Rocket 1 is the sim's
+    /// own missile (CombatView -> LegacyMatch.Launch / LaunchSound, lands on the sim's MissileExploded blast: the only one that does
+    /// damage); rockets 2-8 are cosmetic and queued here: they leave the next rack tubes (MLRSMuzzle_01..08, UnitAim round robin)
+    /// Spacing s apart (/ gameSpeed) with the MLRS launch flash, exhaust, smoke trail and halo (OpenZFxPlayer.Launch FxWeapon.Mlrs),
+    /// the rack kick and hull jolt (UnitView.OnFire -> UnitAim.OnFire), a launch sound on their own capped key, land spread around the
+    /// real impact inside Zod's splash, and burst smaller and quieter (OpenZFxPlayer.QuietBlast: no prop / lamp / sandbag breaking).
+    /// Then UnitAim reloads the rack tube by tube (ReloadAfter, slide-in + servo). Pure view: no sim object, event or damage.
+    /// Timing (plan/research/zod_units_combat.md 1.1): missile_launcher attack_speed 4.454 s, missile_speed 70 px/s, attack_radius
+    /// 160 px -> at most 2.29 s flight; ripple 7 x 0.15 = 1.05 s, so the last cosmetic blast lands by 3.34 s, inside one reload.
+    /// </summary>
     [DefaultExecutionOrder(55)]
     public partial class MlrsSalvo : MonoBehaviour                                                  // version 1.1 item 202: + MlrsSalvo.Marked.cs
     {
         // ------------------------------------------------------------------ numbers (README_IMPORT.md)
         public const int Rockets = 8;                                        // The shooter project's volleyCount 8 = one per rack tube; rocket 1 = the sim's
-        public const float Spacing = 0.15f;                                                                                                                
+        public const float Spacing = 0.15f;
         public const float SpreadK = 0.45f, SpreadMin = 2.5f, SpreadMax = 4.5f, RangeStretch = 1.3f;   // landing disc: .45 x Zod splash (80 px = 10 m -> 4.5 m), x1.3 along the line of fire
         public const float FlightMin = 0.75f, FlightMax = 1.35f;             // cosmetic flight = sim delay x (its distance / the real rocket's), clamped
-        public const float BlastS = 1.0f, BlastLegRadius = 3.6f;                                                                                                                
-                                                                                                                                     
-                                                                                                                                      
-                                                                           
-                                                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                                           
+        public const float BlastS = 1.0f, BlastLegRadius = 3.6f;             // real MLRS rocket 1.4 / 5.6 (LegacyMatch.MlrsRocket); < LegLargeRadius 3.8: no outer / hero rings
+        // 24 m, under the reload servo (0.15) and every blast: inaudible. Each ripple rocket now launches at the heavy-shot level and
+
+
         public const float LaunchGain = LegacyMatch.GainDefault * 2.2f, WhooshGain = 0f, WhooshDelay = 0.06f;
         public static readonly string[] BankWhoosh = { "rocket", "rocket-2", "mech-rocket-2" };
-        public const float BlastGain = LegacyMatch.GainHeavy * 0.85f, BlastThrottle = 0.06f;                                                                                                                                                                                                              
-        public const float ReloadAfter = 2.4f, ReloadSlide = 0.5f, ReloadSlideM = 0.42f;                                                                                                                                                                                                                                                                                                    
-        public const float ReloadGain = 0.18f, ReloadThrottle = 0.45f;                                                    
+        public const float BlastGain = LegacyMatch.GainHeavy * 0.85f, BlastThrottle = 0.06f;
+        public const float ReloadAfter = 2.4f, ReloadSlide = 0.5f, ReloadSlideM = 0.42f;
+        public const float ReloadGain = 0.18f, ReloadThrottle = 0.45f;
         public static readonly string[] ReloadClips = { "mech-servo-1", "mech-servo-2" };   // The shooter project's servo (already used for the gun mount)
 
         struct Pending { public bool sky; public float at, flight, d0; public int shooter, index; public Vector3 to; }
@@ -153,7 +150,7 @@ namespace OpenZ
             if (o == null || o.Destroyed || o.Owner == Team.Neutral) return;                          // killed / driver sniped mid-ripple
             var from = v.MuzzlePos();                                                                 // this tube (UnitAim advances after LateUpdate)
             RippleFiring = true; try { v.OnFire(); } finally { RippleFiring = false; }               // tube empties, rack kick, hull jolt, next tube; 1.2 v2 units: a ripple rocket (View/MlrsSalvo.Model.cs)
-            MlrsSideKick.Kick(v, from, l.to);                                                                                                             
+            MlrsSideKick.Kick(v, from, l.to);
             float flight = Mathf.Max(0.2f, l.flight * Mathf.Clamp(Vector3.Distance(from, l.to) / l.d0, FlightMin, FlightMax));
             LegacyMatch.Launch(o, "missile_launcher", from, l.to, flight, FxManager.I, l.sky);                // The shooter project's MLRS rocket: flash, exhaust, trail, halo
             var au = CombatAudio.I;

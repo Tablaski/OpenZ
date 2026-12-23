@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                                       
-                                                                                                                            
+    /// <summary>DV108: the hero's materials per team colour (filled by the editor menu OpenZ/Hero Squad/1 Build hero prefabs): the red
+    /// set is the robots' own paint, the blue set the same textures with the red paint turned to the blue team's.</summary>
     public sealed class OzHeroLook : MonoBehaviour
     {
         public Renderer[] renderers;

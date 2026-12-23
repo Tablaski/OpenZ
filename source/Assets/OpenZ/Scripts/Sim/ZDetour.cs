@@ -23,7 +23,7 @@ namespace OpenZ.Sim
             var (gxp, gyp) = o.PathFinalPoint;
             var pts = Search(o, gxp, gyp, true, out bool found);
             pts = ParkedDetour(o, gxp, gyp, pts, ref found);                                // boarding_nb_v1 DV36: no local way round: the whole map
-            if (DetourTooLong(o, pts) || LongWayToNearGoal(o, pts) || NoWayRound(o, ref pts) || CalmKeepsGoal(o, pts, found)) return false;                                                                                                                                                                                  
+            if (DetourTooLong(o, pts) || LongWayToNearGoal(o, pts) || NoWayRound(o, ref pts) || CalmKeepsGoal(o, pts, found)) return false;   // DV44: not a long way round standing units, nor a "detour" straight through them (ZCommit.Settle.cs); b49: nor one that ends short of the point the player ordered (ZCalm.cs)
             if (pts == null || BridgeRejectsPath(o, pts)) return false;                     // (never back against the flow on a deck, ZBridges.cs)
             pts = NoBackSteps(o, pts);                                                      // DV44 (ZCommit.cs)
             var (endX, endY) = pts[pts.Count - 1]; int nPts = pts.Count;                   // (PathSetPoints takes the first point off the list: a one-point detour left it empty)

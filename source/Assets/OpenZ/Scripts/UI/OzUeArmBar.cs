@@ -4,13 +4,13 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                     
-                                                                               
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor, View/OzUnitEditor.cs): the arm bar, DESIGN_SPEC E183 (prototype C round 2d, the armed state):
+    /// top centre at top bar + 66 u, 40 u tall, GM900 94 % with a 1 u AMBER_LO edge, padding 0 6 0 14, gap 10: a 10 u team dot, the
+    /// name (13 u caps 0.10 INK; EMPTY ... for a neutral vehicle or gun), the team (12 u caps 0.12 in the team's text colour, "x3"
+    /// when 3 drop at once), the hint (13 u INK_2) and DONE. 620 x 40 at 650,106 for a red sniper at 1920 (measured). It slides 10 u
+    /// down in 180 ms; H hides it with the other panels (placing stays armed).
+    /// </summary>
     internal sealed class OzUeArmBar
     {
         internal const float H = 40f, PadL = 14f, PadR = 6f, GapX = 10f, Dot = 10f;

@@ -16,7 +16,7 @@ namespace OpenZ
         bool open; float t; int builtVersion = -1;
         OzText closeKeys;
         public bool IsOpen => open;
-                                                                 
+        /// <summary>Checks: opens / closes / rebuilds.</summary>
         public static int Opens, Closes, Rebuilds;
 
         public void Build(OpenZHud h)

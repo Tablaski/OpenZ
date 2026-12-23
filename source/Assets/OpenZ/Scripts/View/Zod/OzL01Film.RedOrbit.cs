@@ -95,8 +95,8 @@ namespace OpenZ
                     veil.gameObject.SetActive(false);
                     blueFill.enabled = sunsetEdge.enabled = false;
                 }
-                                                                                    
-                                                                                    
+
+
                 Vector3 diveEye = p + RedBearing * Vector3.Lerp(new Vector3(7, 37, -14),
                     new Vector3(4, 8, -14), Ease(2.3f, 4.92f, phase));
                 Vector3 diveLook = p + RedBearing * new Vector3(-1, -2, 3);

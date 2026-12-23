@@ -2,25 +2,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                       
-                            
-                                                                                                                                         
-                                                                                                                          
-                                                                                                                                         
-                                          
-                                                                                                                                     
-                                        
-                                                                                                                                         
-                                                                                                                             
-                                                                                                                                   
-               
-                  
-                  
+    /// <summary>
+    /// Version 1.1, items 331 + 332 (the count of the colliders made ahead): the State line said "colliders made 194 of 208" minutes
+    /// after the level start because it counted every part ever listed, also the parts of the statics that had died since (their
+    /// colliders are dropped on purpose and never made again while they are dead) and the parts taken away from a living static (the
+    /// fort's cannon when it is tossed). And a static listed again after the prebuild had passed it (a revived building, a swapped view,
+    /// a building's ruin made solid) was never made ahead again, only when a big piece came near. Now:
+    /// <list type="bullet">
+    /// <item>the count is of the living statics' parts that are there (<see cref="MadeState"/>); the parts of gone statics and the parts
+    /// taken away are listed apart, and so are the parts still waiting for the background bake or not reached yet;</item>
+    /// <item>a static scanned again sends the prebuild back to the first static (the parts made already are passed over at once), so its
+    /// parts are made ahead again;</item>
+    /// <item>the time when every living part was made is kept (seconds after the level start: the first time and the latest, after a
+    /// static was listed again);</item>
+    /// <item>a frame makes a further collider only while the slowest one of the level so far would still fit in <see cref="FrameCapMs"/>
+    /// (the first one of a frame always), so no frame does more than about 1 ms of it; the heaviest frame is counted;</item>
+    /// <item>the counts of the colliders made start again with each level (they added up over the restarts of one session).</item>
+    /// </list>
+    /// View only.
+    /// </summary>
     public sealed partial class OzStaticSolid
     {
         /// <summary>The making of the colliders ahead starts no further one in a frame once the slowest so far would pass this (ms).</summary>
@@ -38,10 +38,10 @@ namespace OpenZ
             MaxMakeFrameMs = 0f; FirstAllMadeAt = AllMadeAt = -1f; madeNow = 0; madePending = true;
         }
 
-                                                                                                                                      
+        /// <summary>Scan: a static (re)listed: the prebuild goes back to the first static, so its parts are made ahead too.</summary>
         static void Rewind() { prebuildCursor = 0; prebuildPart = 0; madePending = true; }
 
-                                                                                           
+        /// <summary>BuildStep's loops: room for one more collider in this frame.</summary>
         static bool Room()
         {
             double e = buildWatch.Elapsed.TotalMilliseconds;
@@ -51,10 +51,10 @@ namespace OpenZ
             return e + slowest <= FrameCapMs;
         }
 
-                                                                                            
+        /// <summary>Build: one collider made (its time is in MaxBuildMs already).</summary>
         static void Made(float ms) { madeNow++; }
 
-                                                                                                                                                   
+        /// <summary>The end of a frame with work: the heaviest frame; when the prebuild has passed every static, the time all were made.</summary>
         static void NoteFrame(double ms)
         {
             if (madeNow > 0 && ms > MaxMakeFrameMs) MaxMakeFrameMs = (float)ms;

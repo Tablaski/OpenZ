@@ -2,14 +2,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                   
-                                                                       
-                  
+
+    /// <summary>
+    /// One tick of the fort ruin blaze (OzFortInferno calls it every ~0.1 s): several large
+    /// layered fire columns (three stacked leg_fire tongues each, 2.4-5 m, rising 3.5-7 m/s, the wreck flame ramp white-yellow ->
+    /// orange -> red, additive glow = HDR bloom), embers and sparks pouring up with a swirl, a pulsing hot core glow at the heart and
+    /// thick dark smoke rising from the fire (leg_smoke, the 8-variant smoke atlas with per-puff variant / rotation). k = strength
+    /// (1 at the fall, settling to ~0.55, never dying to tiny flames).
+    /// </summary>
     public partial class OpenZFxPlayer
     {
         public static float InfernoScale = 1.35f;  // first Play check: x1 read as glowing blobs from the RTS camera, not columns; bundle_ending_bugs_rest: 1.9 -> 1.35 (the tall InfernoFlame columns carry the shape now, these are the glow body)
@@ -49,8 +49,8 @@ namespace OpenZ
                 }
             if (core != null && Rand() < 0.4f)
                 EmitP(core, new Vector3(centre.x, gy + 1.6f, centre.z), Vector3.zero, 0.5f + Rand() * 0.3f, radius * (1.1f + 0.5f * Rand()) * k, OpenZFxCatalog.WreckCore, 0.55f);
-                                                                                                                                          
-                                                                                                                
+            // the flame tips, bigger, sooty (no pale burn-smoke tone, which the sun lit to beige), higher alpha
+
             if (sm != null)
             {
                 int n = Rand() < 0.4f ? 2 : 1;
@@ -117,7 +117,7 @@ namespace OpenZ
             var lg = new GameObject("InfernoLight"); lg.transform.SetParent(transform, false); lg.transform.position = centre + Vector3.up * 4.5f;
             lt = lg.AddComponent<Light>(); lt.type = LightType.Point; lt.color = new Color(1f, 0.55f, 0.22f); lt.range = LightRange;
             lt.intensity = 0f; lt.shadows = LightShadows.None; lt.renderMode = LightRenderMode.ForcePixel;
-                                                                                                                              
+
             crackle = Loop("OpenZ/Audio/Sfx/sd_fire_crackle_loop", 1f, 0.42f);
             crackle2 = Loop("OpenZ/Audio/Sfx/sd_fire_crackle_loop", 1.04f, 0.42f);
             roar = Loop("OpenZ/Audio/Sfx/flame_loop1", 0.62f, 0.5f);

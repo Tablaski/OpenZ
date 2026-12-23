@@ -2,23 +2,23 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                            
-                                                                             
-                            
-                                                                                                                                   
-                                                                                                                                           
-                                                                                                         
-                                                                                                                                              
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                   
-                                                                                                                                        
-               
-                                                                                                                     
-                  
+
+
+    /// <summary>
+    /// Plain C#, no engine types: AttackRangeRings.PlayEdge.cs reads it; the counted checks run it on every level.
+    /// Read from the level's own tile grid, once per map, no level is named:
+    /// <list type="number">
+    /// <item>open tiles: every class but Impassable, and lava (a lava tile keeps class Impassable, a robot can be sent in);</item>
+    /// <item>the play area: the largest area of open tiles joined side by side (4 ways, so a wall that turns on a corner holds). The small
+    /// pockets of ground and water behind the border walls are not in it: nothing can walk there;</item>
+    /// <item>the outside: every tile that is not play area and is joined (8 ways) to the map's rim band, RimTiles deep. So the border cliffs,
+    /// the pockets behind them and a rock that stands in the rim band, and anything off the map. This is the terrain builder's own line
+    /// ("impassable components: touching the map edge = border cliffs, others = low banks"), taken from walkable ground so the pockets go
+    /// too, and with the band so the quay rocks that stand 1 to 3 tiles off the rim go too;</item>
+    /// <item>everything else stays: a hill, a rock or a bank inside the play area, not joined to the rim, is drawn on as before.</item>
+    /// </list>
+    /// A level's walkable ground decides, so a border that moves in the grid moves this line with it, on every side.
+    /// </summary>
     public sealed class OzPlayEdge
     {
         /// <summary>A tile in metres (16 px, 8 px = 1 m).</summary>

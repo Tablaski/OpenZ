@@ -3,30 +3,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                           
-                                 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                             
-                                                                                           
-                                                                                                                                          
-                                                                                                                               
-                                                                                                                         
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                    
-                  
+
+
+    /// <summary>
+    /// Round 3: "this is logically correct but visually poor. why you duplicate on left
+    /// side who is abord twice and one time with black backround ... improve quality !"). The unit panel of a selected shuttle, view only;
+    /// who is aboard shows ONCE:
+    ///  * the type chip at the top right (every other unit: its type's icon and how many of that type are selected) shows who is aboard and
+    ///    gets out on EXIT (<see cref="OzShuttleHud.Who"/>: the passengers, a hero pilot): their round face (the production badge's own face
+    ///    art, <see cref="OzRoundFace"/>; Brad and Alan both, the second overlapping the first) and the count in the chip's own "×3", in the
+    ///    chip's own well and size (no box of its own); muted EMPTY when nobody is aboard;
+    ///  * the stat slot that reads CREW for the other vehicles reads PILOT: the pilot's round face and what he does: "STAYS IN" (he never
+    ///    gets out), "CAN EXIT" for a hero pilot (the label names him: "PILOT · BRAD"), a muted "NONE" for a ship without one;
+    ///  * the WEAPON slot: "NONE" (the shuttle carries none, DV118) from the column's left edge, without a weapon glyph;
+    ///  * the line under the name: who is aboard and what the ship does, the longest of <see cref="OzShuttleHud.Lines"/> that fits the
+    ///    panel without shrinking under <see cref="ShuttleLineMaxW"/> ("3 GRUNTS ABOARD · LANDED · EXIT READY"); the pilot is the slot's.
+    /// The portrait keeps the ship's own picture (no strip of faces on it: that would be a third copy). Faces and words are looked up only
+    /// when who is aboard (or the pilot) changes: no new object or string while they stay the same.
+    /// </summary>
     public partial class OpenZHud
     {
         /// <summary>The widest shuttle line (at the sub line's own size) the panel takes: the fit shrinks it to no less than 78 %.</summary>
         public static float ShuttleLineMaxW = 360f;
-                                                                                                                                          
-                                                                                                                                                 
+        /// <summary>
+        /// type chip's well, so for a shuttle the line sits this much lower (px), clear of the well's bottom; other units keep theirs.</summary>
         public static float ShuttleSubDrop = 4f;
         bool subDropped;
         /// <summary>The type chip's faces (one centred where the type's icon sits; two overlapping, the count right of them) and the
@@ -37,8 +37,8 @@ namespace OpenZ
         int chipShipId = -1, pilotShipId = -1, pilotKey, chipArt; OzShuttleHud.Aboard chipShown; bool shuttleCard;
         string pilotLabel = "PILOT", pilotValue = "STAYS IN";
         static readonly string[] chipTab = new string[16];
-                                                                                                                                          
-                                            
+        /// <summary>Proof: which of OzShuttleHud.Lines the panel shows (0 = the longest), the type chip's faces and count text, the PILOT
+        /// slot's face and words.</summary>
         public static int ShuttleLineShown = -1, AboardChipFacesShown;
         public static string AboardChipText = "", AboardChipShows = "", PilotShows = "", PilotText = "";
 
@@ -56,8 +56,8 @@ namespace OpenZ
             AboardChipFacesShown = 0; AboardChipText = AboardChipShows = PilotShows = PilotText = "";
         }
 
-                                                                                                                                        
-                                                                                                        
+        /// <summary>RefreshUnitPanel: the shuttle's line under its name (more = the " · +N MORE SELECTED" that follows it): the longest
+        /// of OzShuttleHud.Lines that fits; measured only when the line or that tail changed.</summary>
         string ShuttleSub(ZObject u, string more)
         {
             var ls = OzShuttleHud.Lines(u);
@@ -122,7 +122,7 @@ namespace OpenZ
                 }
                 else { pilotFace.Robot(u.DriverType, u.Owner); pilotLabel = "PILOT"; pilotValue = "STAYS IN"; }   // DV118: he never gets out
                 PilotShows = pilotFace.Shows; PilotText = pilotLabel + " " + pilotValue;
-                uWeapon.At(OzLayout.UnitNameX, OzLayout.UnitValueY, OzH.L, false, 148);                                                                               
+                uWeapon.At(OzLayout.UnitNameX, OzLayout.UnitValueY, OzH.L, false, 148);                     // no weapon, no glyph: "NONE" from the column's left edge
             }
             uNadeLabel.Set(pilotLabel);
             nadeIcon.enabled = u.Drivers.Count == 0;

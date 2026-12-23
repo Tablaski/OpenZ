@@ -5,20 +5,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                     
-                                                                                                                                      
-                                                                                                     
-                                                                                                             
-                                                                                                                                      
-                                                                                  
-                                                                                                                                   
-                                                                                           
-                                                                                                                                     
-                                                                                                                                     
-                                                                               
-                  
+    /// <summary>
+    /// The playable shuttle as a target while it flies (rule DV118, view only). The rules aim every weapon at the ship's place on the
+    /// map; the view draws the ship up to 12 m over that place. Here the drawn shots are taken up to the drawn ship:
+    ///  * the aim point: the hull's middle (<see cref="MidM"/> over the pad soles) at the ship's drawn height, for shells and rockets
+    ///    the height it will have when they arrive (its climb or sink over the flight, at most 6 m);
+    ///  * a hit ends on the drawn hull (CombatView's surface test from the muzzle toward the hull's middle);
+    ///  * a miss passes beside the hull (4.2 - 5.5 m from its middle) and flies on into the sky: no ground puff, no impact in mid-air
+    ///    (<see cref="SkyMiss"/>, the impact layers ask <see cref="IsSkyMiss"/>);
+    ///  * a blast at it bursts at the hull; the extra rockets of a salvo burst round it in the air; nothing under it on the ground
+    ///    (no crater, no burning ground, no ground strikes, no robots knocked down below).
+    /// The same calls keep the counts for the Play proof's weapons gallery (<see cref="Recording"/>: per weapon the shots, the hits,
+    /// where each drawn shot started and ended, its height over the ground) and the last hit on the ship (where it came from and how
+    /// hard), which the break-up uses for the direction its pieces are thrown.
+    /// </summary>
     public static class OzShuttleAim
     {
         /// <summary>The hull's middle over the pad soles (m), the least miss distance from it (m), the miss line's run past the ship (m), a
@@ -27,7 +27,7 @@ namespace OpenZ
         /// <summary>The drawn hull's box in the ship's root space (x across, y up from the pad soles, z along the nose).</summary>
         public static readonly Vector3 HullMin = new Vector3(-3.3f, 0.3f, -3.5f), HullMax = new Vector3(3.3f, 5.3f, 3.5f);
 
-                                                                                                                                  
+        /// <summary>The ship the last <see cref="Air"/> asked about (every entry asks first; several shuttles may fly).</summary>
         static OzPlayableShuttle last;
         static OzPlayableShuttle Ship => last ? last : OzPlayableShuttle.I;
 
@@ -207,7 +207,7 @@ namespace OpenZ
             public float minH = 999f, maxH = -999f, sumH, worstStart, worstHull, minBlastH = 999f;
             public void End(float h) { ends++; sumH += h; minH = Mathf.Min(minH, h); maxH = Mathf.Max(maxH, h); }
         }
-                                                                                                   
+        /// <summary>Proof switch: count every drawn shot at the flying ship (test only).</summary>
         public static bool Recording;
         public static readonly Dictionary<string, Probe> Probes = new Dictionary<string, Probe>();
         public static readonly StringBuilder Lines = new StringBuilder();
@@ -235,7 +235,7 @@ namespace OpenZ
         /// <summary>CombatView.DrawShot: a drawn rifle / gun / laser / flame round at t (start = the muzzle, end = where it is drawn ending).</summary>
         public static void NoteShot(ZEvent e, ZObject a, ZObject t, Vector3 from, Vector3 to)
         {
-            OzTowerAim.NoteShot(e, a, t, from, to);                                                                                                                      
+            OzTowerAim.NoteShot(e, a, t, from, to);                                                      // 1.3 item 3: the tower-gun proof's counts (View/OzTowerAim.cs)
             if (t == null || !t.IsShuttle || !Air(t)) return;
             string key = KeyOf(a, false);
             if (e.flag) Hit(a != null && a.Kind == ZKind.Vehicle && a.Type == "apc" ? a.CrewWeaponType : a != null ? a.Type : "?", from, to);
@@ -254,7 +254,7 @@ namespace OpenZ
         public static void NoteFired(ZEvent e, ZObject a, ZObject t, Vector3 from, Vector3 to)
         {
             OzAirShots.Fired(e, a, t, from, to);                                                        // K337: the round's record (View/OzAirShots.cs)
-            OzTowerAim.NoteFired(e, a, t, from, to);                                                                                                                     
+            OzTowerAim.NoteFired(e, a, t, from, to);                                                     // 1.3 item 3: the tower-gun proof's counts (View/OzTowerAim.cs)
             if (!Recording || t == null || !t.IsShuttle || !Air(t)) return;
             string key = KeyOf(a, e.flag);
             var p = P(key); p.shots++;
@@ -267,7 +267,7 @@ namespace OpenZ
         /// <summary>CombatView.MissileExploded: the drawn blast of a rocket, shell or grenade the rules aimed at t.</summary>
         public static void NoteBlast(ZEvent e, ZObject a, ZObject t, Vector3 at)
         {
-            OzTowerAim.NoteBlast(e, a, t, at);                                                                                                                          
+            OzTowerAim.NoteBlast(e, a, t, at);                                                          // 1.3 item 3: the tower-gun proof's counts (View/OzTowerAim.cs)
             if (t == null || !t.IsShuttle || !Air(t)) return;
             float hd = HullDist(at);
             if (hd <= 1.5f) Hit(e.flag ? "grenade" : a != null && a.IsFort ? "fort gun" : a != null ? (a.Kind == ZKind.Vehicle && a.Type == "apc" ? a.CrewWeaponType : a.Type) : "?",
@@ -284,7 +284,7 @@ namespace OpenZ
         /// <summary>OpenZElectroFx: a drawn tesla bolt at t (it always ends on the target's body).</summary>
         public static void NoteBolt(ZObject a, ZObject t, Vector3 from, Vector3 end)
         {
-            OzTowerAim.NoteBolt(a, t, from, end);                                                                                                   
+            OzTowerAim.NoteBolt(a, t, from, end);                                                        // 1.3 item 3: the tower-gun proof's counts
             if (t == null || !t.IsShuttle || !Air(t)) return;
             Hit("electrobot", from, end);
             if (!Recording) return;

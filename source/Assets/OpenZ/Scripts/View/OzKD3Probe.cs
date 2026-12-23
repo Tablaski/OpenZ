@@ -8,38 +8,38 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                     
-                            
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                     
-                                          
-                                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                                    
-               
-                  
+    /// <summary>
+    /// Item 212, round 3: WHY the broken fort cannon reads near black only once its pieces lie on the ground, decided by measurement
+    /// in one Play session, and the honest brightness measure the fort-blast checks use from now on.
+    /// <list type="bullet">
+    /// <item><b>The measure</b> (<see cref="MeasureNow"/>, <see cref="KindMask"/>, <see cref="Analyse"/>): the pieces' OWN pixels. One frame is
+    /// drawn with the pieces in a flat magenta, the concrete chunks beside them (within <see cref="NearRadius"/> m) in flat yellow and the
+    /// other chunks in flat cyan (unlit materials on the same meshes, their paint blocks lifted for that frame: depth, shadows and occlusion
+    /// stay exactly as drawn), one frame as is, the same instant. A pixel belongs to what the first frame says it is, but ONLY where the
+    /// two frames differ by more than <see cref="SwapDiff"/> (of 255) in a channel: a swapped surface jumps to its saturated flat colour,
+    /// an unswapped surface is the same pixel in both frames, so the jungle, a yellow chevron on the fort, fire-lit ground and the sky
+    /// never count as a chunk, and a piece behind a chunk counts as the chunk, as drawn (edges eroded 1 px). The earlier checks projected
+    /// mesh vertices into a 1280 x 720 frame but mapped them with the Game view's own aspect, so near the frame's edge the points landed
+    /// beside the pieces (on the ground, the scorch, a shadow) and half the median was not the pieces at all; the A/B prints that offset.
+    /// The reference is the chunks BESIDE the pieces (the same light, the same vignette), else the chunks at the pieces' distance from the
+    /// frame's centre, else all debris; all are printed, with the mask's pixel counts per kind (a plausible count is a few thousand pixels
+    /// on 2-4 chunks, never hundreds of thousands), the ground beside the pieces against the ground at the debris and the vignette's
+    /// model value at both places.</item>
+    /// <item><b>The A/B</b> (<see cref="Begin"/>, menu OpenZ/V1.1/KD3): at +2 s the thrown cannon in flight, at <see cref="ProbeAt"/> s the resting
+    /// pieces, one real frame per probe with the ending camera held still (its orbit off, the cut to the loungers and the ending's safety
+    /// release held <see cref="HoldSeconds"/> s for this session only): as is; effects shown (the player's eye: smoke, dust and fire in front);
+    /// ambient occlusion off; the ending vignette off; post-processing off; the blaze's and the wrecks' point lights off; the sun's shadows
+    /// off; the pieces casting no shadows; the torn rims, ribs and rebar hidden; the pieces drawn as concrete chunks; the scorch marks
+    /// hidden (the ground beside them); the atmosphere pass off; as is again (noise); then a search over the rest look's two numbers
+    /// (OzFortGunRestLook.PieceTone / FaceLift). Everything is put back in the same frame. The verdict names the cause from the numbers
+    /// and the values to set; if the hold runs out before the last row, the log says so where it happened. Test tool only: nothing is saved.</item>
+    /// </list>
+    /// </summary>
     public sealed class OzKD3Probe : MonoBehaviour
     {
         public const float BandLo = 0.60f, BandHi = 1.00f;
-                                                                                                                                               
-                                                                                                                                                           
+        /// <summary>When the resting pieces are measured (s after the blast), when the flight is, what "beside them" means (m from the pieces'
+        /// middle), and how long the ending camera is held on the fort for the A/B (s after the blast; the probes need about 16 s from ProbeAt).</summary>
         public static float ProbeAt = 8f, FlightAt = 2f, NearRadius = 16f, HoldSeconds = 24f;
         /// <summary>A pixel counts as a swapped surface only where the id frame differs from the as-is frame by more than this (of 255) in a channel.</summary>
         public const int SwapDiff = 60;
@@ -158,7 +158,7 @@ namespace OpenZ
             m.pieces = lp.Count; m.all = lo.Count;
             if (lp.Count > 0) { m.pieceVig = (float)(vp / lp.Count); m.piecesP75 = Median(new List<float>(lp), 0.75f); m.piecesY = Median(lp); }
             if (lo.Count > 0) { m.allVig = (float)(va / lo.Count); m.allY = Median(new List<float>(lo)); }
-                                                                                                                          
+            // the reference: the chunks beside the pieces; else chunks at the pieces' own vignette value; else all debris
             if (ln.Count >= 200) { m.refKind = "within " + NearRadius.ToString("0") + " m"; m.refPixels = ln.Count; m.refVig = (float)(vn / ln.Count); m.refP75 = Median(new List<float>(ln), 0.75f); m.refY = Median(ln); }
             else
             {
@@ -320,9 +320,9 @@ namespace OpenZ
             return m;
         }
 
-                                                                                                                      
-                                                                                                                                            
-                                                                                                                                               
+        // ------------------------------------------------------------------ the A/B (Play; one real frame per probe)
+        /// <summary>Starts the A/B: the enemy fort falls (the ending runs as in the game; its camera orbit is held off for this session and
+        /// put back at the end), the cannon is measured in flight at +FlightAt s and its pieces at +ProbeAt s. False = cannot start.</summary>
         public static bool Begin()
         {
             if (!Application.isPlaying || I) return false;
@@ -340,8 +340,8 @@ namespace OpenZ
         void Start()
         {
             pid0 = OpenZVictory.PostImpactDelay; mh0 = OpenZVictory.MaxHold; fz0 = OpenZEnding.FortZoom; pz0 = OpenZEnding.PushInZoom; orbit0 = OpenZEnding.Orbit;
-                                                                                                                                            
-                                                                                                                               
+            // the cut to the loungers waits HoldSeconds after the impact; the ending's safety release counts from the game over (+ the nuke
+            // intro's hold), 4-6 s BEFORE the impact, so it is moved out as far for this session; both are put back in PutBack
             OpenZVictory.PostImpactDelay = HoldSeconds; OpenZVictory.MaxHold = Mathf.Max(mh0, HoldSeconds + 16f);
             OpenZEnding.FortZoom = 70f; OpenZEnding.PushInZoom = 70f; OpenZEnding.Orbit = false;
             began = true;
@@ -358,9 +358,9 @@ namespace OpenZ
 
         void OnDestroy() { PutBack(); if (shot) Destroy(shot); if (I == this) I = null; }
 
-                                                                                                                                                 
-                                                                                                                                        
-                                                                      
+        /// <summary>The next frame's Game view, as drawn (post-processing, the vignette, the sprite batches and the scorch marks included). Once
+        /// the hold on the fort is about to run out (the ending camera leaves at +HoldSeconds), the log says so at that place: the rows
+        /// after that line were not measured on the pieces.</summary>
         IEnumerator Shot()
         {
             if (shot) { Destroy(shot); shot = null; }
@@ -488,8 +488,8 @@ namespace OpenZ
             yield return Shot(); var m2 = Analyse(shot.GetPixels32(), mask, Wi, Hi);
             sb.AppendLine($"  info  everything put back: as is again {m2.Ratio:0.00} (all debris {m2.RatioAll:0.00})");
             float noise = asIs > 0f ? Mathf.Abs(m2.Ratio - asIs) / asIs : 0f;
-                                                                                                                                             
-                                                                                                            
+            // the rest look's numbers: a search (the paint on the pieces x tone, the fixed surfaces x lift), against the chunks beside them;
+            // it stops, and says so, when the hold runs out: a cut-short search never reads as a failed one
             var rows = new List<string>(); float bestT = -1f, bestL = -1f, bestR = 0f; bool cut = false;
             foreach (var (t, l) in new[] { (1f, 1f), (1f, 1.6f), (1.3f, 1.8f), (1.6f, 2.0f), (1.8f, 2.2f), (2.0f, 2.6f), (2.4f, 3.0f) })
             {

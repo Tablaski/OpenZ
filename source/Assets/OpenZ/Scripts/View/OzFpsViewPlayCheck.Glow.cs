@@ -1,24 +1,24 @@
 #if !OZ_RELEASE
-                                                                                                                                             
-                                                                                                                       
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                     
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                     
-                                                                                                                                              
-                                                                                                                                          
-                                                          
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                              
+// OpenZ (GPL-3.0) - version 1.4 kit fps_glow: the glow Play check (menu OpenZ/V1.4/FPS View: Glow + Sun Check (short)), about 1.5 minutes on
+// L02, the match goes on. Report and pictures: kits/fps_glow/proof/play (GlowFolder). Rows (none passes on 0 samples):
+//  (G1) night on L02 (DayNight 0.66), a selected own light tank and 3 own light tanks with their headlights on 4 - 6 m beside it, the game
+//       still: the view looks at each of them: the biggest white-hot blob of the picture (measured from its pixels) at most 2 % of the screen;
+//       at least one mount sized; Stop NaN on in the view. (The billboard share VehicleLights.FpsMaxDrawn is capped at 1.5 % by the code itself
+//       and the HUD with its stars is hidden in the view: both are logged only; the stars are G4's);
+//  (G2) the leave: every light, unit renderer, canvas, lamp rig (glow, cone, pool, real light, candidate), every veteran / HUD star image (on,
+//       size, scale), the camera (pose, lens, anti-aliasing), the view's and the sky's globals and the cursor the same before the entry and
+//       after the leave (the check's own noise left out), the still RTS frame before = after by pixels (with Stop NaN now on: a picture
+//       without a broken pixel is the same), the lights re-picked in the leave's frame and Stop NaN kept on after the leave (1.6 s later too);
+//  (G4) the owner's repro, the game RUNNING, the camera's own anti-aliasing (SMAA on L02), night: twice in the selected light tank of G1:
+//       the view on, the tank and a lit tank in front of it promoted in the view (VeteranMarks.OnPromoted: the pop, the gold sweep and light),
+//       2 s of fire at an enemy dummy beyond the lamps, Esc; 5 RTS pictures 0.05 - 3 s after the leave: the biggest white-hot patch and the
+//       biggest veteran star drawn. Pass A with the kit's fixes off (OzFpsGlow.Fixes false: P before the kit) says REPRODUCED or NOT
+//       REPRODUCED (not a pass row); pass B with the kit on must be clean: the patch at most 2 % (or the RTS frame's own + 0.5 %), at least 1
+//       veteran star drawn in every picture (the selected veteran's bar star) and none over 2 %. The star guard's hits and any non-finite
+//       value found after the leave are named in the row;
+//  (G3) by day on L02 (the key light 8 - 50 deg up): the view turned to the sun: the disc's brightness over the sky 4 disc radii round it and
+//       a quarter screen beside it by at least SunMargin, its bright core's radius 0.6 - 2.5 x the drawn disc's (no white blob swallowing it),
+//       the level's look in the globals (disc radius, wide glow share); after Esc a flyby (ForceOn) has the plain look again.
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -43,7 +43,7 @@ namespace OpenZ
         /// <summary>fps_glow: the glow check (see the file's head).</summary>
         public static void RunGlow() { Report = "running"; var c = new GameObject("OzFpsViewPlayCheck").AddComponent<OzFpsViewPlayCheck>(); c.glowRun = true; }
 
-                                                                                          
+        /// <summary>kits/fps_glow/proof/play (else the persistent data folder).</summary>
         public static string GlowFolder()
         {
             var d = new DirectoryInfo(Application.dataPath);
@@ -250,7 +250,7 @@ namespace OpenZ
             return x[c] != y[c];
         }
 
-                                                                                                                         
+        // ------------------------------------------------------------------ G4: the owner's repro (see the file's head)
         sealed class Repro { public bool entered; public int samples, starsMin = int.MaxValue, starHits; public float blob, star; public string nonFinite = "none", starLast = "-"; }
 
         IEnumerator OwnerReproRow()
@@ -294,7 +294,7 @@ namespace OpenZ
             var ov = ViewOf(other);
             if (ov) { yield return Aim(fv, ov.transform.position + Vector3.up * 0.8f, 0f); yield return Real(0.3f); }
             foreach (var o in new[] { u, other })
-            {                                                                                                 
+            {   // promoted in the view, as a crew that scores its fifth kill while the owner looks through it
                 if (o == null || o.Destroyed) continue;
                 o.Veteran = true; o.PromotedAt = W.Time; onProm.Invoke(vm, new object[] { o });
             }

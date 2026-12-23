@@ -5,14 +5,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                            
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                     
-                                                                        
-                  
+
+    /// <summary>
+    /// Picked = the game's own selection (PlayerInput.Selection, both teams through View/PlayerInput.BothSides.cs). The inspector follows it
+    /// (OzUeField.LateUpdate reconciles once a frame): a unit picked by a click = that unit; a box = the first picked; a squad's new leader
+    /// after its leader died = the new leader; the selection emptied = back to the list. A dock tile, a list / balance / table row or a
+    /// card shows a TYPE (the field selection stays as it is); a flag, an obstacle or empty hardware clicked on the field shows that
+    /// object. Changed is raised once a frame at most, from LateUpdate.
+    /// </summary>
     public static class OzUePick
     {
         static readonly List<ZObject> none = new List<ZObject>();
@@ -25,7 +25,7 @@ namespace OpenZ
 
         /// <summary>PlayerInput.Selection (both teams; leaders, vehicles, guns, shuttles).</summary>
         public static IReadOnlyList<ZObject> Picked { get { var i = In; return i ? (IReadOnlyList<ZObject>)i.Selection : none; } }
-                                                                                     
+        /// <summary>Picked units of a team, each robot of a squad counted.</summary>
         public static int PickedCount(Team team)
         {
             var i = In; if (!i) return 0;
@@ -54,8 +54,8 @@ namespace OpenZ
             Set(UeInspect.Type, null, id, team);
         }
 
-                                                                                                                                               
-                                         
+        /// <summary>A field object: a flag, an obstacle, a grenade crate or empty hardware is shown as itself; a unit of a team is picked (its
+        /// inspector follows).</summary>
         public static void InspectObject(ZObject o)
         {
             if (o == null) return;
@@ -88,7 +88,7 @@ namespace OpenZ
             pending = true;
         }
 
-                                                                                                                                            
+        /// <summary>PlayerInput stays off while an owner holds it (click-to-place). OzUeField applies it before PlayerInput runs.</summary>
         public static void HoldInput(object owner, bool hold)
         {
             if (owner == null) return;
@@ -144,7 +144,7 @@ namespace OpenZ
                     break;
                 case UeInspect.Flag:
                     if (!Live(Inspected, w)) Set(UeInspect.None, null, null, Team.Neutral);
-                    else if (Inspected.Owner != InspectedTeam) Set(UeInspect.Flag, Inspected, InspectedId, Inspected.Owner);                                          
+                    else if (Inspected.Owner != InspectedTeam) Set(UeInspect.Flag, Inspected, InspectedId, Inspected.Owner);   // taken: the panel shows the new owner
                     break;
                 case UeInspect.Obstacle: case UeInspect.Crate: case UeInspect.Platform:                                            // a crate: collected, blown up or removed = back to the list
                     if (!Live(Inspected, w)) Set(UeInspect.None, null, null, Team.Neutral);

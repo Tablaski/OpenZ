@@ -8,21 +8,21 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                      
-                                                                                                                
-                                                                                                                                               
-                                                                                                                                   
-                                                                                                                           
-                                                              
-                                                                                                                                    
-                                                                                                                                       
-                  
+    /// <summary>
+    /// K437 Play proof: the shuttle lands where it really fits (rule DV128, Sim/ZWorld.ShuttleFairSpot.cs), on level 16 in Play (menu
+    /// OpenZ/V1.1/Shuttle: K437 Island Landing Proof, Editor/OzShuttleFairSpotMenu.cs). Counted PASS / FAIL lines and full-screen pictures from
+    /// the normal RTS camera at 70 m. Set-up: the CPU teams removed, morning (day clock 0.10, held), a red grunt squad of 4 boards the ship.
+    /// The game's pointer is moved by queued input events inside the game only (no desktop input); the order goes through the click's own
+    /// filter (OzShuttleOrderAim.Filter, LANDABLE SPOTS ONLY) and EXIT is the game's own command (PlayerInput.EjectUnit). Stages:
+    ///  O  the rule as it was (the switch off for a moment): the cursor over the gatling island's landing tile is NO;
+    ///  I1 the rule on: the cursor over the island's tile 29,68 is the move cursor, the ship's mark is not red;
+    ///  I2 over the gatling's own tile (no move cursor, the mark red), the flag's tile (no move cursor) and the water east of the island (NO);
+    ///  I3 the order to tile 29,68: kept, the ship flies there and lands (no hover) facing south (95-100 deg), its mark never red;
+    ///  I4 EXIT: the squad of 4 comes down the ramp onto the island (ground a robot can stand on), nobody inside the ship;
+    ///  I5 one robot takes the island's flag beside the ship;
+    ///  S1 a shore landing only the new rule takes (water under the pods, the pads on dry ground), near the ship's start: it lands.
+    /// Output: <see cref="Folder"/> (the work tree's records, milestones/shuttle_fair_spot_k437, found upward at run time). Test only.
+    /// </summary>
     public sealed class OzShuttleFairSpotProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -153,8 +153,8 @@ namespace OpenZ
             yield return PointAt(Mid(FlagTx), Mid(FlagTy), cur); string curFlag = cur[0]; bool flagNever = W.ShuttleNeverLands(Mid(FlagTx), Mid(FlagTy), s, out string whyFlag);
             yield return PointAt(Mid(WaterTx), Mid(WaterTy), cur); string curWater = cur[0]; bool waterNever = W.ShuttleNeverLands(Mid(WaterTx), Mid(WaterTy), s, out string whyWater);
             Check($"I2 still refused: the gatling's tile (cursor '{curGun}', {whyGun}, mark red {gunRed}), the flag's tile ('{curFlag}', {whyFlag}), the water east of the island ('{curWater}', {whyWater})",
-                  gunNever && gunRed && curGun != "move" && flagNever && whyFlag == "flag" && curFlag != "move" && waterNever && whyWater == "water" && curWater == "nono");                                                                                                                                                      
-                                                
+                  gunNever && gunRed && curGun != "move" && flagNever && whyFlag == "flag" && curFlag != "move" && waterNever && whyWater == "water" && curWater == "nono");   // the gun's own tile: refused, its word is the place's first ("water": the gun stands on the island's corner, the counted check's A says the same)
+            // ---- I3: the flight to the island
             bool kept = false, landed = false; float red = 1f;
             yield return Fly(ix, iy, "I3 to the island", (k, l, r) => { kept = k; landed = l; red = r; });
             double hd = ZObject.ShuttleNormDeg(s.ShuttleHeadingDeg);

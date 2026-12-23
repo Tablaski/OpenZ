@@ -3,48 +3,48 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                          
-                                                                                                                                        
-                                                                                                     
-                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                                        
-                                                                                                                                                   
-                                                                                                                                                      
-                                                                        
-                                                                                                    
-                            
-                                                                                                                                                       
-                                                                                                                                                       
-                                         
-                                                                                                                                            
-                                                                                                                                                       
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                  
-                                                                                                                                                     
-                                                                                                                                                       
-                                                                                                                                                    
-                                           
-                                                                                                                                                  
-                                                                                                                                                      
-                                                                                                                                                    
-                                                                                    
-                                                                                                                                                      
-                                                                                       
-               
-                                                                                                                                                     
-                                                                                                                           
-                  
+
+    /// <summary>
+    /// its range and fired; the second parked its nose on the box and never fired). A group ordered onto one of the Unit editor's BOXES
+    /// (Sim/ZWorld.UeBoxes.cs) takes firing places: every unit its own, inside its own weapon range.
+    /// <para>THE CAUSE (measured, kit_tools/harness): a plain right-click on a box is a MOVE to one point for every selected unit. The group spread
+    /// (ZSlots.AssignSlots: a group's MOVE to one point gives every unit its own spot round it, nearest the point first) hands out the spots right
+    /// beside the box: a box at (1440, 832), the second tank's spot (1456, 800). Only a unit whose own way crosses the box attacks it from range (N29's
+    /// rule, Sim/ZWorld.UeBoxRange.cs); every other unit drives to its spot beside the box, stands against it and has no order to fire. The ATTACK
+    /// order (Ctrl + right-click) had the twin fault: every unit plans the same nearest spot in range (DV28), the first ones stand there and the rest
+    /// queue behind them out of range (12 light tanks: 4 fired).</para>
+    /// <para>THE RULE (boxes only, groups of two or more; one unit alone exactly as before):</para>
+    /// <list type="bullet">
+    /// <item>THE ORDER. Units that get, in the same tick, a single MOVE onto the same box place (the clicked point lies on a standing box's tile) or a
+    /// single ATTACK at the same box are one box group (<see cref="BoxOrderNote"/>, hook in SendWaypoints; <see cref="BoxPlacesTick"/>, hook after the
+    /// group spread of the tick).</item>
+    /// <item>THE PLACES (ZPathing.BoxGroupPlaces). A place of a unit: a footprint of its own graph, standable without blasting anything, no
+    /// farther than its range - <see cref="BoxPlaceInPx"/> px and no nearer than <see cref="BoxPlaceMinPx"/> px from the box's near face, with a clear
+    /// line for direct fire, outside the lanes' keep-clear areas, its room (its spot radius + <see cref="BoxPlaceGapPx"/> px) clear of every place
+    /// given before it, of every unit that stands near and is not of the group, and of the straight way of every unit placed before it; reached
+    /// in a straight line past nobody's room and past no box. A SMALL group stands at the range's edge: nearest the box first (then the lower id),
+    /// each unit the place nearest to where it stands within <see cref="BoxPlaceBandPx"/> px of its range. When not every unit gets one that way
+    /// (a big group), the units behind choose first: each the place nearest its ideal point (where its straight way to the box comes into its
+    /// range), beside the places taken or in front of them, whichever is nearer - the units in front go deeper, never nearer than
+    /// <see cref="BoxPlaceMinPx"/> px. A unit that cannot blast a box (a jeep, a rifle squad) takes a waiting place by the same rule (its own range,
+    /// <see cref="BoxWaitRangePx"/> px without a weapon): nobody is sent to a spot against the box. Ties: the lower row, then the lower column.</item>
+    /// <item>THE WALK. Its MOVE goes to its place, as its own order (no group spot rules: every place is its own free point). An ATTACK order keeps
+    /// its attack behind that move.</item>
+    /// <item>THE FIRE. A unit of a MOVE group that can blast boxes and stands on no waypoint attacks the lowest standing box on the ordered place
+    /// (<see cref="ZObject.BoxOrderStand"/>, Zod's own attack waypoint): at its place it is in range and fires; stopped short of it, the attack walks
+    /// it into range (DV28) and no closer. A box that falls into the gap is the next one; when no box is left on the place the order is over and it
+    /// stays at its firing place. Any new order (STOP and HOLD too) ends it.</item>
+    /// <item>NO PLACE (the ground round the box is full or closed): a unit that can blast it gets the plain attack order on it (it stops at the first
+    /// spot in range, never at the contact); a unit that cannot keeps its move.</item>
+    /// </list>
+    /// <para>Every hook returns at its first test in a world where no box was ever placed (every level and match): no field written, no random draw,
+    /// the same tick. Whole numbers only (pixels, squared distances), object order and ids for ties: deterministic.</para>
+    /// </summary>
     public sealed partial class ZWorld
     {
-                                                                                                                                                      
-                                                                                                                                                             
-                                                                                                               
+        /// <summary>A place lies this far inside the unit's range (px, as DV23's shot spot); a small group's within this band behind that (px); never
+        /// nearer the box's face than <see cref="BoxPlaceMinPx"/> px; the extra room round a place (px); a straight way keeps <see cref="BoxWayOffPx"/> px +
+        /// the unit's room off a box's middle; the waiting distance (px) of a unit without a weapon.</summary>
         public const int BoxPlaceInPx = 4, BoxPlaceBandPx = 44, BoxPlaceMinPx = 64, BoxPlaceGapPx = 8, BoxWayOffPx = 48, BoxWaitRangePx = 120;
 
         List<(ZObject o, bool attack, int key, int boxId)> boxPending;
@@ -129,8 +129,8 @@ namespace OpenZ.Sim
             return b;
         }
 
-                                                                                                                                                   
-                                                                                                                                                            
+        /// <summary>View/PlayerInput.BuildWaypoint (a plain right-click on a playground obstacle is a MOVE): on a standing box the move's point is
+        /// the box's own middle, not the ground point under the pointer (on a box up a stack that point lies behind the stack, on no box's tile).</summary>
         public void BoxClickPoint(ZObject h, ref int x, ref int y)
         {
             if (!IsBox(h) || !BoxStanding(h)) return;
@@ -140,9 +140,9 @@ namespace OpenZ.Sim
 
     public sealed partial class ZPathing
     {
-                                                                                                                                                  
-                                                                                                                                       
-                                                                            
+        /// <summary>The firing places of a box group (see ZWorld.UeBoxGroup.cs): the places at the range's edge when every unit of the group gets
+        /// one (<see cref="BoxPlacesAtRange"/>: a small group); else the places round every unit's ideal point, the units behind first
+        /// (<see cref="BoxPlaceFor"/>). Returns the places given.</summary>
         internal int BoxGroupPlaces(List<ZObject> group, ZObject box, bool attack, int tile)
         {
             var w = W; int placed = 0, n = group.Count;

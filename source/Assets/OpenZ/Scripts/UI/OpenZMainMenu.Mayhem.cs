@@ -1,35 +1,40 @@
-                                                                                                         
+// OpenZ (GPL-3.0) - version 1.4 MAYHEM difficulty: the battlefield screen's C key and the checks' hooks.
 using System.Text;
+using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                             
-                  
+
+    /// <summary>
+    /// The battlefield screen offers EASY, MEDIUM, HARD and MAYHEM for the 1996 AI. The C key cycles the visible choices.
+    /// The choice is saved at once (OpenZDifficulty.Choice: oz_difficulty, plus oz_mayhem for MAYHEM). The rules and the computer play MAYHEM
+    /// as HARD; the fog of war is on in a MAYHEM match only (View/OzFogOfWar.cs WhyOff). Checks: Editor/OzV14MayhemCheck.cs.
+    /// </summary>
     public partial class OpenZMainMenu
     {
-        /// <summary>The C key on the battlefield screen: the next difficulty (EASY, MEDIUM, HARD, MAYHEM, EASY), with the tab sound.</summary>
-        void DifficultyKey() { SetDifficulty(OpenZDifficulty.Next(OpenZDifficulty.Choice)); Sfx("ui_tab_switch"); }
+        /// <summary>The C key cycles the difficulties of the selected AI generation.</summary>
+        void DifficultyKey()
+        {
+            var level = OzAiSoloChoice.Level;
+            int index = System.Array.IndexOf(ZAiDifficulty.Modern, level);
+            if (index >= 0) OzAiSoloChoice.Level = ZAiDifficulty.Modern[(index + 1) % ZAiDifficulty.Modern.Length];
+            else SetDifficulty(OpenZDifficulty.Next(OpenZDifficulty.Choice));
+            Sfx("ui_tab_switch");
+        }
 
-                                                                                                                               
-                                                                        
+        // ---------------------------------------------------------------- proof hooks (Editor/OzV14MayhemCheck.cs, Play only)
+        /// <summary>The C key's own step, as the key does it.</summary>
         public void ProofDifficultyKey() => DifficultyKey();
-                                                                                                                                   
-        public string ProofDifficultyLit => Lit(("CpuEasy", cpuEasy), ("CpuMedium", cpuMedium), ("CpuAi2026", cpuAi2026), ("CpuHard", cpuNormal), ("CpuMayhem", cpuMayhem));
-        /// <summary>The OPTIONS row's lit button(s) by name.</summary>
-        public string ProofOptDifficultyLit => Lit(("OptEasy", optEasy), ("OptMedium", optMedium), ("OptAi2026", optAi2026), ("OptHard", optNormal), ("OptMayhem", optMayhem));
+        /// <summary>The battlefield screen's lit DIFFICULTY button(s) by name ("CpuMayhem"; "" none; " + " between two).</summary>
+        public string ProofDifficultyLit => Lit(("CpuEasy", cpuEasy), ("CpuMedium", cpuMedium), ("CpuHard", cpuNormal), ("CpuMayhem", cpuMayhem));
+        public bool ProofMainOptionsHasNoDifficulty => optMainPage && !optMainPage.Find("CpuLabel") && !optMainPage.Find("OptMayhem");
         /// <summary>The DIFFICULTY block's hint as shown.</summary>
         public string ProofDifficultyHint => cpuHint != null ? cpuHint.text : "";
-                                                                                                                                                                           
+        /// <summary>DIFFICULTY button i of the battlefield screen (0 EASY, 1 MEDIUM, 2 HARD, 3 MAYHEM); null when it is not built.</summary>
         public RectTransform ProofDifficultyButton(int i)
         {
-            if (!OzAi2026.Offered && i >= 2) i++;                                                                                            
-            var b = i == 0 ? cpuEasy : i == 1 ? cpuMedium : i == 2 ? cpuAi2026 : i == 3 ? cpuNormal : i == 4 ? cpuMayhem : null;
+            var b = i == 0 ? cpuEasy : i == 1 ? cpuMedium : i == 2 ? cpuNormal : i == 3 ? cpuMayhem : null;
             return b != null ? b.Rt : null;
         }
 

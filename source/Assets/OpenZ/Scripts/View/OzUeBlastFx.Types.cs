@@ -406,8 +406,8 @@ namespace OpenZ
             P("ueb_haze", B, Vector3.zero, 0.2f, 7.5f, new Color(0.7f, 0.7f, 0.72f), 0.16f);
             UeRingL(O, 12f, 0.3f, 0.03f, new Color(0.75f, 0.68f, 0.56f));
             Skirt(O, 30, 2.5f, 8f, 13f, 1.2f, 1.7f, 1.1f, 1.8f, 0.5f);
-                                                                                                                                        
-                                                                                                          
+            // the fragments: many small dark pieces thrown out unevenly, in sprays, most of them down and outward; fast, gone in half a
+            // second; each draws a thin grey thread that fades quickly and kicks the ground where it hits
             int sprays = 8;
             for (int s = 0; s < sprays; s++)
             {

@@ -1,22 +1,22 @@
-                                                                                                                                           
-                                                                                                                                              
-                                                                             
-                                                                                                                                              
-                                                                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                          
-                                                                   
-                                                                                                                                       
+
+// OpenZ (GPL-3.0)
+// The look of the cold-water rule (Sim/ZWorld.ColdSwim.cs). View only:
+// it reads ZObject.ColdTicks / ColdFrozen and writes nothing into the rules.
+//   while cold    a thin crust of ice forms on the water round a swimming robot and widens as its cold rises (0.45 m to 1.05 m round it, more
+//                 opaque); only while the robot is on the water: out of it (a bank, a slab that holds) it fades out in 0.5 s. The thermometer over the robot: UI/OpenZUnitOverlay.ColdThermo.cs.
+//                 The robot stops in the pose it swam in and a chunk of lake ice
+//                 rises round it out of its crust (0.6 s, a crack of ice): one of six seeded irregular chunks (OzColdSwimView.Block.cs),
+//                 bevelled, a broken corner or two, sized to the robot, drawn by OpenZ/ColdIceBlock (the level's ice colours and pictures: a
+//                 snow-dusted frosted top, bright bevels, a darker thick core, inner cracks and trapped air, a wet dark waterline, the robot
+//                 dimly inside). It floats 3 s, bobbing and turning a little, slush chips and its crust round it, a faint lap on the water
+//                 every 1.7 s (OzWaterBlast.Lap: the water's own ripple, no pale ring). Then it sinks in 3.6 s: a slow start, a gentle tilt,
+//                 a ring when it starts, one when its top goes under and a wider softer one after it, bubbles rising, darker and bluer with
+//                 depth until it is the water's colour and fades out (the shell is never cut at the surface); the robot is hidden once it is
+//                 deep under it. Fix round after exe 17: the rings run 2.6 to 4.6 m (they ran under the block), the block is snug and clear
+//                 in the middle so the robot reads inside (dimmed, blue-shifted), a part that sticks out (the gun) gets its own ice sleeve.
+// Hidden under the fog of war like the robot. No garbage per frame: pooled bodies, one property block, meshes and materials made once and
+// held in statics (the menu start's asset sweep never takes them).
+// Switch: the rule's own (OzColdSwim.On, read through ZWorld.ColdSwimLive): the rule off = this object does nothing and draws nothing.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -58,7 +58,7 @@ namespace OpenZ
         /// <summary>How many of the water's lap places these rings may hold at once (OzWaterBlast keeps 3 for its own laps, at most 8; its
         /// four free places for bullets and landing pieces stay free).</summary>
         public static int RingMaxAlive = 7;
-                                                                                                                                                                          
+        /// <summary>Lead, 6 Dec after exe 18: the two going-under rings also draw the game's calm ring (OpenZFxPlayer.RippleCalm), size = reach x RingCalmPerM.</summary>
         public static bool RingCalmAlso = true;
         public static float RingCalmPerM = 0.13f;
         public static int RingsCalm;
@@ -74,15 +74,15 @@ namespace OpenZ
         public const float FreezeSoundGap = 0.9f, BubbleSoundGap = 1.4f;
         static float lastFreezeSound = -10f, lastBubbleSound = -10f;
         /// <summary>The crust on the water round a cold robot: radius from warm to frozen (m), opacity from warm to frozen.</summary>
-        public const float CrustR0 = 0.45f, CrustR1 = 1.05f, CrustA0 = 0.25f, CrustA1 = 0.55f;                                                                                    
-                                                                                                                                                                  
+        public const float CrustR0 = 0.45f, CrustR1 = 1.05f, CrustA0 = 0.25f, CrustA1 = 0.55f;   // Unity lane look 3 Dec: A1 0.7 read as a white foam ring at the strategy camera
+        /// <summary>Seconds the crust takes to fade in on entering the water and to fade out on leaving it (review fix 3 Dec: drawn only on wet water).</summary>
         public const float CrustFadeSeconds = 0.5f;
         /// <summary>The ice colour (linear) and its see-through share at the block's middle (the old block: the fallback look only).</summary>
-        public static readonly Color IceColour = new Color(0.62f, 0.86f, 0.95f, 0.6f), CrustColour = new Color(0.74f, 0.89f, 0.97f, 1f);                                                                                                       
+        public static readonly Color IceColour = new Color(0.62f, 0.86f, 0.95f, 0.6f), CrustColour = new Color(0.74f, 0.89f, 0.97f, 1f);   // Unity lane look 3 Dec: block 0.5 -> 0.6 (reads from farther), crust 0.82 0.93 0.98 -> a bluer ice
 
         // ---- checks
         public static int Frozen, CrustsDrawn, BlocksDrawn, Sank;
-                                                                                                                                                         
+        /// <summary>kit l10_freeze_ice_quality: blocks made / sunk (gone, the fade ended) since the game started; laps asked for on the water.</summary>
         public static int BlocksMade, BlocksSunk, LapsAsked;
         /// <summary>Fix round after exe 17: rings that took a place in the water / were left out (no free place); ice sleeves made.</summary>
         public static int RingsDrawn, RingsLeftOut, SleevesMade;
@@ -421,9 +421,9 @@ namespace OpenZ
                 OzWaterBlast.LapMaxAlive = k6;
             }
             if (on) { if (OzWaterBlast.RestLaps > before) RingsDrawn++; else RingsLeftOut++; }
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                         
+            // So the two going-under rings also get the game's own calm ring (the soft ring of floating parts and lurking
+            // animals; by day the game's ring exactly, at night its own dimmed channel). Size RingCalmPerM x reach, switch RingCalmAlso.
+
             var fx = OpenZFxPlayer.I;
             if (fx && calmRingFallback && (RingCalmAlso || !on)) { fx.RippleCalm(at, Mathf.Clamp(reachM * RingCalmPerM, 0.2f, 0.75f)); RingsCalm++; }
         }
@@ -435,7 +435,7 @@ namespace OpenZ
             {
                 if (!v || !v.isActiveAndEnabled || v.Obj == null || v.Obj.Kind != ZKind.Robot || v.Dying) continue;
                 if (v.Obj.ColdTicks <= 0) { v.ColdCrustFade = 0f; continue; }
-                                                                                                                                                  
+                // review fix 3 Dec: only while the robot is on wet water (open water or a broken slab); out of it (a bank, a slab that holds) the
                 // crust fades out in CrustFadeSeconds instead of following it up the shore at the water's height
                 bool wet = w.ColdWetTile(v.Obj.CenterX >> 4, v.Obj.CenterY >> 4);
                 v.ColdCrustFade = Mathf.MoveTowards(v.ColdCrustFade, wet ? 1f : 0f, step);

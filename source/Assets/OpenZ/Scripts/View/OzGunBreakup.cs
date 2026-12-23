@@ -4,32 +4,32 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                   
-                                                                                                                                          
-                                                                                                                                            
-                                                                                
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                            
-                                                                        
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                      
-                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                          
-                       
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                      
-                  
+
+    /// <summary>
+    /// k97b, owner item 176 (the gun falls apart at its death).
+    /// Before: a dead gun (v1 and v2) stood whole and burning for Zod's 2-4 s (ECannonDeath), then its whole turret was tossed. Zod's own
+    /// picture of those seconds is not a whole gun: its "wasted" gun (assets/units/cannons/gun/wasted.png) is a shattered gun with its bits
+    /// lying round it. Now, at the death itself (the frame of the death blast):
+    ///  * the barrel (CannonBarrelRecoil with its muzzle), the mantlet collar (CannonBarrelPitch_Surface) and the turret's outer parts fly
+    ///    off as the game's wreck pieces (WreckPieces: rigid bodies with gravity, the ground and the rocks, the debris clank when they land,
+    ///    a heavy part's clang and dust on screen; they settle and freeze, then sink by the wreck rules of View/WreckSinkGate.cs as one wreck
+    ///    with the gun): the gun v2 its two bolted side frames, its box top with the hex block and its front panel; the gun v1 its two side
+    ///    cheeks (with their pods and team strips) and its front plate;
+    ///  * each is thrown by the blast inside the turret: the frames sideways (peeling outward), the barrel, the collar and the front panel
+    ///    forward (the barrel tumbling end over end), the top up and off; 4.4-8 m/s up and at least 2.8 m/s out, so no part falls back onto
+    ///    the base; seeded per gun (never two guns alike); the parts of one gun do not knock each other at the start;
+    ///  * the two heaviest parts burn a few seconds (as a break's heaviest pieces do); one whoosh and one metal snap at the break;
+    ///  * what stays on the base (v2: the back panel, the bottom and the neck ring; v1: the housing with its chair) is Zod's turret missile as
+    ///    before: 2-4 s later it is tossed to the rules' debris point and lands when and where the rules' debris blast is (its 40 HP blast and
+    ///    the trees it fells, DV124); v1's chair breaks off then (GunChairDebris); the base falls apart one in two (DV18) or stays as the
+    ///    burnt wreck.
+    /// The turret mesh is split once per model (cached; the meshes are shared by every death of that model) along the model's own surface
+    /// patches (v2: the triangles that share vertices; v1: its closed boxes), each patch whole to one part by where its middle lies, so every
+    /// edge is a modelled edge (no cut triangle, no spike); the open v2 shells (its side frames, open toward the box, its top, its front
+    /// panel and the box left on the base) are drawn from both sides. Cost: the split once per model (<see cref="SplitMs"/>), then a handful of objects per death (<see cref="LastMs"/>);
+    /// nothing per frame afterwards but the wreck pieces' own physics. View only: no rule, timing or random draw of the rules changes.
+    /// <see cref="Enabled"/> = false: the gun stands whole until its turret is tossed (as before); <see cref="V1"/> = false: v2 only.
+    /// </summary>
     public static partial class OzGunBreakup                                                          // k112, item 176: + View/OzGunBreakup.Prewarm.cs (the first break's work done ahead)
     {
         /// <summary>The switch (false = as before: the whole gun stands burning until its turret is tossed).</summary>
@@ -37,8 +37,8 @@ namespace OpenZ
         /// <summary>The original gun (v1) falls apart the same way (Zod's wasted gun is a broken gun); false = the gun v2 only.</summary>
         public static bool V1 = true;
 
-                                                                                                                                          
-                                                                                                                    
+        /// <summary>Proof counters: guns broken, parts thrown, turret splits made; the last break's cost (ms, without the split, which is
+        /// counted on its own in SplitMs), the worst, the last split's own cost; the last break in words.</summary>
         public static int Breaks, PartsThrown, Splits;
         public static float LastMs, MaxMs, SplitMs;
         /// <summary>Guns whose static-solid colliders were dropped at the break (their death event had not dropped them yet: OzStaticSolid
@@ -53,14 +53,14 @@ namespace OpenZ
         {
             public Rigidbody rb; public Transform t; public string kind; public int gun, model; public float t0, real0; public Vector3 p0, v0;
         }
-                                                                                                            
+        /// <summary>The parts of the last breaks, oldest first (at most <see cref="RecentMax"/>).</summary>
         public static readonly List<Part> Recent = new List<Part>();
         public const int RecentMax = 48;
 
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                                  
+        /// <summary>Where a patch's middle (turret frame, m; -z = the barrel's side) puts it: past frameX across = a side frame, over topY =
+        /// the top, before frontZ = the front panel, else the part that stays; a welded piece wholly under lowY (the neck ring, whose faces
+        /// reach 0.91 m out) always stays. weld = patches are the welded closed boxes (v1), else the triangles that share vertices (v2, one
+        /// welded shell); twoSided = the open shells are drawn from both sides. Measured on the models (the kit's tools/parts_view.py).</summary>
         sealed class Spec { public bool weld, twoSided; public float frameX, topY, frontZ, lowY; }
         static readonly Spec V2Spec = new Spec { weld = false, twoSided = true, frameX = 0.72f, topY = 1.10f, frontZ = -0.79f, lowY = 0.25f };
         static readonly Spec V1Spec = new Spec { weld = true, twoSided = false, frameX = 0.85f, topY = 99f, frontZ = -0.75f, lowY = 0.25f };

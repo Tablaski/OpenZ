@@ -62,7 +62,7 @@ namespace OpenZ
             catch { Destroy(obj); throw; }
         }
 
-                                                                                                           
+
         Transform Station(string title, Vector3 pos, float yaw = 0)
         {
             var t = new GameObject(title).transform;
@@ -157,7 +157,7 @@ namespace OpenZ
             MakePassport();
             BorderSigns(hall);
             // The return flight takes the same dispatch case seen on the HQ desk.
-                                                                                   
+
             if (level && level.level=="L04") TravelCase34();
             else BuildCase();
             BuildQueue(level);
@@ -311,8 +311,8 @@ namespace OpenZ
             {
                 var soldier = Instantiate(prefab,lane,false);
                 soldier.name = "Blue traveller "+(i+1);
-                                                                          
-                                                                                 
+
+
                 float turn = i==0 ? -9f : i==3 ? 5f : i%2==0 ? 2f : -4f;
                 soldier.transform.localPosition = new Vector3(2.73f+1.035f*i,0,-.21f+(i%2==0 ? -.14f : .155f));
                 soldier.transform.localRotation = Quaternion.Euler(0,90f+turn,0);

@@ -2,13 +2,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                    
-                  
+
+    /// <summary>
+    /// children of mixamorigSpine2, not humanoid). In a tight seat BoardingView asks for them to be stowed: each mast eases down to
+    /// <see cref="StowScale"/> of its size about its base (0.3 s, never a pop) and back up when he stands; the spark balls, their
+    /// glow sockets and ElectrobotView's arcs follow the bones. Runs after the Animator (LateUpdate, order 95, before ElectrobotView 96
+    /// reads the coil tops), so a clip's own CoilMast keys never undo it. On the Z_bs01_electrobot prefab (OpenZElectrobot menu 1).
+    /// </summary>
     [DefaultExecutionOrder(95)]
     public sealed class ElectrobotCoils : MonoBehaviour
     {

@@ -32,7 +32,7 @@ namespace OpenZ
             return (Vector3.zero, Vector3.zero);
         }
 
-                                                                             
+        /// <summary>Proof: link-track sides given their footprint.</summary>
         public static int LinkGearBoxes;
     }
 }

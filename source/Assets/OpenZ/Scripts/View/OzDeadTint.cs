@@ -2,19 +2,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                      
-                                                                                            
-                                                                                                
-                  
+    /// <summary>
+    /// Dead robots read as dead, also zoomed out (items 135 and 228: the colour should "slowly fade ... not so bright, intensive ...
+    /// more grey, dead colour, still reading as team colour, not darker"). A dead robot's WHOLE figure, team paint and textured body
+    /// alike (the heroes have no team paint), is drawn greyer by the unit shader (TeamLit): every pixel's lit colour is mixed towards
+    /// the grey of its own brightness, lifted a little (_OZDead per renderer: 0 alive .. 1 dead; Grey = how far towards that grey at 1,
+    /// Lift = the grey's brightness over the colour's own). Hue kept, saturation about 45 % of the live one, brightness kept (never
+    /// darker: the lift makes it a touch lighter). The fade is SLOW: Seconds after the death the figure shows the full dead colour, in
+    /// Steps steps. The body (a full ragdoll, a melted robot, a thrown crew body, a hero): OzGlowFade raises TeamPaint.DeadLevel, which
+    /// sets _OZDead on the body's renderers; a figure without a TeamPaint gets Set on its renderers. A robot shot to bits: its thrown
+    /// parts, chunks and the pop's own pieces are stepped by RobotPopDeath from their age (PartBegin, Set). Vehicle, gun and building
+    /// wrecks are not touched (they keep their charring). Off = the old look (checks only).
+    /// The colour maths here (Paint) is the shader's, for the checks, the log and the previews.
+    /// </summary>
     public static class OzDeadTint
     {
         public static bool On = true;

@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                             
-                  
+
+    /// <summary>
+    /// at true size, snapped to the 2 x 2 tiles it will take and drawn on the level it will stand on: over a stack the cube's outline sits on
+    /// top of it (level 2, 3 ...), with a dashed guide from the floor up to it; its words say "HOLO BOX" on the floor, "HOLO BOX ON TOP: LEVEL n
+    /// OF 6" on a stack. No room = #FF7A5E and the refusal's words (a stack 6 high says so).
+    /// </summary>
     internal sealed partial class OzUePlaceDriver
     {
         /// <summary>Checks: the last frame's box preview: the level shown (-1 = refused), its outline's floor height (m).</summary>

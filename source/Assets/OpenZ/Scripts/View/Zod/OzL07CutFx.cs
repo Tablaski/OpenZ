@@ -185,7 +185,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                      
+        /// <summary>The one lava pop on the spot: an HDR flash, a ring running out, droplets on short arcs. Tick it from the owner's clock.</summary>
         public sealed class Pop
         {
             readonly MeshRenderer flash, ring; readonly float flashGain; readonly List<Transform> drops = new List<Transform>(); readonly List<Vector3> vel = new List<Vector3>(); readonly Light light;

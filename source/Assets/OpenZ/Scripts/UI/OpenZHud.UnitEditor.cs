@@ -2,16 +2,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                          
-                                                                                
-                  
+    /// <summary>
+    /// 1.2 item 6 (View/OzUnitEditor.cs; ARCHITECTURE D11, D15, Q1): the match HUD in the Unit editor's playground. The always-on match
+    /// panels (top strip, territory tab, unit panel, command bar), the mission banner and the HUD's own toasts are hidden through the
+    /// HUD's MINIMAL UI mechanism (hook in TickMinimal: OzUeHooks.HideMatchHud; the player's saved option is never written); this part
+    /// hides the rest that has no use there: the minimap (no level map) and the MENU button (Esc and the top bar's MAIN MENU belong to the
+    /// editor), and closes the factory list. Kept: the unit overlay (bars, name chips, brackets), the cursors, the tooltips, PlayerInput's
+    /// gating, F10. The editor's own UI lives on this canvas (node OZ_UnitEditor). On short screens the canvas keeps a floor of 0.85 screen
+    /// pixels per unit (times the UI scale): 1366 x 768 shows 12 u text at 10 px, as the prototype the owner judged (Q1).
+    /// Called by OzUnitEditor every LateUpdate and once before its UI is built.
+    /// </summary>
     public partial class OpenZHud
     {
         bool ueHidden;
@@ -35,8 +35,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                           
-                                                                                                                                           
+        /// <summary>The canvas scaler's reference for the playground: the HUD's own (1920 x 1080 / UI scale) while the screen has at least
+        /// 0.85 pixels per unit at 1080 lines, else the reference that keeps 0.85 x the UI scale pixels per unit (match height).</summary>
         public static Vector2 UeReference(float w, float h, float uiScale)
         {
             float s = Mathf.Clamp(uiScale, OzText.ScaleMin, OzText.ScaleMax);

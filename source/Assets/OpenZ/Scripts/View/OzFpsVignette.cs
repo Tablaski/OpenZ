@@ -1,4 +1,4 @@
-                                                                                                                                       
+// OpenZ (GPL-3.0)
 // A slight vignette while the camera is in the first-person view: soft dark edges (URP Vignette 0.26, smoothness 0.6, black) on a runtime global
 // volume of its own (like OzStartVignette / OzEndingVignette; the OpenZ_PostFX asset is never touched). Its weight follows the camera glide of
 // OzFpsFeel (0 = the RTS camera's pose, 1 = the eye, smoothstep), so it eases in as the camera swoops down and out as it rises; the volume is

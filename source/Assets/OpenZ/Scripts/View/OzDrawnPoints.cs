@@ -1,26 +1,26 @@
-                                                                                                                                                 
-                                                                                                                                             
+// OpenZ (GPL-3.0)
+// The points a robot DRAWS, so a dead body is put down by its lowest drawn point.
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                      
-                                                                                                                                                   
-                                                                                                                                                  
-                            
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                                       
-                                                                                                                       
-                                                                                                                                                       
-                                                                                                                                                      
-                                                            
-               
-                                                     
-                  
+    /// <summary>
+    /// 1.5 kit robot_pieces_ground_r11 (A35 remainder). What a robot's body and parts draw, as points: a mesh's points are its extreme vertices along
+    /// <see cref="DirCount"/> directions spread over the sphere plus the 6 axes, so the lowest vertex of the mesh in any pose is among them within
+    /// 1 - cos(half their spacing) of the mesh's size (under 0.8 cm for a 0.6 m part, exact when it lies square on a face). Where they come from:
+    /// <list type="bullet">
+    /// <item>a readable mesh (the baked body parts of the pop death, the procedural pieces): its own vertices that a triangle uses;</item>
+    /// <item>a mesh players cannot read (the BS-01 kit, the guns, the skinned bodies: Read/Write off): the editor bake <see cref="Resource"/>
+    /// (menu OpenZ/1.5/Bake/Robot drawn points, Editor/OzRobotDrawnPointsBake.cs), by mesh name and vertex count; a skinned body there per bone (every
+    /// vertex in the space of the bone that carries most of its weight, as the pop death's body parts are cut);</item>
+    /// <item>no bake: a robot type's skinned body falls back on its baked body parts (Resources/OpenZ/RobotParts); any other skin is baked now and its
+    /// lowest vertices taken (slow, counted in <see cref="SkinBakes"/>); a rigid mesh falls back on its box's 8 corners (never above its lowest drawn
+    /// point; counted in <see cref="FromCorners"/>).</item>
+    /// </list>
+    /// View only: nothing here is read by the rules.
+    /// </summary>
     public static class OzDrawnPoints
     {
         /// <summary>The editor bake (a TextAsset .bytes under Resources).</summary>
@@ -47,7 +47,7 @@ namespace OpenZ
 
         public static string Key(Mesh m) => m ? m.name + "#" + m.vertexCount : "";
 
-                                                                                                    
+        /// <summary>The bake's entries (0 = no bake in this build: the fallbacks answer).</summary>
         public static int TableEntries { get { Load(); return table.Count; } }
 
         public static string Status() =>
@@ -164,7 +164,7 @@ namespace OpenZ
                 }
                 if (bl.Count > 0) { e = new Entry { bone = bl.ToArray(), pts = pl.ToArray() }; SkinsFromParts++; }
             }
-            skins[m] = e; return e;                                                    
+            skins[m] = e; return e;   // null cached too: this skin is baked when asked
         }
 
         /// <summary>What counts as drawn (the Play checks' rule): an enabled mesh or skinned renderer, opaque (queue under 2450), not a shadow card,
@@ -221,7 +221,7 @@ namespace OpenZ
             if (!sk || !sk.sharedMesh) return;
             if (!bake) bake = new Mesh { name = "OzDrawnPoints bake" };
             sk.BakeMesh(bake, true); vb.Clear(); bake.GetVertices(vb); SkinBakes++;
-            var mt = sk.transform.localToWorldMatrix;                                                                                                                                                                                                                                                                            
+            var mt = sk.transform.localToWorldMatrix;
             AddLowest(vb, mt, into, keep);
         }
 

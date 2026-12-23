@@ -3,19 +3,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                               
-                                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                
-                                                                                                                      
-                                                                                                                            
-                  
+    /// <summary>
+    /// K342 / K342b: the repair station crane's two hydraulic rams as a few merged meshes (View/OzStationCrane.Rams.cs draws and poses
+    /// them). K342 drew every part (consoles, ears, nuts, pins, eyes, barrels, glands, stages, rods, hoses, ports: 50 per station) as its
+    /// own renderer with its own property block, all casting shadows. The same parts, the same sizes and paints, are baked here into
+    /// seven meshes by how they move: the fixed mounts (consoles and base eyes; the small ears, nuts and pins in a mesh of their own), the top
+    /// mounts riding the gantry (arms and rod eyes; the small parts in a mesh of their own), and the three telescoping tube sets (both barrels with
+    /// their caps, glands, necks, hoses and ports; both stages with their glands; both rods with their necks). Both rams always share one
+    /// pose (the gantry moves only north and up: the two rams are mirror twins in x), so each tube set is one mesh for both sides.
+    /// K342b also moves the west top mount: the tower's cream top no longer rides with the beam (the clean split), so the west arm is
+    /// bolted to the beam's own west end block (above the tower top, 1 cm clear of it) and its ears reach down to the same pin.
+    /// Plain arithmetic, no engine calls: the kit bakes these same meshes off the engine for its pictures and checks.
+    /// Numbers: the station frame of View/OzStationCrane.cs (metres, x east, z north, y up), the kit's tools/ram_design.py.
+    /// </summary>
     public static class OzCraneRamParts
     {
         // ---- the design (K342 numbers; K342b: the west top mount per side)
@@ -45,7 +45,7 @@ namespace OpenZ
         public static readonly int[] Sub0 = { PaintDark, PaintDark, PaintDark, PaintDark, PaintTeam, PaintSteel, PaintSteel };
         public static readonly bool[] Shadows = { true, true, true, true, true, true, true };      // every part casts its shadow, as in K342 (the look the same)
 
-                                                                                                                                      
+        /// <summary>One part (for the proof's inside test): a box or a cylinder along its local y, in its mesh's own space.</summary>
         public struct Shape
         {
             public string name; public int group; public bool cyl; public Vector3 c, ax, ay, az, size; public int paint;

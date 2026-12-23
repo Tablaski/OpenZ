@@ -5,29 +5,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                 
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                              
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                                        
-                                                                                                                                                     
-                                                                                                                                                    
-                                                                                                                                         
-                                       
-                                                                                                                                                                       
-                                                                                                                                                                             
-                  
+
+    /// <summary>
+    /// View only: the sim's hits, damage, times and random stream are untouched.
+    /// <para>
+    /// under them, drew the round as two straight legs over a waypoint up to 9 m high: up the wall, then bent over the edge. Rockets and shells
+    /// did the same through ShotClearance.LiftGravity: their arc grew as much as it had to, up to 9 m.</para>
+    /// <para>The rule now: a direct shot flies one line from the muzzle to its impact. <see cref="Stop"/> finds the first thing on that line
+    /// that stops it. Walls always do: a platform's drawn body (<see cref="InBody"/>: the walk surface stands 1 m inside it, so the walk layer
+    /// is not its face), the real top of a live fort's mesh, a standing L16 pyramid. The walk layer (terrain, banks, bridge decks) stops a line
+    /// only where it rises <see cref="LowBankM"/> or more over it: under that the line stays straight and passes. A shot at a target on a fort
+    /// (a tower gun, a roof defender) is not stopped by that fort (FortGunView.MeshTopAt). The round ends there, with that surface's impact.
+    /// A clear line reaches its target exactly as before. Rockets and shells (<see cref="Direct"/>) keep their own arc and speed and end where
+    /// that arc first meets something (<see cref="Cut(ref ZEvent, ZObject, FxWeapon, Vector3, ref Vector3)"/>): they burst there on the frame
+    /// they arrive (<see cref="Step"/>) and the sim's blast later draws nothing more (<see cref="Take"/>), though the target still takes it.</para>
+    /// <para>What the player sees when the sim counts a hit and the line ended on the wall: sparks on the wall, the target's bar still falls and
+    /// it can die. The sim has no height (ZSight.ExemptOf: a unit on a deck or a tower can be fired at from below); the view does not hide that.</para>
+    /// <para>Not here: howitzers, MLRS, grenades and the fort's big gun keep their arcs (ShotClearance.LiftGravity, as before), and so do shells and
+    /// rockets out of a gun on a fort tower (<see cref="OnFort"/>: their arc clears their own fort). A flame stream keeps its small arc over a bank
+    /// up to <see cref="FlameLiftM"/> and stops at anything higher (<see cref="FlameArc"/>). A fort never stops a shooter standing on it
+    /// (FortGunView.MeshTopAt).</para>
+    /// <para>shots_over_walls: one end of a shot stands on a platform or a fort and its line runs through that same body. In that one case the shot is not stopped and
+    /// every part of it draws with the depth test off, so it stays visible the whole way, as in a 2D game. <see cref="OverWalls"/> false = the path before this rule.</para>
+    /// </summary>
     public static class ShotLine
     {
         /// <summary>A round: the last metres of the line are not tested (m: its target stands there), the first ones not by height (m: the muzzle).</summary>
@@ -69,8 +69,8 @@ namespace OpenZ
         /// <summary>The check's ear: every line that went over (from, end). Null in play.</summary>
         public static Action<Vector3, Vector3> OverSeen;
 
-                                                                                                                               
-                                                                                                                                         
+        // ------------------------------------------------------------------ the path (pure: the off-project proof runs these)
+        /// <summary>The first thing on a straight piece from a, dist m along it; wall = it stops a flight whatever its height.</summary>
         public delegate bool RayFn(Vector3 a, Vector3 dir, float len, out float dist, out bool wall);
 
         /// <summary>A point of the flight: s = share of the flight, lift = g T^2 / 2 (0 = the straight line).</summary>
@@ -166,10 +166,10 @@ namespace OpenZ
             share = best; return true;
         }
 
-                                                                                                                                  
-                                                                                                                                                                
-                                                                                                                                                                       
-                                                                                                                                                                                           
+        // ------------------------------------------------------------------ over a wall (pure: the off-project proof runs these)
+        /// <summary>A point of a unit standing on this platform: over its footprint and on its surface, up to the tallest thing that stands there. A barrel can
+        /// reach StandEdgeM past a deck's rim and hang StandDropM under it. Past a ramp's side a muzzle is over the floor and fires out, so it cannot cross that ramp.
+        /// Over a ramp's rail (the walk surface starts WalkInset in) stands nobody: a muzzle there is a floor robot's beside the ramp, whose slope can be lower than his barrel.</summary>
         public static bool StandsOn(ZWorld.PlatformInfo i, Vector3 p)
         {
             i.Local(p.x * 8.0, -p.z * 8.0, out double a, out double l);
@@ -349,8 +349,8 @@ namespace OpenZ
             return Walk(from, to, lift, endM, Ray, Wall, Ground, out share, out hard);
         }
 
-                                                                                                                                                    
-                                                                         
+        /// <summary>OpenZFxPlayer.SurfaceAt: this point is the last stop, and it was on a platform, a fort or a pyramid (concrete and stone: rock's
+        /// chips and sparks; the map tile under it says sand).</summary>
         public static bool HardAt(Vector3 p) => hardSet && (p - hardAt).sqrMagnitude < 1e-6f;
 
         // ------------------------------------------------------------------ rounds
@@ -424,8 +424,8 @@ namespace OpenZ
             return 0f;
         }
 
-                                                                                                
-                                                                                                                        
+        // ------------------------------------------------------------------ rockets and shells
+        /// <summary>Direct fire by the rules (ZObject.ArcingFire). The fort's big gun is drawn as "howitzer".</summary>
         public static bool Direct(string type) => type != "howitzer" && type != "missile_launcher";
 
         /// <summary>This muzzle is on a fort: its shells and rockets keep their arc over their own fort (ShotClearance.LiftGravity).</summary>

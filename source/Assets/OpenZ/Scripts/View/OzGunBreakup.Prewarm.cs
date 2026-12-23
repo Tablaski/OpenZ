@@ -7,40 +7,40 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                              
-                                                                                                                                       
-                                                                                                                                     
-                                                              
-                                                                                       
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                      
-                                      
-                                                                                                                                     
-                                                                                                                                      
-                                          
-                                                                                                                                          
-                  
+    /// <summary>
+    /// 1.2 owner item 176 (the gun falls apart at its death, View/OzGunBreakup.cs): the FIRST break of a session cost 11.12 ms (wanted under
+    /// 5), every later one about 1.25 ms. Its turret split is not in that number (counted on its own, 0.32 ms), and the second gun of the
+    /// same run, the other model with its own split made then too, cost 1.25 ms: so the extra 10 ms is not the per-model split but the
+    /// work a break does once per session: its own code and the code it calls compiled on their first call (the break, the lists of
+    /// value pairs it fills, walks and sorts, the wreck piece, the rock body, the statics' drop, the engine's body / collider / renderer
+    /// calls), the debris layer's collision setting and the wreck's physics material made on their first use.
+    /// Now that work is done AHEAD, one small step per frame from the <see cref="StartFrame"/>th frame of every level with a game (the
+    /// code steps once per session, the split step every level); nothing of the break changes (its look, parts, sounds, counters and
+    /// costs are measured as before), later breaks unchanged:
+    ///  1. the debris layer and the wreck material; the classes the break uses set up;
+    ///  2. the break's code and the code it calls compiled: each called once with nothing to work on (it returns at its first test);
+    ///  3. the lists of value pairs the break uses, filled, walked and sorted on empty entries; one line formatted as the break's;
+    ///  4. each gun model's turret split made (the break's own cache: v2, v1 and the guns already in the level) and its parts' meshes
+    ///     sent to the graphics card;
+    ///  5. two practice parts made with the engine calls a thrown part gets (mesh, renderer with the gun's look, collider, body, the
+    ///     two ignoring each other), far under the map, never drawn (renderer off), no gravity, no contact, no sound, no wreck rules;
+    ///  6. the practice parts taken away.
+    /// Each step's milliseconds: <see cref="PrewarmReport"/>. Switch: <see cref="Prewarm"/> (false = as before: the first break does it).
+    /// </summary>
     public static partial class OzGunBreakup
     {
-                                                                                                                                             
+        /// <summary>The switch (false = no prewarm: the first break of a session compiles and makes its things itself, as before).</summary>
         public static bool Prewarm = true;
         /// <summary>The frame after a level's load the prewarm starts at (one step per frame after it).</summary>
         public static int StartFrame = 10;
-                                                                                                                                          
-                                                           
+        /// <summary>Statistics: prewarms run (levels), code steps done (once per session), turret splits made by the prewarm, the slowest
+        /// step (ms); the last prewarm in words.</summary>
         public static int Prewarms, PrewarmSplits; public static bool PrewarmCodeDone; public static float PrewarmStepMaxMs;
         public static string PrewarmReport = "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void PrewarmBoot() { SceneManager.sceneLoaded -= PrewarmOnScene; SceneManager.sceneLoaded += PrewarmOnScene; }
-                                                                                                                                                  
+        /// <summary>Run 6: the first scene of a session (a level started from its own scene in the editor never called the hook above).</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void PrewarmFirst() { if (Object.FindFirstObjectByType<GunBreakPrewarm>() == null) PrewarmOnScene(SceneManager.GetActiveScene(), LoadSceneMode.Single); }
 

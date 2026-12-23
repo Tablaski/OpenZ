@@ -3,24 +3,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                     
-                            
-                                                                                                                                        
-                                                                                                                             
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                   
-               
-                                                                                                                                 
-                                                                      
-                  
+
+    /// <summary>
+    /// 1.2 light tank v2: the hatch driver never goes through the turret top. The light tank v2's hatch is the model's own: a round opening
+    /// in a flat bolted plate, no raised collar (the light v1's built collar stands 0.11 over its plate and hides what is under it). His clips
+    /// hold the weapon at his hips (idle: 2 to 44 cm under the rim, his hands 10 to 20 cm outside the opening) and at his waist (shooting:
+    /// <list type="bullet">
+    /// <item>while his weapon is not up (resting, rising, sinking, a hit while resting) his arms are IN: both arms turned down into the
+    /// opening (<see cref="LightV2HatchArms"/>, after WeaponHold), his weapon is not drawn and he does not kick back;</item>
+    /// <item>to shoot: the shooting clip starts under the arms-in pose, he rises (2 m/s) until the lowest point of his weapon outside the
+    /// opening (its mesh's box on a 3 x 3 x 3 lattice, as WeaponHold put it on the clip's own arms) is over the plate's top (the rim +
+    /// <see cref="LightV2PlateOverRim"/>) + <see cref="LightV2WeaponMargin"/>, at most <see cref="LightV2LiftMax"/> (a hit's jolt
+    /// included), then brings his arms out (<see cref="LightV2ArmsOutTime"/>); his weapon is drawn once they are out and it is clear;</item>
+    /// <item>back: the arms go in first (<see cref="LightV2ArmsInTime"/>, the shooting clip held meanwhile), then the idle clip and the way
+    /// down (0.5 m/s); when the lid closes on him while his arms are out, his sink waits until they are in.</item>
+    /// </list>
+    /// Shots while his weapon is not drawn leave in front of his chest (the Electrobot's rule). Every other vehicle and robot is
+    /// unchanged. View only, no sim state (his shots stay the sim's).
+    /// </summary>
     public partial class BoardingView
     {
         /// <summary>The top of the hatch plate around the opening (its seat ring and bolts) over the rim, in the model's own units.</summary>

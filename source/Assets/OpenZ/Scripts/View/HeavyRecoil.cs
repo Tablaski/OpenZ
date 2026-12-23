@@ -3,26 +3,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                         
-                                                                                    
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                       
-                                                                                         
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                 
-                                                                                                                         
-                  
+
+    /// <summary>
+    /// The heavy
+    /// tank's shot, view only, the same for model v1 and v2 (the switch stays equal), on top of the barrels' own slides and muzzle climb
+    /// (UnitAim) and the suspension's per-barrel side rock (UnitView.HeavyKick.cs):
+    ///  * HEAD: the turret kicks straight back along its barrels and rocks back (its front up) about a point behind its turn axis (the
+    ///    rear lip stays on the deck), then eases home with one small overshoot (a damped spring: peak at about 0.07 s, home by about
+    ///    0.25 s). Size: v1 slides 0.135 m (the shove it had), v2 0.30 m: v1's gun mantlet is modelled in its barrel meshes, which slide
+    ///    0.74 m, so its head front visibly kicks; v2's mantlet is part of the turret mesh, so the turret itself must kick to read the
+    ///    same from the game camera (0.30 m = about 7 px at the RTS distance, was 3 px).
+    ///  * BODY: the whole hull rocks back away from the shot (the side it fires toward lifts, about the far track end, so nothing dips
+    ///    into the ground) and slides back 0.12 m on its tracks, then settles with an eased-out wobble: one smaller opposite rock and a
+    ///    faint third (a damped spring: peak 2 deg at about 0.09 s, -0.45 deg at about 0.3 s, under 0.1 deg about 0.6 s after the shot).
+    ///    Before, the hull jolted 0.18 m and nodded 5.7 deg TOWARD the shot (its front down), then rocked +-2 to 5 deg for over a second.
+    /// Springs, not envelopes: each shot adds an impulse, so the second barrel of the pair (0.36 s later) adds to the motion where it is
+    /// (the old envelope started again on every barrel and was cut off at 1 s). The springs are solved exactly per frame (no blow-up at a
+    /// low frame rate). The sim position is never touched: UnitView places the unit from the sim every frame, this only moves the drawn
+    /// model on top. The numbers are measured frame by frame in the kit's tools/recoil_model.py.
+    /// Switch: <see cref="Enabled"/> (off = the recoil as before). The body's two sizes keep RecoilFeel's options gains.
+    /// </summary>
     [DefaultExecutionOrder(64)]   // after UnitAim (62) turned the head, before BoardingView (70) seats the hatch commander on it
     public partial class HeavyRecoil : MonoBehaviour                                                    // 1.2 v2 units: + View/HeavyRecoil.Types.cs (the light tank too)
     {

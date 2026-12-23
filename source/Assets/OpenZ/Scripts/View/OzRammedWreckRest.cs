@@ -1,35 +1,35 @@
-                                                                                                                                           
-                                     
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                    
+
+
+
+// OpenZ (GPL-3.0)
+// nothing here is read by the rules.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                    
-                                                                                                      
-                            
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                            
-                                               
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                       
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                 
-                                                                                                                                   
-               
-                                                                                                                                                   
-                  
+    /// <summary>
+    /// A vehicle wreck that a Mammoth rammed, or that a big tank's wreck shove (View/OzBigTankWreckShove.cs) moved, lies ON the ground under it and
+    /// then stays still; the lights of every dead vehicle go out with it and none is left in the air.
+    /// <list type="bullet">
+    /// <item>REST (N30): every drawn frame the lowest points of the hull still drawn on the wreck (the real mesh points; lamps, glows, shadows and
+    /// labels left out) are measured against the solid ground right under each of them (the walk layer seen from just above the point: terrain,
+    /// bridge decks, the Unit editor floor and its platforms' decks; the level ground). Higher than <see cref="TolM"/>: it falls at 1 g until it
+    /// lies (a thump when it lands hard, on screen only); in the ground: it is lifted out. Water, lava, the end-of-life sink and a body that
+    /// PhysX still flies are left to their own rules. A wreck with no hull left on it (broken into pieces: the pieces are physics bodies on
+    /// the ground) has nothing to rest.</item>
+    /// <item>STILL (N30): once it lies, only the big tanks' shove moves it again (and the water / lava / sink rules): a pose change from anything
+    /// else is put back on the same frame (this runs last of the wreck's drawing, order 1100); a shove's new place is taken and the wreck is
+    /// laid on the ground there again. So it never spins or jitters on its own.</item>
+    /// <item>LIGHTS (N31): on the frame its death is drawn every real light of the vehicle (and of its thrown turret) goes off, and its
+    /// transparent lamp glows (lamp / beacon / neon / glow / halo / cone / beam / pool / lens / bulb parts); the solid lamp housings stay hull
+    /// parts and fly with their pieces. For <see cref="WatchLightsS"/> s after it, four times a second, any lamp part, light or big-tank lamp
+    /// holder (OzBigTanksFx: code-built, not children of the tank) that is still shown but has no solid part of the wreck within
+    /// <see cref="HoverM"/> (the hull went to pieces and left it where it was) breaks off: switched off with a small spark.</item>
+    /// </list>
+    /// Switches (off = exactly as before): <see cref="RestOn"/>, <see cref="SteadyShove"/> (read by OzBigTankWreckShove), <see cref="LightsOff"/>.
+    /// </summary>
     [DefaultExecutionOrder(1100)]   // after UnitView (60) placed the wreck, the shove (75) and the ram flip (OzRamLever, 1000): the last word on its pose
     public sealed class OzRammedWreckRest : MonoBehaviour
     {
@@ -43,7 +43,7 @@ namespace OpenZ
         /// the lamps are watched this long after the death (s); the ground is looked for from this far above a point (m).</summary>
         public static float TolM = 0.05f, HoverM = 0.6f, WatchLightsS = 20f, AboveM = 1.5f;
 
-                                              
+        /// <summary>Proof counters.</summary>
         public static int Watched, Rests, Falls, Lifts, Thumps, HeldStill, ShovesTaken, LightsOut, GlowsOut, HoverOut, HoldersOut, Sparks;
         public static float MaxFallM, MaxLiftM, MaxHeldDeg, MaxHeldM;
         public static string Last = "-";
@@ -57,7 +57,7 @@ namespace OpenZ
         readonly List<Vector3> pts = new List<Vector3>(); int sig = int.MinValue; float sigAt = -1f;
         bool falling, held; float vy, fallFrom, recheckAt, lightsAt; int shovedFrame = -1, sparksHere;
         Vector3 heldPos; Quaternion heldRot;
-        bool ground; float carryVy, spin, slideV, tipVy; Vector3 spinAxis; int retip; readonly OzWreckGround.HullMeasure gm = new OzWreckGround.HullMeasure();                                                                                                                                                                                                                                                                              
+        bool ground; float carryVy, spin, slideV, tipVy; Vector3 spinAxis; int retip; readonly OzWreckGround.HullMeasure gm = new OzWreckGround.HullMeasure();
         readonly List<Bounds> solid = new List<Bounds>();
         float[] lowY = new float[24]; Vector3[] lowP = new Vector3[24];
 
@@ -73,7 +73,7 @@ namespace OpenZ
             if (!v || v.Obj == null || v.Obj.Kind != ZKind.Vehicle) return;
             if (LightsOff) { LampsOff(v.transform, v); LampsOff(v.RamRestTossed, v); }
             bool rammed = OzMammothRamView.Rammed(v.Obj);
-            bool every = OzWreckGround.HullFor(v); if (every) OzWreckGround.HullsWatched++;                                                                                                                                                                                            
+            bool every = OzWreckGround.HullFor(v); if (every) OzWreckGround.HullsWatched++;
             if ((RestOn && rammed) || LightsOff || every) { var r = Of(v, RestOn && rammed); if (r && every) r.ground = true; }
         }
 
@@ -147,7 +147,7 @@ namespace OpenZ
                 vy += 9.81f * dt;
                 float step = Mathf.Min(gap, vy * dt);
                 root.position += Vector3.down * step;
-                if (spin > 0f) spin = step >= gap - 1e-4f ? 0f : gm.Spin(root, spinAxis, spin, gap - step, vy, dt);                                                                                                                                 
+                if (spin > 0f) spin = step >= gap - 1e-4f ? 0f : gm.Spin(root, spinAxis, spin, gap - step, vy, dt);   // 1.5 kit wreck_rest_ground_r6 (critic round): a hull that went over an edge turns on as it falls, never close to its support
                 if (step >= gap - 1e-4f) Land();
                 return;
             }
@@ -159,10 +159,10 @@ namespace OpenZ
                 return;
             }
             if (falling) { Land(); spin = 0f; }   // 1.5 kit wreck_rest_ground_r6: its turn after an edge ends with the landing
-            if (held && TipOn && OzWreckGround.On && retip < 3 && !gm.Steady(root, pts)) { held = false; tipT = 0f; tipSpeed = 0f; retip++; OzWreckGround.Retips++; }                                                                                                                                                   
+            if (held && TipOn && OzWreckGround.On && retip < 3 && !gm.Steady(root, pts)) { held = false; tipT = 0f; tipSpeed = 0f; retip++; OzWreckGround.Retips++; }   // 1.5 kit wreck_rest_ground_r6 (critic round): at every look, its middle no longer over what it stands on (a side's support went): it tips over
             if (!held)
             {
-                if (TipOn && Tip(dt)) return;                                                                                                                                          
+                if (TipOn && Tip(dt)) return;                                                       // 1.5 N30 (Unity pass 12 Nov): standing on a corner or an edge: it tips over first
                 if (tipDeg > 10f)
                 {   // it came down on its side: dust and a metal thump, on screen only
                     var p = root.position + Vector3.up * 0.3f;
@@ -175,10 +175,10 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                   
-                                                                                                                                                         
-                                                                                                                                                         
-                                                               
+        // ------------------------------------------------------------------ 1.5 N30 (Unity pass 12 Nov): a hull that stands on a corner tips over
+        /// <summary>
+        /// ground, its bulk in the air beside it) tips over under its own weight, about the edge it stands on, until its middle is over what it lies on.
+        /// Off = held at the landing pose as before.</summary>
         public static bool TipOn = true;
         public static int Tips; public static float MaxTipDeg;
         static readonly List<Vector3> tipPts = new List<Vector3>(), tipCon = new List<Vector3>();
@@ -189,7 +189,7 @@ namespace OpenZ
         {
             if (pts.Count < 3 || tipT > OzWreckGround.TipMax(4f)) return false;   // 1.5 kit wreck_rest_ground_r6: up to 6 s (a tall hull on its end needs the time)
             Vector3 com;
-            if (OzWreckGround.On) { if (!gm.Contacts(root, pts, tipCon, out com)) return false; } else {                                                                                                                                          
+            if (OzWreckGround.On) { if (!gm.Contacts(root, pts, tipCon, out com)) return false; } else {   // 1.5 kit wreck_rest_ground_r6 (critic round): what it stands on from its support measure (no ray per point; the old lines below, off)
             var m = root.localToWorldMatrix; com = Vector3.zero; float minY = float.MaxValue;
             tipPts.Clear();
             for (int i = 0; i < pts.Count; i++) { var w = m.MultiplyPoint3x4(pts[i]); tipPts.Add(w); com += w; if (w.y < minY) minY = w.y; }
@@ -217,9 +217,9 @@ namespace OpenZ
             tipSpeed = Mathf.Min(tipSpeed + 9.81f * -worst / (R * R) * dt, 3.5f) * Mathf.Clamp01(1f - 1.5f * dt);   // rad/s: its weight about the edge, a little lost to the ground
             float deg = Mathf.Max(tipSpeed, OzWreckGround.TipMinRad(0.25f, tipT)) * Mathf.Rad2Deg * dt;   // 1.5 kit wreck_rest_ground_r6: at least 0.8 rad/s after half a second (a quick fall over, never a creep that stops half way)
             root.RotateAround(pivot, Vector3.Cross(Vector3.up, dir), deg);
-            if (OzWreckGround.On) gm.Slide(root, com, pivot, dir, ref slideV, dt);                                                                                                                                   
+            if (OzWreckGround.On) gm.Slide(root, com, pivot, dir, ref slideV, dt);   // 1.5 kit wreck_rest_ground_r6 (critic round): over a drop (a deck or platform edge, a rock) it slides off the edge as it turns
             tipT += dt; tipDeg += deg;
-            float gap = Gap(); if (!float.IsNaN(gap)) { if (OzWreckGround.On && gap > TolM) { falling = true; vy = 0f; fallFrom = root.position.y; Falls++; OzWreckGround.EdgeFalls++; OzWreckGround.HullFell(view, gap); spin = Mathf.Max(tipSpeed, OzWreckGround.TipMinRad(0.25f, tipT)); spinAxis = Vector3.Cross(Vector3.up, dir); tipVy = 0f; } else if (OzWreckGround.On && gap > 0f) { tipVy += 9.81f * dt; root.position += Vector3.down * Mathf.Min(gap, tipVy * dt + 0.004f); } else { tipVy = 0f; root.position += Vector3.down * gap; } }                                                                                                                                                                                                                   
+            float gap = Gap(); if (!float.IsNaN(gap)) { if (OzWreckGround.On && gap > TolM) { falling = true; vy = 0f; fallFrom = root.position.y; Falls++; OzWreckGround.EdgeFalls++; OzWreckGround.HullFell(view, gap); spin = Mathf.Max(tipSpeed, OzWreckGround.TipMinRad(0.25f, tipT)); spinAxis = Vector3.Cross(Vector3.up, dir); tipVy = 0f; } else if (OzWreckGround.On && gap > 0f) { tipVy += 9.81f * dt; root.position += Vector3.down * Mathf.Min(gap, tipVy * dt + 0.004f); } else { tipVy = 0f; root.position += Vector3.down * gap; } }
             if (!tipCounted) { tipCounted = true; Tips++; }
             MaxTipDeg = Mathf.Max(MaxTipDeg, tipDeg);
             return true;
@@ -240,7 +240,7 @@ namespace OpenZ
                 }
             }
             vy = 0f;
-            if (TipOn) { held = false; tipT = 0f; tipSpeed = 0f; }                                                                                                     
+            if (TipOn) { held = false; tipT = 0f; tipSpeed = 0f; }                                  // 1.5 N30 (Unity pass 12 Nov): held only once it lies stable (Tip)
             else { held = true; heldPos = root.position; heldRot = root.rotation; Rests++; }
             Last = $"{view.Obj.Type} #{id}: lies on the ground after a {drop:0.00} m fall";
         }
@@ -252,7 +252,7 @@ namespace OpenZ
             return n.Contains("lamp") || n.Contains("beacon") || n.Contains("neon") || n.Contains("glow") || n.Contains("halo") || n.Contains("flare")
                 || n.Contains("lens") || n.Contains("bulb") || n.Contains("beam") || n.Contains("cone") || n.Contains("searchlight") || n.Contains("headlight")
                 || n.Contains("spotlight") || n.Contains("taillight") || n.Contains("chest_light") || n.Contains("tail_light") || n.Contains("head_light")
-                || n.Contains("lightcone") || n.Contains("light_cone") || n.StartsWith("vl_") || n.Contains("pool");                                                                              
+                || n.Contains("lightcone") || n.Contains("light_cone") || n.StartsWith("vl_") || n.Contains("pool");   // never "light" alone: the light tank's own nodes (Z_light, light_tank_v2)
         }
 
         static bool Quad(string n)
@@ -282,7 +282,7 @@ namespace OpenZ
             if (s == sig && pts.Count > 0) return;
             sig = s; pts.Clear();
             var inv = root.worldToLocalMatrix;
-            if (OzWreckGround.On) { OzWreckGround.HullPoints(rbuf, Solid, inv, pts); return; }                                                                                                                                                                                                                              
+            if (OzWreckGround.On) { OzWreckGround.HullPoints(rbuf, Solid, inv, pts); return; }
             foreach (var r in rbuf)
             {
                 if (!Solid(r)) continue;
@@ -290,7 +290,7 @@ namespace OpenZ
                 var to = inv * r.localToWorldMatrix;
                 if (m && m.isReadable && m.vertexCount > 0 && !(r is SkinnedMeshRenderer))
                 {
-                    var v = m.vertices; int step = Mathf.Max(1, v.Length / 1200);                                                                                                                                                            
+                    var v = m.vertices; int step = Mathf.Max(1, v.Length / 1200);   // Unity pass 12 Nov: was 160 a mesh: the lowest of 160 points lay up to 9 cm over the mesh's real lowest point (the crane hull ended 9 cm in the ground)
                     for (int i = 0; i < v.Length; i += step) pts.Add(to.MultiplyPoint3x4(v[i]));
                 }
                 else
@@ -305,7 +305,7 @@ namespace OpenZ
         /// <summary>The lowest hull points (the 24 lowest) against the ground under each: the smallest gap (m).</summary>
         float Gap()
         {
-            if (OzWreckGround.On) return gm.Gap(root, pts);                                                                                                                                                                                
+            if (OzWreckGround.On) return gm.Gap(root, pts);   // 1.5 kit wreck_rest_ground_r6 (critic round): the smallest clearance over the support under EVERY point (a slope, a deck edge, a rock under one side), one measure per pose
             int n = 0; var m = root.localToWorldMatrix;
             for (int i = 0; i < pts.Count; i++)
             {

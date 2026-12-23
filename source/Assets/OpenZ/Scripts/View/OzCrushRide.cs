@@ -4,35 +4,35 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                     
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                           
-                                                                                          
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                
-                                                                                                                                                
-                                                                              
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                
-                                                                                                                                                  
-                                                                                                                           
-                                                                                            
-                  
+
+
+    /// <summary>
+    /// The crushing Bizon's ride up onto, over and off its target (view only; the rules drive it straight on: DV183, with DV187 past the wreck
+    /// <para>THE SUPPORT. The Bizon's bottom is three rails measured from its drawn meshes at the contact: the left track, the right track and
+    /// the belly between them (the hull's lowest line). Under each rail, every frame, the support is the ground or the target's hull
+    /// (OzCrushSquash.SupportAt: its whole top until the front track has rolled onto that spot, then giving way to its crushed height), sampled
+    /// across the rail's width. Of every pitch (1 deg, then 0.1 deg), the pose of the lowest centre of mass whose rails clear their supports
+    /// is the goal, with the roll that lets both tracks rest (one track on the hull and one on the ground: it leans) and the lift; a small
+    /// preference for the last goal's pitch keeps two equal poses from flickering.</para>
+    /// <para>THE MOTION. The goal is smoothed (<see cref="GoalTau"/>), then followed by critically damped springs on pitch, roll and lift
+    /// (<see cref="FollowHz"/>, faster while the support pushes it up: <see cref="RiseHz"/>; the goal's own speed fed forward, so a steady
+    /// climb has no lag), never below the ground. A heavy wobble rides on top: a damped spring (<see cref="WobbleHz"/>, damping
+    /// <see cref="WobbleDamp"/>) pushed by the follower's acceleration, so the hull lags, overshoots and settles when it goes up, tips over the
+    /// top and comes down. No snap anywhere: no frame-to-frame jitter.</para>
+    /// <para>One rigid body: <see cref="OzCrushRideRest"/> puts the Model node back on its rest pose before UnitView syncs the tank (the planted
+    /// running gear is placed under the level hull), then this turns and lifts the whole Model node (hull, turret, tracks, wheels, plates; the
+    /// neon and lamps follow it in OzBigTanksFx) about the ground point under the Bizon.</para>
+    /// <para>The target's death is held (VehicleDeathSync: <see cref="DeathWait"/>) until the Bizon's rear has rolled off the wreck (the landing:
+    /// thud and dust), then it explodes <see cref="RollOffBlastS"/> later. OzCrushSquash reads this ride's drawn underside
+    /// (<see cref="UnderAt"/>) to dent the target where the Bizon really presses it.</para>
+    /// </summary>
     [DefaultExecutionOrder(1001)]
     public class OzCrushRide : MonoBehaviour
     {
         public static bool On = true;
         /// <summary>1.5 kit crush_swamp_fix: the target's death waits until the Bizon has rolled over it (VehicleDeathSync).</summary>
         public static bool HoldDeath = true;
-                                                                                                            
+        /// <summary>Unused since 1.5 rework 14i (the rules drive the Bizon's rear off the wreck).</summary>
         public static bool Squeeze = false;
         public static bool SteadyRide = true;
         public const float SquashLead = 0.30f, FlatAtM = 0.6f;
@@ -49,7 +49,7 @@ namespace OpenZ
         public static float DueAt(int targetId, float fallback) => dueByTarget.Count > 0 && dueByTarget.TryGetValue(targetId, out var t) ? t : fallback;
         public static int RollOffs; public static float LastRollOffToBlast = -1f;
 
-                                              
+        // statistics (the Play check / proof)
         public static int Rides, Crests, Landings, Thuds, DeathsHeld, Squeezes;
         public static float MaxPitchSeen, MaxLiftSeen, MaxRollSeen, MaxDeathWaitSeen, MaxSqueezeSeen;
         public static float LastRiseGap = -9f, LastTouchToLand = -1f, Pitch, Lift, Roll, GoalPitch;
@@ -81,8 +81,8 @@ namespace OpenZ
         public float HalfWidthM => halfW;
         public float ReachM => reach;
         public float SpeedAlong => speedAlong;
-                                                                                                                                               
-                                                                                                              
+        /// <summary>1.5 owner N5 (kit bizon_crush_turret_late): the front of the tracks' bottom run now (their lowest 0.3 m, where the Bizon's
+        /// weight bears; not its tall front), m along the crush from the origin, its pitch counted.</summary>
         public float RunFrontAlong => sNow + uFront * Mathf.Cos(pitch * Mathf.Deg2Rad);
         /// <summary>A world point's distance along the crush from the ride's origin (m).</summary>
         public float AlongOf(Vector3 w) => Vector3.Dot(w - origin, dir);

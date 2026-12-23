@@ -4,27 +4,25 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                          
-                                                                         
-                                                                                                                            
-                                                                                                                            
-                                                                                           
-                                                                                                                                
-                                                                                                  
-                                                                                                                                           
-                                                                                                                        
-                                                                                                                              
-                                                                                                                                      
-                                                                                                                          
-                                                                                               
-                  
+
+
+    /// <summary>
+    /// Driven by TrackMarks, which knows the surface and every footfall:
+    /// - vehicles on sand / dirt: puffs behind the rear contact points, alternating sides, spaced 1.4 -> 0.65 m (tracks) or
+    ///   1.1 -> 0.5 m (jeep) as the speed rises, bigger, denser and thrown farther back with speed; none on roads, concrete
+    ///   or water, faint on bridge decks (TrackSurface.DustStrength, TrackMarks.deckDust);
+    ///   fx.dust(at, .5): 5 puffs radial 1.7 m/s, up .4-.72, life 1.1-1.55 s).
+    /// a short fade-in, drag and a drift down the level's wind (Sand.shader _WindAngle). The colour of each puff is the
+    /// rendered ground under it (TrackSurface.DustColor: L02 golden sand / tan dirt, L17 rust-brown dirt), so the dust always
+    /// FxManager and FactoryViews use), one instanced draw call sorted far to near, no per-frame allocations. It does not
+    /// use FxManager's 160-slot dust pool, so explosions never lose their dust to the traffic.
+    /// </summary>
     [DefaultExecutionOrder(81)]
     public class DustTrails : MonoBehaviour
     {
         public static DustTrails I { get; private set; }
         public static bool Active => I && I.isActiveAndEnabled;
-        public const int Capacity = 1023;                                                                         
+        public const int Capacity = 1023;                                           // one DrawMeshInstanced batch
 
         [Header("Vehicle wake")]
         public float wakeAlpha = 0.34f, wakeSize = 0.95f, wakeLife = 1.6f;
@@ -37,7 +35,7 @@ namespace OpenZ
         [Range(0.5f, 1.5f)] public float brightness = 1.04f;
 
         public int Live { get; private set; }
-                                                                                                                             
+        /// <summary>1.5 pass 6b proof: vehicle wake volleys drawn on the lit channel (OpenZFxCatalog.WakeChannel).</summary>
         public static int WakeLitPuffs;
 
         struct Puff { public bool on; public Vector3 p, v; public float age, life, size, alpha, spin; public Quaternion rot; public Vector4 tint; }
@@ -120,7 +118,7 @@ namespace OpenZ
         public void Emit(Vector3 at, Vector3 vel, float size, float life, float alpha, Color srgb)
         {
             if (!enabled || alpha < 0.004f || life <= 0.05f) return;
-            if (OzLevelDust.Emit(at, vel, size, life, alpha, srgb, brightness)) return;                                                                                                                          
+            if (OzLevelDust.Emit(at, vel, size, life, alpha, srgb, brightness)) return;            // 1.5 review R11 (kit review_r8_r12): the levels' lit wake dust, not a round unlit ball (View/OzLevelDust.cs)
             ref var p = ref puffs[cursor];
             cursor = (cursor + 1) % Capacity;                                                        // ring: the oldest puff goes first
             var c = Color.Lerp(srgb, new Color(0.9f, 0.86f, 0.8f), pale) * brightness;

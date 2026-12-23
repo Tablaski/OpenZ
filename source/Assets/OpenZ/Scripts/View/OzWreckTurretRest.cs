@@ -1,4 +1,4 @@
-                                                                                                                                         
+// OpenZ (GPL-3.0) - version 1.5, round 6 Unity pass B (14 Nov 2026), the lead's task on FAILS A13 after kit wreck_rest_ground_r6's check
 // ('Wreck Rest Ground', the pile at night: thrown turrets of Bizon / Mammoth rested 0.38-1.74 m in the air for 30-40 s, as in test exe 14b).
 // View only: Scripts/Sim is not touched and nothing here is read by the rules.
 using System.Collections.Generic;
@@ -6,26 +6,48 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                                               
-                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                            
-                                                                                                 
+    /// <summary>A thrown turret (Zod's turret toss, UnitView.TossedPiece) rests only where something holds it up, like the hulls and pieces of
+    /// kit wreck_rest_ground_r6 (View/OzWreckGround.cs: the same measure, <see cref="OzWreckGround.PieceSupported"/>, within
+    /// <see cref="OzWreckGround.TolM"/>). A landed turret is looked at every <see cref="LookEveryS"/>; when what it lay on has gone (a hull that
+    /// broke up or sank, a pile that moved) it falls straight down at 1 g from rest, turning onto its nearest face during the fall (no spin), and
+    /// lands with dust and a clank when the landing is hard. A turret in water or lava is the water / lava rule's. Off with
+    /// <see cref="On"/> or with OzWreckGround.On / .Hulls (then exactly test exe 14b).</summary>
     public sealed class OzWreckTurretRest : MonoBehaviour
     {
         public static bool On = true;
         public static float LookEveryS = 0.3f;
         public static int Falls, Landings, Thumps;
         public static float MaxFallM;
-        public static int PointFalls;                                                                                                                                                                                      
+        public static int PointFalls;                                                                           // pass C (15 Nov): turrets the box measure called held but whose lowest points all hung over their support
         public static float PointRecheckS = 1.0f;                                                               // pass C: an unmoved turret that passed the point measure is measured again after this (its support may go)
 
         sealed class Fall { public Transform t; public float vy, turnLeft; public Quaternion target; public bool flatten, points; public int unitId; }
         sealed class Seen { public Vector3 p; public Quaternion r; public float at; }
         readonly Dictionary<Transform, Seen> passed = new Dictionary<Transform, Seen>();
+        static readonly HashSet<UnitView> landedViews = new HashSet<UnitView>();
+        readonly List<UnitView> candidates = new List<UnitView>(64);
+        readonly List<Transform> retired = new List<Transform>();
 
-                                                                                                                                                          
+        internal static void Track(UnitView view, bool landed)
+        {
+            if (OzBattleViewCulling.Baseline) return;
+            if (landed) landedViews.Add(view);
+            else landedViews.Remove(view);
+        }
+
+        void CollectCandidates()
+        {
+            candidates.Clear();
+            if (OzBattleViewCulling.Baseline)
+            {
+                candidates.AddRange(FindObjectsByType<UnitView>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+                return;
+            }
+            landedViews.RemoveWhere(view => !view || !view.TossedPiece);
+            candidates.AddRange(landedViews);
+        }
+
+
         // each against the support right under it; the box measure (OzWreckGround.PieceSupported: the support under the box middle / 4 footprint
         // points) called a Bizon turret held while every one of its low points hung 0.11-0.12 m over the ground (exe 14b's pile, 22:18 check).
         // A landed turret the box measure calls held is measured that way too; hanging, it comes straight down until its first point touches.
@@ -33,24 +55,6 @@ namespace OpenZ
         static readonly List<Vector3> pvb = new List<Vector3>();
         static readonly Dictionary<Mesh, Vector3[]> pick = new Dictionary<Mesh, Vector3[]>();
         static readonly Vector3[] plow = new Vector3[32];
-
-        // 1.6 kit perf16_growth WreckLists: the views a look walks. Off = the engine-wide search as before (it grew with every death: the
-        // dead views stay in the scene); on = ZGame's own table, only the views that hold a landed thrown turret (the loop's own first test).
-        static readonly List<UnitView> members = new List<UnitView>(64);
-        static int proveN;
-        static List<UnitView> Members()
-        {
-            members.Clear();
-            if (!OzGrowth.WreckListsOn) { members.AddRange(FindObjectsByType<UnitView>(FindObjectsInactive.Include, FindObjectsSortMode.None)); return members; }
-            foreach (var v in ZGame.I.Views.Values) if (v && v.TossedLanded) members.Add(v);
-            if (OzGrowth.ProveLists && (++proveN % 20) == 0)
-            {                                                                             
-                int miss = 0, a = 0;
-                foreach (var v in FindObjectsByType<UnitView>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (v && v.TossedLanded) { a++; if (!members.Contains(v)) miss++; }
-                OzGrowth.CountListCheck(miss + Mathf.Abs(a - members.Count));
-            }
-            return members;
-        }
 
         static bool PointSolid(Renderer r)
         {
@@ -114,14 +118,20 @@ namespace OpenZ
             if (now >= nextLook && ZGame.I)
             {
                 nextLook = now + LookEveryS;
-                if (passed.Count > 256) { var gone = new List<Transform>(); foreach (var k in passed.Keys) if (!k) gone.Add(k); foreach (var k in gone) passed.Remove(k); }   // pass C: turrets taken away
-                foreach (var v in Members())   // 1.6 kit perf16_growth
+                if (passed.Count > 256)
+                {
+                    retired.Clear();
+                    foreach (var previous in passed.Keys) if (!previous) retired.Add(previous);
+                    foreach (var previous in retired) passed.Remove(previous);
+                    retired.Clear();
+                }
+                CollectCandidates();
+                foreach (var v in candidates)
                 {
                     if (!v || !v.TossedLanded) continue;
                     var t = v.TossedPiece;
                     if (!t || !t.gameObject.activeInHierarchy || busy.Contains(t)) continue;
-                    if (OzWaterLanding.InWater(t) || OzLavaMelt.Busy(t)) continue;
-                    if (OzGunHeadSolid.Owns(t)) continue;                                                       // 1.6 kit fx16_gun_head_solid (N93): a gun head this kit laid down is watched by its own rest (View/OzGunHeadRest.cs)
+                    if (OzWaterLanding.InWater(t) || OzLavaMelt.Busy(t) || OzGunHeadSolid.Owns(t)) continue;
                     if (OzWreckGround.PieceSupported(t, out float gap, out bool water) || water)
                     {   // pass C: held by the box measure; its lowest points must touch too (the pile check's measure), else it comes straight down
                         if (water) continue;
@@ -133,6 +143,7 @@ namespace OpenZ
                     passed.Remove(t);
                     Begin(t, gap, v, false);
                 }
+                candidates.Clear();
             }
             if (dt <= 0f) return;
             for (int i = falling.Count - 1; i >= 0; i--)

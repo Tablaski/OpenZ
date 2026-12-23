@@ -59,7 +59,7 @@ namespace OpenZ.Sim
             z = H(P[a + 2], P[a + 5] * dt, P[a + 8], P[a + 11] * dt, u);
         }
 
-                                                                                                                                                  
+        /// <summary>The mouth at t: the head's place ahead of and under the middle (critter_defs.py, the glide pose), along the flight.</summary>
         public void MouthAt(double t, out double x, out double y, out double z, out double fx, out double fz)
         {
             PointAt(t, out double x0, out double y0, out double z0);
@@ -73,27 +73,25 @@ namespace OpenZ.Sim
 
     struct ZDragonIncoming { public double At, Gun; public int Shooter; }
 
-                 
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                                                       
-                                                                                                                                                                        
-                                                                                                                                                                         
-                                                                                                                                                                  
-                                                                                                                                                                              
-                                                                                                                                                                                     
-                                                                                                                                                                                                                                                                                                                                                                   
-                                                                                                                                                                                                                                         
-                                                                                                                                                                                
-                                                                                                                                                                                        
-                                                                                                                                                                                                                                                                                           
-                                                                                                                                                                                                                            
-                                                                                                                                                                                     
-                                                                                                                                                                                               
-                                                                                                                                                                                                 
-                                                                                                                                                                                  
-                                                                                                
-                  
+
+    /// <summary>
+    /// DV163, version 1.3, level 7 "Pyro Technics": a dragon that happens to fly close to a robot may try to burn it, and robots shoot back.
+    ///   order      the view flies the dragons and knows the camera, so it picks the moment (View/AmbientLife.DragonAttack.cs: from plain soaring, a robot or a flying
+    ///              shuttle already on the dragon's straight line, on screen) and may only ask, once, between two ticks, with plain data: DragonOrder. The camera is an
+    ///              input like the mouse; nothing in the rules reads it. The rules check everything again, roll the chance (a hash, no draw from Zod's rand) and own the
+    ///              pass from then on: where the dragon is, each bite, each shot, its life. The same orders at the same ticks give the same world, tick for tick.
+    ///   fire       DragonFlameSeconds of flame, DragonBites bites. A bite lands only inside a cone of DragonConeDeg from straight down (top to bottom), at DragonBiteChance,
+    ///              as a share of MaxHealth: DragonBitePerMille on a robot (a healthy robot never dies of one pass, a hurt one can, a fire death with no killer), DragonShipPerMille
+    ///   ground     every bite off a ship lights DV117's burning ground where the flame ends, hit or miss, as a Pyro's shot does: same patch, same bite a second, but it burns robots of both teams and never a vehicle, no kill credit.
+    ///   back       once every DragonScanSeconds the 8 nearest robots in reach, on a second gun channel like the hatch driver's: only with no target of their own (AttackObject
+    ///              null), a walking one only if it fires on the move, after DragonReactSeconds, at most DragonElevDeg up. It writes no waypoint, no target, no gun clock of the robot.
+    ///              Life counts gun-seconds: a hit takes off the cycle of the gun that fired, at most DragonHitMax, so every robot type does about the same: 1 robot never kills it, 3 grunts about one pass in two, 6 nearly always (the count, line I, set the 3.5). No Zod draw either.
+    ///              The Electrobot's lightning never misses and needs his 0.35 s windup, on his 4 s cycle; only while his real gun is charged, and it stays charged: a real enemy gets his bolt as if no dragon were there.
+    ///              DragonShipChancePerMille and after its own shorter map gap, DragonShipCoolMap from the last pass of any kind (robots keep DragonCoolMap from it too). A dragon never takes
+    ///              a shuttle under DragonShipFloorPerMille of its MaxHealth, so no dragon ever destroys one, on camera or off (the rules do not see the camera); at that floor it is no target.
+    /// Deterministic: sim time, object order, hashes. With no order not one line runs (DragonTick's first line). Headless default off; the game turns it on (off in 'Zod exact').
+    /// Maps without lava refuse every order (Map.HasLava), and only level 7 has dragons to ask.
+    /// </summary>
     public sealed partial class ZWorld
     {
         public static bool DragonDeviation = false;
@@ -160,7 +158,7 @@ namespace OpenZ.Sim
         {
             if (!DragonDeviation || !Map.HasLava || GameOver || dragonPass != null || Time + 1e-9 < DragonFirstSeconds) return false;
             if (DragonProofForce) return true;
-            return Time + 1e-9 >= dragonShipMapNext && !(dragonNext.TryGetValue(dragon, out double n) && Time + 1e-9 < n);                                                                
+            return Time + 1e-9 >= dragonShipMapNext && !(dragonNext.TryGetValue(dragon, out double n) && Time + 1e-9 < n);   // the shorter gap: a flying shuttle may be asked about first
         }
 
         /// <summary>DragonMayAsk, and the robots' longer map gap is over too.</summary>
@@ -168,9 +166,11 @@ namespace OpenZ.Sim
 
         static double DragonSnap(double v) => Math.Round(v * 64.0) / 64.0;
 
-                                                                                                                                                                                                      
-        public int DragonOrder(ZDragonOrder q)
+        /// <summary>The view's only way in. 0 = accepted, the pass exists from this tick; else the reason (Why*). The encounter costs the dragon its cooldown even when the chance says no.</summary>
+        // duel environmental attacks belong to host
+            public int DragonOrder(ZDragonOrder q)
         {
+            if (DuelIsReplica) return WhyOff;
             DragonAsked++;
             int why = DragonWhy(q);
             if (why != DragonAccepted) { DragonRefused[why]++; return why; }

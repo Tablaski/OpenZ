@@ -3,14 +3,14 @@ using System.Collections.Generic;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                      
-                                                                                       
-                  
+
+    /// <summary>
+    /// the counted check (Editor/OzL07LavaCount.cs) runs it headless with the same seed and gets the same pops.
+    /// The rate wanders: rate(t) = BaseRate * exp(Swing * x(t)), where x is a slow mean-reverting random walk (an Ornstein-Uhlenbeck mood,
+    /// time constant MoodSeconds), so there are busy minutes and quiet minutes; inside them the pops come at random (a Poisson stream).
+    /// Each pop picks a lava tile (a hot pool tile weighs HotWeight times a crust tile), a spot inside it, and a size: big (BigShare)
+    /// or small. View only; its own System.Random (the sim's rand() is never touched).
+    /// </summary>
     public sealed class OzLavaPops
     {
         /// <summary>Map-wide pops per second at the middle mood; how far the mood swings (log scale); its time constant (s); hot weight;
@@ -44,9 +44,9 @@ namespace OpenZ
         public double Mood => mood;
 
         double Gauss() { double u = 1.0 - rng.NextDouble(), v = rng.NextDouble(); return Math.Sqrt(-2.0 * Math.Log(u)) * Math.Cos(2.0 * Math.PI * v); }
-        double Draw() => -Math.Log(1.0 - rng.NextDouble());                                                      
+        double Draw() => -Math.Log(1.0 - rng.NextDouble());   // unit-rate exponential: "work" until the next pop
 
-                                                                                                                                                       
+        /// <summary>Advance dt seconds (any frame length; long frames are split into 0.1 s steps); new pops go into <paramref name="into"/>.</summary>
         public void Step(double dt, List<Pop> into)
         {
             if (spots.Count == 0 || dt <= 0) return;
@@ -108,7 +108,7 @@ namespace OpenZ
             return made;
         }
 
-                                                                                                         
+        /// <summary>Advance dt seconds; the followers now due go into <paramref name="into"/>.</summary>
         public void Step(double dt, List<OzLavaPops.Pop> into)
         {
             if (dt <= 0) return;

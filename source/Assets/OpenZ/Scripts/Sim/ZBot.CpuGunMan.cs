@@ -3,43 +3,43 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                  
-                                                                                      
-                            
-                                                                                                                                                 
-                                                                                                                                        
-                                                                                                                                          
-                                            
-                                                                                                                                             
-                                                                                                                                     
-                                                                                                                                                
-                                                                                                                                
-                                                                                                             
-                                                                                                                    
-                                                                                                                                              
-                                                                                                                                   
-                                                                                                         
-               
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                           
-                                                                                                                                          
-                                                                                                                                      
-                                                                                               
-                  
+    /// <summary>
+    /// OpenZ deviation DV157 "the computer mans empty guns" (version 1.3, item 11). The engine's computer treats an empty gun like any other
+    /// target of its order rounds (zbot.cpp:513-576 collects it, :222-414 pairs units and targets mutually nearest), so a gun that is never
+    /// the nearest target of an idle unit (one deep in its own land, one beside a road its squads walk past on their way to something else)
+    /// stays empty all game. With DV157, in every order round (after the round's delay, right before DV37's car-park pass and the
+    /// engine's random wave), the computer also sends robot squads to man empty guns:
+    /// <list type="bullet">
+    /// <item><b>ON THE WAY.</b> A squad of ours that walks past an empty gun (its leader within <see cref="ZWorld.CpuGunPassPx"/> px of the gun,
+    /// on the same ground) while it is on its way to something that is neither a fight nor a flag (an empty vehicle, a grenade crate, a
+    /// plain move) turns off and mans the gun. Never a squad that is fighting (an attack order, a fort entry, or firing at something now)
+    /// or on its way to take a flag.</item>
+    /// <item><b>AT THE FRONTIER.</b> An empty gun inside a frontier territory of ours (a zone of ours that touches a zone that is not ours),
+    /// or within <see cref="ZWorld.CpuGunFrontierPx"/> px of one, gets the nearest IDLE squad of this round that reaches it (at most
+    /// <see cref="ZWorld.CpuGunSendPx"/> px away). Not before <see cref="ZWorld.CpuGunFrontierFromSec"/> s (the opening's rush), and on the car
+    /// park map only once the side has <see cref="ZWorld.CpuGunCarsFirst"/> vehicles (with the ones its squads walk to).</item>
+    /// <item><b>LIMITS.</b> One squad per gun (a gun some unit of ours is already after is skipped); at most
+    /// <see cref="ZWorld.CpuGunPerRound"/> gun orders a round (<see cref="ZWorld.CpuGunPerRoundEasy"/> on Easy) and
+    /// <see cref="ZWorld.CpuGunMaxEnRoute"/> squads on their way to a gun at once; never the last defender of a flag or fort of ours (a squad
+    /// within <see cref="ZWorld.CpuGunGuardPx"/> px of one with no other unit of ours there); never the Electrobot or a hero squad
+    /// (NoAutoEnter), a strike group member, a guard of DV136, a unit on a repair trip, a minion.</item>
+    /// </list>
+    /// Both teams when the computer plays them, every level, Normal and Easy. It acts only through the computer's own order path
+    /// (ZBot.Command -> ZWorld.SendWaypoints, the Zod ENTER order), from what the computer knows (its known waypoints, its regions).
+    /// Deterministic: the object list's order, whole-number distances, ties by id; no random draw. Switch:
+    /// <see cref="ZWorld.CpuGunManDeviation"/> (View/ZGame.cs sets it at every start from PlayerPrefs oz_cpu_man_guns, default on; off in
+    /// 'Zod exact'; the static default is off, so headless checks and the parity rows keep the engine's computer unless they set it).
+    /// With the switch off GunManRound returns at once: the computer is tick for tick today's.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV157: the one switch. View/ZGame.cs sets it at every start (PlayerPrefs oz_cpu_man_guns, default 1; off in 'Zod exact');
         /// off by default (headless).</summary>
         public static bool CpuGunManDeviation = false;
-                                                                                                                                           
-                                                                                                           
+        /// <summary>"Passes guns on the way": the squad leader's centre within this many px of the gun's centre (160 px = 10 tiles = 20 m,
+        /// a little more than a gatling's reach of 128 px: the gun stands by the road it walks).</summary>
         public const int CpuGunPassPx = 160;
-                                                                                                                                                     
+        /// <summary>"Guns near its frontier territories": inside a frontier zone of ours or this close to its rectangle (96 px = 6 tiles).</summary>
         public const int CpuGunFrontierPx = 96;
         /// <summary>No frontier order in the first minute: the opening's squads run for flags and cars (a gun order then took a side's only squad off the car park on L17).</summary>
         public const double CpuGunFrontierFromSec = 60;
@@ -204,7 +204,7 @@ namespace OpenZ.Sim
                 case WpMode.Move:
                 {
                     var t = BotObject(w.refId);
-                    return t == null || !(t.Kind == ZKind.MapItem && t.Type == "flag" && t.Owner != Team);  // never off the way to a flag
+                    return t == null || !(t.Kind == ZKind.MapItem && t.Type == "flag" && !W.AreAllied(Team, t.Owner));  // never off the way to a flag
                 }
                 default: return false;                                                          // attack, fort entry, agro, dodge, repair, crane ...
             }
@@ -278,7 +278,7 @@ namespace OpenZ.Sim
             {
                 ev.fromMode = wps[0].mode;
                 var t0 = BotObject(wps[0].refId);
-                ev.fromFlag = t0 != null && t0.Kind == ZKind.MapItem && t0.Type == "flag" && t0.Owner != Team;
+                ev.fromFlag = t0 != null && t0.Kind == ZKind.MapItem && t0.Type == "flag" && !W.AreAllied(Team, t0.Owner);
             }
             int before = Orders;
             Command(u, g);

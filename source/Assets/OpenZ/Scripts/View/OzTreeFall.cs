@@ -5,26 +5,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                  
-                                                                                                                                   
-                             
-                                                                                                                                
-                                                                                                                              
-                                                                                                                                    
-                                                                           
-                                                                                                                        
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                  
-                           
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                             
-                                                                                                                                  
-                                                                                                                  
-                                             
-                  
+    /// <summary>
+    /// Level 16 (DV88): the trees that close a tile fall when the rules destroy them. View only: the rules decide
+    /// (Sim/ZWorld.TreeTiles.cs: a tree is a destructible detail like a Desert palm, with a rock tile's rules); this draws it with
+    /// the palms' own parts:
+    ///  * at level start every tree of the rules gets a DetailProp on its drawn plant (found by the scene object name the rules
+    ///    carry), so DetailPropHub binds it like a palm: shots and blasts near it knock it (wobble, a knock, a few leaves), a
+    ///    right-click with explosives orders an attack on it, and the rules' Death event breaks it (CombatView -> SimDied -> Break:
+    ///    the wood break sound, bark and leaf bits, dust, a small scorch);
+    ///  * at half its hit points it leans a little and sheds leaves (the rocks' damaged stage, polled like RockPillar);
+    ///  * broken: the lowest part of its own mesh stays as the stump (cut off flat, the cut closed); the rest tips over away from
+    ///    the hit about the edge of the snap (PalmFall's hinge fall, th'' = 3g / 2L sin th) with a creak, lands on its crown with a
+    ///    thud, a leaf rustle and dust (a splash in the swamp), lies 8 to 12 s and sinks away. Other tall plants on the same tile
+    ///    go down with it;
+    ///  * the far version of its 32 m cell stops showing it: the plant's own run of points in the cell's joined far mesh is folded
+    ///    onto one point (the runs: Resources/OpenZ/Maps/L16_tree_far, written by the editor menu OpenZ/L16 Jungle/8b). Without a
+    ///    run for a plant its cell stays on its near objects from then on, so a felled tree is never drawn again either way.
+    /// Sounds: the palm's own clips through DetailProp.Play (one line each in the sound log, keys dtl_tree_break, dtl_tree_creak,
+    /// dtl_tree_crash, dtl_tree_leaves, dtl_tree_splash). Created by ZGame on level 16 in Awake, before the first
+    /// DetailPropHub.Update binds the props.
+    /// </summary>
     public partial class OzTreeFall : MonoBehaviour                                               // round 4: + OzTreeFall.Blast.cs
     {
         public static OzTreeFall I { get; private set; }
@@ -69,7 +69,7 @@ namespace OpenZ
         /// <summary>For the checks: 0 standing, 1 leaning, 2 falling, 3 down; -1 = no drawn tree is bound to this tile.</summary>
         public static int StateOf(int tx, int ty) => I && I.byTile.TryGetValue(Key(tx, ty), out var t) ? (t.landed ? 3 : t.fallen ? 2 : t.leaned ? 1 : 0) : -1;
         public static bool HasStump(int tx, int ty) => I && I.byTile.TryGetValue(Key(tx, ty), out var t) && t.stump;
-                                                                                                              
+        /// <summary>For proof pictures: where the drawn tree of a tile stands (false = none bound).</summary>
         public static bool FootOf(int tx, int ty, out Vector3 foot)
         {
             foot = Vector3.zero;

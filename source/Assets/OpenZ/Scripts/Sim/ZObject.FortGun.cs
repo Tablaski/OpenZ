@@ -2,21 +2,21 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                           
-                                                                                                                          
-                                                                                                                           
-                                                                                                                            
-                                                                                                                              
-                                                                                                                             
-                                                                                                                            
-                                                                                                                               
-                                                                                                                             
-                                                                                                                               
-                                                                                                         
-                                                                                 
-                                                 
-                  
+
+    /// <summary>
+    /// In Zod a fort has no weapon of its own (bfort.cpp); its
+    /// guns are the ordinary cannons on its 4 turret spots. Here the big gun on the fort roof is a real weapon of the fort
+    /// building itself, with the Zod HOWITZER's numbers (default_settings unit.howitzer: attack radius 200 px from the fort
+    /// centre, damage, 40 px splash, shell speed 95 px/s, one shot every 4.86 s). It has no crew (no sniping, no capture), it
+    /// cannot be targeted on its own, and it stops only when the fort is destroyed. Targets: the nearest enemy unit in range
+    /// (sticky while it stays valid); a new target costs a 1.4 s lay (the turret slews onto it), so the view's barrel is on
+    /// target when the real shell leaves. fortgun_v2 envelope: no target closer than FortGunMinEdgePx (64 px = 4 tiles) to the
+    /// fort's walls (the 16 px scatter + the 40 px splash can never reach the fort's own walls and gate apron, and every arc
+    /// clears the towers and the tower cannons), and none inside the rear arc +-FortGunRearDeg (34 deg) behind the fort, where
+    /// the fort flag pole and its cloth stand in the barrel's way (fort_front: north, fort_back: south).
+    /// Toggle: ZWorld.FortGunDeviation (PlayerPrefs oz_fortgun_sim, default on);
+    /// listed in the parity report's Deviations.
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>The fort gun's current target (view: FortGunView turns the turret onto it).</summary>
@@ -25,15 +25,15 @@ namespace OpenZ.Sim
         public double FortGunReadyAt => Math.Max(fortGunNext, fortGunLayUntil);
         double fortGunNext, fortGunLayUntil, fortGunScan;
         public const double FortGunLay = 1.4;
-                                                                                                                                         
-                                                                                                                     
+        /// <summary>
+        /// under DV7): the fort gun reaches this many px past the Zod howitzer's attack radius (+2 tiles).</summary>
         public const int FortGunRangeBonusPx = 32;
-                                                                                                                                                 
+        /// <summary></summary>
         public const int FortGunSplashBonusPx = 12;
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                      
+        /// <summary>
+        /// From this many sim seconds before its shot (the view starts its
+        /// visible lay: barrel climb 5 s, head tilt 1.1 s) the gun is COMMITTED: it never drops or swaps that target and fires at it, or,
+        /// when it died / left the envelope meanwhile, at the last spot where it stood inside the envelope.</summary>
         public const double FortGunCommitLead = 5.5;
         /// <summary>The gun has committed to its next shot (view: lays on FortGunAimX / FortGunAimY, never aborts).</summary>
         public bool FortGunCommitted { get; private set; }
@@ -60,7 +60,7 @@ namespace OpenZ.Sim
 
         internal void ProcessFortGun(double time)
         {
-            if (!ZWorld.FortGunDeviation || !IsFort || Destroyed || Owner == Team.Neutral || FortGunDestroyed || (World.GameOver && ZWorld.EndFreezeDeviation)) { FortGunTarget = null; FortGunCommitted = false; return; }   // combat_nb_v1 DV25: a destroyed gun is silent; DV10: none after the game over
+            if (!World.FortGunEnabled || !IsFort || Destroyed || Owner == Team.Neutral || FortGunDestroyed || (World.GameOver && ZWorld.EndFreezeDeviation)) { FortGunTarget = null; FortGunCommitted = false; return; }   // combat_nb_v1 DV25: a destroyed gun is silent; DV10: none after the game over
             var u = World.S.Unit("howitzer");
             if (u == null || u.Damage == 0) return;
             int range = FortGunRange(u);                                                             // bundle_fort_cannon_feel: +2 tiles
@@ -91,23 +91,25 @@ namespace OpenZ.Sim
                 return;
             }
             if (time < fortGunLayUntil || time < fortGunNext) return;
-            bool mortar = ZWorld.FortMortarDeviation;                                            // combat_nb_v1 DV25: 30 s reload, a slow lob at where the target stands
+            bool mortar = World.FortMortarEnabled;                                            // combat_nb_v1 DV25: 30 s reload, a slow lob at where the target stands
             fortGunNext = time + (mortar ? FortMortarReload : u.attack_speed); FortGunLastShot = time;
             int tx = FortGunAimX, ty = FortGunAimY;
             if (!mortar && valid && EstimateMissileTarget(t, u.attack_missile_speed, out int lx, out int ly) && FortGunCanReach(lx, ly)) { tx = lx; ty = ly; }   // DV25: no lead (it can be dodged)
-            tx += World.Rng.Next(32) - 16; ty += World.Rng.Next(32) - 16;                      // the howitzer's scatter (zobject.cpp:2155)
+            int scatter = ZWorld.StandardShellScatter;
+            tx += World.Rng.Next(2 * scatter) - scatter;
+            ty += World.Rng.Next(2 * scatter) - scatter;
             var m = new ZMissile { team = Owner, attackerId = Id, targetId = t != null ? t.Id : -1, damage = u.Damage, radius = u.attack_damage_radius + FortGunSplashBonusPx, x = tx, y = ty };
             if (mortar) m.explodeTime = time + FortMortarFlight(Dist(CenterX, CenterY, tx, ty));   // DV25: the lob's flight (2.9-4.2 s)
             else m.CalcExplodeTime(CenterX, CenterY, u.attack_missile_speed, time);
-            World.AddMissile(m);
+            World.AddMissile(m, range);
             World.Emit(ZEventType.MissileFired, this, t, tx, ty, (float)(m.explodeTime - time), m.radius, false);
-            if (valid) t.DodgeMissile(tx, ty, m.explodeTime - time);
+            if (valid) World.AlertBehaviorThreat(t, m, ZThreatKind.Rocket);
             FortGunCommitted = false;
             if (!valid) { FortGunTarget = null; fortGunScan = time; }
         }
 
         bool FortGunValid(ZObject o, int radius) =>
-            o != null && o.IsUnit && !o.Destroyed && o.KillAt < 0 && o.Owner != Team.Neutral && o.Owner != Owner
+            o != null && o.IsUnit && !o.Destroyed && o.KillAt < 0 && o.Owner != Team.Neutral && !World.AreAllied(Owner, o.Owner)
             && Within(CenterX, CenterY, o.CenterX, o.CenterY, radius) && FortGunCanReach(o.CenterX, o.CenterY);   // fortgun_v2 envelope
     }
 }

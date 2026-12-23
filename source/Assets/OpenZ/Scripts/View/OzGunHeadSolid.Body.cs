@@ -1,26 +1,26 @@
-                                                                                                                                                 
-                                                                                            
+// OpenZ (GPL-3.0) - 1.6, kit fx16_gun_head_solid_fix4 (tracker N93 round 5: : its body hangs in the air, only the
+// thin jagged teeth of the torn ring touch the snow). View only: nothing under Scripts/Sim.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                     
-                                                                                                                                                     
-                                                                                                                                                      
-                                                                                        
-                                                                                                                                              
-                                                                                                                                                    
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                                    
-                                                                                                                                               
-                                                                                                                                                    
-                                    
-                  
+    /// <summary>
+    /// The rest pose and the rest height came from the hull of ALL the head's vertices. The gatling's, howitzer's and missile cannon's heads are cut
+    /// from their guns by triangle centre (Editor\OpenZTurretSplit.cs, OzGatlingTiltSetup.cs): along the cut hang thin jagged teeth (whole triangles
+    /// whose centre lay above the cut line; on the gatling's turret ring 558 open-edge vertices from y -0.21 m up). Being outermost, those teeth were
+    /// hull vertices: the head stood on their tips with its body hanging over the snow.
+    /// <para>Now (<see cref="BodyOn"/>, for <see cref="BodyTypes"/>): each solid copy also keeps its BODY: its original vertices farther than
+    /// <see cref="FringeM"/> from any open edge of the source mesh (the cut), without the inner skin and the rims the copy added. The stable faces,
+    /// the tip-over, the rest height, the settle and the watch all use the body's hull and the body's vertices; the fringe is still drawn and
+    /// may go into the ground (it carries nothing). The gun is not in the list: its v1 core is closed boxes and its v2 core is split along
+    /// whole modelled patches (OzGunBreakup), so its edges are its body.</para>
+    /// <para>Snow (<see cref="SnowPressM"/>): on snow (an arctic level's ground that is not ice or water, or the Unit editor's Arctic floor) a head
+    /// presses that much more into it, and leaves the level's own snow dent where it lies (OzL10LifeR3.DentDecal: the blast dent mark of level
+    /// 10's snow, a hollow on the Unit editor's Arctic floor); on ice, a ford slab or any other ground its body's lowest points rest on the surface
+    /// (5 mm in, as before).</para>
+    /// </summary>
     public static partial class OzGunHeadSolid
     {
         public static bool BodyOn = true;
@@ -33,7 +33,7 @@ namespace OpenZ
 
         internal static bool BodyFor(ZObject unit) => BodyOn && unit != null && BodyTypes.Contains(unit.Type);
 
-                                                                                                                                            
+        /// <summary>Build: the body of a solid copy: the source's used vertices farther than FringeM from every open-edge vertex.</summary>
         static void BodyOf(Solid s, Vector3[] v, List<int> T, List<bool> keep, HashSet<int> openV)
         {
             s.bodyVerts = null; s.bodyHull = null;

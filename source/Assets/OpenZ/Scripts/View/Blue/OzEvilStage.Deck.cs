@@ -1,11 +1,11 @@
-                                                                                                                           
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                          
-                            
-                                                                                                                                      
-                                                                                                                                  
+// OpenZ (GPL-3.0) - version 1.2, the evil HQ: the metal deck floor and the builder of the military dressing (OzEvilStage).
+// Owner item 178. The floor (14 x 11 m, every blue scene and the
+// battlefield screen's card: one stage) is now a steel deck: 1.2 m plates with seams, bolts, worn edges, scuffs and grime, with real bumps
+// and a soft sheen (the robots' own metal material, OzEvilStage.SteelTex.cs's pictures), and a 0.4 m grating strip across the room between
+// the console and the robots. Both lie at the old floor's top (y 0), so the robots' floor shadows (OzEvilStage.FloorShadows.cs, 1 cm over
+// it) read on it as before.
+// The dressing's small parts (panels, pipes, the hatch, the rack...) are collected per material and merged into one mesh each, so the
+// whole dressing costs a few draws (MilitaryLookStatus()). The pictures are drawn once per session; the meshes go with the stage.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -29,7 +29,7 @@ namespace OpenZ
         int kitPartCount, kitRenderers, kitVerts;
         static Mesh primCyl, primSph, unitBox;
 
-                                                                                                             
+        /// <summary>The steel pictures, drawn once per session (every stage instance shares them).</summary>
         static void EnsureSteelMaps()
         {
             bool Ok(SteelMaps m) => m != null && m.albedo && m.normal && m.metal;

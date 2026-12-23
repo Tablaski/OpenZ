@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                   
-                                                                                          
+    /// <summary>Soft pulsing amber ring on the ground under a pickup (grenade crates: a soft pickup glow),
+    /// depth-tested so units walking over it cover it, HDR so bloom catches it.</summary>
     public class PickupGlow : MonoBehaviour
     {
         public float radius = 1.3f;
@@ -26,9 +26,9 @@ namespace OpenZ
             }
             float k = 0.5f + 0.5f * Mathf.Sin(Time.time * 2.4f + phase);
             if (fade <= 0.001f) return;
-            var c = OzSnowMarks.Crate ? OzSnowMarks.CrateRing(k, fade) : new Color(2.2f, 1.45f, 0.45f, (0.35f + 0.3f * k) * Mathf.Clamp01(fade));                                                                  
-                                                                                          
-                                                                                           
+            var c = OzSnowMarks.Crate ? OzSnowMarks.CrateRing(k, fade) : new Color(2.2f, 1.45f, 0.45f, (0.35f + 0.3f * k) * Mathf.Clamp01(fade));   // 1.6 kit snow16_marks: CrateAmber (off = this line as before)
+
+
             bool pale=(OzCaldera.Active && OzCaldera.Active.level=="L06")||
                       (OzFrontier.Active && (OzFrontier.Polar(OzFrontier.Active.level)||OzFrontier.Active.level=="L10"));
             if(pale)

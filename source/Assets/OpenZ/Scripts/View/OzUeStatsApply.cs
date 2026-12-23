@@ -1,10 +1,10 @@
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                             
-                                                                                                   
+// 1.2 item 6, View/OzUnitEditor.cs: the stats set in use DRIVES the playground's fight (DESIGN_SPEC 6.5, ARCHITECTURE D9). A set becomes
+// a plan: the playground world's own rule-table rows with the set's values written in (a fresh parse of the game's settings, so every
+// value the set does not change stays exactly as the game parsed it) and the rule values it needs (the sniper balance, the bolt cycle,
+// the rifle pairs). Applying the plan changes the rows of World.S IN PLACE (every unit's U keeps its reference), sets the rule values
+// and copies the new numbers into every live unit the way the game makes a unit (health keeps its fraction). Only the playground's
+// world is touched; the rule values are statics, held and restored by the editor (OzUeStatics, see OzUeSets.HoldRuleValues).
+// Sim only, no UnityEngine: the headless check runs it on a headless world (tools/p3_headless.py).
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -30,7 +30,7 @@ namespace OpenZ
             foreach (var id in OzUeLiveStats.Units)
             {
                 if (!openz.TryGetValue(id, out var oz)) continue;
-                for (int i = 0; i < (int)UeStat.Dps; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var st = (UeStat)i;
                     var route = OzUeLiveStats.Route(id, st, gameRules, out _);
@@ -108,6 +108,8 @@ namespace OpenZ
                 case UeStat.Health: u.health = (R(v) + 0.5) / H; break;
                 case UeStat.Damage: u.attack_damage = (R(v) + 0.5) / H; break;
                 case UeStat.Reload: u.attack_speed = v; break;
+                case UeStat.FiringDuration: u.flame_burst_seconds = v; break;
+                case UeStat.Cooldown: u.flame_cooldown_seconds = v; break;
                 case UeStat.Hit: u.attack_damage_chance = Math.Max(0, Math.Min(1, v / 100.0)); break;
                 case UeStat.Range: u.attack_radius = R(v * px); break;
                 case UeStat.Blast: u.attack_damage_radius = R(v * px); break;

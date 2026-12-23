@@ -1,4 +1,4 @@
-                                                                                                                                        
+// OpenZ (GPL-3.0) - version 1.5, level 18 "Bridge Game": ROUND 4 of the two level-start briefings (the owner's notes of 12 Nov evening,
 // kit level18_briefings/kit_r4; rows of kits/level18/OWNER_NOTES_TRACKER_20261112.md):
 //  - 15 / 29  his own march sounds: A from the briefing's first frame, B 1 s later, both once, quiet under the voice, cut dead at the first
 //             blast; they replace the boots loop and the track clatter of the parade's bed (the engines under them: OwnerBedEngines).
@@ -12,7 +12,7 @@
 //             briefing flies, and the red list's flights take the far-land-as-sky rule too (Look.cs FarTick: FarRedAll).
 //  - 40       a subtle sun lens flare toward the drawn low sun (URP data-driven lens flare, depth occlusion + the stage's smoke in front of it).
 // WRITTEN BY READING ONLY: nothing of this file has run in the editor yet. Every number is a static: tuned in Play, no rebuild.
-                                                                      
+// STAGING ONLY: no rule, no Sim file, no unit of the game is touched.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -41,18 +41,18 @@ namespace OpenZ
             SoftOff(); FlareOff();
         }
 
-                                                                                                                                 
+        // ================================================================================================ 29: the owner's march
         public const string OwnerMarchA = "brief_l18_army_march_a", OwnerMarchB = "brief_l18_army_march_b";
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                                         
+        /// <summary>
+        /// both sit about 13 LU under EvilZod's lines in the open, B about 3 LU under A), B's start after A (s), the fade in (s), the parade's
+        /// engines under them (0 = his march alone; 1 = the old engines bed as well). OwnerMarch false = the old bed (boots, tracks, engines).</summary>
         public static bool OwnerMarch = true;
         public static float OwnerMarchGainA = 0.71f, OwnerMarchGainB = 0.72f, OwnerMarchBAfter = 1.0f, OwnerMarchFadeIn = 0.15f, OwnerBedEngines = 0f;
-                                                                                                                                                
-                                                                                                                                                        
+        /// <summary>A's start after the flight's first frame (s). 0 = his words ("A from the first frame"): each file is 7.4 s and fades out by
+        /// itself, so A ends 1.5 s and B 0.5 s before the first blast (stage clock -0.21 / 0.79 against 1.30); 1.5 = both run into the blast.</summary>
         public static float OwnerMarchADelay = 0f;
         AudioSource ownA, ownB; float ownATau = float.NaN, ownBTau = float.NaN; bool ownCut, ownWarned;
-                                                                                                                                                
+        /// <summary>Play checks: the owner's clips started (2 wanted a flight), the stage clock of the cut against the first blast's.</summary>
         public static int OwnerMarchPlays; public static float OwnerMarchCutTau = float.NaN, OwnerMarchFirstBlastTau = float.NaN;
 
         /// <summary>TickLoops, each frame of the blue bed: true = his march plays this flight (the boots and the tracks stay off).</summary>
@@ -99,8 +99,8 @@ namespace OpenZ
         }
 
         // ================================================================================================ 33: the blasts' tail under the fly-by
-                                                                                                                                                
-                                                                                                                                                                
+        /// <summary>The cues after the LAST bridge's blast (s after it): file, gain, pitch, the stump that pops with it (-1 none; else the span
+        /// west to east, its south end). Owner addition 33.</summary>
         public static bool BlastTail = true;
         sealed class TailCue { public float at, gain, pitch; public string file; public int pop; }
         static readonly TailCue[] TailCues =
@@ -113,8 +113,8 @@ namespace OpenZ
             new TailCue { at = 3.5f, file = "v3-tank-impact-b", gain = 0.14f, pitch = 0.92f, pop = 1 },
             new TailCue { at = 3.9f, file = "explosion-v3-20260909", gain = 0.12f, pitch = 1.35f, pop = 0 },
         };
-                                                                                                                                                 
-                                                                                                                                                           
+        /// <summary>The tail's own duck: this share of the lines' duck (the stage's other sounds take all of it and the TailLow fall), the stage
+        /// clock where it fades out before EvilZod's "Well, EXACTLY!" (tau 7.24), the secondary pops' size (OpenZFxPlayer.BlastLegacy strength).</summary>
         public static float TailDuckShare = 0.55f, TailFadeFrom = 6.3f, TailFadeTo = 7.0f, TailPopStrength = 0.55f;
         /// <summary>Play checks: tail cues played, pops shown.</summary>
         public static int TailCuesPlayed, TailPops;
@@ -159,11 +159,11 @@ namespace OpenZ
         }
 
         // ================================================================================================ 38 / 38b: the firefight before the blasts
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                                             
+        /// <summary>Owner additions 38 / 38b. The red lines' fire: from this many seconds after the flight's first frame, bursts of 2 to 3 shots
+        /// (RedShotGap .. + RedShotSpread apart), the pause after a burst from RedPauseFar (columns far) down to RedPauseNear (columns at the
+        /// far end), plus up to RedPauseSpread. The parade's answer from the stage clock BlueFireFrom (about video 0:07) to the first blast.
+        /// Gains of the shots (2D, under the voice's duck like every stage sound, thinner with the lens's distance: ShotNear .. ShotFar m),
+        /// the least time between two shot sounds (s). Recoil (m back, deg up, s), the aim's life (deg) and its turn after the nearest hull (deg).</summary>
         public static bool Firefight = true;
         public static float RedFireFrom = 6.45f, RedShotGap = 0.13f, RedShotSpread = 0.08f, RedPauseFar = 2.6f, RedPauseNear = 0.9f, RedPauseSpread = 0.9f;
         public static float BlueFireFrom = -1.15f, RedShotGain = 0.10f, BlueShotGain = 0.12f, TankShotGain = 0.16f, ShotNear = 35f, ShotFar = 160f, ShotSoundGap = 0.06f;
@@ -327,10 +327,10 @@ namespace OpenZ
         }
 
         // ================================================================================================ 34: smoke soft against the rock and the far land
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                                
-                                                                               
+        /// <summary>Owner addition 34 (his second complaint): the stage's other smoke (the stump pillars, the steam, the ruins' and the shots'
+        /// leg_smoke puffs) fades softly into what it meets over this many metres while a briefing flies (the blasts' own channels: Look.cs
+        /// SmokeSoftFade); the game camera draws its depth texture while a briefing flies (the soft fade needs it); the red list's flights take
+        /// the far-land-as-sky rule (Look.cs FarTick) on every shot.</summary>
         public static bool SoftAll = true, DepthOn = true, FarRedAll = true;
         public static float SoftOtherFade = 2.2f;
         static readonly string[] SoftChannels = { "FxCh_leg_smoke", "FxCh_leg_dust", "FxCh_m12_smoke" };
@@ -379,11 +379,11 @@ namespace OpenZ
         }
 
         // ================================================================================================ 40: the sun's lens flare
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                              
-                                                           
+        /// <summary>Owner addition 40 : a SUBTLE flare on the drawn low sun while a
+        /// level 18 briefing flies (the game camera only: the RTS view after the hand-back has none): a soft warm glow on the disc, a gentle
+        /// horizontal streak, a few faint hexagon ghosts along the line through the frame's centre. It fades toward the frame's edge and off
+        /// it (URP's own attenuation), behind rock and buildings (depth occlusion) and behind the stage's smoke (FlareSmoke: the puffs on the
+        /// line to the sun). FlareGain 0 = none.</summary>
         public static bool SunFlare = true;
         public static float FlareGain = 0.55f, FlareGlowSize = 2.4f, FlareGlow = 0.45f, FlareStreak = 0.12f, FlareGhosts = 0.07f, FlareSmokeK = 1.4f, FlareOccRadius = 0.012f;
         public static Color FlareTint = new Color(1f, 0.80f, 0.58f), GhostTint = new Color(0.62f, 0.78f, 1f);
@@ -450,8 +450,8 @@ namespace OpenZ
         }
 
         // ================================================================================================ the stage's robots: never the old one
-                                                                                                                                                
-                                                                                                                                                  
+        /// <summary>Play check: how often the parade had to draw a robot with the OLD Z_robot prefab because the level scene's unit list has no
+        /// </summary>
         public static int OldRobotFallbacks;
         GameObject OldRobot(string what)
         {

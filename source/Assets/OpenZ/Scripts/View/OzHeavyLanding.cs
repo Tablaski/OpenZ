@@ -3,21 +3,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                              
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                               
-                                                                         
-                  
+    /// <summary>
+    /// Version 1.1, item 172 (the main fort cannon's death landing): a big piece blown off by a death (the fort's top cannon,
+    /// FortGunView; also the turret of a tank or a gun, UnitView.TossTurret, which flies the same kind of arc) used to stop on its
+    /// landing frame like a paperweight: the cannon's turn eased to a stop before the ground (SmoothStep), it never bounced, slid or
+    /// rocked, and its resting height came from the renderer box (the box round each part's turned box, not its real shape: lying on
+    /// its side the round cannon hovered 0.2-0.5 m over flat ground); a tank turret snapped to a new pose on its landing frame. Now the
+    /// landing is HEAVY: the cannon still turns hard as it hits (<see cref="FallBlend"/>), then on the landing frame a burst of dust and
+    /// stone chips, the heavy concrete impact sound (dst_fortgun_land_heavy, three takes) on top of the metal crash it had, the small
+    /// camera kick it had (OzShakeGate: on screen and the shake option); after it one short low bounce, a short skid along its flight
+    /// and a damped rock, and it lies ON the ground the whole time: every frame its REAL lowest vertex (the meshes' own vertices, turned
+    /// as they are drawn) is put 5 cm into the ground under that vertex, so it follows the ground along the skid, the rock tips it
+    /// about the end that goes down (never into the ground) and the settle frame has no height step. A part whose mesh cannot be read
+    /// falls back to its box corners, 0.2 m in (as release 1.0). It waits while the game is paused. View only.
+    /// Switch: <see cref="Enabled"/> (off = the landing of release 1.0).
+    /// </summary>
     public partial class OzHeavyLanding : MonoBehaviour                                              // open_fixes_2nov: + OzHeavyLanding.Aim.cs (where an arc must end)
     {
         public static bool Enabled = true;
@@ -26,12 +26,12 @@ namespace OpenZ
         public const string SoundId = "dst_fortgun_land_heavy";
         /// <summary>How deep the real lowest vertex lies in the ground (m), and a box corner's (a part whose mesh cannot be read).</summary>
         public const float Sink = 0.05f, BoxSink = 0.2f;
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                     
+        /// <summary>Statistics (Play checks): landings started, the last one's kind, its touch-down speed (m/s), how its parts were fitted
+        /// (LastFit: "vertices" = every part by its real mesh vertices, else how many by box corners), whether its resting contact is a
+        /// real vertex (LastContactVertex), the gap between its lowest point and the ground under that point after it settled (m, + =
+        /// above, - = in; measured with the exact ground probe, a box corner counted 15 cm higher), the height step on the settle frame
+        /// (m), how far the renderer box's bottom sat under its real lowest vertex (m: what a box fit floated), its settle time (s),
+        /// bounce height (m), skid (m), and the heavy landing sounds and dust bursts made.</summary>
         public static int Landings, Sounds, DustBursts, Settled;
         public static string LastKind = "-", LastFit = "-";
         public static bool LastContactVertex;

@@ -99,9 +99,9 @@ namespace OpenZ
             RingsShown = rr.PlacementShown ? 1 : 0;
         }
 
-                                                                                                                    
-                                                                                                                            
-                                                                                                             
+        // ------------------------------------------------------------------ audit (Play mode, for the proof steps)
+        /// <summary>For the overlay audit (OzGunPlacementCheck): every gun on the map with the units' ring built for it and
+        /// measured (AttackRangeRings.AuditGuns). violations = the number of lines that must be 0.</summary>
         public static string Audit(out int violations) => AttackRangeRings.AuditGuns(out violations);
     }
 }

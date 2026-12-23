@@ -4,37 +4,37 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                           
-                                                                       
-                            
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                     
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                 
-                                                                                                                                             
-                                                                                                                         
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                          
-                                                                                    
-                                                                                                                                              
-                                
-               
-                  
+    /// <summary>
+    /// The playable shuttle's landing legs FOLD in flight flat under the belly, toward its centre, like an insect's legs, and come down for
+    /// the landing (rule DV118, view only: the rules' flight, landing and timing are unchanged; the kit's twin tools/legfold.py holds the
+    /// same numbers and rules). It works on the visible suspension's rig (OzPlayableShuttle.Suspension.cs: each leg cut into its foot, its
+    /// strut and the chrome piston); without that rig nothing changes.
+    /// <list type="bullet">
+    /// <item>THE RIG (cut once per ship from the suspension's strut mesh): the strut is cut by the level plane <see cref="LegsCutY"/>, the red
+    /// pod's underside (where its red cuff ends and the dark knuckle begins). Everything under it, the WHOLE visible leg (the knuckle and the
+    /// dark rod), becomes a new part (SH_Leg_xx_Fold); the short stub over it stays in its socket inside the pod. The stub's cut is closed by
+    /// the POD CAP, a flat cap over the cut's own outline in the pod's own team-painted panel texel, so the pod reads whole once the leg has
+    /// swung out; the leg's cut is closed by a flat cap in the dark gunmetal texel. The HINGE lies at the pod's underside on its side toward
+    /// the belly's centre (just beyond the leg's furthest point that way); its axis is level, square to the fold's direction.</item>
+    /// <item>THE MOTION (the fold's progress 0 = the suspension's own pose exactly, 1 = folded): the chrome piston closes (the foot's hang
+    /// eases to the parked one) over the first <see cref="LegsPistonPart"/>; then the whole leg (knuckle, rod, piston, foot with its pad
+    /// lamps and neon) swings about the hinge, in and up under the belly, <see cref="LegsHingeDeg"/> at the end, until it lies close under
+    /// the belly pointing at its centre; the foot tucks at the ankle <see cref="LegsAnkleDeg"/> so the pad lies flat under the folded leg.
+    /// Nothing ever touches the hull, a pod, a lamp, a lift jet, the ramp or another leg in any frame (the kit's per-frame test against the
+    /// model). The belly searchlights and the nose lamp are on the hull and do not move (no leg part enters their beams).</item>
+    /// <item>WHEN: once the pads are <see cref="LegsFoldFeetM"/> over the ground after a lift-off, over <see cref="LegsFoldSec"/>; folded in
+    /// cruise, while hovering (also low over a spot it cannot land) and through a kickflip. A normal descent lowers them
+    /// <see cref="LegsUnfoldAtSec"/> before the touchdown (<see cref="LegsUnfoldSec"/>): down and locked <see cref="LegsLockBeforeSec"/>
+    /// before the pads touch (a guard holds that whatever happened before), so the suspension's touchdown starts from its exact landing pose.
+    /// A crash descent drops them at once and fast (<see cref="LegsUnfoldRoughSec"/>). Standing, they are always down. Shot down: the leg
+    /// pieces fly from the pose the leg is in (<see cref="LegsBreakFrom"/>).</item>
+    /// <item>SOUND: the hydraulic whine (shuttle_leg_retract) as a fold or an unfold starts, the clunk (shuttle_leg_thud) as it ends (folded;
+    /// down and locked).</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzPlayableShuttle
     {
-                                                                                                                        
+        // ------------------------------------------------------------------ the numbers (the twin's: tools/legfold.py)
         /// <summary>Off = the legs as the suspension draws them (a test switch; the cut parts then sit exactly as the whole strut did).</summary>
         public static bool LegsFoldOn = true;
         /// <summary>The cut: the root-space height of the red pod's underside (m; FL FR BL BR).</summary>

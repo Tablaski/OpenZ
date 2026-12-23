@@ -3,24 +3,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                            
-                                                                                                                                    
-                                                                                                          
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                      
-                                                                        
-                                                                                                           
-                                                                                                                      
-               
-                                                                                                                                        
-                                                                                                                                       
-                  
+
+    /// <summary>
+    /// <list type="bullet">
+    /// <item>A voice line never starts while another voice line is audible (Rachel, Alan / Brad / the heroes / EvilZod on the robot
+    /// channels, a briefing or cutscene voice: Commander Zod, EvilZod's comms, the boys' giggles).</item>
+    /// <item>A line that meets a speaking voice WAITS and starts <see cref="GapSec"/> after that voice ended, instead of overlapping it.
+    /// How long it may wait is its own: Rachel's lines (the announcer, the radar lines, the strike warning) wait in her queue until the
+    /// queue's existing stale rule drops them (ranks 4-9 after 4 s, ranks 1-3 never); a unit reply (select / order / idle, the heroes'
+    /// lines) waits at most <see cref="UnitReplyWait"/> s, Alan's call-outs (alerts, quips, warnings) <see cref="RobotCallWait"/> s, the
+    /// end lines <see cref="EndLineWait"/> s, else it is skipped (logged "skipped" in OzSoundLog). Only the latest robot line waits.</item>
+    /// <item>While Rachel has a line waiting, the robot lines wait behind it (information first; a pair of lines of one event such as
+    /// "Territory lost." then "Radar lost." stays back to back).</item>
+    /// <item>The briefing / cutscene voices always win: every in-match line waits while they speak.</item>
+    /// <item>No line is cut mid-word (the director no longer stops a speaking line for a newer or higher one).</item>
+    /// </list>
+    /// The rules live in AudioDirector (View/AudioDirector.VoiceFloor.cs); this class holds the numbers, the voice sources and a log of
+    /// every voice line's real start and end on its AudioSource (the 1.4 Play check reads it: View/OzVoiceOverlapProof.cs). View only.
+    /// </summary>
     public static class OzVoiceFloor
     {
         /// <summary>The quiet time between a voice line's end and a waiting line's start (s, real time).</summary>
@@ -39,11 +39,11 @@ namespace OpenZ
         public const int LogMax = 512;
         static readonly LineRec[] log = new LineRec[LogMax];
         static int logCount, logHead;
-                                                                                                                    
+        /// <summary>Lines recorded since the start of Play (the log keeps the last <see cref="LogMax"/>).</summary>
         public static int LinesSeen;
 
-                                                                                                                                          
-                                                                                                                   
+        /// <summary>A robot line that waited for the floor: its event, when it was asked, how long it may wait, when it started (-1 = not
+        /// started: skipped or replaced). The Play check measures each started one against the line log.</summary>
         public struct WaitRec { public string id; public float asked, wait, started; }
         static readonly List<WaitRec> waits = new List<WaitRec>(64);
 
@@ -53,9 +53,9 @@ namespace OpenZ
         /// <summary>A source counts as audible while it plays a clip (a source the listener pause holds is silent then).</summary>
         public static bool Audible(AudioSource s) => s && s.isPlaying && s.clip && (!AudioListener.pause || s.ignoreListenerPause);
 
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                                     
+        /// <summary>Fix round 1: a known source caught mid-line by the listener pause (Commander Zod, EvilZod, BS-01: they do not ignore
+        /// the pause; Rachel and Alan do). It is silent now but goes on where it stopped when the game goes on, so it keeps the floor: no
+        /// line may start on top of it (Rachel's "Game paused." would otherwise start into the frozen line and the line resume under her).</summary>
         static bool Held(Src x) => x.on && x.s && AudioListener.pause && !x.s.ignoreListenerPause && x.s.clip && x.s.time > 0f;
 
         /// <summary>Any known voice line held mid-line by the listener pause (it keeps the floor).</summary>
@@ -73,10 +73,10 @@ namespace OpenZ
         public const string External = "external";
         static int externalSerial;
 
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                           
-                                                                                    
+        /// <summary>Fix round 2: an outside voice source (Commander Zod, EvilZod's comms, BS-01, the boys' giggles, a check's own cutscene
+        /// source) gets ITS OWN name, given once on first sight ("external:" + its GameObject + "#" + a serial; no string is made every
+        /// frame). One name = one source, so the Play check counts two outside voices at once as an overlap (was: every outside source was
+        /// sampled as "external", and V1 skipped any pair with one name).</summary>
         public static void SampleExternal(AudioSource s)
         {
             if (!s) return;
@@ -126,7 +126,7 @@ namespace OpenZ
             return best;
         }
 
-                                                                                                                      
+        /// <summary>The director: a robot line starts to wait for the floor (asked now, may wait `wait` s).</summary>
         public static void NoteWait(string id, float asked, float wait)
         {
             if (waits.Count >= LogMax) waits.RemoveAt(0);
@@ -197,7 +197,7 @@ namespace OpenZ
             x.rec = -1; x.on = false;
         }
 
-                                                                                                                             
+        /// <summary>The recorded lines that started at or after t0 (real time), oldest first; open ones end "now".</summary>
         public static List<LineRec> Since(float t0)
         {
             var o = new List<LineRec>();

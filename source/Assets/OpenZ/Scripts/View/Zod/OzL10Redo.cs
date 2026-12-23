@@ -1,21 +1,21 @@
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                  
-                                                                                                         
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                        
-                                                                                                                               
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                 
+
+// OpenZ (GPL-3.0)
+// "redo from scratch camera view, i hate we are looking into shuttle ass ... he also jitters without any weight ... redo his movemets with
+// easing ... natural tourbulence ... when he fly over penguins he is too high ... hitting rock and landing is nonsese redo better
+// animation ... when saying landing 60% again showing ass, missing glow of thrusters and turn him 90%").
+// THE FLIGHT, THE CRASH AND THE CAMERAS ARE BAKED: kit tools\l10_flight.py flies one physical model (a spline path flown by a heavy
+// aircraft that banks into its turns, slow gusts through a mass-and-damper, a rigid-body crash on four sprung legs and a snow layer,
+// an FPV drone with its own inertia, two low ground cameras) and writes Resources/OpenZ/L10Cut/l10_flight.json at 60 samples a second.
+// This class only PLAYS it: the ship's pose, its thrust, its legs and its load on the snow, and each shot's camera, as pure functions
+// of the voice clock (a held frame shows the same picture; the camera and the stage read the same arrays, so they never drift apart).
+// The kit's checker tools\l10_check.py measures the same arrays (rear view, framing, clearances, jitter) before anything runs here.
+//  - THE GROUND: the model flies over flat ground 0; here the real ground comes under it: averaged along the route in flight, the
+//    colony's ground at the penguin pass, the boulder's ground at the hit, the real ground under the ship from the first touch.
+//  - RUN-TIME FITS (the model does not know the models' sizes): the penguin's real height and the ship's real belly set the pass height
+//    (PassFit), the highest thing really under the route at The Wall sets the crest height (WallFit). The stage measures both.
+// SWITCH: OzL10Redo.Switch (code, default true) and PlayerPrefs oz_l10_brief_redo (1 default). Off, or the data missing = today's film
+// exactly (kit l10_briefings, Polish28): every hook in OzL10Briefing / ZodFlyover.L10 / OzL10BriefingStage asks OzL10Redo.On first.
+// WRITTEN BY READING ONLY: compiled off-line against the project's code, never run in the engine. Remove this line once it runs.
 using System;
 using UnityEngine;
 
@@ -26,15 +26,15 @@ namespace OpenZ
         public const string Pref = "oz_l10_brief_redo";
         /// <summary>The redone film (default on). False = today's film exactly.</summary>
         public static bool Switch = true;
-                                                                                                                                       
-                                                                                                                                        
-                                                                                          
+        /// <summary>
+        /// briefings' crane home (ZodCineShotDef.whoosh: ter_flyby_dip_whoosh, UI bus, -16 dB) on this film's crane home. Read when the
+        /// shot list is first built; in Play: ZodShotList.L10R.shots[6].whoosh.</summary>
         public static bool HomeWhoosh = true;
         public const string FlightRes = OzL10Briefing.Cut + "l10_flight", ClipRes = OzL10Briefing.Cut + "Voice/scene_L10_red_redo";
 
-                                                                                                                                                         
+        // <numbers: tools\voice_pick3.py A2 (round 3 take 2 "[commanding] [concerned]", inner pause -205 ms, 1.49 s), seconds on scene_L10_red_redo.wav>
         public const float PullStart = 6.53f, PullEnd = 8.02f, PullUp2 = 7.225f;
-                                                                                                                                     
+        /// <summary>The voice's lines (start, end pairs) of the redone clip: only Rachel's "Pull up" differs from today's.</summary>
         public static readonly float[] Lines = { 0.00f, 2.52f, 2.87f, 5.58f, PullStart, PullEnd, 14.21f, 16.69f, 17.59f, 20.41f };
         public static readonly (string w, float t)[] PullWords = { ("pull", 0.00f), ("up", 0.22f), ("pull", 0.695f), ("up", 0.87f) };
         // </numbers>

@@ -1,34 +1,34 @@
-                                                                                                                                             
-                                                                                                                                             
-                                                                                             
+
+
+// OpenZ (GPL-3.0)
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                             
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                                    
-                                                                                                                          
-                  
+    /// <summary>
+    /// 1.5 review R8 (view only, no rule): a vehicle or gun that stands or drives with a track (a wheel, a corner) over open water dips that side
+    /// slightly under the water line instead of standing level on the water.
+    /// <para>Why it stood on the water: UnitView sits a vehicle on four ground samples round its hull (1.5 m ahead / behind, 1.1 m either side)
+    /// and drops a sample that lies more than 0.7 m off the middle one ("a deck edge / bank step"). Over the river that sample is the river bed,
+    /// far under the bank, so it was dropped and the hull stood level, its outer track drawn over the water as if on a floor.</para>
+    /// <para>Now (<see cref="Sides"/>, called by UnitView between the samples and that rule): a sample over open water (OzWaterLanding: under a
+    /// drawn water surface, the bed at least 8 cm down; never lava, never a bridge deck) is taken <see cref="DipM"/> under the water's surface,
+    /// at most <see cref="MaxDropM"/> under the middle sample and never under the bed. The hull tilts toward the water through UnitView's own
+    /// eased tilt (about 3-7 degrees), its middle stays on the bank: the track on that side goes into the water up to the water line.
+    /// While it dips (and while its wreck stays there, unmoved and not sinking), its hull footprint is handed to the water shaders' contacts
+    /// (OzWaterLanding.PublishContacts: the soft water line, the part under it faintly seen, the thin foam / ripple ring round its outline).</para>
+    /// Off (<see cref="On"/> false) = as before. Reads the drawn water and the walk surface, writes nothing to the rules.
+    /// </summary>
     public static class OzVehicleWaterDip
     {
-                                                                                              
+        /// <summary>The switch (false = 1.5 before the review: level on the water).</summary>
         public static bool On = true;
         /// <summary>A sample over water: this far under the water's surface (m); never more than MaxDropM under the middle sample; a middle that
         /// stands DeckAboveM or more over the water under it is a bridge deck (its sides never dip); UnderM = the contact's depth for the shaders.</summary>
         public static float DipM = 0.12f, MaxDropM = 0.25f, DeckAboveM = 0.6f, UnderM = 0.18f;
 
-                                                                                                                                                       
+        /// <summary>Counted proof: frames a vehicle dipped, contacts handed to the water shaders, the last dip.</summary>
         public static int Dips, ContactsDrawn;
         public static string Last = "-";
 
@@ -63,7 +63,11 @@ namespace OpenZ
 
         static bool One(Vector3 at, float hc, ref float h, ref float wy)
         {
-            if (OzL10IceWalk.Solid(at)) { OzL10IceWalk.VehicleSamples++; return false; }   // 1.6 kit l10_ice round 3: level 10 ice that holds: the track stands on it
+            if (OzL10IceWalk.Solid(at))
+            {
+                OzL10IceWalk.VehicleSamples++;
+                return false;
+            }
             if (!OzWaterLanding.OpenWaterAt(at, h, out float w)) return false;                     // h = the walk surface there: the bed under open water
             if (OzLava.SurfaceAt(at, out _)) return false;                                          // lava has its own hull rule (UnitView.LavaHull)
             float want = Mathf.Max(Mathf.Max(w - DipM, hc - MaxDropM), h);                         // under the line, a little; never under the bed

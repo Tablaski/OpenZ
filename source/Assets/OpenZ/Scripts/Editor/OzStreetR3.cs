@@ -1,22 +1,22 @@
-                                                                                                                                          
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                               
-                                                           
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                        
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                
-                                                                                                                                           
-                                                                    
+
+//   * traffic lights: only at the main crossings, each on the pavement corner right BEFORE its crossing, the arm over the lane driving INTO it,
+//     the lights facing that traffic (level 18: the four bridge-head junctions, placed from Models/L18/Ruins/L18_dressing_placement.json, the
+//     owner's arrow spot for BOLT AVE; level 17: its two lights were already right, they stay); the plan and its rule check are made off Unity
+//     by the kit's tools/plan_street.py from the map data;
+//   * street signs: each road its own short joke name; a light's sign names the road whose lane its arm reaches over. Level 17's signs stay on
+//     the mast arm (they face the camera there); level 18's arms run north-south, so its sign sits on the pole top (L18S_StreetSign), parallel
+//     to the road it names, facing the camera, and the arm's own blade is switched off. Each name is one copy of level 17's details atlas
+//     (Models/DetailsV2/dv2_atlas_L17_<NAME>.png, material Materials/DetailsV2/M_DV2_Paint_L17_<NAME>.mat): the same model, look and night
+//     glow, only the name differs. The sign is a LOOSE_ part of the light (DetailProp throws it when the light breaks);
+//   * R3.34 level 18's dark untextured boxes = the 12 Zod map objects 14 (OpenZSetup: city map object 14 -> Z_city_block, two flat dark Unity
+//     cubes; the rocks that share the prefab were rebuilt long ago, these 12 never were): each gets the finished textured concrete block
+//     (L18S_ConcreteBlock, Z's own city block: weathered grey concrete, chipped corner, lifting loops); the Zod object stays (name, place, turn,
+//     size, sim binding): only its two cubes go. Level 17's own 22 map objects 14 are NOT touched (not in this kit's rows; same fix on request).
+//   * kit l18_placeholder_boxes_r6 (14 Nov, FAILS A17: the owner on exe 14b, 'these two placeholder nonsense boses on l18'): that textured
+//     block read as a pale box with a face; the 12 are sandbag positions now (Editor/OzL18SandbagNests.cs). Blocks() builds those and the
+//     check counts them, so menu 1 never brings the block back. Level 17's 22 stay as they are.
+// View only: no sim, map or rule change; no collider. Menus OpenZ/Street furniture r3/1 (open level 18 scene) and /2 (open level 17 scene)
+// write the scene and save it; /3 checks the open scene (no write).
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -41,8 +41,8 @@ namespace OpenZ.EditorTools
         static Transform FindPrefix(Transform root, string prefix) =>
             root.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => OpenZ.DetailKit.Base(t.name).StartsWith(prefix));
 
-                                                                                                                                                    
-                                                                                                                                                         
+        /// <summary>Gives one placed DV2 traffic light its street sign. mount "pole_top": the arm's blade off, the L18S sign on the pole cap facing
+        /// the camera (world -z); else ("arm", level 17) the arm's blade wears the name's material. Idempotent. False + a note when it cannot.</summary>
         public static bool Apply(GameObject light, string sign, string mount, StringBuilder sb)
         {
             if (!light || string.IsNullOrEmpty(sign)) return false;
@@ -86,7 +86,7 @@ namespace OpenZ.EditorTools
         // now (Editor/OzL18SandbagNests.cs: SandbagsV2 kit, level 17's material, Intact / Damaged / Rubble, View/OzSandbagNest.cs breaks them).
         public static string Blocks() => OzL18SandbagNests.Build(false);
 
-        static string TopName(Transform root, Transform t) { while (t.parent && t.parent != root) t = t.parent; return t.name; }                  
+        static string TopName(Transform root, Transform t) { while (t.parent && t.parent != root) t = t.parent; return t.name; }   // exe C 13 Nov
 
         // ------------------------------------------------------------------ menus
         static bool Open(string level, out string why)
@@ -183,7 +183,7 @@ namespace OpenZ.EditorTools
                     var r = s ? s.GetComponentInChildren<MeshRenderer>(true) : null;
                     var fr = s ? FindPrefix(s, "DIR_SignFront") : null;
                     Row(s && r && mat && r.sharedMaterial == mat, $"{go.name}: pole-top sign '{sign}' ({(r && r.sharedMaterial ? r.sharedMaterial.name : "none")})");
-                    Row(fr && Vector3.Dot(Vector3.ProjectOnPlane(fr.position - s.position, Vector3.up).normalized, Vector3.back) > 0.95f, $"{go.name}: the sign faces the camera (south)");                                                                   
+                    Row(fr && Vector3.Dot(Vector3.ProjectOnPlane(fr.position - s.position, Vector3.up).normalized, Vector3.back) > 0.95f, $"{go.name}: the sign faces the camera (south)");   // exe C 13 Nov: flat direction (the front marker sits 0.8 m up)
                     Row(s && Mathf.Abs(s.position.y - (foot.y + PoleTop * go.transform.lossyScale.y)) < 0.05f && new Vector2(s.position.x - foot.x, s.position.z - foot.z).magnitude < 0.05f, $"{go.name}: the sign sits on the pole cap");
                     Row(blade && !blade.gameObject.activeSelf, $"{go.name}: the arm's own blade is off");
                 }
@@ -210,7 +210,7 @@ namespace OpenZ.EditorTools
                 Row(wrong == 0, $"renderers on them not wearing M_SandbagsV2_L17: {wrong}");
                 int other = 0;
                 if (zo) foreach (var mf in zo.GetComponentsInChildren<MeshFilter>(false))
-                        if (mf.sharedMesh && mf.sharedMesh.name == "Cube" && mf.GetComponent<MeshRenderer>() && mf.GetComponent<MeshRenderer>().enabled && TopName(zo.transform, mf.transform).StartsWith("map_object")) other++;                                                                                                     
+                        if (mf.sharedMesh && mf.sharedMesh.name == "Cube" && mf.GetComponent<MeshRenderer>() && mf.GetComponent<MeshRenderer>().enabled && TopName(zo.transform, mf.transform).StartsWith("map_object")) other++;   // exe C 13 Nov: map objects only (flag banners and the bridge underlay are cube meshes by design)
                 Row(other == 0, $"visible flat Unity cubes left among all the Zod map objects (placeholder boxes): {other}");
             }
             return $"{(pass == n ? "PASS" : "FAIL")} {pass}/{n}: " + string.Join(" | ", rows);

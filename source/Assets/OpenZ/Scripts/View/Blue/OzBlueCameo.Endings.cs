@@ -1,13 +1,13 @@
-                                                                                                                           
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                        
-                                                                                                                                               
+
+
+// OpenZ (GPL-3.0)
+// How they sit in the ending the game already plays (nothing of that is changed): fort falls -> (win: the announcer, the WIN NUKE scene,
+// the blue bomb) -> bomber -> impact, slow motion, mushroom, death wave -> OpenZVictory.Run waits PostImpactDelay -> THIS SCENE in the
+// top-left under the letterbox bars, the subtitles and the speaker labels on the bars, the game's own view of the ruin behind it) ->
+// the window folds -> OpenZVictory.Release -> the end screen. WIN: "The Red fort is ours, sir! Now what?" ... "NOW MOVE TO THE NEXT
+// MISSION!", the sidekick salutes and scurries off. LOSE: "Mission failed, sir!" ... "FINE, I'LL DO IT MYSELF!": the cut finds EvilZod
+// appears only here. Enter / Space (OpenZVictory's skip) ends the scene early (the voice fades 0.15 s).
+// Any other case (a bot match, test mode, an automated check, no fort down, a missing scene) answers false and the level ends like the others.
 using System;
 using System.Collections;
 using UnityEngine;

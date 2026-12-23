@@ -1,10 +1,10 @@
-                                                                                                              
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                 
+
+// OpenZ (GPL-3.0) - version 1.2, the blue WIN NUKE scene: the World-Domination-inator LAUNCHES (OzEvilStage).
+// On the frame EvilZod's fist hits the blue button (ButtonPress, the same frame OpenZNukeStrike.LaunchNow starts the strike
+// that brings the bomb onto the red fort) the bomb in the alcove ignites: a short rumble on its cradle with the flame lighting up, then it
+// lifts off, its nose swinging up, and climbs out of the alcove over the doors' lintel on a roaring flame and a trail of smoke; an orange
+// glow on the HQ walls, the camera shakes. Sounds: the ignition crack and the rocket roar (the game's own clips). Everything on the
+// stage's layer and light layer (the game's own FX never draw on this stage). Reset by BeginScene (the bomb back on its cradle).
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -20,7 +20,7 @@ namespace OpenZ
         Vector3 bombHomePos, bombCenterLocal; Quaternion bombHomeRot; float bombHalfLen = 1.5f, launchAt = -10f, nextLaunchKick; bool bombHomeSaved;
         Transform flameOuter, flameInner; Light flameLight; ParticleSystem launchSmoke;
 
-                                                                                                                                                   
+        /// <summary>BuildProps, after the bomb is placed: its home pose and its centre / half length (the tail is where the flame goes).</summary>
         void SaveBombHome()
         {
             if (!bomb) return;

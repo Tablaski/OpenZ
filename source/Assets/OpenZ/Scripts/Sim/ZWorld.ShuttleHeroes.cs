@@ -3,28 +3,28 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                      
-                                                                                                                                             
-                                                                                              
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                    
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                
-                                                                                                                                         
-                            
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                         
-                                                                                                                                          
-                                                                                                                                            
-                                                            
-                  
+    /// <summary>
+    /// DV118, the heroes and the shuttle they took EMPTY (deterministic: no random draw, no clock; a match without a hero pilot plays
+    /// exactly as before). The pilot of a ship that was empty is the leader of the squad that took it (Sim/ZWorld.ShuttleEmpty.cs), and that
+    /// pilot never gets out. A HERO is the exception: heroes never stay stuck in the cockpit.
+    ///  * The rule: when the pilot is a hero (his seat beside Drivers is a hero's, DV108: the ALAN &amp; BRAD squad took the empty ship),
+    ///    EXIT lets EVERYONE out: the passengers as always, and the hero pilot with them. The ship is then EMPTY again exactly as before it
+    ///    was boarded: the null team, no pilot, nobody aboard, no crew rank, no order kept (no take-off waiting, no repair trip, no EXIT
+    ///    pending), dark; it never flies, nobody walks into it by himself, and only an order puts a squad in again.
+    ///  * Who comes out with whom: passengers who boarded WITH the hero pilot (his own squad mates: his squad took the empty ship, every
+    ///    passenger seat a hero of his kind, <see cref="ZObject.ShuttlePilotSquadIn"/>) come out with him as ONE squad, the kind's leader
+    ///    first (Brad leads, as they went in); passengers of another squad (a squad that boarded a lone hero pilot's ship later, his own
+    ///    mate too when DV98 had split them apart) come out as their own squad, and the hero pilot as his own: everyone as he went in, every
+    ///    grenade once. They stand in one line on the back slots, the hero squad first (on the farthest slots).
+    ///  * EXIT is offered with a hero pilot alone (no passengers) too: on the ground, and in the air only where it may land (the rule of
+    ///    EXIT in the air).
+    ///  * Everything else as before: any other pilot never gets out (a lone grunt pilot keeps the ship; heroes who boarded HIS ship are its
+    ///    passengers and get out on EXIT as always); level 16's parked ship keeps its own pilot. Shot down or destroyed: everyone aboard is
+    ///    lost, the hero pilot too (listed for the view's bodies, <see cref="ZWorld.ShuttleLostCrew"/>).
+    ///  * Hit points, rank and grenades: each hero comes out with the hit points his place kept, the squad's rank (DV12) goes back to the
+    ///    squad, Alan's own grenades come back with him (KH) and the squad's pool goes back to its leader; a lone hero pilot's pool is kept
+    ///    for him (<see cref="ZObject.ShuttlePilotPool"/>).
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV118: this shuttle's pilot is a hero (he came from the hero squad that took the empty ship): he gets out on EXIT.</summary>

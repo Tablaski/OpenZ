@@ -4,7 +4,7 @@ using UnityEngine.UI;
 namespace OpenZ
 {
     // ============================================================================================================================
-                                                                                                                                        
+    // k75a4 (1.2 owner items 102, 104, 108, 112, 113, 115): the faction screen's polish (UI/OzFactionPolish.cs: the numbers and rules).
     //  * Each poster's 3D render draws with its own copy of the render material: Zod's with the glint across his sunglasses, EvilZod's
     //    with his eyes' glow, his render a tiny bit bigger (its uv rect) and his cape completed down to the frame band.
     //  * The posters' hard drop shadow and focus glow lie under the DOSSIER cards (each in a holder that keeps its poster's place and
@@ -179,7 +179,7 @@ namespace OpenZ
             return t;
         }
 
-                                                                                                                                 
+        // ---------------------------------------------------------------- proof hooks (View/OzFactionPolishProof.cs, Play only)
         public Material ProofFigureFx(int i) => fcFx[i];
         public RawImage ProofCardShade(int i) => fcShade[i];
         public RectTransform ProofPosterUnder(int i) => fcUnder[i];

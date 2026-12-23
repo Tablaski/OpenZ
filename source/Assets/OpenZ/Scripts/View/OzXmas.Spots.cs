@@ -1,5 +1,5 @@
 // OpenZ (GPL-3.0) - version 1.6, kit xmas16_trees: where an ornament or a bulb can sit on each pine model. GENERATED (the kit's
-                                                                                                                                  
+// _work	oolsake_spots.py + make_spots_cs.py) from the models themselves: points of the green needle skirts of the LOD0 mesh (not
 // snow, not trunk), facing outward, in open sight both level and from 50 degrees up, 0.15 to 0.2 m apart. The pine meshes are not
 // readable in a build, so the table is baked. Per spot six numbers in the mesh's own space: place x y z (m), outward normal x y z.
 // A new pine model: dump it, run the two tools, add its row. A pine whose mesh is not in the table stays bare (one log line).

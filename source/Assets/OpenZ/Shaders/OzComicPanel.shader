@@ -1,7 +1,7 @@
-                                                                                                                               
-                                                                                                                         
-                                                                                                                                
-                                                                                              
+
+
+// 1 = sunburst, 2 = halftone, 3 = speed lines, 4 = flat colour; with _Cut = 1 the RenderTexture is a transparent cut-out
+// (a robot on its own layer) composited over the flat comic background with a thin ink rim (STORYBOARD comic_rules.units_look).
 Shader "OpenZ/UI/ComicPanel"
 {
     Properties

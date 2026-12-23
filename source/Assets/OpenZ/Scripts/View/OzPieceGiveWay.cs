@@ -4,17 +4,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                    
-                                                 
-                  
+    /// <summary>
+    /// Version 1.1, items 331 + 332: nobody stands on or inside a resting wreck piece. The big falling pieces are view only (they never
+    /// block a unit: the units walk and drive by the rules), so a unit whose way crosses a piece lying at rest would walk through it or
+    /// be drawn standing in it. A resting big piece (a vehicle wreck piece, a flipped hull, a building's big chunk, a shuttle piece, the
+    /// radar dish) gives way instead, the way every wreck of the game leaves: it settles into the ground and fades (a faint dust puff and
+    /// the debris settle sound), quickly, as soon as a live ground unit (a robot or a vehicle) comes within its reach or will in the next
+    /// <see cref="LookAheadS"/> s on its present way. Pushing a piece aside was not chosen: it would need physics again, could shove it
+    /// into a rock, a building or another unit, and would still be drawn through the unit while it moves; the settle is the game's own
+    /// end of a wreck, costs nothing and finishes before the unit gets there. Robot bodies stay (a unit steps over a fallen robot).
+    /// View only. Switch: <see cref="Enabled"/>.
+    /// </summary>
     public static class OzPieceGiveWay
     {
         public static bool Enabled = true;

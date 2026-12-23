@@ -4,19 +4,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                                    
-                                                                                                                                                                 
-                            
-                                                                                                                                                                                                                                                
-                                                                                                                                                                                                
-                                                                                                                                                                                                                                                                                                                                 
-                                                                                                                                                                                                                                                                                                                                      
-                                                                                                                                                                                                                                             
-               
-                                                                                                                                                                                   
-                                                                                                                                           
-                  
+    /// <summary>
+    /// DV161 EvilZod, his upper body. On the Animator's object, order 81: after OzHeroLegs (61), UnitAim (62), RobotLegIK (70) and the disabled WeaponHold (80). Every frame spine,
+    /// neck, head, shoulders, arms and hands are written fresh from his bind pose, so the grunt's rifle clips and the torso solve leave no trace above the hips.
+    /// <list type="bullet">
+    /// <item>Two holds. PORT, idle and walking: the gun carried low and ahead on his right, barrel across, so it stands clear of him at the game camera. FIRE: level over the belt with the left shoulder to the target, the chest turned away,
+    /// the head turned back onto it. Both were searched inside the joint table (tools/search_holds.py): hip height is out of his reach. Between them a 0.26 s swing out and 0.34 s back.</item>
+    /// <item></item>
+    /// <item>The power dash: crouched and tucked in the windup, one held drive pose in the burst. On the last metres the brake: UnitView eases the drawn body out, he leans back hard on dug-in heels, then his weight rocks forward over his feet and the gun comes up. The rules hold the shot for it (ZEvilZod.PlantTicks).</item>
+    /// <item></item>
+    /// </list>
+    /// The numbers are metres in his own frame on the rig at 2.30 m (x his right, y up from his feet, z forward), scaled by the model; tools/gate_holds.py measures the same steps
+    /// against the joint table. Data: Resources/OpenZ/HeroSquad/Legs/evilzod_hands.json (bind rotations, finger poses, hinges). View only.
+    /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(81)]
     public sealed class OzEvilZodBody : MonoBehaviour
@@ -32,7 +32,7 @@ namespace OpenZ
         public static float SwingOut = 0.09f, SwingBack = 0.11f, HoldAfterShot = 2f, Climb = 20f, TipUp = 14f, TipTop = 13f;
         /// <summary>The recoil at its peak. Shove, KickBack, KickDrop: metres on the rig, along the bore or under him. KickLean, KickChest, KickHead: degrees. DashKick: a dash shot is that much harder. ShotReadyAt: how far up the hold must be for the shot to leave it.</summary>
         public static float Shove = 0.12f, KickBack = 0.13f, KickDrop = 0.045f, KickLean = 18f, KickChest = 6f, KickHead = 10f, DashKick = 1.25f, ShotReadyAt = 0.85f, ShotWaitMax = 0.1f;
-                                                                                                                                                                          
+        // quick, its peak under the muzzle flash. Now stronger and slower: Climb 14 -> 20, Shove 0.09 -> 0.12, KickBack 0.085 -> 0.13, KickDrop 0.03 -> 0.045, KickLean 12 -> 18,
         // quick, its peak under the muzzle flash. Now stronger and slower: Climb 14 -> 20, Shove 0.09 -> 0.12, KickBack 0.085 -> 0.13, KickDrop 0.03 -> 0.045, KickLean 12 -> 18,
         // KickChest 4 -> 6, KickHead 7 -> 10; RecoilPeak 0.05 -> 0.10 s (after the flash), RecoilEnd 0.46 -> 0.55 s. Gun and body keep one clock and round 2's step between
         // the climb and the lean: the wrists stay in their range (joint gate, open_fixes_2nov/ez_shot_feel).
@@ -48,12 +48,12 @@ namespace OpenZ
         /// <summary>The seconds of one shot after its event: recoil peak, its end, slide starts back, rear stop, starts forward, front stop, the gun settled.</summary>
         public const float RecoilPeak = 0.10f, RecoilEnd = 0.55f, PumpBackFrom = 0.32f, PumpBackAt = 0.44f, PumpFwdFrom = 0.72f, PumpFwdAt = 0.83f, PumpSettled = 1.05f;
         public const float WindupSeconds = 0.20f, PlantSeconds = 0.45f;
-                                                                                                                                                                             
-                                                                                                                                                                           
-                                                                                                                                                                           
-                                                                                                                                                                   
-                                                                                                                                                                               
-                                                                                                                                                                                                               
+
+        // The sim's shot cycle 3.00 -> 2.00 s (ZEvilZod.CycleTicks), and after every shot, once the slide is forward again, one shell
+        // from his belt into the gun: the left hand leaves the fore-end, takes a shell at his left hip, brings it under the receiver, thumbs it into the loading port (the
+        // shell-in sound, AudioDirector.EzShellId) and slides forward onto the fore-end again; the gun dips a little and turns its port toward the hand meanwhile.
+        /// <summary>Seconds after the shot's event: the hand leaves the fore-end, is at the belt, leaves it, is at the port, has pushed the shell in, is back on the fore-end;
+        /// the shell-in (its sound is AudioDirector's, on the rules' clock, so it never hangs on this view). All before the earliest next shot (2.00 s) and the earliest dash after a shot (1.80 s).</summary>
         public const float LoadFrom = 0.92f, LoadAtBelt = 1.12f, LoadBeltOff = 1.20f, LoadAtPort = 1.40f, LoadPushed = 1.52f, LoadBack = 1.74f, ShellSoundAt = AudioDirector.EzShellAt;
         /// <summary>The shell pouch (where his wrist goes): rig metres from his left hip joint, x along the hip line (his right), y up, z forward. The port: this share of the
         /// way from the fore-end back toward the grip along the bore, this far (rig m) lower than the fore-end hold. The thumb's push up (rig m), the bow of the hand's way
@@ -177,8 +177,8 @@ namespace OpenZ
             ready = true;
         }
 
-                                                                                                                                  
-                                                                                                                                           
+        // ---------------------------------------------------------------------------- what the rules told the view (OzEvilZodFx)
+        /// <summary>The rules fired: the hold comes up at once if it was still on its way; the flash waits for it (OzEvilZodFx).</summary>
         public void ShotComing(int targetId) { sinceAim = 0f; shotTarget = targetId; shotDue = true; }
         /// <summary>His shot left the gun: the recoil and the pump run from here. late: game seconds since the rules' event, so the slide stays on the sound.</summary>
         public void OnShot(int targetId, float late, bool dash) { shotDue = false; sinceShot = late; sinceAim = 0f; shotTarget = targetId; shotKick = dash ? DashKick : 1f; }
@@ -321,7 +321,7 @@ namespace OpenZ
             Vector3 poleL = Vector3.Slerp(D(PortPoleL), D(FirePoleL), fw), leftPort = foregrip.position - leftOff * 0.6f;
             if (Mathf.Abs(ezYaw) > 0.01f) poleL = Quaternion.AngleAxis(ezYaw * (1f - fw), up) * poleL;   // row 87: the left elbow's side turns with the look
             if (PalmReady())
-            {                                                                                                                                                                              
+            {
                 // across it toward his right, as far from his forearm's line as the wrist allows, the thumb on the near side. In the carry the grip turns PortRoll about the bore.
                 Vector3 palmUp = Quaternion.AngleAxis(PortRoll * (1f - fw), aim) * top;
                 Vector3 line = Vector3.ProjectOnPlane(foregrip.position - armL.position, palmUp); float rightOf = Vector3.SignedAngle(aim, R2, palmUp) >= 0f ? 1f : -1f;
@@ -566,14 +566,14 @@ namespace OpenZ
         }
         Transform[] bonesL;
 
-                                                                                                                                                            
-                                                                                                                                                                       
-                                                                                                                                                                        
-                                                                                                                                                                          
-                                                                                                                                                            
-                                                                                                                                                                            
-                                                                                                                                                                           
-                                                                                                                                   
+        // ---------------------------------------------------------------------------- 1.3 rows 86 / 87: the kick and the look, readable at the game camera
+        // Both ran in the exe as in the editor (one code path, the same numbers) but read as nothing from
+        // the RTS camera: a shot moved his hat 16-17 px and the gun's front 26-27 px at 35 m for about a quarter of a second (about half at 70 m, less again firing up or
+        // down the screen), and standing he moved under 5 px in 18 s: his look turned only his head, under a round hat (open_fixes_3nov/ez_recoil_visible).
+        /// <summary>The kick, over row 66's recoil. The upper body and the gun rock back together as one piece about the lower back (so the hands keep their grip) and turn
+        /// a little to his right as the butt drives the right shoulder back; the hips sit back and down over his feet; the whole figure slides back on its soles and comes
+        /// home. KickRock, KickTwist: degrees; KickSit, KickSink, KickSlide: rig metres. A dash shot is DashKick harder.</summary>
+
         public static float KickRock = 10f, KickTwist = 5f, KickSit = 0.06f, KickSink = 0.07f, KickSlide = 0.06f;
         /// <summary>The kick's clock, seconds after the shot leaves the gun: up by KickUpAt, held to KickHoldTo, back and KickOver of it past rest by KickBackAt, at rest
         /// at KickEndAt; the slide back by SlideBackAt, held to SlideHoldTo, home at SlideEndAt. KickMaxRate: at a raised game speed this clock runs at most that much
@@ -624,7 +624,7 @@ namespace OpenZ
         }
 
         // ---------------------------------------------------------------------------- 1.3 row 87: the idle, readable at the game camera
-                                                                                                                                                                      
+        // ---------------------------------------------------------------------------- 1.3 row 87: the idle, readable at the game camera
         // Once he has stood IdleStart seconds with nothing to do (no order, no move, no shot, no enemy he holds the gun on), every IdleEveryMin..Max seconds one action,
         // alternating: a look-around (trunk, head and the carried gun turn together IdleLookMin..Max degrees, left and right in turn: in, hold, back, eased; the hips carry
         // IdleHipsShare of it over planted feet; the head keeps its carry angle to the chest, about 30 degrees) and a gun check (the reload kit's hand to the belt and the

@@ -4,22 +4,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                       
-                              
-                            
-                                                                                                                                                
-                                                                                                                                     
-                                                                
-                                                                                                                                                 
-                                                    
-               
-                                                                                                                                   
-                                  
-                  
+
+
+    /// <summary>
+    /// a stride counter of its own; nothing mechanical in between. Now, on the footfalls of the mech's OWN walk cycle (MechWalk.Travel:
+    /// the left foot plants at travel x 3.2 = (2k+1) pi, the right at 2k pi; LegacyEngineAudio follows it too), only while the mech is
+    /// on screen and walking:
+    /// <list type="bullet">
+    /// <item>
+    /// mech()) as the other leg lifts, on about one footfall in four (seeded by the mech id and step), at least ServoGapMech s apart
+    /// per mech and ServoGapAll s between any two mechs;</item>
+    /// <item>
+    /// with a dust puff at the planted foot.</item>
+    /// </list>
+    /// 3D at the mech (CombatAudio keys mech_servo / mech_stomp: vehicle bus, field profile, 85 / 95 m), deterministic per mech id
+    /// and step index; view only.
+    /// </summary>
     public static class MechFoley
     {
         public static bool Enabled = true;
@@ -32,7 +32,7 @@ namespace OpenZ
         static readonly Dictionary<int, float> lastServo = new Dictionary<int, float>();
         static readonly Dictionary<UnitView, MechWalk> walks = new Dictionary<UnitView, MechWalk>();
         static float lastAnyServo = -10f;
-                                                   
+        /// <summary>Play proof counters.</summary>
         public static int Servos { get; private set; }
         public static int Stomps { get; private set; }
 

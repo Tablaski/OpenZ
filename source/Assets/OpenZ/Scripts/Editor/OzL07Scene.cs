@@ -56,12 +56,19 @@ namespace OpenZ.EditorTools
             m.SetColor("_BaseColor", Color.white); EditorUtility.SetDirty(m); AssetDatabase.SaveAssets();
         }
 
-                                                                                                                                                              
-                                                                                                                                                               
-                                                                                                                                                                                                                                                                                                                    
+        /// <summary>
+        /// picture only: same tile, same height in every build, position, yaw, hit size and blocked tiles untouched. RockSeeThru, OzRockSolid and the cannon's
+        /// landing test read the drawn shape, so they follow. Drawn top 3.8 to 7.04 m, the old kit's highest. A stump comes from the same height by Y scale, 2.35 to 4.68 m: one mesh, a wall keeps its steps, and the final break starts in rock. Blast, dust and chunks start under 2.5 m, in the rock.</summary>
         public static string RockHeights()
         {
             var root = GameObject.Find("ZodObjects"); if (!root) return "; heights NOT set: no ZodObjects";
+            var result = ApplyRockHeights(root.transform);
+            var scene = EditorSceneManager.GetActiveScene(); EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveOpenScenes();
+            return result;
+        }
+
+        internal static string ApplyRockHeights(Transform root)
+        {
             var rocks = new Dictionary<(int, int), RockPillar>();
             foreach (var rp in root.GetComponentsInChildren<RockPillar>(true))
             {
@@ -70,7 +77,7 @@ namespace OpenZ.EditorTools
             var meshes = new Dictionary<char, Mesh>();
             foreach (char c in RockMeshOrder)
             {
-                var m = AssetDatabase.LoadAllAssetsAtPath($"{RocksDst}/RockZ_Volcanic_Pillar_{c}.fbx").OfType<Mesh>().FirstOrDefault(); if (!m) return "; heights NOT set: Pillar_" + c + " missing";
+                var m = AssetDatabase.LoadAllAssetsAtPath($"{RocksDst}/RockZ_Volcanic_Pillar_{c}.fbx").OfType<Mesh>().FirstOrDefault(); if (!m) throw new System.InvalidOperationException("Volcanic Pillar_" + c + " missing");
                 meshes[c] = m;
             }
             double lo = 99, hi = 0;
@@ -80,16 +87,15 @@ namespace OpenZ.EditorTools
                 rp.pillar.GetComponent<MeshFilter>().sharedMesh = meshes[mesh]; SetY(rp.pillar.transform, (float)sy);
                 Round(rp.pillar.transform); Round(rp.damaged.transform); SetY(rp.damaged.transform, (float)(RockStumpTop(h) / rp.damaged.GetComponent<MeshFilter>().sharedMesh.bounds.max.y));
             }
-            var scene = EditorSceneManager.GetActiveScene(); EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveOpenScenes();
             return $"; heights {lo:0.00} to {hi:0.00} m on {rocks.Count} rocks";
         }
 
         static void SetY(Transform t, float y) { var s = t.localScale; s.y = y; t.localScale = s; }
 
-                                                                                                                                                                                                                                                                                                                                                                                                                 
+        /// <summary>The picture only: a side the rebuild squashed for the old rock's 1.3 m reach goes back, and no rock stands over side scale 1. A squashed hexagon turns oval, and a rock over 1 only makes the walls bigger. Columns reach 1.03 m at yaw 0, a little past the tile on a rock's yaw; stones and the low skirt lie up to .38 m past it, drawn only, inside ZHeavyFallData.RockReachM.</summary>
         static void Round(Transform t) { var s = t.localScale; s.x = s.z = (float)RockSideScale(s.x, s.z); t.localScale = s; }
 
-                                                                                                                                   
+        // RockHeightPlan begin (no Unity type below: rocks_r3/tools/rehearse_rocks.py runs this text against the design's numbers)
         static double RockStumpTop(double h) => 2.35 + (h - 3.8) * 0.72;
         static double RockSideScale(double x, double z) => System.Math.Min(System.Math.Max(System.Math.Max(x, z), 0.95), 1.0);
         const string RockMeshOrder = "BACD";
@@ -188,7 +194,7 @@ namespace OpenZ.EditorTools
                 if (PrefabUtility.IsPartOfPrefabInstance(t.gameObject)) PrefabUtility.UnpackPrefabInstance(PrefabUtility.GetOutermostPrefabInstanceRoot(t.gameObject), PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
                 for (int i = t.childCount - 1; i >= 0; i--) Object.DestroyImmediate(t.GetChild(i).gameObject);
                 foreach (var c in t.GetComponents<Component>()) if (!(c is Transform)) Object.DestroyImmediate(c);
-                var parts = t.name.Split('_'); int tx = int.Parse(parts[2]), ty = int.Parse(parts[3]);                                                     
+                var parts = t.name.Split('_'); int tx = int.Parse(parts[2]), ty = int.Parse(parts[3]);   // map_object15_<x>_<y>: the type's own "_" counts
                 float x = tx * 2 + 1, z = -(ty * 2 + 1), y = ground && ground.Raycast(new Ray(new Vector3(x, 200f, z), Vector3.down), out var h, 400f) ? h.point.y : t.position.y;
                 t.SetPositionAndRotation(new Vector3(x, y, z), Quaternion.Euler(0f, (tx * 37 + ty * 61) % 360, 0f)); t.localScale = Vector3.one;
                 var go = Object.Instantiate(t.name.StartsWith("map_object15_") ? tall.gameObject : low.gameObject, t, false);
@@ -251,8 +257,8 @@ namespace OpenZ.EditorTools
                 float mid = new[] { Ground(x - 0.8f, z - 0.8f, y0), Ground(x + 0.8f, z - 0.8f, y0), Ground(x - 0.8f, z + 0.8f, y0), Ground(x + 0.8f, z + 0.8f, y0) }.Average();   // nests: the mound stands 0.24 m out of the mean ground, floor and pit stay over the highest ground of the 12 places
                 t.SetPositionAndRotation(new Vector3(x, mid - 0.02f, z), Quaternion.identity); t.localScale = Vector3.one;
                 var hut = new GameObject("Hut"); hut.transform.SetParent(t, false); hut.layer = t.gameObject.layer;
-                bool formB = false;                                                                                                                                                                                                                 
-                float turn = (tx * 7 + ty * 11) % 23 - 14f + 180f;                                                                                                                                              
+                bool formB = false;
+                float turn = (tx * 7 + ty * 11) % 23 - 14f + 180f;   // RUN7 U6: + 180, the cave mouth toward the game camera (-Z) as on the approved sheet; the FBX node (+90 about X) puts model +Y on game +Z
                 hut.transform.localRotation = Quaternion.Euler(0f, turn, 0f);   // no two mouths alike; -14 to 8 degrees keeps the way out clear, picture only
                 var l0 = Part(hut.transform, "L07_Hut", formB ? b0 : m0, true).GetComponent<Renderer>(); var l1 = Part(hut.transform, "L07_Hut_LOD1", formB ? b1 : m1, true).GetComponent<Renderer>(); var l2 = Part(hut.transform, "L07_Hut_LOD2", formB ? b2 : m2, false).GetComponent<Renderer>();
                 var lg = hut.AddComponent<LODGroup>();

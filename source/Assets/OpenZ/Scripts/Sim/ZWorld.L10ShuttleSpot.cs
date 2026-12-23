@@ -1,8 +1,8 @@
-                                                                                                                                          
+// OpenZ (GPL-3.0)
 // Level 10's SHUTTLE box ship (kit l10_start_shuttle) must not stand at a ford: the free-spot test of both sides also refuses a ship
 // whose tiles come within L10ShuttleFordClearTiles of a ford slab or of a ford lane (the drive-in strip beyond each end of a crossing,
 // L10ShuttleFordLaneTiles long, as wide as the crossing). Whole numbers only (tiles), from the rules' own slab map: deterministic.
-                                                                                                                                         
+// If no turn about the fort gives a spot clear of the fords within the 3-tile search (round 2, 3 Dec: level 10's blue side, every turned
 // spot is water or at a ford), the tiles within L10ShuttleFortRingTiles of the player's own fort are searched and the ford-clear spot
 // nearest the first turned spot is taken (ties: lower row, then lower column). If that fails too, the spot of the rule before this kit
 // is used (the ship is never lost).

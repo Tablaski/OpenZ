@@ -2,22 +2,22 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                          
-                                                                                                                                           
-                                                                                              
-       
-                                                                                                                                                                
-                                                                                                                                                                
-                                                                                                         
-                                                                                                                 
-                                                                                                                                                
-                                                                                                         
-                                                                                                                                                                    
-                                                                                                                                                               
-                                                                                                   
-                                                   
-                  
+    /// <summary>
+    /// 1.4 kit perf_ground_grid: the pure maths of one tile bake of the ground grid (View/ZGame.GroundGrid.cs). No engine type in this file, so the kit's
+    /// tools/core_harness compiles this very file on plain .NET and runs it on each level's real terrain collider against the numpy mirror
+    /// (tools/grid_exact_offline.py): the same cells must pass, with the same corner heights.
+    ///
+    /// Input: the walk surface's FRONT-FACING triangles over the tile (what a ray straight down can hit), in world metres, each with its group (which colliders
+    /// GroundY treats alike), and the cells the bake must leave to the ray. Output: the 17 x 17 corner heights (the highest triangle at each corner, as the ray
+    /// gives it; NaN = no walk surface there) and per cell its group (0 = the ray answers in this cell).
+    /// A cell passes only when, from the triangles themselves (point samples miss posts and walls between them):
+    ///  1. its TOP layer covers it exactly once: the clipped pieces, highest first by their lowest point, add up to the cell's area and no more
+    ///     (a hole fails, and so does anything standing on the ground: a post, a wall top, a deck edge);
+    ///  2. every other piece lies wholly under the top layer's lowest point (a floor or a skirt under the ground, the river bed under a deck): hidden from the ray;
+    ///  3. on every top piece the plane stays within tol of the bilinear of the 4 corner heights, taken exactly: on a convex piece their difference is a plane
+    ///     or a saddle, so its extreme lies at a vertex or at the one stationary point of an edge;
+    ///  4. the top pieces all belong to one group.
+    /// </summary>
     public sealed class GroundGridCore
     {
         public const int Shift = 4, N = 1 << Shift, Mask = N - 1, NC = N + 1;

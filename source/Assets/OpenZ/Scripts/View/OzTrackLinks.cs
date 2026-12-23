@@ -3,20 +3,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                                                                       
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                                                                      
-                                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                                  
-                                                                                                                                     
-                  
+
+
+    /// <summary>
+    /// Mammoth's and the Bizon's tracks are REAL links that move round their loop, not a scrolling texture. View only.
+    /// <para>Data (baked on the prefab by the editor menu OpenZ/1.5/Big Tanks/1 from the model's {tank}_track_paths.json and its nodes; nothing is
+    /// read at run time): per side the closed pitch line of the loop (<see cref="Side.path"/>, the links' parent's space, ordered so that a forward
+    /// drive moves the top run forward), every link's rest place on it (arc + its pose in the line's frame there), the corner wheels (sprocket:
+    /// its pitch radius; idler / guides: their rim) and the road wheels (their rim), and the half gauge between the two loops.</para>
+    /// <para>Motion (VehicleMotion.Step calls <see cref="Step"/> after its own wheels): a side's belt has run d = travel + yaw x half gauge x side
+    /// (the real half gauge: turning on the spot runs the two sides opposite ways at the right speed); link i sits at (its rest arc + d) mod L on
+    /// the line, turned to the line's direction there, so the bottom run stands still on the ground (speed matched by construction), the top
+    /// run moves forward at twice the ground speed and the links wrap the sprocket and the idler; every wheel turns by d / its radius. Links
+    /// no link of the tank is on any camera or while the belt stands (the place is a pure function of d, so nothing is lost).</para>
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class OzTrackLinks : MonoBehaviour
     {
@@ -46,7 +46,7 @@ namespace OpenZ
         [Tooltip("link pitch (m) and half the distance between the two loops (m, the vehicle root's space)")] public float pitch, halfGauge;
         [Tooltip("where the data came from (the menu's note)")] public string source = "";
 
-                                                                                                                                       
+        /// <summary>Proof: link poses written, Step calls skipped (off screen or standing), the last side's belt travel (m).</summary>
         public static int Writes, Skips;
         public float LastLeftD { get; private set; }
         public float LastRightD { get; private set; }

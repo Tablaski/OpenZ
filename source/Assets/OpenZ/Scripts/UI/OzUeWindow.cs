@@ -5,15 +5,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                           
-                            
-                  
+
+    /// <summary>
+    /// Unit editor's windows in the game's own confirm look (UI/OzConfirm.cs): the "md" plate with its tab over an opaque backing
+    /// (UI/OzUeSolid.cs), the small stencil word, the big title, at most one short line, one row of big kit buttons (the main one
+    /// highlighted; ESC on the cap of the safe choice, ENTER on the main one's), an optional close box at the top right. The plan is
+    /// UI/OzUeWinPlan.cs; the owner (UI/OzUeLeave.cs, UI/OzUeDialogs.cs) makes the buttons, lays the window out for each of its forms
+    /// (Apply) and places it on the canvas (PlaceOn). The plate fades in over 0.12 s (nothing moves, so a click right after it opens lands
+    /// where it was aimed).
+    /// </summary>
     internal sealed class OzUeWindow
     {
         /// <summary>The windows' buttons react while the HUD is modal (OpenZHud: Priority 100 and over).</summary>

@@ -50,7 +50,7 @@ namespace OpenZ
             if (m.HasProperty("_Degreen")) m.SetFloat("_Degreen", 0f);
             return m;
         }
-                                                                                                                    
+        /// <summary>Gunmetal housings (searchlights, floods, beacon bases), the buildings' neutral metal.</summary>
         public static Material Housing() => housingMat ? housingMat : housingMat = Lit("NightHousing", new Color(0.33f, 0.34f, 0.36f), 0.45f, 0.35f);
         /// <summary>Fallback street-lamp post (no lamp prop to clone): the L17 lamps' deep teal paint.</summary>
         public static Material LampPostMaterial() => lampPostMat ? lampPostMat : lampPostMat = Lit("NightLampPost", new Color(0.24f, 0.36f, 0.38f), 0.3f, 0.2f);

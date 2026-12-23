@@ -3,22 +3,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                                
-                                                                                                                                  
-                                                                         
-                                                                                                                                   
-                                                                                                                             
-                                                                                                                                    
-                                        
-                                                                                                                                                  
-                                                                                                                                        
-                                                                                                        
-                  
+
+
+    /// <summary>
+    /// View only. When a dead cannon throws its turret (UnitView.UpdateWreck, Zod's
+    /// ECannonDeath turret missile) the gunner's seat kit first breaks off as its own physics piece (WreckPieces.Single: tumbles,
+    /// clanks, settles, sinks away) and the flying head goes without it:
+    ///  * imported guns (gatling, howitzer, missile cannon): gunner_seats_v1 appended the seat kit (cushion, tray, backrest, post,
+    ///    deck, pole, console, levers, bracket) to the TurretYaw mesh, so the kit = the connected parts made of the appended
+    ///    vertices (index &gt;= kitFrom, models/manifest.json) on the seat's side of the turn axis (the gatling's ammo crate on the
+    ///    other side stays on the gun);
+    ///  * a tower gun's raised perch (GunnerPerch) and an old outrigger saddle (GunnerSaddle) are their own nodes: they go as they are.
+    /// The split meshes are cached per source mesh (built once, shared by every dead gun of that type).
+    /// </summary>
     public static partial class GunChairDebris                                                       // 1.6 kit fx16_gun_head_solid_fix1 (N93 round 2): partial: + WarmRest (View/OzGunHeadSolid.Prewarm.cs)
     {
-                                                                                                  
+        /// <summary>Proof counters: guns whose chair broke off, chair triangles thrown.</summary>
         public static int Broken, Tris;
 
         struct Spec { public int verts, kitFrom; public Vector3 seat; }
@@ -82,7 +82,7 @@ namespace OpenZ
             if (!turret) return 0;
             if (GunV2Seat.NoChair(turret, type)) return 0;                                         // k92, item 140: the gun v2 has no chair (View/OzGun.K92.cs)
             int n = 0, tris = 0; var centre = turret.position;
-            OzGunSeatWreck.Fit = true; try {                                                                                                            
+            OzGunSeatWreck.Fit = true; try {
             foreach (var mf in turret.GetComponentsInChildren<MeshFilter>())
             {
                 if (!mf.sharedMesh || !(mf.transform == turret || mf.name == "CannonTurretYaw_Surface")) continue;
@@ -163,7 +163,7 @@ namespace OpenZ
                 dst.Add(tr[i]); dst.Add(tr[i + 1]); dst.Add(tr[i + 2]);
             }
             Mesh mRest, mSeat;
-            if (OzGunSeatWreck.On) { mRest = OzGunSeatWreck.Compact(src, rest, src.name + "_noseat", true); mSeat = OzGunSeatWreck.Compact(src, seatTris, src.name + "_seat", false); }                                                                                                                                                                                                                                                                                                                       
+            if (OzGunSeatWreck.On) { mRest = OzGunSeatWreck.Compact(src, rest, src.name + "_noseat", true); mSeat = OzGunSeatWreck.Compact(src, seatTris, src.name + "_seat", false); }
             else {
             mRest = Object.Instantiate(src); mRest.name = src.name + "_noseat"; mRest.SetTriangles(rest, 0, false);
             mSeat = Object.Instantiate(src); mSeat.name = src.name + "_seat"; mSeat.SetTriangles(seatTris, 0, true);
@@ -173,15 +173,15 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                             
-                                                                                                                            
-                                                                                                                             
-                                                                                      
-                  
+    /// <summary>
+    /// Every drawn gatling round throws two brass casings out of the right side of the barrel drum (away from the
+    /// gunner's seat on the left) on the pooled weapons_v2 casing channel (wv2_casing: lit brass FX_Shell, gravity, bounce);
+    /// the tinkle is AudioDirector's wpn_casings (60 % of gatling rounds). View only.
+    /// </summary>
+
     public static class GatlingBrass
     {
-                                                             
+        /// <summary>Proof counter: casings thrown.</summary>
         public static int Casings;
         static readonly Dictionary<int, Transform> drums = new Dictionary<int, Transform>();
 

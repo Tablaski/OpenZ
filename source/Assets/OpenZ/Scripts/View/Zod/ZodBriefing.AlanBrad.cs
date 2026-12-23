@@ -1,18 +1,18 @@
-                                                                                                                                        
-                                                                                                                          
-                                                                                                                       
-                                                                                                                                        
-                                                                                                                                    
-                                                                           
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                 
-                                                                                                                                    
-                                                  
-                                                                          
-                                                                                   
-                                                                                                                              
-                                                                                                                                           
+// OpenZ (GPL-3.0)
+//  - Alan already speaks inside the approved clips ("Alan:" cues of zod_lines.json, through the game's Alan voice chain):
+//      zod_brief_L02 / L17  "What's our plan of attack?"                       -> FrontKind.Plan, then Zod's "Attack!"
+//      zod_win_02           "But sir... what about the celebration rocket fuel?" -> FrontKind.Celebrate (cans), then "Okay, one can..."
+//    So no new voice is needed and the timing is the line's own: the cut comes alanCutLead before his cue, the cut back alanCutTail
+//    after it (never later than alanCutBeforeZod before Zod's next words).
+//  - Lines whose beats have no "alan" fx on that cue (the two briefings) get one here (AddAlanCueFx); the "alan" fx of zod_win_02
+//    (t 3.1, hold 3.43) plays the front shot instead of the over-the-shoulder cut. The shy Alan of zod_lose_push (value -1) keeps the
+//    back cut (he hangs his head, seen from behind). Without the Alan / Brad prefabs everything stays as before.
+//  - The first victory of a session plays zod_win_02 (alanOutroOnFirstWin), so the celebration shot is seen; afterwards the victory
+//    line is random again (never twice in a row).
+//  - Play checks (from a Play-mode script, or the OpenZ > Zod Boys menu):
+//      return OpenZ.ZodBriefing.DebugFront();                 the front shot state
+//      return OpenZ.ZodBriefing.DebugFrontHold(0.5f);         hold the push at 0..1 (shot start / middle / end), -1 = release
+//      return OpenZ.ZodBriefing.DebugFrontFrames(@"<dir>");   saves the feed at the start, middle and end of every front shot (null = off)
 using System.Collections;
 using System.IO;
 using UnityEngine;
@@ -44,7 +44,7 @@ namespace OpenZ
             return null;
         }
 
-                                                                                                                     
+        /// <summary>StartPerf: an "alan" fx on every Alan cue the beats do not cut on yet (the briefings).</summary>
         void AddAlanCueFx(Perf p)
         {
             if (!alanFrontShots || p?.line?.cues == null || !stage || !stage.FrontReady || !BoysFor(p.kind, p.line)) return;
@@ -64,7 +64,7 @@ namespace OpenZ
             if (added) p.fx.Sort((a, b) => a.t.CompareTo(b.t));
         }
 
-                                                                                                                                             
+        /// <summary>DoFx "alan" (value >= 0): the front shot on Alan's cue. False = not possible (the over-the-shoulder cut runs).</summary>
         bool AlanFront(ZodFx f)
         {
             if (!alanFrontShots || f == null || f.value < 0f || perf == null || !stage || !stage.FrontReady || !BoysFor(perf.kind, perf.line)) return false;
@@ -82,7 +82,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                         
+        /// <summary>LevelRules: the victory line (the first win of the session = Alan's celebration question).</summary>
         string PickVictory()
         {
             if (alanOutroOnFirstWin && alanFrontShots && !alanOutroPlayed && boysEndScreen && stage && stage.FrontReady

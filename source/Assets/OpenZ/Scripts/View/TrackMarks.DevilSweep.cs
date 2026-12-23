@@ -1,23 +1,23 @@
-                                                                                                                                       
+// OpenZ (GPL-3.0)
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                                      
-                                                                                                                                                     
-                                                                                                                                               
-                                                                                                                                                              
-                                                                                                                                       
-                                                                                                                  
-                  
+    /// <summary>
+    /// 1.5 notes N9: a dust devil's swept mark in the ground-print system (OzDustDevilTrace). A disc of radius r as a lattice of
+    /// <see cref="SweepCells"/> x <see cref="SweepCells"/> quads on the DRAWN ground (every vertex on the rendered terrain + the prints' lift, like a
+    /// footprint lattice, so the disc lies over the dunes instead of cutting them; the cells wholly outside the disc are left out), in the same ring
+    /// buffer, the same material and the same single draw call as every print. Kind 4 (OpenZ/TrackMark DevilSweep): TEXCOORD0 = the disc's own
+    /// coordinates (-1..1); the devil's heading rides in the print's seed (kind 4 + heading / 2 pi x 0.9), the swept streaks are drawn in the shader in WORLD
+    /// space along that heading, so the overlapping discs of one path make one coherent band (no criss-cross). Life / dissolve and the
+    /// scene-depth test are the prints' own (no z-fighting, never over a unit or a rock); never on a bridge deck.
+    /// </summary>
     public partial class TrackMarks
     {
         /// <summary>Quads across a swept disc (at a 2.6 m radius: 0.65 m cells).</summary>
         public const int SweepCells = 8;
-                                                               
+        /// <summary>The swept marks written (proof).</summary>
         public static int SweepsWritten;
         readonly Vector3[] sweepGrid = new Vector3[(SweepCells + 1) * (SweepCells + 1)];
 

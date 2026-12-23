@@ -1,14 +1,14 @@
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                             
-                                                                                                                                       
-                                                                                
-                                                                                                                                          
-                                                                                                             
-                                                                                                                                    
-                                                                                                                               
-                                                                                                                                 
+
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall": the data of its two level-start briefings (kit l10_briefings, BRIEFING_L10.md).
+//  RED (the default side, ZodBriefing): "DEATH CAM". The line zod_brief_L10 (host "shuttle") is built here from the cue sheet of the
+//    picked takes (l10_cues.json, written by kit_tools/voices_build.py): its clip is Resources/OpenZ/L10Cut/Voice/scene_L10_red, its
+//    five cues are Alan / Brad / the ship's computer / the computer / Brad. ZodLibrary asks this class for that one id only.
+//  BLUE (PLAY AS BLUE, OzBlueCameo on OzEvilStage): "Christmas cheer". The scene L10_start (clip L10Cut/Voice/scene_L10_blue) with its
+//    lines, words and beats; OzBlueScenes asks this class for that one id only.
+//  The shuttle's flight of the red briefing: a pure function of the voice clock (ShuttlePose), read by the camera (ZodFlyover.L10Put) and
+//    the stage (OzL10BriefingStage) with the same clock, so the chase camera and the ship never drift apart.
+// briefing, the general blue briefing). PlayerPrefs oz_l10_jingle_tag (1 default): the 2-bar jingle button after "I like it.".
+// WRITTEN BY READING ONLY: compiled off-line against the project's code, never run in the engine. Remove this line once it runs.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -19,7 +19,7 @@ namespace OpenZ
         public const string PrefOn = "oz_l10_brief", PrefTag = "oz_l10_jingle_tag";
         /// <summary>The two level 10 briefings (PlayerPrefs oz_l10_brief, default on).</summary>
         public static bool On => PlayerPrefs.GetInt(PrefOn, 1) == 1;
-                                                                                                                                              
+        /// <summary>The jingle's 2-bar button after "I like it." (blue; default on). Code switch and PlayerPrefs both must say yes.</summary>
         public static bool JingleTag = true;
         public static bool TagOn => JingleTag && PlayerPrefs.GetInt(PrefTag, 1) == 1;
 
@@ -62,8 +62,8 @@ namespace OpenZ
             }
             W(0.00f, 2.52f, ("slow", 0.00f), ("down", 0.30f), ("slow", 1.46f), ("down", 1.64f));
             W(2.87f, 5.58f, ("relax", 0.00f), ("i", 1.14f), ("got", 1.26f), ("everything", 1.42f), ("under", 1.76f), ("control", 2.02f));
-            if (redo) W(OzL10Redo.PullStart, OzL10Redo.PullEnd, OzL10Redo.PullWords);                                                                          
-            else W(6.53f, 7.87f, ("pull", 0.00f), ("up", 0.25f), ("pull", 0.86f), ("up", 1.10f));                                                                             
+            if (redo) W(OzL10Redo.PullStart, OzL10Redo.PullEnd, OzL10Redo.PullWords);   // 1.6 kit l10_brief_redo: the worried, fast take (tools/voice_redo.py)
+            else W(6.53f, 7.87f, ("pull", 0.00f), ("up", 0.25f), ("pull", 0.86f), ("up", 1.10f));
             W(14.21f, 16.69f, ("landing", 0.00f), ("sixty", 0.46f), ("percent", 1.00f), ("successful", 1.40f));
             W(17.59f, 20.41f, ("now", 0.00f), ("let's", 1.10f), ("kick", 1.58f), ("some", 1.80f), ("ice", 2.10f));
             redLine = new ZodLine
@@ -87,7 +87,7 @@ namespace OpenZ
         public static AudioClip RedClipFor(string id)
         {
             if (id != RedId || !On) return null;
-            AudioClip c = OzL10Redo.On ? Resources.Load<AudioClip>(OzL10Redo.ClipRes) : null;                                                                           
+            AudioClip c = OzL10Redo.On ? Resources.Load<AudioClip>(OzL10Redo.ClipRes) : null;   // 1.6 kit l10_brief_redo: the scene clip with the re-recorded "Pull up"
             if (!c) c = Resources.Load<AudioClip>(RedClipRes);
             if (c && c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
             return c;
@@ -131,26 +131,26 @@ namespace OpenZ
         public static Vector3 BoulderBase = new Vector3(101f, 0f, -205f), StopBase = new Vector3(83f, 0f, -205f);
         /// <summary>The whole crash (the run-in from the south lake, the boulder, the skid, the stop) moved this many m east along the strip: the
         /// fallback of BRIEFING_L10.md 2.4 when the red start camera sees the stop point (28 = stop at (111, -205), boulder near (129, -205)).</summary>
-        public static float CrashShiftX = 28f;                                                                                                                     
+        public static float CrashShiftX = 28f;   // round 3: the proof plan's first check: at 0 the wreck sat in the red start camera and vanished at the hand-back
         public static Vector3 BoulderAt => BoulderBase + Vector3.right * CrashShiftX;
         public static Vector3 StopAt => StopBase + Vector3.right * CrashShiftX;
-        public static float BoulderScale = 1.7f;                                                                                         
-                                                                                                
-                                                                                                                                                    
-                                                                                                                                             
-                                                                                                                                           
+        public static float BoulderScale = 1.7f;   // round 4: 1.2 read as a small stone under the ship from the pulled-back smash camera
+        /// <summary>The low camera among the penguins and the middle colony's centre.</summary>
+        // round 3: both on the land south-west of the pass (the old spots were on the lake: 0 stage penguins), the colony 5 m in front of the lens.
+        // round 4 (critic: the penguins were dark backs, the camera looked the way they looked): the lens SOUTH of the colony looking north,
+        // while the ship passes east of them (bearing ENE -> NE overhead -> ESE): they turn to it and are seen in profile, heads going up.
         public static Vector3 PenguinCam = new Vector3(65.5f, 0.6f, -141f), Colony = new Vector3(65f, 0f, -135f);
         /// <summary>Round 4: the parked level units next to the crash (the red light tank at (116, -202)) are hidden while the stage plays,
         /// as the level's penguins are (m round the stop and the boulder); shown again at the hand-back, out of the start camera.</summary>
         public static float WreckClear = 9f;
-                                                                                                                                                 
-                                                                                                                                                          
+        /// <summary>Tuning (Play): the wobble (deg, Hz), the lurch on "control" (m down, deg roll), the slew of the smash (deg), the sink of the
+        /// crash landing (the struts pushed into their pods, m), the extra lift over the wall crest (m; raise it if the belly cuts the blocks).</summary>
         public static float WobbleDeg = 12f, WobbleHz = 1.3f, LurchDrop = 2f, LurchRoll = 30f, SlewDeg = 25f, LandSink = 0.45f, CrestLift = 0f, MaxBank = 28f;
 
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                           
+        /// <summary>
+        /// no longer shake the ship and tip its nose), the ship's pose is averaged over +-0.135 s of its own path (the knots' bank steps, the
+        /// lurch's one-frame pitch flip: no twisting frames; quaternions summed on the shortest path), the quick 1.2 Hz roll shiver is a slow
+        /// smooth noise, and the chase cameras ride a damped (+-0.27 s) copy of the ship. Off = round 4 exactly.</summary>
         public static bool Polish28 = true;
         /// <summary>Polish28: the ship's pose window (s per tap, 3 taps each side) and the cameras' follow window.</summary>
         public static float PoseStep = 0.045f, CamStep = 0.09f;
@@ -194,14 +194,14 @@ namespace OpenZ
             if (CrashShiftX != 0f) p.x += CrashShiftX * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(OverPenguins, 11.10f, t));
             float lift = p.y;
             if (t > 7.9f && t < 8.7f) lift += CrestLift * Mathf.Sin(Mathf.InverseLerp(7.9f, 8.7f, t) * Mathf.PI);
-                                                                                 
+            // the lurch on Brad's "control": 2 m down in 0.15 s, back over 0.8 s
             float lu = t - Jolt2; if (lu > 0f && lu < 1f) lift -= LurchDrop * (lu < 0.15f ? lu / 0.15f : Mathf.Exp(-(lu - 0.15f) * 4f));
             if (t >= Touchdown) lift -= LandSink * Mathf.Clamp01((t - Touchdown) / 0.08f);
             return new Vector3(p.x, lift, p.z);
         }
 
-                                                                                                                                      
-                                                                                                                              
+        /// <summary>The ship's pose at voice second t: place, rotation (nose = +Z of the root), velocity (m/s). A pure function of t.
+        /// Polish28: the drawn pose is the eased one (<see cref="ShuttlePoseSmooth"/> over <see cref="PoseStep"/>).</summary>
         public static void ShuttlePose(float t, System.Func<Vector3, float> ground, out Vector3 pos, out Quaternion rot, out Vector3 vel)
         {
             if (OzL10Redo.On) { OzL10Redo.ShuttlePose(t, ground, out pos, out rot, out vel); return; }   // 1.6 kit l10_brief_redo: the baked flight
@@ -242,7 +242,7 @@ namespace OpenZ
             float flat = v1.magnitude / (2f * h);
             float bank = Mathf.Clamp(Mathf.Atan(flat * turn * Mathf.Deg2Rad / 9.81f) * Mathf.Rad2Deg * 0.6f, -MaxBank, MaxBank);
             float pitch = Mathf.Clamp(-Mathf.Atan2((p1.y - p0.y) / (2f * h), Mathf.Max(1f, flat)) * Mathf.Rad2Deg, -22f, 22f);
-                                                                                                                                     
+            // the struggle: wobble until the smash, the lurch roll on "control", the slew after the boulder, the slam and the settle
             float wob = t < Smash ? 1f : Mathf.Exp(-(t - Smash) * 3f);
             float roll = -bank + WobbleDeg * wob * Mathf.Sin(t * WobbleHz * Mathf.PI * 2f)
                        + (Polish28 ? 8f * wob * (Mathf.PerlinNoise(t * 0.55f, 3.7f) - 0.5f) : 3f * wob * Mathf.Sin(t * 7.3f + 1.1f));   // polish28: a slow smooth swerve, not a shiver
@@ -255,15 +255,15 @@ namespace OpenZ
             rot = Quaternion.Euler(pitch, yaw, roll);
         }
 
-                                                                                                                           
-                                                                                          
-                                                                                                                                
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                      
-                                                                                                                                
+        // ================================================================================================ BLUE: the scene
+        // <numbers: l10_cues.json (blue) + l10_music.json, seconds on scene_L10_blue.wav>
+        // round 4 (critic: the HQ only in a small corner window, under 5 s for the fly-by + tree + jingle, the sad pull 2.0 s):
+        //  - the fly-by is the OPENING only (-10.8 .. -4.78 s: three drone shots); on the jingle's first downbeat the picture CUTS to the
+        //    evil HQ FULL SCREEN (OzEvilStage.L10Tree: the stage renders over the game, the letterbox carries the words) and stays there
+        //    through "Now go!"; at ScreenOff the game's camera comes back (the last drone shot cranes into the blue start camera).
+        //  - scene_L10_blue.wav: 0.80 s of silence inserted at 13.60 s (in the digital silence after "...cross off!"): every second from
+        //    13.6 on is 0.80 later than in round 3 (the pull now 2.6 s: 12.70 .. 15.29, "Leave the bomb." at 15.444).
+        // Switch: PlayerPrefs oz_l10_blue_screen (1 default = full screen HQ; 0 = the round 3 corner window over the fly-over).
         public const float BlueOpen = 10.80f, BlueVoiceEnd = 19.62f, BlueTail = 2.70f;
         public const float MusicStart = -4.777f, ScreenOn = -4.78f, ScreenOff = 20.20f, DoorSlam = -0.70f, EzSkid = -0.25f, PullStart = 12.70f, PullStop = 15.294f, LikeIt = 17.24f, TagAt = 20.12f;
         public const float BeatSeconds = 0.453f, Gap = 0.80f;
@@ -272,26 +272,26 @@ namespace OpenZ
         /// <summary>The blue HQ scene full screen after the opening fly-by (default on; 0 = the corner window over the fly-over).</summary>
         public static bool ScreenMode = true;
         public static bool ScreenOnPref => ScreenMode && PlayerPrefs.GetInt(PrefScreen, 1) == 1;
-                                                                                                                        
-                                                                                                                                                
+        /// <summary>OzBlueCameo's level briefing: the level 10 blue scene plays full screen (after its opening fly-by).
+        /// Polish28Blue: never (the owner: the HQ in the top-left window from the very start, the fly-by full screen the whole time).</summary>
         public static bool BlueScreen(string level) => !Polish28Blue && ScreenOnPref && BlueReady(level);
 
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                         
-                                        
-                                                                                                                                               
-                                                                                                                  
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                          
-                                                                                    
-                                                                                                                       
+        // His words: "his briefing must start from beginning and in top left corner not full screen.. full screen remains camera flyby but his
+        // briefing starts right away in top left! and his nuke should not be green keep it yellow like same as in game. 0-11 i hear some
+        // muffled wrong sound before 'what is going on', fix that some noise there wrong and less pauses between characters talking! and
+        // 0-27 his hand twisted wrong".
+        //  - The window from the first frame (preroll 5.03 s: the tree, the jingle, the bauble, the slam all in the corner window), the fly-by
+        //    full screen under it the whole time (ZodShotList.B10W: the round 3 drone list on the new cut times).
+        //  - Shorter pauses: scene_L10_blue_p28.wav = the round 4 clip with three stretches of its digital silence cut out (T28): the two
+        //    speaker changes 0.71 / 0.66 s -> 0.25 s, the sad pull's silence 3.17 -> 1.75 s. "Leave the bomb. I like it. Now go!" untouched.
+        //  - The tree: the bomb keeps the game's own paint (the HQ bomb's: legacy_nuke_blue, cream-yellow body, no green tint); the noise
+        //    at the slam and the twisted wrist: OzEvilStage.L10Tree (Polish28Blue).
+        // Switch: Polish28Blue (code, default true; false = round 4 exactly: full screen, the round 4 clip and times).
+
         public static bool Polish28Blue = true;
         public const string BlueClipResP28 = Cut + "Voice/scene_L10_blue_p28";
-                                                                                                                                
-                                                                                               
+        /// <summary>The cuts (start s on the round 4 clip, length s) taken out of scene_L10_blue.wav for scene_L10_blue_p28.wav
+        /// (kit_tools/polish28_blue_audio.py writes the clip from the same numbers).</summary>
         public static readonly float[] P28Cuts = { 1.95f, 0.46f, 5.12f, 0.41f, 13.60f, 1.42f };
         public const float BlueOpenP28 = 5.03f, BlueTailP28 = 1.40f;
         /// <summary>A second of the round 4 clip on the polish28 clip (a time inside a cut lands on the cut's start; times before 0 unchanged).</summary>
@@ -314,7 +314,7 @@ namespace OpenZ
         public static OzBlueScene BlueSceneFor(string id)
         {
             if (id != BlueScene || !On) return null;
-            if (OzL10BlueNuke.On) return OzL10BlueNuke.Scene();                                                                                                                                           
+            if (OzL10BlueNuke.On) return OzL10BlueNuke.Scene();                                           // 1.6 kit l10_brief_blue: the film after the owner's notes of 28 Nov evening (OzL10BlueNuke.cs)
             if (blueScene != null) return blueScene;
             var words = new List<OzBlueWord>();
             void W(string who, float lineStart, float lineEnd, params (string w, float t)[] ws)
@@ -342,15 +342,15 @@ namespace OpenZ
                 // the slam on beat 9: the doors bang open, the music stops dead, the scratch, the whip pan, EvilZod storms in
                 B(DoorSlam, "set", "doors_slam"), B(DoorSlam, "cam", "ez_doors", 0.18f), B(DoorSlam, "ez", "storm_in", 1.55f), B(-0.62f, "sk", "startle"), B(-0.55f, "sk", "look_ez"),
                 B(0.95f, "cam", "ez_med"), B(1.00f, "ez", "arms_wide"), B(1.32f, "cam", "kick", 0.6f), B(1.32f, "ez", "chest_up", 1f), B(2.15f, "ez", "stance_hips"),
-                                                                  
+                // "Just spreading a little Christmas cheer, sir!"
                 B(2.38f, "cam", "l10_two_tree"), B(2.40f, "sk", "mood", word: "happy"), B(2.40f, "ez", "look_sk"), B(3.55f, "sk", "present", hold: 1.1f), B(4.60f, "sk", "tilt", 1f, hold: 0.8f),
-                                                                                                                                
+                // "We're spreading fear, you idiot! Not cheer! Now get back to the naughty list. We've got forts to cross off!"
                 B(5.55f, "cam", "ez_close"), B(6.20f, "ez", "fist_up"), B(6.25f, "cam", "kick", 0.5f), B(6.30f, "sk", "mood", word: "scared"), B(6.40f, "sk", "shrink", hold: 1.6f),
                 B(7.70f, "ez", "stance_hips"), B(7.85f, "ez", "head_shake"), B(9.05f, "cam", "two"), B(9.13f, "ez", "shoo"), B(9.60f, "sk", "mood", word: "sad"),
                 B(11.20f, "ez", "stance_hips"), B(11.27f, "ez", "nod"), B(11.30f, "ez", "chest_up", 0.8f),
                 // the sad pull, no words
                 B(12.66f, "cam", "l10_two_tree"), B(PullStart, "sk", "pull_dolly", T28(PullStop) - T28(PullStart)), B(12.72f, "sk", "mood", word: "sad"),
-                                                                                                               
+                // "Leave the bomb. I like it. Now go!" (round 4: every beat 0.80 s later, the gap in the clip)
                 B(14.60f + Gap, "cam", "ez_med"), B(14.64f + Gap, "ez", "point_sk"), B(14.70f + Gap, "sk", "freeze"), B(14.75f + Gap, "sk", "mood", word: "scared"), B(15.80f + Gap, "ez", "stance_hips"),
                 B(16.35f + Gap, "cam", "l10_ez_tree"), B(LikeIt, "ez", "admire", 1f), B(16.90f + Gap, "sk", "mood", word: "happy"), B(17.00f + Gap, "sk", "bounce", 2f),
                 B(17.70f + Gap, "cam", "two"), B(17.78f + Gap, "ez", "shoo"), B(17.80f + Gap, "ez", "look_sk"), B(18.00f + Gap, "sk", "turn_go"), B(18.25f + Gap, "sk", "walk_off", 1.30f, 2.6f),

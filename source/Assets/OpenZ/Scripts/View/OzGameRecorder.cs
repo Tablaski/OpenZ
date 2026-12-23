@@ -51,15 +51,12 @@ namespace OpenZ
         }
         public static void PushAudio(float[] data,int channels)
         {
-                                                                                     
+
             var sink=activeAudio;
             if(sink!=null && channels==Stereo && data!=null) sink.Append(data);
         }
 
 
-                                                                                         
-                                                                                          
-                                                                                       
         sealed class MovieClock
         {
             public readonly long origin, limit, fadeIn;
@@ -283,9 +280,9 @@ namespace OpenZ
             return (int)Math.Max(0,MaxQueuedTicks-(sent-frontier));
         }
         string path;
-                                                                                 
-                                                                                       
-                                                                                    
+
+
+
         sealed class Pending : IDisposable
         {
             public NativeArray<byte> bytes;
@@ -615,7 +612,7 @@ namespace OpenZ
         int playFrames, playSlow, playHitches;
         double playElapsed, playRuleMs, playWorst;
         long playStamp;
-                                                                                                     
+
         struct RecorderCosts
         {
             public int frames,conversions,submits,background;

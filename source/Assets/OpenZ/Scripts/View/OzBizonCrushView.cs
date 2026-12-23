@@ -4,22 +4,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                            
-                                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                                    
-                                                                                                         
-               
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                         
-                                                                                              
-                  
+
+
+    /// <summary>
+    /// The BIZON CRUSH's look and sound (1.5 DV183, the rule: Sim/ZObject.BizonCrush.cs). CombatView hands it the sim's BizonCrush events:
+    /// <list type="bullet">
+    /// <item>START (flag off): the boost: the Bizon's diesel revs up (veh_bizon_crush_rev at its hull; its exhaust bursts by itself on the speed-up).</item>
+    /// <item>CONTACT (flag on): at its front the metal crumpling and grinding under its tracks (veh_bizon_crush), metal sparks and dust, a short
+    /// camera shake (RtsCamera.Shake through its own gate: on screen only), the Bizon's crush line (vo_crush_x_bizon, the player's own Bizon only);
+    /// then <see cref="OzCrushSquash"/> on the target and <see cref="OzCrushRide"/> on the Bizon.</item>
+    /// </list>
+    /// The target is
+    /// no longer scaled flat. Its own meshes are dented where the Bizon's tracks and belly really press them, progressively along the Bizon's
+    /// path (<see cref="OzCrushSquash"/>); its gun bends down at the mantlet instead of sinking in; its turret stays on until the Bizon reaches
+    /// it, then it is torn off, shoved ahead, tips off and falls; the Bizon rides the crushed hull through eased springs
+    /// (<see cref="OzCrushRide"/>). The crushed hull stays the dented wreck (no flat pieces).
+    /// </summary>
     public static class OzBizonCrushView
     {
         /// <summary>The contact's camera kick (the Mammoth's ram is 0.9).</summary>
@@ -91,7 +91,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                       
+        /// <summary>The model node of a unit view (its "Model" child, else the view itself).</summary>
         internal static Transform ModelOf(UnitView v) { var m = v ? v.transform.Find("Model") : null; return m ? m : v ? v.transform : null; }
 
         /// <summary>The height of a view's visible hull above the ground (m).</summary>

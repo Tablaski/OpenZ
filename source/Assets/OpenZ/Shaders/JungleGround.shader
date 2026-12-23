@@ -1,17 +1,24 @@
-                                                                                                                         
-                                                                                                                        
-                                                                                                                           
-                                                                                                                           
-                                                                                                                  
-                                                                                                                     
-                                                                                                                    
-                                                                                                                          
+// OpenZ/JungleGround: the level 16 ground. Not one painted picture: three weight maps say which ground kind owns a place
+// (8 points per metre), ten repeating layer pictures (160 points per metre, height in the fourth channel) are mixed for
+// every screen point. Where two kinds meet, the one that stands higher at that point wins (grass ends as single tufts over
+// rock, pebbles show through bank mud), so no border is a cross-fade band. Steep faces get the cliff rock laid on from the
+// side. Each layer is read twice (the second copy turned 37 degrees, chosen in patches) against a visible repeat.
+// Far away (a screen point covers more than _FarPx.y metres) the layers are replaced by the picture baked from them.
+// Keeps the ground's shared parts: crater cut and crater patch, rain wetness, the night include, fog, depth passes.
+// Everything is laid on by world position (x east, z north, y up), so any terrain mesh and the crater patches can use it.
 Shader "OpenZ/JungleGround"
 {
     Properties
     {
         [NoScaleOffset] _BaseMap ("Far ground picture (the layers baked from above)", 2D) = "white" {}
         _BaseColor ("Tint", Color) = (1,1,1,1)
+        [HideInInspector] _OzAiTerrainProfile ("AI map terrain V4 profile", Float) = 0
+        [HideInInspector] _OzAiTerrainV5 ("AI map terrain V5 detail", Float) = 0
+        [HideInInspector] _OzJungleV7 ("Converted jungle banks", Float) = 0
+        [HideInInspector] _OzV7JungleWall ("Mossy cliff", 2D) = "gray" {}
+        [HideInInspector] _OzV7Forest ("Forest floor", 2D) = "gray" {}
+        [HideInInspector] _OzJungleBands ("Shore moisture and planting", 2D) = "black" {}
+        [HideInInspector] _OzAiRockV5Detail ("Generated rock surface detail", Float) = 0
         _Smoothness ("Smoothness", Range(0,1)) = 0.06
         [NoScaleOffset] _Layers ("Layers: grass, verge, mud, rock, wet floor, road, swamp bed, moss top, ruin paving, cliff side (A = height)", 2DArray) = "" {}
         [NoScaleOffset] _SplatA ("Weights A: grass, verge, mud, rock", 2D) = "black" {}
@@ -59,6 +66,10 @@ Shader "OpenZ/JungleGround"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor; half _Smoothness;
+            float _OzAiTerrainProfile;
+            float _OzAiTerrainV5;
+            float _OzJungleV7;
+            float _OzAiRockV5Detail;
             float4 _GroundRect; float _LayerTile; float4 _FarPx; half _CraterMud;
             half4 _StudColor; float4 _StudRule; float4 _MapTiles; half _RimCutOn;
             float4 _GrassMood; float4 _GrassWarm; float4 _GrassCool; float4 _LookCal; float4 _GrassTint;
@@ -80,6 +91,8 @@ Shader "OpenZ/JungleGround"
             }
         }
         // the rebuilt map sides have their own meshes: the old ground under them is not drawn (every pass, so depth agrees)
+        TEXTURE2D(_OzV7JungleWall);
+        TEXTURE2D(_OzV7Forest);
         TEXTURE2D(_RimCut); SAMPLER(sampler_RimCut);
         void OZJRimClip(float3 positionWS)
         {
@@ -111,12 +124,15 @@ Shader "OpenZ/JungleGround"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D_ARRAY(_Layers); SAMPLER(sampler_Layers);
             TEXTURE2D(_SplatA); SAMPLER(sampler_SplatA);
+            TEXTURE2D(_OzJungleBands);
             TEXTURE2D(_SplatB); TEXTURE2D(_SplatC);
             TEXTURE2D(_GroundNoise); SAMPLER(sampler_GroundNoise);
             #define OZ_CLOUD_SAMPLER sampler_GroundNoise                               // cloud_shadows (1.5): the cloud picture is read with the noise picture's sampler (Repeat, trilinear): no new sampler slot
             #include "OzCloudShadow.hlsl"                                           // cloud_shadows (1.5): drifting cloud shadows (globals; strength 0 = no cloud = unchanged)
             TEXTURE2D(_OzCraterDecal); SAMPLER(sampler_OzCraterDecal);
             TEXTURE2D(_RoadStuds); SAMPLER(sampler_point_clamp);
+            #include "OzAiTerrainV4.hlsl"
+            #include "OzAiTerrainV5.hlsl"
             TEXTURE2D(_CrackMask);                                                  // road wear (read with sampler_linear_clamp)
             TEXTURE2D(_LeafyMask); SAMPLER(sampler_linear_clamp);
             TEXTURE2D(_OzLowPuddleMask);                                            // rain puddles on the low grass and the gravel paths (global: OzJungleWeather.LowPuddles.cs): R = depth of a hollow, B = a path's puddle; read with sampler_linear_clamp
@@ -185,7 +201,7 @@ Shader "OpenZ/JungleGround"
                 float2 i = floor(p), f = frac(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
                 return lerp(lerp(OZJHash(i), OZJHash(i + float2(1, 0)), f.x), lerp(OZJHash(i + float2(0, 1)), OZJHash(i + float2(1, 1)), f.x), f.y);
             }
-                                                                                                                            
+            // the level light and the tone curve of the game shift the approved colours: this brings the stored colour back
             half3 OZJCal(half3 cs) { half l = dot(cs, half3(0.299, 0.587, 0.114)); return max(lerp((half3)l, cs, (half)_LookCal.a) * (half3)_LookCal.rgb, (half3)0); }
             half3 OZJMood(float2 xz)
             {
@@ -336,19 +352,19 @@ Shader "OpenZ/JungleGround"
                     if (k == 0) grass += b; else if (k == 1) grass += 0.5 * b;                 // the patches belong to the grass (half on the grassy verge)
                 }
                 float binv = 1.0 / max(bs, 1e-5); c *= (half)binv; hc *= (half)binv; veg *= binv;
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                 
+                // the gravel paths (level 16): from the doors to the road. A gravel picture of its own (pebbles of mixed sizes on pale
+                // earth, 160 points per metre like the layers, read twice like them: the second copy turned 37 degrees, chosen in
+                // patches) is laid over the grass and the verge only (never water, rock, mud or road) where the path picture says so:
+                // the earth at the path's strength (the grass shows through the rest), its edge moved by the ground's own height (leafy,
+                // not a line), a ragged brownish bare-earth margin along it; each pebble shows where the picture's pebble density is above its rank (they
+                // thin out one by one into the grass), with its contact shadow; the big stones only at the thin edge. No ruts, no
+                // specks. Drawn at every distance (1.5 FAILS A7, kit factory_path_zoom_r3: its own fade never starts, and frag keeps the layers on a
+                // path's footprint where the far picture, which has no paths, would take over). Globals from OzL16GravelTracks.cs;
+                // amount 0 = none (every other level). Where a path meets a road (the join picture, OzL16GravelJoins.cs; its amount 0 =
+                // none) the gravel and its pale earth spill over the road's edge in a ragged fan: on the asphalt of a mouth the join
+                // picture's R and G stand for the path picture (thick at the edge, thinner to its end where the road's own grain breaks
+                // it up, a few loose pebbles beyond it, never the big stones), the mouth is a little denser on both sides of the edge (no
+                // straight line there), and the road's studs are taken off across it (OZJStuds).
                 [branch] if (_OzTrackRule.x > 0.001)
                 {
                     float tpx = max(length(dpx), length(dpy));                                  // ground metres per screen point
@@ -471,6 +487,72 @@ Shader "OpenZ/JungleGround"
                     lowG = lerp(lowL, lowG, far);
                 }
                 albedo *= _BaseColor.rgb;
+                if (_OzAiTerrainProfile > .5)
+                    OZAiV4Surface(albedo, P.xz, ozPxm, _OzAiTerrainProfile,
+                        SAMPLE_TEXTURE2D_LOD(_SplatB, sampler_SplatA, guv, 0).g);
+                float materialHeight = 0;
+                if (_OzAiTerrainV5 > .5)
+                {
+                    float road = SAMPLE_TEXTURE2D_LOD(_SplatB, sampler_SplatA, guv, 0).g;
+                    materialHeight = OZAiV5Surface(albedo, P.xz, ozPxm, _OzAiTerrainProfile, road, sgr.b);
+                    [branch] if (_OzJungleV7 > .5)
+                    {
+                        float4 band = SAMPLE_TEXTURE2D_LOD(_OzJungleBands, sampler_SplatA, guv, 0);
+                        float fleck = V5Noise(P.xz * 1.65) - .5;
+                        float grove = smoothstep(.34, .68, band.g + .13 * fleck);
+                        float wet = smoothstep(.27, .99, band.r + .22 * fleck);
+                        float leaf = V5Noise(P.xz * .38 + 7) + .25 * fleck;
+                        half3 turf = albedo * lerp(half3(1.19,1.14,1.02), half3(.76,.91,.85), grove);
+                        turf *= .86 + .34 * leaf;
+                        half3 silt = lerp(half3(.066,.047,.021), half3(.121,.112,.046), leaf);
+                        turf = lerp(turf, silt * (.8 + .5 * fleck), wet * .69);
+                        float grit = V5Noise(P.xz * 8.5);
+                        float drive = smoothstep(.34,.81,band.b + .35 * fleck + .23 * (grit-.5));
+                        half3 gravel = lerp(half3(.079,.067,.051),half3(.155,.154,.146),grit*grit);
+                        turf = lerp(turf,gravel,drive * .89);
+                        float flower = smoothstep(.88,.96,grit) * smoothstep(.70,.86,leaf) * (1-wet) * smoothstep(.8,.96,nrm0.y);
+                        turf = lerp(turf,half3(.94,.63,.39),flower * V5Resolved(ozPxm,6.4));
+                        float contact = 1 - smoothstep(.02,.31,abs(P.y + .33 + fleck*.04));
+                        turf *= 1 - .41 * contact;
+                        albedo = lerp(turf * band.a, albedo * half3(1.12,1.03,.94), saturate(road));
+                        // Outside the grid the clamped last texel stretches rock or
+                        // swamp stripes. Continue the canopy floor on dry ledges.
+                        float2 margin=min(guv,1-guv)*(_MapTiles.xy*2);
+                        float forest=smoothstep(-.4,.9,-min(margin.x,margin.y)+.3*fleck);
+                        forest=max(forest,smoothstep(1.1,3.8,P.y)*(1-road));
+                        forest*=smoothstep(.59,.92,nrm0.y);
+                        if (_OzJungleV7>1.5 && forest>.001)
+                        {
+                            float2 tile=P.xz/26;
+                            half3 floorColor=SAMPLE_TEXTURE2D_GRAD(_OzV7Forest,sampler_Layers,tile,dpx.xz/26,dpy.xz/26).rgb;
+                            albedo=lerp(albedo, floorColor*(.82+.37*leaf+.11*fleck),forest);
+                        }
+                        materialHeight += .016 * fleck * (1-road) * V5Resolved(ozPxm,1.65);
+                    }
+                    float cliff = _OzJungleV7>.5 ? smoothstep(.096,.50,1-abs(nrm0.y)) : smoothstep(.22,.65,1 - abs(nrm0.y));
+                    if (cliff > 0)
+                    {
+                        half3 rock = albedo;
+                        if (_OzJungleV7>1.5)
+                        {
+                            // Anchor the moss strip at the waterline. Horizontal
+                            // projection follows the dominant face of each outcrop.
+                            float2 scale=float2(1.0/21,1.0/6.6);
+                            float blend=smoothstep(.35,.65,abs(nrm0.z)/(abs(nrm0.x)+abs(nrm0.z)+.0001));
+                            // Exposed ravine rock can extend below the main waterline.
+                            // Reflect the lower strata instead of stretching one texel.
+                            float v=clamp(abs(P.y+.47)*scale.y,.005,.99);
+                            half3 xFace=SAMPLE_TEXTURE2D_GRAD(_OzV7JungleWall,sampler_Layers,
+                                float2(P.z*scale.x,v),dpx.zy*scale,dpy.zy*scale).rgb;
+                            half3 zFace=SAMPLE_TEXTURE2D_GRAD(_OzV7JungleWall,sampler_Layers,
+                                float2(P.x*scale.x,v),dpx.xy*scale,dpy.xy*scale).rgb;
+                            rock=lerp(xFace,zFace,blend)*lerp(.65,1.1,smoothstep(-.28,1.23,P.y));
+                            materialHeight=lerp(materialHeight,dot(rock,half3(.29,.57,.14))*.055,cliff);
+                        }
+                        else materialHeight += cliff * V5Rock(rock, P, nrm0, _OzAiTerrainProfile, px3, _OzAiRockV5Detail);
+                        albedo = lerp(albedo, rock, cliff);
+                    }
+                }
                 if (_StudRule.w > 0.001) albedo = OZJStuds(P, px3, albedo);
                 if (patch)
                 {   // the crater patch: bare earth in the bowl, then the crater decal (UV1): no second draw, cannot z-fight
@@ -498,6 +580,8 @@ Shader "OpenZ/JungleGround"
                 InputData inputData = (InputData)0;
                 inputData.positionWS = P; inputData.positionCS = i.positionCS;
                 inputData.normalWS = nrm0;
+                if (_OzAiTerrainV5 > .5)
+                    inputData.normalWS = V5Normal(nrm0, P, materialHeight);
                 inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(P);
                 inputData.shadowCoord = TransformWorldToShadowCoord(P);
                 inputData.fogCoord = 0; inputData.bakedGI = SampleSH(inputData.normalWS);

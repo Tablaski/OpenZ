@@ -3,24 +3,24 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                           
-                                
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                          
-                                                                
-                                                                                                                                           
-                                                                                                                                   
-                                                
-                  
+    /// <summary>
+    /// OpenZ deviation DV148 "the computer builds mechs AND medium tanks" (1.2 owner item 180). DV145 (Sim/ZMTank.cs, ZBot.MTankPick) let
+    /// the computer build the medium tank where Zod's pick is the mech, choosing whichever of the two its team had FEWER of on the field,
+    /// the mech when even. That rule gave long runs of one type: every producer decided from the same snapshot (none counted the builds
+    /// already under way), the start and captured mechs counted, and losses reset it, so a computer whose vehicles die soon after they come
+    /// out (against a player) is at "even" (0 / 0) at nearly every decision and builds the mech each time; headless matches showed runs of
+    /// up to 11 mechs in a row.
+    /// DV148: each time a producer's next mech-tier unit is decided (its pick is the mech and it can make the medium tank), the computer
+    /// counts what its team has BUILT of the two this game (its producers' finished units; captured or start vehicles do not count) plus
+    /// what its other producers are making or about to make, and takes the one it has fewer of; when even, a coin on its own random
+    /// stream (seeded from the bot's seed like its other draws, so no other stream moves) decides. So the two come out about one each, in a
+    /// mixed order, whatever the losses. The choice holds for that producer until it finishes a unit (BuiltCount), so the build is never
+    /// swapped back and forth; DV145's rules stay: a mech / medium tank build already <see cref="MTANK_KEEP_S"/> s along is finished, and
+    /// DV115's vehicle in the making at 8:00 is finished first.
+    /// Switch: <see cref="ZWorld.MechMixDeviation"/> (View/ZGame.cs: on, off in 'Zod exact'; headless default off). Off = DV145's own rule
+    /// (MTankPick) exactly. Deterministic: counts of the bot's own team, the bot's own seeded stream drawn only on a tie, the same
+    /// STOP_BUILDING + START_BUILDING commands.
+    /// </summary>
     public sealed partial class ZBot
     {
         /// <summary>DV148 statistics (the counted check): mech-tier choices made (mechs / medium tanks), those a coin decided, and the team's
@@ -30,7 +30,7 @@ namespace OpenZ.Sim
         public int MechMixCoins { get; private set; }
         public int BuiltMechs { get; private set; }
         public int BuiltTanks { get; private set; }
-                                                                                                                 
+        /// <summary>The team's mech-tier choices in order ("M" mech, "T" medium tank), for the checks.</summary>
         public string MechMixOrder => mixOrder.ToString();
 
         ZRng mixRng;                                                                                 // DV148: the bot's own stream for the coin (ZBot constructor)
@@ -40,13 +40,13 @@ namespace OpenZ.Sim
         /// <summary>The ZBot constructor: the coin's stream from the bot's seed (its own, apart from the bot's rand()).</summary>
         static ZRng MixRng(int seed, Team team) => new ZRng(unchecked(seed * 6007 + (int)team * 131 + 17));
 
-                                                                                                                                                 
+        /// <summary>ZWorld.BuildUnit (through ZWorld.MechMixNoteBuilt): one of this team's producers finished a mech or a medium tank.</summary>
         internal void NoteMechTierBuilt(string type)
         {
             if (type == ZMTank.Mech) BuiltMechs++; else if (type == ZMTank.Type) BuiltTanks++;
         }
 
-                                                                                                                                                              
+        /// <summary>ChooseBuildOrders, in DV145's place: DV148's choice while its switch is on, DV145's MTankPick otherwise. Public for the checks.</summary>
         public string MechMixPick(ZObject b, string zodPick, string pick)
         {
             if (!ZWorld.MechMixDeviation) return MTankPick(b, zodPick, pick);
@@ -83,14 +83,14 @@ namespace OpenZ.Sim
         /// exact'); headless default off (DV145's own rule).</summary>
         public static bool MechMixDeviation = false;
 
-                                                                                                                                                 
+        /// <summary>ZWorld.BuildUnit, after a unit is made: a mech or a medium tank tells the computer that plays its producer's team.</summary>
         void MechMixNoteBuilt(ZObject b, string type)
         {
             if (b == null || (type != ZMTank.Mech && type != ZMTank.Type)) return;
             foreach (var bot in Bots) if (bot.Team == b.Owner) bot.NoteMechTierBuilt(type);
         }
 
-                                                                                                                                                     
+        /// <summary>The parity's Zod rows and the counted checks: DV145's own rule while this lives (a Play session leaves the switch on).</summary>
         public static IDisposable MechMixOff() => new MechMixHold();
         sealed class MechMixHold : IDisposable
         {

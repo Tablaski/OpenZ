@@ -5,29 +5,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                            
-                                                                                                                                  
-                            
-                                                                                                                                         
-                                                                                                               
-                                                                            
-                                                                                                                   
-                                                                                                    
-                                                                                                                            
-               
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                               
-                                                                                                          
-                  
+
+
+    /// <summary>
+    /// Six test explosions as tiles of the dock's SPECIAL tab (UI/OzUeDock.cs), dragged or
+    /// click-placed on the field like the NUKE (their palette kind is the NUKE's: always neutral, nothing placed, no stats card):
+    /// <list type="bullet">
+    /// <item>COLUMN: a tall fire and dust column with debris streaks, secondary pops and a rolling dust ring (the owner's frame).</item>
+    /// <item>FUEL: a fuel fireball mushrooming into black smoke; the ground burns on for a few seconds.</item>
+    /// <item>CHAIN: eleven small blasts walking outward on a spiral.</item>
+    /// <item>GEYSER: the ground bursts: a dirt fountain, falling clods, a thick dust skirt; almost no fire.</item>
+    /// <item>FLAK: an air burst: white-hot shards rain down trailing smoke, an ember shower.</item>
+    /// <item>SHOCK: a blue flash, a shock ring racing over the ground with dust behind it, then a thin smoke pillar.</item>
+    /// </list>
+    /// Rules: every beat that hurts is ONE ordinary neutral missile of the rules (Sim/ZWorld.UeBlasts.cs PlaygroundBlast: the game's
+    /// normal blast damage with its fall-off, both teams alike). The view draws each beat when the rules' own MissileExploded event of
+    /// that missile arrives (<see cref="Take"/>, hooked in CombatView), so the picture, the sound and the damage stay together at every
+    /// game speed and through a pause; the usual shell blast and its sound are left out for these events (<see cref="Mine"/>).
+    /// Never in a level: only the Unit editor's tiles and <see cref="TestDrop"/> call <see cref="Drop"/>.
+    /// </summary>
     public static class OzUeBlasts
     {
         public const int Count = 7;
-        public const int Column = 0, Fuel = 1, Chain = 2, Geyser = 3, Flak = 4, Shock = 5, Airburst = 6;                                                                   
+        public const int Column = 0, Fuel = 1, Chain = 2, Geyser = 3, Flak = 4, Shock = 5, Airburst = 6;
         public static readonly string[] Ids = { "ueblast_column", "ueblast_fuel", "ueblast_chain", "ueblast_geyser", "ueblast_flak", "ueblast_shock", "ueblast_airburst" };
         static readonly string[] shorts = { "COLUMN", "FUEL", "CHAIN", "GEYSER", "FLAK", "SHOCK", "BURST" };
         static readonly string[] fulls = { "DUST COLUMN", "FUEL FIREBALL", "CLUSTER CHAIN", "DIRT GEYSER", "FLAK AIRBURST", "SHOCKWAVE", "WHITE AIRBURST" };
@@ -62,12 +62,12 @@ namespace OpenZ
         static readonly int[] dirX = { 1024, 887, 512, 0, -512, -887, -1024, -887, -512, 0, 512, 887 };
         static readonly int[] dirY = { 0, 512, 887, 1024, 887, 512, 0, -512, -887, -1024, -887, -512 };
 
-        public static int TypeOf(string id) { if (id == null) return -1; int t = Array.IndexOf(Ids, id); return t >= 0 ? t : OzUeSnowset.TypeOf(id); }   // 1.6 kit ue16_snowset_explosions: types 7..10 = exp_v3_snowset_1..4
+        public static int TypeOf(string id) => id == null ? -1 : Array.IndexOf(Ids, id);
         public static bool Is(string id) => TypeOf(id) >= 0;
-        public static string Short(string id) { int t = TypeOf(id); return t >= Count ? OzUeSnowset.Short(t) : t >= 0 ? shorts[t] : ""; }
-        public static string Full(string id) { int t = TypeOf(id); return t >= Count ? OzUeSnowset.Full(t) : t >= 0 ? fulls[t] : ""; }
-        public static string TipTitle(string id) { int t = TypeOf(id); return t >= Count ? OzUeSnowset.TipTitle(t) : t >= 0 ? tipTitles[t] + " (test explosion)" : ""; }
-        public static string TipLook(string id) { int t = TypeOf(id); return t >= Count ? OzUeSnowset.TipLook(t) : t >= 0 ? looks[t] : ""; }
+        public static string Short(string id) { int t = TypeOf(id); return t >= 0 ? shorts[t] : ""; }
+        public static string Full(string id) { int t = TypeOf(id); return t >= 0 ? fulls[t] : ""; }
+        public static string TipTitle(string id) { int t = TypeOf(id); return t >= 0 ? tipTitles[t] + " (test explosion)" : ""; }
+        public static string TipLook(string id) { int t = TypeOf(id); return t >= 0 ? looks[t] : ""; }
         public static string TipDamage(string id) => "Both teams alike: damage out to " + Mathf.RoundToInt(ReachM(TypeOf(id))) + " m, strongest in the middle";
         public static string PreviewLine(string id) => Full(id) + ": BOTH TEAMS - DAMAGE INSIDE THE RING";
 
@@ -104,7 +104,7 @@ namespace OpenZ
                 }
                 case Shock: return new[] { S(0, 0, 48, 5000, 30), S(0, 0, 96, 3000, 38), S(0, 0, 144, 1500, 46) };   // 0.3 s of charge, then the wave in three steps
             }
-            return type >= Count ? OzUeSnowset.StagesOf(type, turn) : new Stage[0];   // 1.6 kit ue16_snowset_explosions
+            return new Stage[0];
         }
         static Stage S(int dx, int dy, int r, int dmg, int tick) => new Stage { dx = dx, dy = dy, radiusPx = r, damage = dmg, tick = tick };
 
@@ -118,7 +118,7 @@ namespace OpenZ
 
         // ------------------------------------------------------------------------------------------------ checks
         public static int Drops, Refusals, Beats, Unmatched, Sounds, Kicks;
-        public static readonly int[] DropsByType = new int[Count + OzUeSnowset.Count];   // 1.6 kit ue16_snowset_explosions: + the four winter ones
+        public static readonly int[] DropsByType = new int[Count];
         public static Vector3 LastAt; public static int LastType = -1; public static float LastDropAt = -100f;
 
         // ------------------------------------------------------------------------------------------------ the beats waiting for the rules
@@ -136,7 +136,7 @@ namespace OpenZ
         public static bool Drop(ZGame g, ZWorld w, int type, Vector3 at, out string why)
         {
             why = null;
-            if (g == null || w == null || type < 0 || (type >= Count && !(OzUeSnowset.On && OzUeSnowset.IsType(type)))) { why = "NO ROOM HERE"; Refusals++; return false; }
+            if (g == null || w == null || type < 0 || type >= Count) { why = "NO ROOM HERE"; Refusals++; return false; }
             if (!CanDrop(out why)) { Refusals++; return false; }
             at.y = g.GroundY(at.x, at.z);
             var px = ZGame.WorldToPx(at);
@@ -155,7 +155,7 @@ namespace OpenZ
                 list.Add(new Entry { fx = fx, stage = k, type = type, madeAt = Time.unscaledTime, at = p });
             }
             Drops++; DropsByType[type]++; LastAt = at; LastType = type; LastDropAt = Time.time;
-            Debug.Log($"{OzUnitEditor.Tag} test explosion {(type >= Count ? OzUeSnowset.Full(type) + " (exp_v3_snowset_" + (type - Count + 1) + ")" : fulls[type])} on ({at.x:0.0}, {at.z:0.0}): {st.Length} beat(s), damage out to {ReachM(type):0.#} m");
+            Debug.Log($"{OzUnitEditor.Tag} test explosion {fulls[type]} on ({at.x:0.0}, {at.z:0.0}): {st.Length} beat(s), damage out to {ReachM(type):0.#} m");
             return true;
         }
 
@@ -195,7 +195,7 @@ namespace OpenZ
             for (int i = 0; i < sweepKeys.Count; i++) table.Remove(sweepKeys[i]);
         }
 
-                                                                                                                             
+        /// <summary>The Unity proof (Play, the Unit editor open): test explosion `type` on the floor point (x, z).</summary>
         public static bool TestDrop(int type, float x, float z)
         {
             var ed = OzUnitEditor.I;
@@ -203,7 +203,7 @@ namespace OpenZ
             return Drop(ed.Game, ed.World, type, new Vector3(x, 0f, z), out _);
         }
 
-                                                                      
+        /// <summary>One line of every count, for the proof.</summary>
         public static string Report()
         {
             var z = OpenZFxPlayer.I; var ed = OzUnitEditor.I;
@@ -221,7 +221,7 @@ namespace OpenZ
         {
             table.Clear(); OzUeBlastFx.StopAll();
             Drops = Refusals = Beats = Unmatched = Sounds = Kicks = 0; LastType = -1; LastDropAt = -100f; LastAt = default;
-            for (int i = 0; i < DropsByType.Length; i++) DropsByType[i] = 0;
+            for (int i = 0; i < Count; i++) DropsByType[i] = 0;
         }
     }
 
@@ -253,7 +253,6 @@ namespace OpenZ
         void BlastPreview(string id, Vector3 centre, bool ok, string why, bool armed)
         {
             OzUeBlastFx.Warm(centre);                                                                    // ready before the first drop (once per field)
-            OzUeBlastFx.SnowWarm(OzUeBlasts.TypeOf(id));                                                 // 1.6 kit ue16_snowset_explosions: a winter tile's flipbook, loaded while it is aimed
             float r = OzUeBlasts.ReachM(OzUeBlasts.TypeOf(id));
             Color ring = ok ? OzUi.A(OzUi.Ink, 0.8f) : OzUi.A(NoRoom, 0.9f);
             Color text = ok ? NeutralText : NoRoom;

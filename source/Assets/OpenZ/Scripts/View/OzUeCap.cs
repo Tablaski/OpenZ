@@ -3,15 +3,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                          
-                  
+    /// <summary>
+    /// 1.2 item 6 (the Unit editor, View/OzUnitEditor.cs): the field's unit cap, so a very big fight cannot bring the computer down while
+    /// battles of a few hundred units a side still work. One number per side and one in all; every way units come in respects them (the
+    /// dock's drag, click-to-place, Shift placing, x3 / x5, a picture dragged from the stats box, SAMPLE FIGHT, LOAD WITH UNITS: all of them
+    /// place through OzUePlayground's one drop, View/OzUePlayground.Cap.cs), each refusal in plain words ("RED IS FULL: 200 UNITS, THE
+    /// EDITOR'S LIMIT"); the counts plate shows the limit as a side comes near it (UI/OzUeCounts.cs). Units are counted as the counts plate
+    /// counts them: every robot of a squad, every vehicle, gun and shuttle, empty ones too (a crew inside a vehicle is no unit of its own).
+    /// The numbers are provisional: menu OpenZ/V1.2/Unit Editor/5 Unit Cap Bench (Play) measures 100 .. 400 units a side.
+    /// </summary>
     public static class OzUeCap
     {
         /// <summary>The most units of one side (red or blue) on the field.</summary>
@@ -28,7 +28,7 @@ namespace OpenZ
 
         static int frame = -1, red, blue, neutral;
 
-                                                                                                                  
+        /// <summary>"RED IS FULL: 200 UNITS, THE EDITOR'S LIMIT" (the team word as the player sees it).</summary>
         public static string FullSide(Team t) => OzUeUi.TeamWord(t) + " IS FULL: " + PerSide + " UNITS, THE EDITOR'S LIMIT";
         public static string FullAll => "THE FIELD IS FULL: " + Total + " UNITS, THE EDITOR'S LIMIT";
 
@@ -64,13 +64,13 @@ namespace OpenZ
         /// <summary>A drop the cap refused or cut short (the words kept for LOAD WITH UNITS' message).</summary>
         public static void Note(string why) { Refusals++; LastFull = why; frame = -1; }
 
-                                                                                                             
+        /// <summary>The counts plate's number: the count alone, "165/200" from 80 % of the cap on.</summary>
         public static string CountText(int n) => n * 5 >= PerSide * 4 ? n + "/" + PerSide : n.ToString();
         /// <summary>Its colour: the team's text colour, AMBER from 80 % of the cap, ALERT at the cap.</summary>
         public static Color CountColour(Team t, int n) => n >= PerSide ? (Color)OzUi.AlertText : n * 5 >= PerSide * 4 ? (Color)OzUi.Amber : OzUeUi.TeamText(t);
         public static string CountTip => "At most " + PerSide + " a side and " + Total + " in all: the Unit editor's limit";
 
-                                                    
+        /// <summary>A new editor session.</summary>
         internal static void Reset() { Refusals = 0; LastFull = null; frame = -1; Bypass = false; }
     }
 }

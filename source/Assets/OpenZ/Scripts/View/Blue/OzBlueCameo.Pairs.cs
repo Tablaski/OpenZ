@@ -108,7 +108,7 @@ namespace OpenZ
                 OzVolcanicStory.DepartureFor(level, Team.Blue))))
                 return new ResultPair { level = level, id = OriginalReport };
             // The dot's colour and the captured fort's colour are spoken aloud.
-                                                                         
+
             bool dot = !win && DotReady && (!TeamColors.Swap || forced == "C");
             // Victory C shares A's setup, but has its own unplayed bit and payoff.
             bool allowC = win || dot;

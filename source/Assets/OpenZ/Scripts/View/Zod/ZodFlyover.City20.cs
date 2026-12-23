@@ -8,7 +8,7 @@ namespace OpenZ
         static ZodShotList City20(bool blue)
         {
             // The camera crosses the island on opposite diagonals. The crane at
-                                                                                      
+
             var shots = blue
                 ? new[] {
                     Glide34("north_service",4.78f,new Vector3(178.8f,54.1f,-58.3f),new Vector3(176.2f,42.7f,-44f),new Vector3(214.6f,3.8f,-46.4f),new Vector3(215.7f,4.2f,-43.9f),34.8f,34.8f),

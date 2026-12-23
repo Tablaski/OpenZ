@@ -1,9 +1,9 @@
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                                   
+
+// stack of round puffs from the RTS camera). The L02 dust devil's swirling column (View/OzDustDevils.cs): nested open funnel meshes and a
+// flat ground swirl ring drawn with a scrolling, twisting streak noise (helical streaks that spin and rise), soft alpha (view-angle edge
+// fade, height fade, soft against the ground), lit by the sun + sky (wrap, a soft self shadow on the far side), the ground's dust colour.
+// No sprites: nothing round to read at any distance. The funnel leans with the wind / against its travel and sways (vertex shear).
+// Premultiplied alpha like OpenZ/FxAdditive; one pass, both faces (the far inner wall shows through the near one).
 Shader "OpenZ/DustDevil"
 {
     Properties

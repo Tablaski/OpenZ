@@ -257,8 +257,8 @@ namespace OpenZ
 
         void BuildProp()
         {
-                                                                                     
-                                                                                    
+
+
             const string folder = "OpenZ/Blue/Characters/";
             var asset = Need<GameObject>(folder + "EvilZod");
             Transform original = null;
@@ -304,10 +304,7 @@ namespace OpenZ
             tip = PropEnd;
         }
 
-                                                                          
-                                                                           
-                                                                          
-                                                                 
+
         const float FrameSize = 3.04f / (2.3f * Size * .90f);
         const float TireHalfWidth = .055f;
         float halfWheelbase, stationary = 1f, launch, actionTime = 3f;

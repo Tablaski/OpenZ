@@ -40,12 +40,12 @@ namespace OpenZ.Sim
             new[] { "jeep", "light", "medium", "heavy", "apc", "missile_launcher", "gatling", "gun", "howitzer", "missile_cannon" },
         };
 
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                     
-                                                                                         
+        /// <summary>
+        /// ONLY a fort builds him: Zod's fort list of EVERY level with the Electrobot right after the Laser, else after the last robot
+        /// of the list (level 0: grunt, electrobot, jeep, crane, gatling); entry 0, the default production, is unchanged; the fort's
+        /// every-level toggle is retired: ZWorld.ElectrobotAllLevels is ignored). Chosen at call time by ZWorld.ElectrobotDeviation,
+        /// so the parity report's Zod rows (switch off) read Zod's own tables.</summary>
+
         static readonly string[][] FortE = WithElectrobot(Fort);
         static string[][] WithElectrobot(string[][] t)
         {
@@ -123,7 +123,7 @@ namespace OpenZ.Sim
             ZWorld.ElectrobotDeviation && (buildingType == "fort_front" || buildingType == "fort_back") ? 7 : System.Math.Max(0, System.Math.Min(5, buildLevel)) + 1;
 
         static readonly string[] romans = { "I", "I", "II", "III", "IV", "V", "VI", "VII", "VIII" };
-                                                                                                                                              
+        /// <summary></summary>
         public static string Roman(int n) => romans[System.Math.Max(1, System.Math.Min(8, n))];
 
         public static bool InList(string buildingType, int level, string unit)

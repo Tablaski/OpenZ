@@ -7,28 +7,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                           
-                                                                                                                  
-                            
-                                                                                                                                         
-                                                                                                                           
-                                                                                                                                            
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                        
-                                                            
-                                                                                  
-                                                                                                                               
-                                  
-                                                                                                               
-                                                                                                                                       
-                                         
-               
-                                                                                                                              
-                  
+    /// <summary>
+    /// K393 Play proof (the shuttle's damage smoke and fire: View/FxV3/OpenZDamageStates.Shuttle.cs), on level 16 in Play (menu
+    /// OpenZ/V1.1/Shuttle: K393 Damage Smoke Proof, Editor/OzShuttleDamageSmokeMenu.cs). Counted PASS / FAIL lines and full-screen
+    /// pictures from the normal RTS camera at 70 m. Set-up: the computer player's orders removed, the other teams hold their fire, morning
+    /// (day clock 0.10, held), 60 fps. Health is set straight in the rules (test only) and given back at the end.
+    /// <list type="bullet">
+    /// <item>S1 the same thresholds as the other vehicles: the shuttle and a ground vehicle side by side at 100 / 55 / 45 / 30 / 20 / 35
+    /// / 45 / 60 % hold the same stage (0 0 1 1 2 2 1 0: smoke at 50 %, fire at 25 %, the fire out only past 40 %).</item>
+    /// <item>S2 every emitter point lies over the drawn skin (hull and pods) and is seen from the camera (a ray test on test-only colliders
+    /// of their meshes); the others' old spots (4.0 m and 2.4 m over the root) lie under it (why nothing was seen before).</item>
+    /// <item>S3 standing, battered (45 %): grey smoke rises from 2 points, the clank is heard. Picture K393_ground_smoke_70m.</item>
+    /// <item>S4 standing, burning (20 %): the small fire on its pod, the scaled flame and dark smoke, 3 points, the ignite and the fire
+    /// loop are heard. Picture K393_ground_fire_70m.</item>
+    /// <item>S5 LOW: one point less in each stage (2 burning, 1 battered).</item>
+    /// <item>S6 in flight, battered: the trail (a puff each 0.4 m of each point's way, no gap wider than the spacing). Picture
+    /// K393_air_smoke_70m.</item>
+    /// <item>S7 in flight, burning: fire ticks and the trail while it flies. Picture K393_air_fire_70m.</item>
+    /// <item>S8 R to the repair station: once repaired past 50 % the fire is out (the steam hiss), the stage is 0 and no puff follows.
+    /// Picture K393_repaired_70m.</item>
+    /// </list>
+    /// <see cref="Folder"/>
+    /// </summary>
     public sealed class OzShuttleDamageSmokeProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -104,7 +104,7 @@ namespace OpenZ
             if (veh != null) vehHp0 = veh.Health;
             int bots = W.Bots.Count; W.Bots.Clear(); HoldFire();
             OzProofHoldFire.Attach(gameObject, W, s, me, false, true, true, Log);                                      // K419b: units built later hold their fire too, the forts' big guns quiet (the stages set the ship's health themselves)
-            OpenZDamageStates.ProofLite = 0;                                                                                                                                                                         
+            OpenZDamageStates.ProofLite = 0;                                                              // the counted lines S3, S4, S6, S7 want the full set whatever the player's GRAPHICS QUALITY (S5 tests LOW)
             dn = FindFirstObjectByType<DayNight>(); if (dn) { SetClock(0.10f); dn.running = false; }
             Log($"K393 damage smoke proof, {UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}, {Screen.width}x{Screen.height}, preset {OzQuality.Name}; CPU removed {bots}, the other teams hold their fire ({heldFire.Count}), day 0.10 held; shuttle #{s.Id} ({s.MaxHealth} HP), side by side with {(veh != null ? veh.Type + " #" + veh.Id : "no ground vehicle")}");
 

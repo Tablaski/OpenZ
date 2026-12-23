@@ -1,7 +1,7 @@
-                                                                                                                                       
-                                                                                                                         
-                                                                                                                             
-                                                                                                                              
+
+// mesh, lit by the sun + ambient, alpha blended, soft silhouette smoothstep(.02, .72, |N.V|)) plus a PER-INSTANCE colour
+// (_Tint, the rendered ground under the puff, linear) next to the per-instance _Alpha, a little light wrap so the puffs read
+// soft instead of shaded balls, and fog. Drawn with Graphics.DrawMeshInstanced (MaterialPropertyBlock arrays _Alpha / _Tint).
 Shader "OpenZ/TrackDust"
 {
     Properties

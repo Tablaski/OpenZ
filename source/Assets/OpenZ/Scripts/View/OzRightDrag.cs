@@ -3,18 +3,18 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                              
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                            
-                                                                                                                               
-                                                                                                                            
-                  
+    /// <summary>
+    /// 1.4 RIGHT-DRAG SCROLL (UI/OzCamControls.cs): the right button's drag, read once a frame from the mouse the game reads.
+    /// With the row ON, a right press on the map (not over the HUD or a menu, not while the ending holds
+    /// the camera) is armed; once the pointer is more than ThresholdPx from where it went down it scrolls: RtsCamera moves the map
+    /// by the mouse travel as the middle drag does (View/RtsCamera.cs). Its release is no click: every place that gives an order
+    /// or a rally point on the right button's release asks Click(), which is false for that release (PlayerInput's orders and
+    /// patrol, the minimap's order, both rally tools), and the shuttle's landing aim hides while it scrolls (View/OzShuttleShadow.cs).
+    /// A right press that never travels that far is a click, exactly as before. With the row OFF nothing is armed: Click() is the
+    /// button's own release and Scrolling() is false, so every right-button user reads what it read before.
+    /// Presses (cancel a placement, a dialog's NO, the testing overlay's drag) act on the press as before; a drag that follows
+    /// such a press only scrolls. Order independent: whichever script asks first in a frame reads the mouse for that frame.
+    /// </summary>
     public static class OzRightDrag
     {
         /// <summary>The travel (px) that makes a right press a drag, at a 1080 px tall screen; scaled with the screen height, never
@@ -24,8 +24,8 @@ namespace OpenZ
 
         /// <summary>The places that read the release (counters per place for the checks).</summary>
         public const int SiteOrders = 0, SitePatrol = 1, SiteMinimap = 2, SiteRally = 3, SiteBuildRally = 4, Sites = 5;
-                                                                                                                                       
-                                                           
+        /// <summary>Checks: drags started, drag releases (no order), clicks; per place, the releases it was told were drags (no order)
+        /// and the ones it was told were clicks.</summary>
         public static int Drags, DragReleases, Clicks;
         public static readonly int[] SiteSwallowed = new int[Sites], SitePassed = new int[Sites];
 
@@ -54,7 +54,8 @@ namespace OpenZ
         /// <summary>A right press may become a drag now: the row is on and the match's RTS camera takes mouse input here.</summary>
         static bool CanStart()
         {
-            if (!OzCamControls.RightDrag || OzCamControls.HooksOff || !Application.isPlaying || OzUeHooks.Active || RtsCamera.InputLocked || OzConfirm.Blocks) return false;
+            if (!OzCamControls.RightDrag || OzCamControls.HooksOff || !Application.isPlaying || RtsCamera.InputLocked || OzConfirm.Blocks) return false;
+            if (OzUeHooks.Active && (OzUeHooks.AnyModal || OzUePick.InputHeld)) return false;
             var hud = OpenZHud.I;
             return hud && hud.rts && hud.rts.isActiveAndEnabled && !hud.Modal && !hud.PointerOverUi;
         }

@@ -1,22 +1,22 @@
-                                                                                                                                        
-                                                                                                  
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                                                     
-                                                                                                           
-                                                                                                                               
-                                                                                                                         
-                                                                                                                              
-                                                                                  
-                                                                                                                                      
-                                                                                                                                            
-                                                                                                                          
-                                                                 
+
+// OpenZ (GPL-3.0)
+// Graphics quality presets: lighter settings for older PCs, HIGH keeps the full look. Two Options rows:
+//  * GRAPHICS QUALITY: HIGH (default) / MEDIUM / LOW (oz_gfx_quality, saved, live). HIGH = Assets/Settings/PC_RPAsset exactly as before
+//    (nothing changes). MEDIUM / LOW are their own URP asset copies (Resources/OpenZ/Quality, made by OpenZ > Perf > Make quality presets;
+//    they share PC_Renderer, so Forward+, decals, depth + opaque textures for the water, SSAO and the post stack all stay) switched in
+//    with QualitySettings.renderPipeline; the shared PC_RPAsset is never written. What they lower: MSAA (2x / off; SMAA on the camera
+//    stays), main-light shadows (2048 / 1024, 2 cascades, 180 / 120 m), the additional-light shadow atlas (2048 / 1024), soft-shadow
+//    quality (medium / low) and the atmosphere ray-march (12 / 9 steps instead of 16; the per-pixel jitter hides the step count).
+//    Render scale stays 1.0 on every preset (full quality, never downscaled by a preset).
+//    1.5 kit issue8_resolution_low (GitHub issue 8): LOW draws the 3D picture within a pixel budget on big screens (View/OzLowScale.cs; on a Mac View/OzMacPerf.cs).
+//    Gameplay never changes. NIGHT LIGHT SHADOWS stays its own row (the one knob for night-light shadows).
+//    is on, OzLitePresets.cs lowers numbers and switches the game already had (sun shadow reach and steps, night lights,
+//    night-light shadows, rain with its depth layers; on LOW also the lamps' glow and beams; the table is OzLiteTable.cs) and
+//    puts them back on HIGH. On HIGH none of it runs: Apply below reads one flag.
+//  * FPS COUNTER: OFF (default) / ON / DETAILED (oz_fps_counter 0 / 1 / 2): a small HUD chip (top right) with fps, ms and the preset;
+//    hidden in recorded takes (-take, CaptureKit cine). A real uGUI element, not OnGUI. Version 1.3 item 25: DETAILED shows the processor's
+//    time apart: MAIN (the game's main thread), RENDER (the drawing thread), GPU and RULES (the rule ticks of the frame).
+//    The per-minute perf line of Player.log: View/OzPerfLine.cs.
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -30,40 +30,221 @@ namespace OpenZ
         public const string FpsPref = "oz_fps_counter";
         public const string Label = "GRAPHICS QUALITY", FpsLabel = "FPS COUNTER";
         // version 1.1: one clause per thing MEDIUM / LOW give up (a cut that is taken out of OzLiteTable.cs takes its clause with it)
-        public const string Tip = "GRAPHICS QUALITY|High (default): the full look. Medium and Low are for slower PCs: softer shadows that end sooner when zoomed out, less anti-aliasing (2x / off; edge smoothing stays), lighter fog and ambient occlusion (half / off), fewer night lights and their shadows, thinner rain. Low gives up the most: lamps lose glow and beams, water its sun and fire glints, and big screens get a lighter 3D view (text stays sharp). Units and rules never change.|";
-        public const string FpsTip = "FPS COUNTER|On shows the frame rate, the time of one frame for the processor and for the graphics chip, and the graphics preset in the top right corner. Detailed also splits the processor's time into the game's main work, the drawing work and the game's rules. Off is the default. Hidden in recordings.|";
+        public const string Tip = "GRAPHICS QUALITY|High (default): the full look. Medium and Low are for slower PCs: softer shadows that end sooner when zoomed out, less anti-aliasing (2x / off; edge smoothing stays), lighter fog and ambient occlusion (half / off), fewer night lights and their shadows, thinner rain. Low gives up the most: lamps lose glow and beams, water its sun and fire glints, and big screens get a lighter 3D view (text stays sharp). Units and rules never change. Custom starts from High and shows the OpenZ-VK performance controls.|";
+        public const string FpsTip = "FPS COUNTER|On shows the frame rate, frame timings and graphics preset during play. Detailed shows main, render and rules timings too. The counter is hidden in menus and recordings.|";
         /// <summary>1.3 item 25: the three values of FPS COUNTER (oz_fps_counter 0 / 1 / 2).</summary>
         public static readonly string[] FpsNames = { "OFF", "ON", "DETAILED" };
         public static readonly string[] Names = { "HIGH", "MEDIUM", "LOW" };
         /// <summary>Atmosphere ray-march steps per preset (AtmosphereFullscreen _AtmoSteps; HIGH = the shader's 16).</summary>
         public static readonly float[] AtmoSteps = { 16f, 12f, 9f };
         public const string ResDir = "OpenZ/Quality/", MediumAsset = "OZ_URP_Medium", LowAsset = "OZ_URP_Low";
+        public const int CustomSelection = 3;
+        public const string CustomLabel = "CUSTOM", CustomPref = "oz_vk_custom_graphics";
+        public const string LighterFogPref = "oz_vk_lighter_volumetric_fog";
+        public const string DisableFogPref = "oz_vk_disable_volumetric_fog";
+        public const string LegacyReduceMsaaPref = "oz_vk_reduce_msaa";
+        public const string MsaaPref = "oz_vk_msaa_samples";
+        public const string AntiAliasingPref = "oz_vk_antialiasing";
+        public const string HardwareAaPref = "oz_vk_hardware_aa", PostAaPref = "oz_vk_post_aa", FogPref = "oz_vk_volumetric_fog";
+        public const string HardwareAaLabel = "HARDWARE ANTI-ALIASING";
+        public const string PostAaLabel = "POST-PROCESSING ANTI-ALIASING";
+        public const string FogLabel = "VOLUMETRIC FOG";
+        public const string HardwareAaTip = "HARDWARE ANTI-ALIASING|MSAA smooths the edges of 3D objects. MSAA ×2 and ×4 use two or four samples per pixel, which can lower FPS, especially with ×4. Smoothing is harder to see at higher resolutions. Off is recommended.|";
+        public const string PostAaTip = "POST-PROCESSING ANTI-ALIASING|FXAA and SMAA smooth edges after rendering and usually cost fewer FPS than MSAA. FXAA is fast but can soften details. SMAA keeps edges sharper. Off is recommended, especially at higher resolutions where the difference is harder to see.|";
+        public const string FogTip = "VOLUMETRIC FOG|Draws lit mist and shafts of light in battle. Light keeps the effect with less detail and lower GPU cost. Off is recommended for the highest FPS. Fog of war is unaffected.|";
+        enum LegacyAa { Preset, Off, Fxaa, Smaa, Msaa2, Msaa4 }
+        enum FogMode { Off, Light, SavedFull }
+        static readonly string[] HardwareAaNames = { "OFF", "MSAA ×2", "MSAA ×4" };
+        static readonly int[] HardwareAaSamples = { 1, 2, 4 };
+        static readonly string[] PostAaNames = { "OFF", "FXAA", "SMAA" };
+        static readonly AntialiasingMode[] PostAaModes =
+        {
+            AntialiasingMode.None, AntialiasingMode.FastApproximateAntialiasing, AntialiasingMode.SubpixelMorphologicalAntiAliasing
+        };
+        static readonly string[] FogNames = { "OFF", "LIGHT", "FULL (SAVED)" };
         static readonly int IdSteps = Shader.PropertyToID("_AtmoSteps");
-        static int level = -1;
-        static RenderPipelineAsset original; static bool originalSaved;
+        static readonly int IdLighterFog = Shader.PropertyToID("_OZLighterVolumetricFog");
+        static bool? custom;
+        static int hardwareAa = -1, postAa = -1, fog = -1;
+        static UniversalAdditionalCameraData aaCamera;
+        static AntialiasingMode originalCameraAa;
+        static UniversalRenderPipelineAsset msaaAsset;
+        static int originalMsaa;
 
-        public static int Level
+        static bool CustomSelected
         {
             get
             {
-                if (level < 0)
-                {
-                    level = Mathf.Clamp(PlayerPrefs.GetInt(Pref, 0), 0, 2);
-                    int dev = DevQuality(); if (dev >= 0) level = dev;                                                                                                            
-                }
-                return level;
+                if (!custom.HasValue) custom = LoadCustomSelection();
+                return custom.Value;
+            }
+        }
+
+        static bool LoadCustomSelection()
+        {
+            if (PlayerPrefs.HasKey(CustomPref)) return PlayerPrefs.GetInt(CustomPref) == 1;
+
+            int legacySamples = PlayerPrefs.GetInt(MsaaPref, PlayerPrefs.GetInt(LegacyReduceMsaaPref, 0) != 0 ? 2 : 0);
+            var legacyAa = PlayerPrefs.HasKey(AntiAliasingPref)
+                ? (LegacyAa)PlayerPrefs.GetInt(AntiAliasingPref)
+                : legacySamples switch { 1 => LegacyAa.Smaa, 2 => LegacyAa.Msaa2, 4 => LegacyAa.Msaa4, _ => LegacyAa.Preset };
+            if ((int)legacyAa < (int)LegacyAa.Off || (int)legacyAa > (int)LegacyAa.Msaa4) legacyAa = LegacyAa.Preset;
+            bool fogOff = PlayerPrefs.GetInt(DisableFogPref, 0) != 0;
+            bool fogLight = PlayerPrefs.GetInt(LighterFogPref, 0) != 0;
+            bool migrate = legacyAa != LegacyAa.Preset || fogOff || fogLight ||
+                PlayerPrefs.GetInt(OzWaterPlayCalm.ReflectionPref, 1) == 0;
+            if (migrate)
+            {
+                int preset = Mathf.Clamp(PlayerPrefs.GetInt(Pref, 0), 0, 2);
+                int hardware = legacyAa switch { LegacyAa.Preset => 2 - preset, LegacyAa.Msaa2 => 1, LegacyAa.Msaa4 => 2, _ => 0 };
+                int post = legacyAa switch { LegacyAa.Fxaa => 1, LegacyAa.Preset or LegacyAa.Smaa => 2, _ => 0 };
+                var oldFog = fogOff ? FogMode.Off : fogLight ? FogMode.Light : FogMode.SavedFull;
+                PlayerPrefs.SetInt(HardwareAaPref, hardware);
+                PlayerPrefs.SetInt(PostAaPref, post);
+                PlayerPrefs.SetInt(FogPref, (int)oldFog);
+            }
+            PlayerPrefs.SetInt(CustomPref, migrate ? 1 : 0);
+            PlayerPrefs.Save();
+            return migrate;
+        }
+
+        static int ReadSetting(ref int cached, string key, int count)
+        {
+            if (cached < 0)
+            {
+                int saved = PlayerPrefs.GetInt(key, 0);
+                cached = saved >= 0 && saved < count ? saved : 0;
+            }
+            return cached;
+        }
+
+        static void SaveSetting(ref int cached, string key, int value)
+        {
+            cached = value;
+            PlayerPrefs.SetInt(key, value);
+            PlayerPrefs.Save();
+        }
+
+        static int HardwareAa => ReadSetting(ref hardwareAa, HardwareAaPref, HardwareAaNames.Length);
+        static int PostAa => ReadSetting(ref postAa, PostAaPref, PostAaNames.Length);
+        static FogMode Fog => (FogMode)ReadSetting(ref fog, FogPref, FogNames.Length);
+        public static string HardwareAaName => HardwareAaNames[HardwareAa];
+        public static string PostAaName => PostAaNames[PostAa];
+        public static string FogName => FogNames[(int)Fog];
+        public static int MsaaOverride => IsCustom ? HardwareAaSamples[HardwareAa] : 0;
+
+        static int StepThree(int current, int direction) => (current + (direction < 0 ? 2 : 1)) % 3;
+
+        public static void StepHardwareAa(int direction)
+        {
+            SaveSetting(ref hardwareAa, HardwareAaPref, StepThree(HardwareAa, direction));
+            ApplyMsaa(GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset);
+        }
+
+        public static void StepPostAa(int direction)
+            => SaveSetting(ref postAa, PostAaPref, StepThree(PostAa, direction));
+
+        public static void StepFog(int direction)
+        {
+            // Full is carried forward for existing Custom profiles until the player chooses Light or Off.
+            var next = Fog == FogMode.SavedFull ? (direction < 0 ? FogMode.Light : FogMode.Off)
+                : Fog == FogMode.Off ? FogMode.Light : FogMode.Off;
+            SaveSetting(ref fog, FogPref, (int)next);
+            ApplyFogQuality();
+        }
+
+        static void ApplyFogQuality() => Shader.SetGlobalFloat(IdLighterFog, IsCustom && Fog == FogMode.Light ? 1f : 0f);
+
+        public static bool SkipBattleFog
+        {
+            get
+            {
+                if (!IsCustom || Fog != FogMode.Off || !ZGame.I || ZGame.I.World == null) return false;
+                var flyover = ZodFlyover.Live;
+                return !(flyover != null && flyover.Active) && !ZodBriefing.BriefingActive && !OzBlueCameo.BriefingActive;
+            }
+        }
+
+        static void ApplyCameraAa(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera.cameraType != CameraType.Game || !camera.CompareTag("MainCamera") ||
+                !camera.TryGetComponent<UniversalAdditionalCameraData>(out var data)) return;
+            if (aaCamera != data)
+            {
+                RestoreCameraAa();
+                aaCamera = data;
+                originalCameraAa = data.antialiasing;
+            }
+            var wanted = PostAaModes[PostAa];
+            if (data.antialiasing != wanted) data.antialiasing = wanted;
+        }
+
+        static void RestoreCameraAa()
+        {
+            if (aaCamera) aaCamera.antialiasing = originalCameraAa;
+            aaCamera = null;
+        }
+
+        static void ApplyMsaa(UniversalRenderPipelineAsset pipeline)
+        {
+#if !UNITY_STANDALONE_OSX || UNITY_EDITOR
+            int chosen = MsaaOverride;
+            if (msaaAsset && (msaaAsset != pipeline || chosen == 0)) RestoreMsaa();
+            if (chosen == 0 || !pipeline) return;
+            if (!msaaAsset)
+            {
+                msaaAsset = pipeline;
+                originalMsaa = pipeline.msaaSampleCount;
+            }
+            if (pipeline.msaaSampleCount != chosen) pipeline.msaaSampleCount = chosen;
+#endif
+        }
+
+        static void RestoreMsaa()
+        {
+            if (msaaAsset) msaaAsset.msaaSampleCount = originalMsaa;
+            msaaAsset = null;
+        }
+        static int level = -1;
+        static RenderPipelineAsset original;
+        static bool originalSaved;
+
+        public static int Selection
+        {
+            get
+            {
+                if (level < 0) level = Mathf.Clamp(PlayerPrefs.GetInt(Pref, 0), 0, 2);
+                return CustomSelected ? CustomSelection : level;
             }
             set
             {
-                level = Mathf.Clamp(value, 0, 2); PlayerPrefs.SetInt(Pref, level); PlayerPrefs.Save();
-                Debug.Log($"[OpenZ Options] graphics quality: {Names[level]} ({Pref} {level}, saved, live)");
+                if (value < 0 || value > CustomSelection || value == Selection) return;
+                bool useCustom = value == CustomSelection;
+                if (!useCustom)
+                {
+                    level = value;
+                    PlayerPrefs.SetInt(Pref, value);
+                }
+                custom = useCustom;
+                PlayerPrefs.SetInt(CustomPref, useCustom ? 1 : 0);
+                PlayerPrefs.Save();
                 Apply();
             }
         }
-        public static string Name => Names[Level];
 
-                                                                                                                                             
-                                                                                                                                            
+        public static bool IsCustom => Selection == CustomSelection;
+        // Other systems index the original three render presets. Custom uses High as its base.
+        public static int Level
+        {
+            get => IsCustom ? 0 : Selection;
+            set => Selection = Mathf.Clamp(value, 0, 2);
+        }
+
+        public static string SelectionName(int selection) => selection == CustomSelection ? CustomLabel : Names[selection];
+        public static string Name => SelectionName(Selection);
+
+
+        // (or 0 / 1 / 2) picks the preset for this run; -ozrenderscale 0.5..1 measures a lower render scale (the shipped presets stay 1.0).
         static string DevVal(string a)
         {
             if (Application.isEditor || OzRelease.IsRelease) return null;
@@ -82,7 +263,6 @@ namespace OpenZ
             var r = DevVal("-ozrenderscale");
             return !string.IsNullOrEmpty(r) && float.TryParse(r, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f) ? Mathf.Clamp(f, 0.5f, 1f) : -1f;
         }
-        public static void Step(int dir) => Level = (Level + (dir < 0 ? 2 : 1)) % 3;
 
         /// <summary>FPS COUNTER: 0 OFF (default), 1 ON, 2 DETAILED (1.3 item 25). Any other saved number reads as OFF.</summary>
         public static int FpsMode
@@ -109,6 +289,8 @@ namespace OpenZ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot()
         {
+            int dev = DevQuality();
+            if (dev >= 0) { level = dev; custom = false; }
             Apply();
             Application.quitting -= Restore; Application.quitting += Restore;                               // the editor: Play stop puts the project asset back
             var go = new GameObject("OzFpsChip"); Object.DontDestroyOnLoad(go); go.AddComponent<OzFpsChip>();
@@ -121,7 +303,7 @@ namespace OpenZ
             if (!originalSaved)
             {
                 original = QualitySettings.renderPipeline; originalSaved = true;
-                if (original && original.name.StartsWith("OZ_URP_")) original = GraphicsSettings.defaultRenderPipeline;                                              
+                if (original && original.name.StartsWith("OZ_URP_")) original = GraphicsSettings.defaultRenderPipeline;   // a killed editor session left a preset in
             }
             int l = Level;
             RenderPipelineAsset want = original;
@@ -133,10 +315,15 @@ namespace OpenZ
             }
             if (QualitySettings.renderPipeline != want) QualitySettings.renderPipeline = want;
             Shader.SetGlobalFloat(IdSteps, AtmoSteps[l]);
+            ApplyFogQuality();
+            RenderPipelineManager.beginCameraRendering -= ApplyCameraAa;
+            if (IsCustom) RenderPipelineManager.beginCameraRendering += ApplyCameraAa;
+            else RestoreCameraAa();
             var cur = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            ApplyMsaa(cur);
             float drs = DevRenderScale();
             if (cur && drs > 0f && Mathf.Abs(cur.renderScale - drs) > 0.001f) { cur.renderScale = drs; Debug.Log($"[OpenZ Quality] dev run: render scale {drs:0.##} (session only, -ozrenderscale)"); }
-            Debug.Log($"[OpenZ Quality] {Names[l]}: {(cur ? cur.name : "?")}, MSAA {(cur ? cur.msaaSampleCount : 0)}x, shadows {(cur ? cur.mainLightShadowmapResolution : 0)} / {(cur ? cur.shadowCascadeCount : 0)} cascades / {(cur ? cur.shadowDistance : 0):0} m, fog steps {AtmoSteps[l]:0}, render scale {(cur ? cur.renderScale : 1f):0.##}");
+            Debug.Log($"[OpenZ Quality] {Name}: {(cur ? cur.name : "?")}, MSAA {(cur ? cur.msaaSampleCount : 0)}x, shadows {(cur ? cur.mainLightShadowmapResolution : 0)} / {(cur ? cur.shadowCascadeCount : 0)} cascades / {(cur ? cur.shadowDistance : 0):0} m, fog steps {AtmoSteps[l]:0}, render scale {(cur ? cur.renderScale : 1f):0.##}");
             if (l > 0 || OzLite.Active) OzLite.Apply(l);                                                 // version 1.1, the lighter presets (OzLitePresets.cs): on HIGH this reads one flag and calls nothing
             OzSunSteps.Apply();                                                                            // v1.3 SUN SHADOW STEPS (Options, default 4 = nothing is changed; View/OzWeakPcOptions.cs)
             OzLightRows.ApplyAo();                                                                         // 1.3 item 40 AMBIENT OCCLUSION (Options, default ON = nothing is changed; View/OzLightRows.cs)
@@ -145,19 +332,22 @@ namespace OpenZ
         /// <summary>Never leave a MEDIUM / LOW asset in the editor's quality level after Play (the shared settings stay HIGH).</summary>
         static void Restore()
         {
+            RenderPipelineManager.beginCameraRendering -= ApplyCameraAa;
+            RestoreCameraAa();
+            RestoreMsaa();
             if (originalSaved && QualitySettings.renderPipeline != original) QualitySettings.renderPipeline = original;
         }
 
         public static string Describe() => $"graphics {Name}, fps counter {FpsName.ToLowerInvariant()}";
     }
 
-                                                                                                                                           
-                                                                                                                                                               
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                              
-                                 
+
+    /// <summary>FRAME RATE LIMIT (Options, GRAPHICS tab): 30, 40, 60 or UNLIMITED (VSYNC), 60 unless the player chose another (oz_fps_cap,
+    /// saved, applied at once; 40 = 1.3 item 25 step h). 30, 40 and 60 are the game's own cap (GameBoot.CapFps) with vsync off: the heat guard and a recording
+    /// UNLIMITED (VSYNC) has no cap of its own (GameBoot.CapFps -1) and turns vsync on, so the game runs at the screen's own rate; a
+    /// step back to 60 or 30 turns vsync off again. The heat guard still holds 30 fps at 90 C on it (vsync off while it holds, so
+    /// the 30 is not ignored) and gives it back below 85 C. The rules do not change with any of them (fixed 10 ms rule ticks,
+    /// ZGame.Advance).</summary>
     public static class OzFpsCap
     {
         public const string CapPref = "oz_fps_cap", Label = "FRAME RATE LIMIT";                     // was Pref: OzQuality above has its own Pref (the defaults check reads one key constant per name in a file)
@@ -217,7 +407,7 @@ namespace OpenZ
     public sealed class OzFpsChip : MonoBehaviour
     {
         /// <summary>Top-right anchored (canvas units from the right edge / top), under the MENU button.</summary>
-        public static float Right = 12f, Y = 64f, W = 268f, H = 22f, DetailW = 430f;
+        public static float Right = 12f, Y = 64f, W = 268f, H = 22f, DetailW = 550f;
         Canvas canvas; OzText text; float acc; int frames; string shown = "";
         double cpuAcc, gpuAcc; int cpuN, gpuN;
         double mainAcc, renderAcc, rulesAcc; int mainN, renderN; bool builtDetailed;          // DETAILED (1.3 item 25)
@@ -251,14 +441,14 @@ namespace OpenZ
         public const float BandDown = 120f, CornerGap = 8f, SlideStep = 24f;
         readonly Vector3[] barCorners = new Vector3[4];
 
-                                                                                                                                           
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                        
-                                                                            
+        /// <summary>The chip's place, looked at twice a second. It NEVER floats mid-screen (1.5 kit fps_chip_place_r3, owner exe 13c;
+        /// before, a right side covered from top to bottom, as the Unit editor's STATS
+        /// box and TABLE, walked it 60 steps down to y 424, onto the unit list, and a dialog / the pause menu / the end screen did the same).
+        /// The Unit editor: in its top bar (EditorSpot). A match (MatchSpot): the first spot clear of every panel of the interface: (1) under
+        /// MENU, Y down to Y + BandDown in 6 u steps (a large interface scale, panels the player arranged); (2) the top-right corner; (3) the
+        /// bottom-right corner (and up to BandDown over it); (4) at Y slid left in SlideStep steps, never past the screen's middle; (5) none
+        /// clear: home (Y under MENU). A dialog, the pause menu, the end screen or ARRANGE INTERFACE (the HUD Modal) leaves it where it
+        /// stood; no HUD (the main menu, a loading screen): home.</summary>
         void Place()
         {
             if (!chipRt) return;
@@ -311,9 +501,9 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                
+        /// <summary>Pure (the plan check runs it at every size, UI/OzFpsChipProof.cs): the chip's rect (editor canvas units, top-left origin) in
+        /// the bar's empty stretch `free` for a chip w x h units: its right edge at the stretch's right end, centred on the stretch's height;
+        /// false when the stretch is narrower or lower than the chip.</summary>
         internal static bool BarSpot(Rect free, float w, float h, out Rect r)
         {
             r = new Rect(free.xMax - w, free.y + (free.height - h) * 0.5f, w, h);
@@ -334,7 +524,8 @@ namespace OpenZ
             return !hud.IsOverUi(new Vector2(l + 1f, Mathf.Min(Screen.height - 1f, top + 5f * k))) && !hud.IsOverUi(new Vector2(r - 1f, Mathf.Min(Screen.height - 1f, top + 5f * k)));   // and 5 units of air above it
         }
 
-        static bool Hidden => !OzQuality.FpsOn || OzSettings.TakeArg || CaptureKit.CineActive;
+        static bool Hidden => !OzQuality.FpsOn || OzSettings.TakeArg || CaptureKit.CineActive ||
+            !OpenZHud.I || OpenZHud.I.Pause && OpenZHud.I.Pause.IsOpen || Multiplayer.DuelRuntime.CapturesInput;
 
         void LateUpdate()
         {
@@ -347,7 +538,7 @@ namespace OpenZ
             rulesAcc += ZGame.RuleMsLastFrame;                                                              // the rule ticks of this frame (View/ZGame.cs, 0 outside a level)
             OzFrameTimes.Sample();
             if (OzFrameTimes.Have)
-            {                                                                                                              
+            {   // the processor's part: the longer of the main and the render thread, without the wait for the frame limit
                 double c = System.Math.Max(OzFrameTimes.Main, OzFrameTimes.Render), g = OzFrameTimes.Gpu;
                 if (c > 0.0) { cpuAcc += c; cpuN++; }
                 if (g > 0.0) { gpuAcc += g; gpuN++; }
@@ -368,7 +559,12 @@ namespace OpenZ
             else
                 s = cpu > 0f
                     ? $"{Mathf.RoundToInt(fps)} FPS · CPU {Mathf.RoundToInt(cpu)} MS{(gpu > 0f ? " · GPU " + Mathf.RoundToInt(gpu) + " MS" : "")} · {OzQuality.Name}"
-                    : $"{Mathf.RoundToInt(fps)} FPS · {acc * 1000f / frames:0.0} MS · {OzQuality.Name}";      // no timing figures on this machine: the whole frame's time, as before
+                    : $"{Mathf.RoundToInt(fps)} FPS · {acc * 1000f / frames:0.0} MS · {OzQuality.Name}";
+            if (builtDetailed)
+            {
+                int gpuTemp = HeatGuardRuntime.GpuTempC;
+                s += gpuTemp >= 0 ? $" · GPU TEMP {gpuTemp} °C" : " · GPU TEMP N/A";
+            }
             if (s != shown) { shown = s; text.Set(s); }
             ShownFps = fps; ShownCpuMs = cpu; ShownGpuMs = gpu; ShownText = s;
             acc = 0f; frames = 0; cpuAcc = gpuAcc = mainAcc = renderAcc = rulesAcc = 0.0; cpuN = gpuN = mainN = renderN = 0;

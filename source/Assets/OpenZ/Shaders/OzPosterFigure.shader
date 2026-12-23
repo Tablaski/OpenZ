@@ -1,25 +1,25 @@
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                      
-                                                                                 
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                     
-                                                                                                                                    
-                                                                                                                               
-                                                                                                                                     
-                                                                                                                             
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                       
+// OpenZ/UI/PosterFigure: the faction screen's 3D poster characters in the UI (1.2 owner items 88 / 89; UI/OpenZMainMenu.Faction.cs,
+// View/OzFactionPosters.cs). _MainTex is the poster camera's render (a RenderTexture cleared to transparent black): its colour is
+// already multiplied by its own coverage at the anti-aliased edges, so it is drawn with premultiplied blending (One, OneMinusSrcAlpha)
+// and the edges keep their own colour instead of a dark fringe. A thin paper rim (_RimColor, _RimPx render texels wide) is drawn round
+// the characters, as the white print outline of the owner's poster pictures (0 = none). The UI colour tints the picture and its alpha
+// fades it (premultiplied). The uGUI stencil block keeps it usable under a Mask.
+// k75a2, the print mode (_Print 1): the poster's print layers (straight alpha) drawn with the same blend; their light paper (light and
+// nearly colourless, judged in sRGB steps: _PaperLum, _PaperChroma) is aged (_PaperTone) and takes _PaperSee of the screen's colour
+// behind the poster (_PaperBehind, set by the menu each frame), so it no longer reads as flat bright white; the ink, the colours and
+// the alpha stay. The render's paper rim is aged the same way. With _PaperSee 0 and a white _PaperTone everything is as before.
+// k75a3, the live print (_Live above 0, only while its poster is in focus): the layer's picture moves inside the weights of its poster's
+// motion map (_MotionMap: 0 = never moves): it turns (_Spin, a fan with _SpinMirror), breathes (_Breathe), waves like hanging cloth
+// (_Wave) or drifts (_Drift), all scaled by _Live; _Glow lights the weighted pixels (the robot army's eyes); a soft light band
+// (_Sweep) passes over the paper. With _Live 0 the print draws exactly as before. The VS sign (_Print 2): a premultiplied picture
+// (additive light where its alpha is 0) with the light band (_Sweep) passing through it, masked by its own coverage.
+// k75a4, the 3D render (_Print 0): _FxMode 1 = a slanted light band (_Glint, _GlintSpan) across the two spots (_SpotC, _SpotM1 / 2:
+// Zod's lenses), only on their dark glass; _FxMode 2 = the two spots' own red-orange light brighter and a soft halo round them
+// (_EyeGlow, _EyeTone: EvilZod's eyes); _Fill (its last value above 0) completes the render downward in a strip (EvilZod's cape down
+// to the frame band: its own row at the strip's top laid under what is there, the paper rim following it). All 0: as before.
+// k83, the VS sign's halo (_Print 3): a soft glow made in sRGB steps (straight alpha); its colour is mixed with the screen's colour
+// behind it (_PaperBehind) in sRGB steps and handed to the premultiplied blend, so over that colour it reads as drawn (blended in
+// linear light the glow read two to three times as strong: a smeared red / blue cloud round the sign).
 Shader "OpenZ/UI/PosterFigure"
 {
     Properties

@@ -1,5 +1,5 @@
-                                                                                                                                              
-                                                                                                                                    
+// OpenZ (GPL-3.0)
+// View only: reads the Sim (the Zod object's health and death), never writes it; no collider, no rule, no Sim file.
 using System.Collections;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -7,17 +7,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                              
-                                                                                                                                               
-                                                                                                                     
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                         
-                  
+    /// <summary>
+    /// Level 18's twelve Zod map objects 14 (the original Z map's destroyable cover blocks beside its flags, factories, guns and bridgeheads:
+    /// Sim map items that block their tile and direct fire, worn down by explosives, a debris missile when one dies) are drawn as sandbag
+    /// positions from the approved SandbagsV2 kit (level 17's bags, atlas and material), built under each map_object14_x_y by
+    /// Editor/OzL18SandbagNests.cs: a front wall toward the other side of the river and two side walls, open at the back. Before this kit they
+    /// were a pale textured cube (L18S_ConcreteBlock, kit l18_street_r3) that read as a placeholder box with a face.
+    /// Stages like the rock pillars (RockPillar): "Intact" until the Zod object is at half health, then "Damaged" (the top bags knocked off:
+    /// two bags fly, sand puffs, the sandbag burst + pour sounds); when the Sim destroys it CombatView calls <see cref="SimDied"/> before its
+    /// stone burst: "Rubble" (slumped bags and spilled sand), the thrown bags, sand and grit, the same sounds as the level 17 sandbag walls
+    /// (SandbagBreakables). The tile is walkable after the death, so the thrown bags and later the rubble pop out like any debris there.
+    /// </summary>
     public class OzSandbagNest : MonoBehaviour
     {
         /// <summary>The Zod type these nests stand for (level 18 only has the component: Editor/OzL18SandbagNests.cs).</summary>

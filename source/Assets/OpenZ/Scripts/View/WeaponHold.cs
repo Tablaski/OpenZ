@@ -2,13 +2,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                             
-                                                                                                                           
-                                                                                                                                        
-                                                                                                                              
-                                                                                                       
-                  
+    /// <summary>
+    /// in the right hand with the barrel along the robot's front (its aim: UnitView turns robots to their target), and the
+    /// hand on the forward grip). Rifle: Rifle_grip / Rifle_forward_grip; Tough bazooka: Bazooka_grip / Bazooka_forward_grip.
+    /// Skipped during the grenade throw (the rifle rides the throwing hand) and after death (ragdoll).
+    /// </summary>
+
+
     [DefaultExecutionOrder(80)]
     public partial class WeaponHold : MonoBehaviour
     {
@@ -77,7 +77,7 @@ namespace OpenZ
             lastGrip.Copy(true);
         }
         public bool Suspended;                                                   // set by UnitView (grenade throw, death)
-                                                                                                                            
+        internal bool AimHatchArm;
         // every pose, worse while walking because the BS-01 upper mask has no Body): the tube rests ON the right shoulder pad,
         // the right hand is IK'd to the grip, the left fist to the front grip. Tunable live.
         [Tooltip("Tube axis rest point above the right shoulder joint (m)")] public float bazookaRestUp = 0.425f;
@@ -94,10 +94,10 @@ namespace OpenZ
         [Tooltip("robots_v3: hang target below the left shoulder, x the arm's reach")] public float leftHangDown = 0.86f;
         [Tooltip("robots_v3: ... outward (m, unit-root scale)")] public float leftHangOut = 0.14f;
         [Tooltip("robots_v3: ... forward (m, unit-root scale)")] public float leftHangFwd = 0.06f;
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                   
+
+        //      The fat v3 bodies need the left elbow OUT; the default hint (0.4 m under the clip's elbow, 0.15 m back)
+        //      folds the left arm into the belly / chest (pyro 22 cm, psycho 8-9 cm, measured). With this flag the left-arm IK keeps
+        //      the arm plane the clip authored (hint = the clip's own elbow) and runs twice (the fist offset turns with the hand).
         [Tooltip("robot_polish_v1: the left-arm IK hint is the clip's own elbow (keeps the arm plane of pyro_hold / psycho_*: elbows out, clear of the fat body) instead of 0.4 m below / 0.15 m behind it")] public bool leftElbowFromClip;
         /// <summary>robots_v3: IK the left fist to a point below the left shoulder (a little out and forward), elbow slightly out and back.</summary>
         void LeftHang(Vector3 aim)
@@ -176,12 +176,10 @@ namespace OpenZ
             return enabled;
         }
 
-        UnitView ozView; bool ozLooked;                                                                            // 1.6 kit perf16_far_units (View/OzFarUnits.cs)
         void LateUpdate()
         {
 
             if (Suspended || !weapon || (anim && !anim.enabled)) return;
-            if (OzFarUnits.On) { if (!ozLooked) { ozLooked = true; ozView = GetComponentInParent<UnitView>(); } if (OzFarUnits.SkipPose(ozView)) return; }   // 1.6 kit perf16_far_units: a far robot's grip on every 4th frame (no clock in it)
             // robot models face -z (UnitView modelYaw 180): the front is -transform.forward
             var aim = -transform.forward; aim.y = 0; if (aim.sqrMagnitude < 1e-4f) return; aim.Normalize();
             aim = Quaternion.AngleAxis(4f, Vector3.Cross(Vector3.up, aim)) * aim;            // a touch muzzle-down, like a ready carry
@@ -195,7 +193,14 @@ namespace OpenZ
                 bazookaRestUp = up0 + carryLift * Mathf.Sin(Mathf.Max(0f, pitchUp) * Mathf.Deg2Rad);
                 ShoulderHold(aim); bazookaRestUp = up0; return;
             }
-            if (electroContact) aim = CarryFacing(aim, tracking);
+            if (AimHatchArm && rArm && rFore && rHandBone)
+            {
+                // The Laser's lowered firing hand sits inside a turret. Aim its arm cannon from shoulder height.
+                float reach = (rFore.position - rArm.position).magnitude + (rHandBone.position - rFore.position).magnitude;
+                var right = Vector3.Cross(Vector3.up, aim).normalized;
+                var wrist = rArm.position + reach * (.75f * aim - .1f * Vector3.up + .1f * right);
+                TwoBone(rArm, rFore, rHandBone, wrist, rArm.position + reach * (right - Vector3.up));
+            }
             weapon.rotation = Quaternion.LookRotation(-aim, Vector3.up);                    // weapon -z (barrel) along the aim
             weapon.position += rHand.position - grip.position;                               // grip in the palm
             if (foregrip && lArm && lFore && lHand)
@@ -247,7 +252,7 @@ namespace OpenZ
             for (int i = 0; i < 3; i++)
             {
                 TwoBone(rArm, rFore, rHandBone, gripT - (rHand.position - rHandBone.position), rFore.position + Vector3.down * 0.4f + right * bazookaElbowOut);
-                if (leftHang && lArm && lFore && lHand) LeftHang(aim);                                                                                         
+                if (leftHang && lArm && lFore && lHand) LeftHang(aim);                               // robots_v3: the Tough's left fist hangs free (reference)
                 else if (foregrip && lArm && lFore && lHand)
                     TwoBone(lArm, lFore, lHand, foreT - (lGrip ? lGrip.position - lHand.position : Vector3.zero), lFore.position + Vector3.down * 0.4f - right * 0.2f);
             }

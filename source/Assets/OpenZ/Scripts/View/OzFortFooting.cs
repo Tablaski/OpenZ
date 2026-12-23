@@ -11,9 +11,9 @@ namespace OpenZ
     [DefaultExecutionOrder(170)]
     public sealed class OzFortFooting : MonoBehaviour
     {
-                                                                             
-                                                                            
-                                                                                
+
+
+
         static readonly Vector2[] edge={
             new(3.43f,8.35f),new(3.58f,7.44f),new(3.81f,6.83f),new(4.29f,6.89f),
             new(5.47f,8.23f),new(6.39f,8.42f),new(6.68f,8.62f),new(8.27f,8.57f),

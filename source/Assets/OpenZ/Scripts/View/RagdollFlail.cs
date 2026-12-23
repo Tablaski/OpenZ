@@ -2,11 +2,11 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                            
-                  
+
+    /// <summary>
+    /// ragdoll's flight the arm and leg bodies get short random torque kicks (seeded per robot, view only) and a spin at launch, so
+    /// the limbs windmill; the kicks fade out before landing and stop once the body touches down (real physics settles it).
+    /// </summary>
     public class RagdollFlail : MonoBehaviour
     {
         public static bool On = true;

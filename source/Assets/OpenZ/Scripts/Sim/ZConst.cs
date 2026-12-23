@@ -3,7 +3,7 @@ namespace OpenZ.Sim
     /// <summary>Zod Engine constants (constants.h). Distances in Zod pixels: 1 tile = 16 px = 2 m in OpenZ.</summary>
     public static class ZConst
     {
-        public const int TILE = 16;                                                                
+        public const int TILE = 16;                   // zmap.cpp:2004-2034, zobject.cpp:2026 (>>4)
         public const int MAX_UNIT_HEALTH = 10000;     // constants.h:42
         public const double ROAD_SPEED = 1.689;       // constants.h:23
         public const double WATER_SPEED = 0.7;        // constants.h:24
@@ -21,7 +21,8 @@ namespace OpenZ.Sim
     public enum WpMode { None = -1, Move = 0, Enter, Attack, ForceMove, CraneRepair, UnitRepair, Agro, EnterFort, Dodge, PickupGrenades }
 
     /// <summary>Zod waypoint record (zobject.h:157-195) with its field-by-field equality.</summary>
-    public struct ZWaypoint : System.IEquatable<ZWaypoint>
+    // duel waypoint wire serialization
+            [System.Serializable] public struct ZWaypoint : System.IEquatable<ZWaypoint>
     {
         public WpMode mode;
         public int refId;
@@ -35,8 +36,8 @@ namespace OpenZ.Sim
         /// <summary>b49 (ZObject.Calm.cs): the player gave this order with Ctrl held: the unit may leave its way to attack what it meets (the
         /// attack-move as it always was). A mark on the order, not a part of it: Equals does not compare it.</summary>
         public bool fightOnWay;
-                                                                                                                                               
-                                                                                                           
+        /// <summary>DV113 (ZObject.PyroForceBurn.cs): the player gave this order with Ctrl held (force fire): a Pyro may flame the building or
+        /// bridge it attacks. A mark on the order, not a part of it: Equals does not compare it.</summary>
         public bool forceFire;
         /// <summary>1.5 DV178 SPRINT ORDER (Sim/ZObject.SprintOrder.cs): this MOVE order was given as a sprint: the unit moves x ZWorld.SprintPct / 100
         /// while it is the unit's first waypoint (the rule's switch on). A mark on the order, not a part of it: Equals does not compare it.</summary>
@@ -44,7 +45,16 @@ namespace OpenZ.Sim
         /// <summary>1.6 kit l10_ice_orders (N36, Sim/ZWorld.IceObey.cs): the player's own order from the order input (right-click on the map or
         /// the minimap); SendWaypoints keeps it only for a human team's MOVE / ATTACK; such an order paths over a cracked ford as over whole ice.
         /// A mark on the order, not a part of it: Equals does not compare it.</summary>
-        public bool humanOrder;
+        internal bool humanOrder;
+
+        public bool directMove, groupMove;
+
+        /// <summary>Hull steering may choose the nearer axis for this move because it was ordered during combat.</summary>
+        internal bool combatMove;
+        internal bool IsMoveBoostOrder1996 =>
+            mode == WpMode.Move && IsPlayerMoveOrder || mode == WpMode.EnterFort && playerGiven;
+        internal bool IsPlayerMoveOrder => playerGiven && refId > ZPathing.RefStepAside &&
+            (mode == WpMode.Move || mode == WpMode.ForceMove);
 
         public static readonly ZWaypoint Cleared = new ZWaypoint { mode = WpMode.None, refId = -1 };
 
@@ -52,7 +62,8 @@ namespace OpenZ.Sim
             new ZWaypoint { mode = WpMode.Move, refId = refId, x = x, y = y, attackTo = attackTo };
 
         public bool Equals(ZWaypoint o) =>
-            o.mode == mode && o.refId == refId && o.x == x && o.y == y && o.attackTo == attackTo && o.playerGiven == playerGiven && o.leash == leash;
+            o.mode == mode && o.refId == refId && o.x == x && o.y == y && o.attackTo == attackTo && o.playerGiven == playerGiven &&
+            o.leash == leash && o.directMove == directMove && o.groupMove == groupMove;
         public override bool Equals(object obj) => obj is ZWaypoint w && Equals(w);
         public override int GetHashCode() => (int)mode ^ (refId << 4) ^ (x << 8) ^ (y << 20);
     }

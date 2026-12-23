@@ -1,30 +1,30 @@
-                                                                                                                                                 
-                                                                                                                                              
-                                                                         
+
+// OpenZ (GPL-3.0)
+// View only: nothing here is read by the rules.
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                          
-                            
-                                                                                                                                                
-                                                                                    
-                                                                                                                                                          
-                                                                                                                                                    
-                                    
-                                                                                                                                                 
-                                                                                    
-                                                                                                                                                     
-                                                                                                                                                    
-                                                                                                                                                    
-                                                                                 
-               
-                                                           
-                  
+    /// <summary>
+    /// 1.5 kit robot_pieces_ground_r11b (A35 fix round): what a dead robot's body or piece really lies on. Round 11 put the bodies down on
+    /// ZGame.GroundY (the walk layer's top seen from 200 m up): the Unit editor's platform rails and kerbs, rocks, guns, other wrecks and a
+    /// deck's edge are not in it, so a body or piece over them rested on a height that was not under its own points. Now:
+    /// <list type="bullet">
+    /// <item><see cref="Support"/>: under a point the highest of the walk layer (seen from 1.5 m over the point), GroundY and what stands still
+    /// right under it (OzWreckGround.Under: one ray down to the colliders); </item>
+    /// <item><see cref="Gap"/>: the drawn points binned in cells (at most <see cref="MaxSide"/> x <see cref="MaxSide"/>, at least <see cref="CellM"/> m),
+    /// the lowest point of each cell against the support right under it (a ray), so a slope, a step, a rail or a deck edge under one part of a body
+    /// is seen by that part;</item>
+    /// <item><see cref="OverEdge"/>: the support under the body's middle is far below the ground's plane through its contact: it is over an edge
+    /// (a deck, a ramp's side, a rail): it slides off (UnitView.BodyGround);</item>
+    /// <item>the ground's slope under a body (<see cref="Normal"/>), a box face to lie on (<see cref="LieOnFace"/>), a landing point kept inside the
+    /// map (<see cref="InsideMap"/>), the loose heads' and cans' seat when they freeze (<see cref="Frozen"/>, <see cref="OzRestWatch"/>), EvilZod's
+    /// burst pieces' rest (<see cref="EvilRest"/>); fix round 1: a death-clip body's gun out of its hands (<see cref="OzDroppedGun"/>), the largest
+    /// face (<see cref="LieFlat"/>), a frozen head looked at every frame.</item>
+    /// </list>
+    /// Switch <see cref="On"/> (false = round 11 exactly).
+    /// </summary>
     public static class OzRestSurface
     {
         /// <summary>false = exactly as round 11 (GroundY only, no tilt, no edge slide, no seats).</summary>
@@ -326,10 +326,10 @@ namespace OpenZ
         }
     }
 
-                                                                                                                                                       
-                                                                                                                                                         
-                                                                                                                                                      
-                                                                                                                                               
+    /// <summary>1.5 kit robot_pieces_ground_r11b fix round 1 (A35, Play look 17 Nov: every death-clip body lay at hip height on its gun planted in the
+    /// ground, 0.5-1.1 m in the air): the gun of a robot / hero whose body is drawn by a death clip leaves the hands (UnitView.BodyGround), falls (1 g),
+    /// turns onto its largest face along the ground (0.35 s, about its drawn middle) and lies with its lowest drawn point LiftM over the real surface
+    /// under it (OzRestSurface.Gap); its landing clatters (every visible action has a sound). It pops away with the body. View only.</summary>
     [DefaultExecutionOrder(32100)]
     public sealed class OzDroppedGun : MonoBehaviour
     {

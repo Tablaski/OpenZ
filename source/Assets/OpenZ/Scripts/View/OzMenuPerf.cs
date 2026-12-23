@@ -1,39 +1,37 @@
-                                                                                                                                     
-                                                                                                                                      
-                                                                            
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                 
-                                                                                                                        
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                 
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                   
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                               
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                           
-                                                           
+
+
+
+// OpenZ (GPL-3.0) - 1.3 item 23: the main menu on slower computers (a player on Discord, 29 Oct 2026:
+// (attached by itself to the OpenZMainMenu object; it goes with the scene):
+//  * THE MEASUREMENT LINE in Player.log, every 10 s while the menu shows, plus one header line with the machine and one summary when
+//    the menu is left: frames a second, the worst frame, the 1 % low, frames over 25 / 50 ms, the processor's (main / render thread) and
+//    the graphics chip's milliseconds (the engine's frame timing), draw batches and set-pass calls, the cameras drawn a frame (the menu's
+//    own, plus the faction screen's two poster cameras), garbage a frame, and the flyby video: which clip at which size, the decoded
+//    frames shown a second against the clip's rate, the frames the player dropped. A player sends the log and we see where the time goes.
+//  * THE MENU LIGHT: work the menu's own camera does for nothing, taken out. That camera (MainMenu.unity, MenuCamera) draws no object
+//    (culling mask 0) and clears to one colour; the whole menu is a screen-space overlay canvas drawn after it. Yet with the project's
+//    pipeline it ran, at the full screen size every frame: a 4x MSAA target and its resolve, the depth and the opaque copies, the SSAO
+//    pass (depth-normals, full-resolution AO, blur) and the OpenZ Atmosphere full-screen pass (a colour copy and the pass; _AtmoEnabled
+//    is 0 in the menu, so it hands the colour back unchanged). On a clear colour none of it changes a pixel. The
+//    menu light: the menu camera gets no MSAA (its own camera setting), and the SSAO and Atmosphere features are paused
+//    ONLY while that camera draws (RenderPipelineManager.beginCameraRendering / endCameraRendering): every other camera, the faction
+//    screen's posters included, draws with them exactly as before, and the features are back before any other camera draws (nothing is
+//    ever saved: the switch lives inside one camera's render). The picture stays the same (Editor/OzV13MenuPerfCheck.cs proves it
+//    pixel by pixel). The menu light is on by default; -oznomenulight (dev builds) or MenuLight = false turns it off for an A / B.
+//    At the
+//    first menu of a run, while a flyby plays in the main view or the level selection, after 2 s of warm-up: windows of 4 s of playing
+//    video. Each window counts the menu frames, the frames that put a NEW video picture on screen and the frames the VideoPlayer
+//    flyby switches to its light copy (1920x1080, 30 fps) without a stall (UI/OzLevelPreview.ToLight: loaded in the background, a hidden
+//    player takes it at once, the one on screen at its next cut). Two good windows in a row = it keeps up: nothing changes. Only in AUTO
+//    and only while nothing is remembered; a remembered PC opens the light copies at once (OzLevelPreview.Create).
+//  * THE VERY FIRST START (a player, 30 Oct 2026: "at the first start it was also very slow, after about 10 seconds it caught up ...
+//    From the second start everything is fine"). Two things only the first start of a new build pays: the flybys' first prepare (8.6 -
+//    over 256 frames, about 8 menu frames a second for half a minute). This component drives the flybys' one-at-a-time prepare
+//    (OzLevelPreview.PumpPrepares, never on the loading screen) and holds the warm-up (OzShaderWarm.MenuHold) while the flybys prepare,
+//    while the AUTO pick measures (the warm-up's slow frames must not make a strong PC look slow and switch it to the light copies for
+//    good) and while the mouse or the keyboard is in use; in the menu each slow warm-up step is followed by a rest of 3x its time
+//    (OzShaderWarm.MenuSpacing). The hold for the flybys and the AUTO pick ends after WarmHoldMaxSec at the latest. On a later start every
+//    warm-up step is fast: nothing rests, nothing changes.
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
@@ -51,7 +49,7 @@ namespace OpenZ
         public const string Tag = "[OpenZ MenuPerf]";
         /// <summary>Seconds per measurement line.</summary>
         public const float Every = 10f;
-                                                                                                                                                        
+        /// <summary>The menu light (session only, never saved): on unless -oznomenulight is given to a dev build; checks switch it for A / B.</summary>
         public static bool MenuLight = true;
         public static OzMenuPerf I { get; private set; }
         /// <summary>Checks: the last line's numbers (frames a second, the processor's and the graphics chip's ms) and the menu camera
@@ -98,10 +96,10 @@ namespace OpenZ
         public static Probe ProbeState { get; private set; } = Probe.Off;
         /// <summary>The windows measured, one line each (for the log and the check).</summary>
         public static string ProbeNotes = "";
-                                                                                                                                      
+        /// <summary>The forced-slow test: processor time burnt every menu frame (-ozmenuslow in a dev build, or the check).</summary>
         public static float ProofBurnMs;
         public const float SlowBurnMs = 25f;                                                               // about 30 menu fps on the dev PC: under the 45 fps line, and the 60 fps video can show at most half its frames
-        static bool probeDone;                                                                                                                                                                  
+        static bool probeDone;
         float pWarm, pT, pSlideT; int pFrames, pShown, pSteps, pDropped, pDropMark, pWin, pFail, pPass; float pClipFps;
         readonly StringBuilder pSb = new StringBuilder(256);
         readonly Dictionary<VideoPlayer, long> seenFrame = new Dictionary<VideoPlayer, long>();
@@ -288,7 +286,7 @@ namespace OpenZ
                 if (!known || was != f)
                 {
                     fresh = true; seenFrame[v] = f;
-                    long most = (long)System.Math.Ceiling(v.frameRate * dt) + 1;                                                                                                                                                                
+                    long most = (long)System.Math.Ceiling(v.frameRate * dt) + 1;                                  // a step is at most what the clip's rate allows in this menu frame: a seek forward (a card's start at 5 s) is not "delivered"
                     int st = known && was >= 0 && f > was ? (int)System.Math.Min(f - was, most) : 1;
                     if (st > steps) steps = st;
                 }
@@ -303,7 +301,7 @@ namespace OpenZ
             if (OzMenuVideo.Mode != OzMenuVideo.Auto) { ProbeState = Probe.Off; return; }                  // FULL / LIGHT set meanwhile (Mode reads no string: no garbage a frame)
             bool fair = showing && (Application.isFocused || Application.isEditor) && (viewNow == "Main" || viewNow == "Select") && !OzShaderWarm.Disturbs;   // item 23: never in the half second after a slow shader warm-up step; a flyby on screen, the window in front (the editor's Game view runs without the focus, as for the slow-computer tip); not the faction screen or loading
             if (!fair) return;
-            if (dt > OzMenuVideo.HitchSec)                                                                                                                                      
+            if (dt > OzMenuVideo.HitchSec)                                                                  // a hitch (loading, garbage collection) is not "falling behind" ...
             {
                 pSlideT = dt > OzMenuVideo.SlideMaxFrame ? 0f : pSlideT + dt;                              // ... but a slide show is: every frame over 0.25 s for 6 s in a row (a frame over 2 s is a stall, a dragged window)
                 if (pSlideT < OzMenuVideo.SlideRunSec) return;
@@ -533,7 +531,7 @@ namespace OpenZ
                 if (timing[0].cpuMainThreadFrameTime > 0.0) { cpuMain += timing[0].cpuMainThreadFrameTime; cpuRender += timing[0].cpuRenderThreadFrameTime; nCpu++; totCpu += System.Math.Max(timing[0].cpuMainThreadFrameTime, timing[0].cpuRenderThreadFrameTime); totNCpu++; }
                 if (timing[0].gpuFrameTime > 0.0) { gpu += timing[0].gpuFrameTime; nGpu++; totGpu += timing[0].gpuFrameTime; totNGpu++; }
             }
-            if (recBatches.Valid) { batches += recBatches.LastValue; setPass += recSetPass.Valid ? recSetPass.LastValue : 0; gc += recGc.Valid ? recGc.LastValue : 0; nRec++; }                                                                    
+            if (recBatches.Valid) { batches += recBatches.LastValue; setPass += recSetPass.Valid ? recSetPass.LastValue : 0; gc += recGc.Valid ? recGc.LastValue : 0; nRec++; }   // counters a release player does not give stay "not given" / "?"
             if (winT >= Every) Flush();
         }
 
@@ -571,7 +569,7 @@ namespace OpenZ
             winT = worst = 0f; frames = over25 = over50 = camFrames = dropped = winShown = winSteps = 0; cpuMain = cpuRender = gpu = batches = setPass = gc = 0.0; nCpu = nGpu = nRec = 0;
             System.Array.Clear(hist, 0, hist.Length);
         }
-                                                                                                                                               
+        /// <summary>Checks: the running window's frames a second, the processor's ms (the longer thread) and the graphics chip's ms.</summary>
         public void ProofNow(out float fps, out float cpuMs, out float gpuMs)
         {
             fps = frames / Mathf.Max(0.001f, winT);

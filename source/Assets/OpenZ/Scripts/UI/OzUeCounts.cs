@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                  
-                  
+    /// <summary>
+    /// 1.2 item 6 (UI/OzUeControlsRoot.cs; owner 6g "view should not be called view but background and in different place", 6j "count
+    /// of blue and red on left top smaller its unimportant info", 6k "background just settings icon not huge useless button"; spec
+    /// E010-E012): the small plate top-left: the BACKGROUND gear (opens the floor styles' popover) and the live units per team ("BLUE n
+    /// RED n": every robot of a squad counted, as the HUD's top strip counts), updated twice a second; the team drawn blue first.
+    /// </summary>
     public sealed class OzUeCounts
     {
         public const float PlateH = 36f, PadL = 4f, PadR = 8f, CellGap = 6f, CellH = 22f, CellPad = 2f, CapNumGap = 4f, GearSize = 28f, GearGap = 4f;
@@ -65,7 +65,7 @@ namespace OpenZ
                 var t = order[k];
                 caps[k].Set(OzUeUi.TeamWord(t)); caps[k].color = OzUeUi.TeamText(t); nums[k].color = OzUeCap.CountColour(t, Mathf.Max(0, shown[k]));
                 cells[k].Tooltip = OzUeW.Tip(OzUeUi.TeamWordSentence(t) + " units on the field", null, OzUeCap.CountTip);
-                string n = OzUeCap.CountText(Mathf.Max(0, shown[k]));                                                                                            
+                string n = OzUeCap.CountText(Mathf.Max(0, shown[k]));                                            // "245/300" near the unit cap (View/OzUeCap.cs)
                 float cw = caps[k].WidthAt(OzUeUi.TeamWord(t)), nw = nums[k].WidthAt(OzText.Tab(n));
                 float w = CellPad + cw + CapNumGap + nw + CellPad;
                 cells[k].Rt.TL(x, (PlateH - CellH) * 0.5f, w, CellH);

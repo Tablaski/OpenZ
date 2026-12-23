@@ -1,13 +1,13 @@
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                             
-                                                                                             
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                            
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                              
+// OpenZ (GPL-3.0)
+// in-game window before the bomb drops on the fallen red fort): General EvilZod's last line "EXCELLENT! Now watch the fireworks!" becomes
+// "EXCELLENT! Ho ho ho! Now get your Christmas delivery! No returns!" (or the spare reading the kit's take was made from), in his own voice;
+// his fist lands on the button on "No". Every other level plays the scene exactly as before.
+// The data: Resources/OpenZ/Blue/l10_evil_win16.json, a whole OzBlueScene with the id "win_nuke" (the old scene up to "EXCELLENT!", then
+// the new line's words, subtitle and beats, made by the kit's tool from the chosen take), and its voice Resources/OpenZ/Blue/Voice/
+// scene_win_nuke_l10.wav (the old join up to the pause after "EXCELLENT!", then the new take). OzBlueScenes.Scene hands it out on level 10;
+// everything the old scene drives follows the data by itself: the bomber's hold and the press wait (OzBlueCameo.NukeLeadSeconds /
+// NukeMaxSeconds), the subtitle, the mouth (the live level inside the line windows), EvilZod's voice lift (his word runs), the beats.
+// Either file missing or unreadable: the old scene plays (logged once per match with the reason). Switch: On (false = every level as before).
 using System;
 using UnityEngine;
 
@@ -18,8 +18,8 @@ namespace OpenZ
         /// <summary>The level 10 Christmas line in the blue nuke scene (false = the fireworks line on every level, as before).</summary>
         public static bool On = true;
         public const string DataPath = "OpenZ/Blue/l10_evil_win16";
-                                                                                                                                        
-                                                                                                  
+        /// <summary>For the look hook's `get`: whether the level 10 scene was handed out in this session, its length and its press beat
+        /// (s on its clip), and the state in words (ready / the reason it is not used).</summary>
         public static bool Served16;
         public static float Length16, Press16;
         public static string Status16 = "not asked yet";

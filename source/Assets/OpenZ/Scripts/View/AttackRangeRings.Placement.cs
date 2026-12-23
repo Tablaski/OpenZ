@@ -4,16 +4,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                                   
-                                                               
-                  
+    /// <summary>
+    /// Version 1.1: a gun's range ring IS the units' range ring, nothing of its own. A selected gun goes through Rebuild like every
+    /// unit: the same ring (bursts out of the gun, holds, fades), the same feathered dots, spacing, size, lift, crawl, material and
+    /// team colour; only the radius is the gun's own range. The gun being placed gets the same ring too, made by the same Begin,
+    /// Timing and Draw (Alloc, Build, Mat): OzGunRange says which gun and where, every frame of the placement; the ring bursts out
+    /// of the spot as a unit's ring bursts out of its unit, follows the spot, holds while the placement lasts (a unit's ring holds
+    /// for holdTime) and fades as a unit's ring fades when its unit leaves the selection (dropFade). Under a spot that takes no
+    /// gun its dots are dimmed (OzGunRange.invalidDim), never hidden. The placement ring and the selection's rings never hide each
+    /// other's dots (the placement ring has its own type key).
+    /// </summary>
     public partial class AttackRangeRings
     {
         const string PlaceKey = "place:", AuditKey = "audit:";
@@ -57,14 +57,14 @@ namespace OpenZ
             placeOn = false;
         }
 
-                                                                                                                    
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                           
+        // ------------------------------------------------------------------ audit (Play mode, for the proof steps)
+        /// <summary>For every gun on the map: its ring made exactly as a selected gun's ring is made (Begin, Timing, Build at full
+        /// size, at the camera's zoom), beside a unit's ring (a grunt's range) at the same centre; 360 points (for each degree the
+        /// dot that the crawl brings there, its 13 vertices). Counted: the radius = (range + 3) px / 8, the dots' number from the
+        /// same spacing, the same material instance, the same dot shape (x, z offsets), the same lift; no visible vertex under the
+        /// walk ground the dots stand on (GroundY) on open ground or road. Reported, not counted: the same next to rock or water and
+        /// off the map (where a unit's ring does the same), and the height over the drawn ground (TrackSurface lattice, exact on the
+        /// 1 m grid) with where it is under it (rock / bank / off the map / open ground). violations = the lines that must be 0.</summary>
         public static string AuditGuns(out int violations)
         {
             violations = 0;

@@ -1,25 +1,25 @@
 #ifndef OPENZ_WATER_BLAST_INCLUDED
 #define OPENZ_WATER_BLAST_INCLUDED
 
-                                                                                                                                   
-                                                                                                                                          
-                                                                                                                
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                
-                                                                                                                          
-                                                                                                                                      
-                                                                                                       
-                                                                                                                                        
-                                                           
-                                                                                                                                             
-                                                                                                                 
-                                                                                            
-                                                                          
-                                                                                                                                        
-                                                                                                                                        
-                                                       
+
+// BLAST STAMPS. A rocket, missile, shell or bullet that lands in the water (View/OzWaterBlast.cs) drops one stamp at its world point; the
+// water works out the stamp's age from the time it was dropped. Nothing is painted as a ring: the stamp returns
+//   xy = a SLOPE the water adds to its own waves: three crests behind a front that travels OUTWARD and slows, the crests moving apart and
+//        fading. They show as the water's own light, reflection and glints. The front is not a circle (lobes that differ per stamp).
+//        Every crest is an open ARC: it lives on one side of the stamp only (over 43 % of the turn it is exactly 0, by its seed), each
+//        crest turned a little against the next, cut into uneven pieces round the turn and broken by gaps that lie still in the
+//        water. Never a closed line, never an even one. Held low while it is still small (the first quarter of its life).
+//   z  = churn 0..1: the caller lays foam flecks there through its moving noise (the level's foam colour, darker at night). An uneven
+//        patch that grows a little, drifts, and erodes into flecks as it dies: never a flat pale disc.
+//   w  = the blast hole 0..1: for the first half second the water where the charge went in is darker and smooth (the caller darkens the
+//        body and calms the small waves), its edge uneven.
+// The same pattern as the wake stamps of kit bizon_ripple_r6 (OzWaterWake in OpenZWaterContact.hlsl): a disturbance is DATA the water reads.
+//   _OZBlastA[28]  x, z, the time it was dropped (_Time.y), reach m (how far its front runs; 0 = an empty place)
+//   _OZBlastB[28]  the water's y there, life s, its seed 0..1, the slope of its first crest
+//   _OZBlastC[28]  foam 0..1, hole 0..1, drift of the foam (x, z) m per s
+//   _OZBlastInfo   x = how many places to read, y = the time after which every stamp is dead (unset = 0 = nothing: the water as before)
+// Cost: no living stamp = one compare. Else per place: dead or not yet = a subtract and a compare; living but out of reach ~10; a stamp
+// that reaches the pixel ~90. No texture, no gradient.
 #define OZ_BLAST_MAX 28
 float4 _OZBlastA[OZ_BLAST_MAX];
 float4 _OZBlastB[OZ_BLAST_MAX];

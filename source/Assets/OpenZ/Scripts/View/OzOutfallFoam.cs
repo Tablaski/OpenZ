@@ -1,27 +1,27 @@
-                                                                                                                                             
-                                                                                                                                               
-                
+// OpenZ (GPL-3.0)
+// View only: reads the drawn water, writes nothing
+// to the rules.
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                       
-                                                     
-                                                                                                                                        
-                                                                                                                                   
-                            
-                                                                                                                         
-                                                                                                                                        
-                                                                                                                                     
-               
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                
-                  
+    /// <summary>
+    /// The water where a sewage outfall pours in (level 17, View/HarbourDetails.cs), in place of the flat pale ring it threw out before
+    /// (the m12_ripple channel in the foam colour, opacity 0.75, a new ring every 0.55-0.8 s growing to a radius of 2.8-4.3 m: several
+    /// big pale circles at once round a 0.6 m pipe).
+    /// <para>ONE mesh and one renderer for every outfall on screen (one draw call), rebuilt each frame on the water surface, soft edges
+    /// from the vertex alpha, in the water's own colours (OzWadeWake.Colours: the level's water material), darker at night:</para>
+    /// <list type="bullet">
+    /// <item>a soft foam apron round the landing place, longer on the water side, its edge slowly changing shape;</item>
+    /// <item>small foam flecks that leave the landing place, drift out with the flow, slow down, spread and melt into the water;</item>
+    /// <item>two small soft ripple arcs on the water side only, never a closed circle, gone about 1 m from the landing place.</item>
+    /// </list>
+    /// HarbourDetails keeps its pouring ribbon, the boiling foam patch at the landing place, the splash droplets, the mist, the wet stain
+    /// and the pouring sound exactly as they were. Everything here moves on HarbourDetails' own clock: paused = the same picture.
+    /// Nothing is visible further than about 1.5 m from the landing place (Status() prints the farthest visible point measured).
+    /// GRAPHICS QUALITY LOW: three flecks, one ripple arc. Off (<see cref="On"/> false) = the old rings (before / after proof).
+    /// </summary>
     [DefaultExecutionOrder(86)]
     public sealed class OzOutfallFoam : MonoBehaviour
     {
@@ -38,8 +38,8 @@ namespace OpenZ
         public static float DayLight = 0.95f, NightLight = 0.32f;
         public const int MaxOutfalls = 16, FleckN = 6;
 
-                                                                                                                                            
-                                                                                                   
+        /// <summary>Counted proof: outfalls fed, frames built, old rings held, outfalls drawn in the last frame; the farthest visible point
+        /// (opacity over 0.05) from a landing point (m) and the strongest opacity drawn.</summary>
         public static int Fed, Builds, OldRingsHeld, Drawn;
         public static float WidestM, PeakA;
 

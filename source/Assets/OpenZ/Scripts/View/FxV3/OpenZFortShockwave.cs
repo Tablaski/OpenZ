@@ -4,34 +4,34 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                             
-                                                                                                                               
-                                                                                                                              
-                                                                                                                
-                            
-                                                                                                                               
-                                                                                                                            
-                                                                                            
-                                                                                                                           
-                                                                                                                            
-                                                                                                                   
-                                                                                                                          
-                                                                                                                  
-                                                                                                                         
-                                                                                                  
-                                                                                                                             
-                                                                                                                              
-                                                                                                                         
-                                                         
-                                                                                                                              
-                                                                                                                                             
-               
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                 
-                  
+
+
+    /// <summary>
+    /// View only: the sim is untouched (Zod's
+    /// fort death deals no extra damage; OpenZEnding's held deaths already die as this same front passes them).
+    /// <list type="bullet">
+    /// <item><b>Timing</b>: the front radius is <see cref="RadiusAt"/> = the inverse of OpenZEnding.Delay (4 -> 95 m in 1.8 s,
+    /// 4 + 91 (1 - (1 - t/1.8)^3), then OpenZEnding.WaveOuterSpeed m/s), so the ring, the dust wall, the shove, the endings
+    /// death wave and the boom are one wave. It dies out at <see cref="MaxRadius"/>.</item>
+    /// <item><b>Ring</b>: a ground-conforming annulus mesh (OpenZFxPlayer's cached ground heights, water surface included)
+    /// drawn twice with OpenZ/FxAdditive shape 4 (world band, _BandProfile 1 = bright leading edge): a thin white-hot front
+    /// and a wider orange trailing glow, both HDR (linear SetVector) so they bloom, fading with the radius.</item>
+    /// <item><b>Refraction</b>: a 7 m band leaning outward on the front with OpenZ/HeatDistort mode 1 (the opaque texture
+    /// pushed along the screen-space normal, faint brightening): the air visibly bends as the wave passes.</item>
+    /// <item><b>Dust wall</b>: every <see cref="DustEvery"/> s, puffs on the front (on screen only, not on water) on the
+    /// m12_smoke channel in the level's dust colour, thrown outward with the front and up.</item>
+    /// <item><b>Shove</b>: every non-kinematic Rigidbody (fort chunks, debris, ragdolls) gets a velocity change outward + up
+    /// when the front reaches it; unit views (robots, vehicles, cannons; not dying or held by OpenZEnding) are jolted outward
+    /// and tilted away, springing back (added after UnitView posed them, removed before the next pose); DEC_ props under
+    /// Environment rock on their base and settle.</item>
+    /// <item><b>Camera + boom</b>: when the front reaches the camera focus: RtsCamera.Shake scaled by distance, an M12 impact
+    /// </item>
+    /// </list>
+    /// NukeFx.Sequence calls <see cref="Fire"/> (strike and no-strike paths) a few frames after the blast with the blast's time;
+    /// a second call within 3 s and 60 m (fort front + back) is merged. Fire() only adds the component (the fort-fall frame stays
+    /// light): materials and meshes are built in Start, the rigidbodies scanned in the first Update, the DEC_ props come from the
+    /// level-load cache (<see cref="CacheProps"/>, OpenZNukePrewarm). <see cref="ShakeScale"/> = 0 while NukeGlowCheck measures.
+    /// </summary>
     [DefaultExecutionOrder(900)]   // LateUpdate after UnitView (0), FortGunView (45), OpenZEnding (-49): the jolt sits on top of the pose
     public sealed partial class OpenZFortShockwave : MonoBehaviour                                 // item 215: + OpenZFortShockwave.Surface.cs (the wave over the ground)
     {
@@ -44,7 +44,7 @@ namespace OpenZ
         public static float FrontGain = 6f, TrailGain = 1.5f, FrontInner = 0.96f, TrailInner = 0.86f, RingLift = 0.55f, RingSoftFade = 0.5f;   // task_endings_fix_v3 (9): lifted 0.3 -> 0.55 m + depth fade 0.5 m (no hard break-up where the ring meets cliffs)
         // refraction wave
         public static float DistortStrength = 0.045f, WaveHeight = 9f;   // task_endings_fix_v3 (9): a wider, stronger refraction band (0.035 / 7 m)
-                                                                                                                                    
+        // a ground-hugging refraction ring riding the front (OpenZ/HeatDistort mode 1 on a conforming annulus, outward normals: the
         // a ground-hugging refraction ring riding the front (OpenZ/HeatDistort mode 1 on a conforming annulus, outward normals: the
         // ground image is pushed outward as the air front passes) + a short full-area shimmer behind it (mode 0 on a conforming
         // disc). CALM SCREEN: the ring at CalmDistort x, no area shimmer.
@@ -52,11 +52,11 @@ namespace OpenZ
         public static float GroundRingStrength = 0.075f, GroundRingInner = 0.60f,   /* task_endings_fix_v3 (9): 0.055 / 0.80: the band behind the edge was too thin to read */ GroundRingOuter = 1.035f, AreaShimmerStrength = 0.014f, AreaShimmerTau = 1.1f, CalmDistort = 0.35f;
         public static float LastGroundRing { get; private set; }
         public static float CliffFadeLo = 0.9f, CliffFadeHi = 2.6f;
-                                                                                                
+        /// <summary>Play proof: ring segments faded on raised ground (cliffs) so far.</summary>
         public static int RingCliffFaded { get; private set; }
         public static float LastAreaShimmer { get; private set; }
-                    
-                                                                                                                                     
+        // dust wall
+        // v3b: soft low dust (m12_dust channel, 5-7.5 m, low alpha) instead of 3-4 m lit smoke balls (the gate frames' "grey discs")
         public static float DustEvery = 0.12f, DustMaxRadius = 115f; public static int DustPerRing = 22;
         // shove
         public static float PushSpeed = 13f, PushUp = 6f, PushSpin = 4f;
@@ -100,7 +100,7 @@ namespace OpenZ
         static int propCacheScene = -1;
         static RtsCamera rtsCache;
 
-                                                                                                                                          
+        /// <summary>Caches the rockable DEC_ props of the open level (OpenZNukePrewarm at load; else the first wave builds it).</summary>
         public static int CacheProps()
         {
             var sc = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
@@ -173,7 +173,7 @@ namespace OpenZ
         static Material RingMat(Shader s, string name, float inner, int queue)
         {
             var m = new Material(s) { name = name + " (runtime)", renderQueue = queue };
-            m.SetFloat("_Shape", 4f); m.SetFloat("_UseVertexColor", 1f);                                                                                                                                                  
+            m.SetFloat("_Shape", 4f); m.SetFloat("_UseVertexColor", 1f);                                  // v3b: the ring mesh's vertex alpha fades the band m.SetFloat("_Intensity", 1f); m.SetFloat("_Opaqueness", 0f);
             m.SetFloat("_BandInner", inner); m.SetFloat("_BandSides", 0f); m.SetFloat("_BandProfile", 1f); m.SetFloat("_RingAlpha", 1f);
             m.SetFloat("_SoftFade", RingSoftFade); m.SetFloat("_Lit", 0f);
             return m;
@@ -451,7 +451,7 @@ namespace OpenZ
                 if (d.sqrMagnitude > r2) continue;
                 bodies.RemoveAt(i); pushed.Add(rb);
                 float f = Mathf.Pow(Mathf.Clamp01(1f - d.magnitude / MaxRadius), 0.7f);
-                                                                                                                                          
+
                 // already has its collapse launch; the full shove threw it 30-40 m onto the L02 cliff plateau. It only gets a nudge.
                 if (rb.GetComponent<BuildingBreaker.Piece>() || rb.GetComponent<BuildingBreaker.BigPart>()) f *= OwnDebrisPush;
                 var dir = d.sqrMagnitude > 1e-4f ? d.normalized : Random.insideUnitSphere.normalized;
@@ -618,7 +618,7 @@ namespace OpenZ
             return quad;
         }
 
-        //                                                                             
+        //
         public static string Status()
         {
             var s = last ? $"shockwave: age {last.age:F2} s, radius {last.radius:F1} m, dist to camera {last.camDist:F0} m (boom at {last.boomAt:F2} s, {(last.boomed ? "played" : "pending")}), " +

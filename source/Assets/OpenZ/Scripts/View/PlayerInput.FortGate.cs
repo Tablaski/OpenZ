@@ -5,32 +5,32 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                       
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                                                    
-                                                                    
-                                                                                                                                  
-                                   
-                            
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                     
-                                                                            
-               
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                       
-                                                                           
-                                                                                                                                    
-                                                                                                                                 
-                  
+
+    /// <summary>
+    /// only, no rule changes: the ENTER_FORT order itself is Zod's (PlayerInput.BuildWaypoint, zobject.cpp:2774-2913).
+    /// <para>Before: a right-click gave ENTER_FORT only when the pointer was over the fort's picture AND the ground point under it lay on
+    /// Zod's small door rectangle (bfort.cpp:517-532, <see cref="OnFortDoor"/>: 2 x 6 tiles of the gate tunnel). At the RTS camera
+    /// that ground point lies behind the walls for most of the door's picture, so most clicks on the door were attacks on the fort,
+    /// and the ground in front of the gate was a plain move.</para>
+    /// <para>Now, with a robot or a vehicle of the player selected (who may enter: the same units as before), a plain right-click
+    /// gives ENTER_FORT on:</para>
+    /// <list type="bullet">
+    /// <item><b>the gate</b> (<see cref="FortPart.Gate"/>): Zod's door rectangle as before; the door's own picture (a box round the door
+    /// opening of the fort's door rig, FactoryView.DoorMin / DoorMax: <see cref="GateSideM"/> to each side, <see cref="GateTopM"/> over
+    /// it, <see cref="GateInM"/> into the tunnel, <see cref="GateOutM"/> out); and the ground within DV168's reach of the gate's exit
+    /// point (ZWorld.FortAutoRushPx, 4 tiles) or in the gate mouth between the exit point and the door. With Ctrl too (as Zod's door).</item>
+    /// <item><b>the fort's body</b> (<see cref="FortPart.Body"/>): anywhere else on the fort's own picture (its walls, roof, centre,
+    /// ramp). With Ctrl held it stays the attack on the fort it was.</item>
+    /// </list>
+    /// <para>Unchanged: a click on a unit (a tower gun, the fort's roof defender, an enemy robot or vehicle standing in the gate zone,
+    /// own units are not targets) gives that unit's order, as every unit under the pointer beats a building (HoverAt). A click on the
+    /// fort's shooting parts (<see cref="FortPart.Shoot"/>: the four tower tops, with or without a gun, and the big gun's turret on the
+    /// roof, which is part of the fort) stays the attack on the fort. A flag, a grenade crate, an own APC or another building in the
+    /// zone keep their own order. Only a click on bare ground or scenery (a rock, a prop, a tree, a wreck, rubble) in the gate zone is
+    /// turned into the fort's gate. Guns alone selected: as before.</para>
+    /// <para>The cursor (UI/OpenZCursors.cs) shows ENTER wherever the order is ENTER_FORT (Zod's door showed the move star). Switch
+    /// <see cref="FortGateOn"/> (on): off = the door rectangle alone, as before. The Play check: View/OzFortGateCheck.cs.</para>
+    /// </summary>
     public partial class PlayerInput
     {
         /// <summary>1.4: the bigger enter-the-fort click (on); off = Zod's door rectangle only.</summary>
@@ -61,11 +61,15 @@ namespace OpenZ
         {
             fortPartFrame = Time.frameCount; fortPartOf = null; fortPart = FortPart.None;
             if (!FortGateOn || game == null || W == null) return h;
+            bool enemyFort = h != null && h.IsFort && !h.Destroyed && h.Owner != Team.Neutral && h.Owner != game.player;
+            if (!enemyFort && (!(h == null || Scenery(h)) || !GateMovers())) return h;
             var c = Cam; if (!c) return h;
             var ray = c.ScreenPointToRay(mp);
-            bool ground = game.GroundPoint(ray, out var gp);
+            bool ground = false;
+            Vector3 gp = default;
+            if (enemyFort || !FortTightOn) ground = game.GroundPoint(ray, out gp);
             var px = ground ? ZGame.WorldToPx(gp) : new Vector2Int(int.MinValue / 4, int.MinValue / 4);
-            if (h != null && h.IsFort && !h.Destroyed && h.Owner != Team.Neutral && h.Owner != game.player)
+            if (enemyFort)
             {
                 if (!FortUnder(h, ray)) { FortBesideFrames++; h = null; }                                // 1.5 N21: only its screen box, not the fort itself, is under the pointer (View/PlayerInput.FortTight.cs)
                 else
@@ -76,15 +80,16 @@ namespace OpenZ
             }
             if (!(h == null || Scenery(h)) || !GateMovers()) return h;
             if (gateFortsOf != W) { gateForts.Clear(); foreach (var o in W.Objects) if (o.IsFort) gateForts.Add(o); gateFortsOf = W; }
-            foreach (var f in gateForts)
+            foreach (var live in gateForts)
             {
-                if (!f.CanEnterFort(game.player) || OzFogOfWar.Covers(f)) continue;   // 1.4 fog_hover_leak (View/OzFogOfWar.cs Covers): no ENTER cursor or order on a fort the fog hides
+                var f = OzRadarLoss.Presented(live);
+                if (!f.CanEnterFort(game.player) || f == live && OzFogOfWar.Covers(f)) continue;   // 1.4 fog_hover_leak (View/OzFogOfWar.cs Covers): no ENTER cursor or order on a fort the fog hides
                 if ((!FortTightOn && ground && GroundGate(f, px.x, px.y)) || DoorBox(f, ray)) { fortPartOf = f; fortPart = FortPart.Gate; GateHoverFrames++; return f; }   // 1.5 N21: the bare ground round the gate is no longer the fort (only its door's own picture)
             }
             return h;
         }
 
-                                                                                                                                                       
+        /// <summary>BuildWaypoint: a right-click on the enemy fort h at ground point (x, y) is an ENTER_FORT (h may be entered by the unit).</summary>
         bool FortEnterClick(ZObject h, int x, int y, bool ctrl)
         {
             if (OnFortDoor(h, x, y)) return true;                                                     // Zod's door rectangle, as before (Ctrl too)
@@ -147,7 +152,7 @@ namespace OpenZ
             return Slab(o, d, lo, hi);
         }
 
-                                                                                                                                                                              
+        /// <summary>A shooting part of fort f is under the pointer: a tower top (a gun standing there is a unit and is picked before this) or the big gun's turret.</summary>
         bool ShootPart(ZObject f, Ray ray)
         {
             if (!game.StaticViews.TryGetValue(f.Id, out var go) || !go) return false;

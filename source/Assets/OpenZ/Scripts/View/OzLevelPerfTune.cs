@@ -41,7 +41,7 @@ namespace OpenZ
         public static float MinSunDeg = 5f, LowestGroundY = -3f;
         /// <summary>Extra room round every test (m): camera shake, rounding.</summary>
         public static float MarginM = 8f;
-                                                                                                                 
+        /// <summary>LOW only: pieces farther than this outside the play area (m) are the "far" pieces.</summary>
         public static float LowOuterM = 8f;
         /// <summary>The widest aspect the screen may have (wider = a safe test).</summary>
         public static float AspectMax = 3.6f;
@@ -191,8 +191,8 @@ namespace OpenZ
             return GeometryUtility.CalculateFrustumPlanes(proj * view);
         }
 
-                                                                                                                                            
-                                                                                                                      
+        /// <summary>Can a camera somewhere in the box of places see box b? b moved by every place = b grown by the box (Minkowski), against
+        /// one frustum at the origin. The plane test keeps a box when unsure, so the answer errs on "seen".</summary>
         bool Hits(Plane[] planes, Bounds b)
         {
             var e = new Bounds(); e.SetMinMax(b.min - tMax, b.max - tMin);
@@ -250,9 +250,9 @@ namespace OpenZ
             changedNow = 0; state = 0;
         }
 
-                                                                                         
+        /// <summary>Checks: every piece as the scene has it (until ProofRedo).</summary>
         public static void ProofUndo() { proofHold = true; if (I) I.Restore(); }
-                                                                           
+        /// <summary>Checks: the tune as the view wants it again.</summary>
         public static void ProofRedo() { proofHold = false; if (I) I.state = -1; }
 
         // ------------------------------------------------------------------ 1. warm: the outer world drawn once behind the loading screen

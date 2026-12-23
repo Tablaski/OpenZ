@@ -64,8 +64,8 @@ namespace OpenZ
             return a;
         }
 
-                                                                                
-                                                                               
+
+
         [Serializable]
         struct Part
         {

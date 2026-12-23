@@ -1,18 +1,18 @@
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                           
-                                                                             
-  
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                          
+// OpenZ 1.5 cloud_shadows: soft shadows of drifting clouds on the ground (the classic RTS look), shared by OpenZ/Sand (the L02, L07, L17
+// ground), OpenZ/JungleGround (the L16 ground) and OpenZ/TeamLit (environment class only: rocks, cliffs, map-edge skirts, bridges, trees and
+// palette props, the same class the rain wetness darkens). Units, vehicles, guns, buildings and map items are never touched. Include AFTER
+// Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl.
+//
+// Globals only (no material property, SRP Batcher compatible), written every frame by View/OzCloudShadows.cs while a level that has cloud
+// shadows runs, and _OzCloudParams.x set back to 0 when it ends: x = 0 means every function below returns "no cloud" without reading a texture
+// (a uniform branch), so the menu, the Unit editor, every level without a row and the editor's own views stay exactly as they are.
+//   _OzCloudTex     the cloud picture (Resources/OpenZ/FX/OzCloudShadow.png: 512 x 512 grey, tiles seamlessly, histogram-equalised)
+//   _OzCloudA       x = picture repeats per metre of layer A (1 / tile), y = TeamLit's units' share (cloud_shadows_visible), zw = layer A's drift offset (in tiles, kept in 0..1)
+//   _OzCloudB       the same for layer B (its frame turned 37 deg against A, so the two never line up and the shapes slowly change)
+//   _OzCloudParams  x = strength: the share of the direct sun a full cloud takes (0 = off), y = threshold, z = softness, w = layer B's weight
+// What a cloud does: it takes x of the DIRECT sun (diffuse) where the sun shines; places already in a cast shadow do not change (a cloud over a
+// building's shadow is not darker), the sky light, the lamps, the fog of war, emission and lava glow stay as they are. On the sand the warm
+// shadow bounce of OpenZ/Sand comes back in the same share, so a cloud shadow has the same warm colour as every other shadow on the sand.
 #ifndef OPENZ_CLOUD_SHADOW_INCLUDED
 #define OPENZ_CLOUD_SHADOW_INCLUDED
 

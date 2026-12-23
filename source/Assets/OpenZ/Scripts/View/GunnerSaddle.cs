@@ -3,19 +3,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                             
-                                                                                                                                
-                                                                                                                                             
-                                                                                                                            
-                                                                                                                              
-                                                                                                                              
-                                                                                                             
-                                                                                                                              
-                                                                                                                             
-                                                                             
-                  
+
+
+    /// <summary>
+    /// The imported gatling's chair turns with the turret over a fixed square sandbag frame
+    /// (0.6-0.73 m high, a 1.21 m post at 1.17 m from the pivot), and a BS-01 crew in the seated_gunner pose (feet 0.76 m under
+    /// on that chair without his legs in the sandbags at every turret angle (the old chair: 36 cm deep at the worst angle).
+    /// A search over stations (tools/gatling_seat_fine.py: real leg capsules, 72 turret angles, surface samples of the static
+    /// base) found the nearest clear one: hips at (-2.25, 1.72, 1.301) in prefab-root space, 0.4 m higher and 0.95 m behind /
+    /// beside the old chair, clear of the base by >= 8 cm at every angle, nothing of the turret in his body.
+    /// This builds the seat there, a gunmetal outrigger saddle on the turret: seat pan under the hips (top 0.12 m under them,
+    /// like the old chair), a backrest and a strut to the turret's rear (clear of his legs by >= 3 cm). It is a child of the
+    /// turret yaw node, so it turns with the gun like its gunner. View only.
+    /// </summary>
     public static class GunnerSaddle
     {
         /// <summary>Gatling saddle parts relative to the hips (prefab-root space, turret at rest, gun front = +x).</summary>
@@ -26,8 +26,8 @@ namespace OpenZ
         public const string NodeName = "OZ_GunnerSaddle";
         static Material mat;
 
-                                                                                                                                    
-                                                                                                                      
+        /// <summary>Builds the saddle under `turret` (once). hipsRoot = the gunner's hips in prefab-root space at the turret's rest
+        /// pose; rootToTurret = inverse of the turret's rest matrix in root space (BoardingView.CarrySeat).</summary>
         public static void Build(Transform turret, Matrix4x4 rootToTurret, Vector3 hipsRoot)
         {
             if (!turret || turret.Find(NodeName)) return;

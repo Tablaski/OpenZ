@@ -4,21 +4,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                              
-                                                                                                                                 
-                                                                                                                                
-                                                                                                     
-                                                                                                                 
-                                                                                                                                
-                                                                        
-                                                                                                                               
-                                                                                                                           
-                                                                                                  
-                                                                                                                                 
-                  
+
+    /// <summary>
+    /// View only: the sim still decides when a palm dies (DetailProp.Break via
+    /// DetailPropHub.SimDied, or the view damage of a view-only palm); this only changes how the break looks.
+    /// The palm prefab (OpenZ > Palms v3 > 1 Swap palm meshes) holds BODY_ (the intact palm), RUIN_Stump (DetailProp shows it on
+    /// the break) and the inactive BREAK_ parts cut from the same mesh in their assembled spots: BREAK_Seg1..n (trunk segments,
+    /// split at the reference's rings), BREAK_Crown (leaves + trunk top), BREAK_Coco1..n (coconuts).
+    /// On DetailProp.BrokenBy (after DetailProp hid the body, threw its bits, raised dust and played the break):
+    ///   1. crack + creak; the trunk above the stump tips over AWAY from the blast about the far edge of the snap, as one rigid
+    ///      piece (th'' = 3g / 2L sin th), the leaves swaying a little;
+    ///   2. when the crown reaches the ground every part becomes a rigid body with the velocity it had (box / capsule / sphere
+    ///      colliders on the debris layer, world contacts only): the trunk comes apart at the rings, the crown hits with a
+    ///      bounce (thud + leaf rustle + dust), segments thump, coconuts bounce (plops) and roll;
+    ///   3. after 8-12 s each part lies still, sinks into the ground and shrinks away; parts that land in water splash and sink.
+    /// </summary>
     [DisallowMultipleComponent]
     public class PalmFall : MonoBehaviour
     {

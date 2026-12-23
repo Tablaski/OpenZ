@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 namespace OpenZ
 {
     // ------------------------------------------------------------------------------------------------ data (JSON)
-                                                                                                                          
+    // on the imported building meshes).
     // on the imported building meshes).
     [Serializable]
     public class NightV2LampSpec
@@ -22,26 +22,26 @@ namespace OpenZ
     [Serializable] public class NightV2BuildingSpec { public string key; public float[] boundsMin, boundsMax; public NightV2LampSpec[] lamps; }
     [Serializable] public class NightV2File { public int version; public string note; public NightV2BuildingSpec[] buildings; }
 
-                 
-                                                                                                                            
-                                                                                                                    
-                            
-                                                                                                                         
-                                                                                                                             
-                                                                                                                             
-                                                                                                                        
-                                                                                                                           
-                                                                                                                            
-                                                                                                                               
-                                                                                                                         
-                                                                                                                            
-                                                                                                                       
-                                                                                                                      
-                                                                                                          
-               
-                                                                                                                           
-                                                   
-                  
+
+
+    /// <summary>
+    /// View side only, auto-boots in every level scene (ZGame).
+    /// <list type="bullet">
+    /// <item><b>Night classes</b>: pushes the per-class night terms OpenZ/TeamLit reads (OpenZNightV2.hlsl): the moonlit
+    /// rim + fill that keeps units readable now reaches units only; buildings keep a faint rim (their lamps and floods light
+    /// them), crates / huts a soft rim + a little fill, rocks, cliffs, bridges and props none (they follow the moon like the
+    /// ground). Class per material: <c>_NightClass</c> (-1 auto, 0 environment, 1 unit, 2 building, 3 map item).</item>
+    /// <item><b>Day-sky reflections</b>: the skybox reflection is generated once from the day sky; DayNight only recolours
+    /// the sky material, so smooth and metallic surfaces reflected daylight all night. The sky ratio (current sky ambient /
+    /// the day sky ambient) scales that reflection away in TeamLit, Sand and FlagCloth (units keep theirs: tuned look).</item>
+    /// <item><b>Building lamps</b>: small bulkhead wall lamps on the forts, factories, repair bays and radars at sockets
+    /// measured on the meshes (Resources/OpenZ/Night/night_v2_lamps.json): gunmetal housing, glowing lens + bloom halo, and
+    /// a light wash on the wall and the ground below (OpenZ/NightWash, no real Light, no budget). Owned buildings only
+    /// (neutral stays dark), switched on at dusk with a stagger, off at dawn; a capture blacks them out for a moment,
+    /// damage makes them flicker, a destroyed building's lamps are gone (back when it is rebuilt).</item>
+    /// </list>
+    /// Debug: Ctrl+Alt+F9 logs Status(), Ctrl+Shift+F9 runs the luminance check (NightLumaCheck); editor menu OpenZ/Night.
+    /// </summary>
     [DefaultExecutionOrder(95)]
     public class NightV2 : MonoBehaviour
     {
@@ -54,7 +54,7 @@ namespace OpenZ
 
         [Header("Night classes (x environment, y unit, z building, w map item)")]
         [Tooltip("Moonlit rim at night per class (units 1 = the readability tuning)")]
-        public Vector4 rimK = new Vector4(0f, 0f, 0.3f, 0.5f);                                                                                                                                              
+        public Vector4 rimK = new Vector4(0f, 0f, 0.3f, 0.5f);
         [Tooltip("Moonlit fill (x albedo) at night per class")]
         public Vector4 fillK = new Vector4(0f, 1f, 0f, 0.3f);
         [Tooltip("How much of the sky ratio each class's skybox reflection follows (units 0 = kept as tuned)")]
@@ -69,7 +69,7 @@ namespace OpenZ
         public float switchOnAt = 0.345f, switchOffAt = 0.895f;
         [Tooltip("Lamp light colour (sRGB), warm sodium white")] public Color lampColor = new Color(1f, 0.8f, 0.55f, 1f);
 
-                                                                                                                             
+
         // sand colour, so it ignored the moon and stayed day-bright at night (only its emission rate drops). Scaled here per
         // renderer (MaterialPropertyBlock _BaseColor, linear multiplier; the Atmosphere material itself is untouched).
         [Header("Unlit ambient dust (Atmosphere sand streaks / dust devils)")]
@@ -174,7 +174,7 @@ namespace OpenZ
 
         void PushGlobals(float night)
         {
-                                                                                                                                
+            // L17 day sky (warmth 0.35: lum 0.474 vs 0.492) gave a sky ratio of 0.96 BY DAY (day reflections cut by 4 %)
             // L17 day sky (warmth 0.35: lum 0.474 vs 0.492) gave a sky ratio of 0.96 BY DAY (day reflections cut by 4 %)
             var daySky = DaySkySrgb;
             if (dayNight) { float g = daySky.grayscale; daySky = Color.Lerp(new Color(g * 0.96f, g, g * 1.06f), daySky, dayNight.warmth); }
@@ -187,7 +187,7 @@ namespace OpenZ
             Shader.SetGlobalVector(IdEnvW, envFollow);
         }
 
-                                                                                                                 
+
         static readonly int IdBaseColor = Shader.PropertyToID("_BaseColor");
         readonly List<Renderer> unlitDust = new List<Renderer>();
         float nextDustScan, dustShown = -1f;
@@ -205,11 +205,11 @@ namespace OpenZ
                     var m = r.sharedMaterial;
                     if (m && m.shader && m.shader.name.Contains("Particles/Unlit")) into.Add(r);
                 }
-                                                                                                                                 
-                                                                             
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                            
+
+
+            // other unlit sand / smoke colour in the level: same night scale
+            // Every alpha-blended URP Particles/Unlit renderer in the
+            // scene (dust, smoke, sand kicks, pyro antenna smoke); additive ones (fire, sparks, glows) keep their own light
             foreach (var r in FindObjectsByType<ParticleSystemRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 var m = r.sharedMaterial;
@@ -223,8 +223,8 @@ namespace OpenZ
         public static Vector3 DustTint { get; private set; } = Vector3.one;
         static Vector3 dayRef = Vector3.zero;
 
-                                                                                                                                       
-                                                                                           
+        /// <summary>Scene light on a dust puff: sun colour x intensity x sun height + ambient sky / equator, relative to the brightest
+        /// (noon) value seen this session (first measured when the sun is high).</summary>
         static Vector3 SceneLightTint()
         {
             var sun = RenderSettings.sun;
@@ -232,15 +232,15 @@ namespace OpenZ
             if (sun && sun.enabled)
             {
                 var c = sun.color.linear * sun.intensity; float up = Mathf.Clamp01(Vector3.Dot(-sun.transform.forward, Vector3.up) + 0.1f);
-                L += new Vector3(c.r, c.g, c.b) * Mathf.Sqrt(up) * 0.55f;                                                                                                  
+                L += new Vector3(c.r, c.g, c.b) * Mathf.Sqrt(up) * 0.55f;
             }
             var sky = RenderSettings.ambientSkyColor.linear; var eq = RenderSettings.ambientEquatorColor.linear;
             L += new Vector3(sky.r * 0.6f + eq.r * 0.4f, sky.g * 0.6f + eq.g * 0.4f, sky.b * 0.6f + eq.b * 0.4f);
             float lum = L.x * 0.2126f + L.y * 0.7152f + L.z * 0.0722f, refLum = dayRef.x * 0.2126f + dayRef.y * 0.7152f + dayRef.z * 0.0722f;
-            if (lum > refLum) dayRef = L;                                                                                                     
+            if (lum > refLum) dayRef = L;                                                    // the day reference = the brightest light so far
             if (refLum <= 1e-4f) return Vector3.one;
             float r = lum / Mathf.Max(1e-4f, Mathf.Max(refLum, lum));
-                                                                                                    
+            // colour: the light's own hue relative to the reference hue, at the relative brightness
             var hue = new Vector3(L.x / Mathf.Max(1e-4f, lum), L.y / Mathf.Max(1e-4f, lum), L.z / Mathf.Max(1e-4f, lum));
             var refHue = new Vector3(dayRef.x / refLum, dayRef.y / refLum, dayRef.z / refLum);
             return new Vector3(hue.x / refHue.x, hue.y / refHue.y, hue.z / refHue.z) * r;
@@ -407,7 +407,7 @@ namespace OpenZ
                 bool gone = b.Destroyed || !rig.View || !rig.View.activeInHierarchy;
                 if (gone != !rig.Shown) { rig.Shown = !gone; rig.Root.gameObject.SetActive(rig.Shown); if (rig.Shown) foreach (var l in rig.Lamps) { l.Level = 0f; SetLevel(l, 0f, true); } }
                 if (gone) continue;
-                if (b.Owner != rig.LastOwner) { rig.LastOwner = b.Owner; rig.BlackoutUntil = Time.time + 0.9f; }                                                         
+                if (b.Owner != rig.LastOwner) { rig.LastOwner = b.Owner; rig.BlackoutUntil = Time.time + 0.9f; }   // capture: short blackout, then the new owner's lamps
                 bool owned = b.Owner != Team.Neutral && buildingLamps;
                 bool damaged = b.MaxHealth > 0 && b.Health < b.MaxHealth * 0.4f;
                 foreach (var l in rig.Lamps)
@@ -431,9 +431,9 @@ namespace OpenZ
             if (!force && Mathf.Abs(k - l.Shown) < 0.004f) return;
             l.Shown = k;
             bool vis = k > 0.002f;
-                                                                                                                           
             // linear project (FxManager.cs:45), which turned the 5.5 lens into ~47 / 14 / 2 (orange-red) and the 1.6 wash into
-                                                                                                                              
+            // linear project (FxManager.cs:45), which turned the 5.5 lens into ~47 / 14 / 2 (orange-red) and the 1.6 wash into
+
             var c = lampColor.linear * l.Gain;
             if (l.Lens) { l.Lens.enabled = vis; if (vis) { mpb.Clear(); mpb.SetVector(IdColor, c * (5.5f * k * lensGain)); l.Lens.SetPropertyBlock(mpb); } }
             if (l.Halo) { l.Halo.enabled = vis; if (vis) { mpb.Clear(); mpb.SetVector(IdColor, c * (0.9f * k * haloGain)); l.Halo.SetPropertyBlock(mpb); } }
@@ -456,7 +456,7 @@ namespace OpenZ
             if (c > -0.5f) return Mathf.Clamp(Mathf.RoundToInt(c), 0, 3);
             float F(string p) => m.HasProperty(p) ? m.GetFloat(p) : 0f;
             var rim = m.HasProperty("_RimColor") ? m.GetColor("_RimColor") : Color.black;
-                                                                                                                             
+
             // a linear project hands the shader rim.linear): unit rims 0.22-0.28, rocks / cliffs v3 0.011 -> threshold 0.05
             if (QualitySettings.activeColorSpace == ColorSpace.Linear) rim = rim.linear;
             bool unit = Mathf.Max(F("_Stylize"), F("_Accent")) > 0.5f && Lum(rim) >= 0.05f && F("_Triplanar") < 0.5f && F("_SeeThru") < 0.5f;

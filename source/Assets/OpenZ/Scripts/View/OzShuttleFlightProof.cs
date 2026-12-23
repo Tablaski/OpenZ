@@ -7,39 +7,39 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                
-                            
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                        
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                             
-                                                                                                                                          
-                                                                                                            
-                                                                                                                                           
-                                                                                                                                    
-                                                                                     
-                                                                                                                                         
-                                                                                                     
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                             
-               
-                                                                                                                              
-                                                                                                                                     
-                                                                                      
-                  
+    /// <summary>
+    /// K256e Play proof of the playable shuttle's flight look (level 16, Play; test only). Every picture is full screen from the normal
+    /// RTS camera at the standard 70 m, the camera FIXED for every strip (never following the ship), the subject in the middle:
+    /// <list type="bullet">
+    /// <item>S6 the heroes' camp (first, at the level start, while the two heroes lie on their loungers): the ship flies over the camp
+    /// and then hovers over it (it cannot land on them) for 6 s; every frame each hero's reason to get up is read (an order, a move, a
+    /// hit, a threat, a missile near: the antic director's own words); the line names the reason if they get up.</item>
+    /// <item>M11 the hover: a 3 s strip (10 frames, 0.3 s) from a low point of the bob: the hull's rise and sink in px (>= 15); the bob
+    /// over 10 s (0.55-0.75 m); the shadow's breathing with it. Crossings, each a fixed-camera strip of 12 frames: over the own fort's
+    /// roof, over a cliff or hill, over a kapok cell: the smallest gap (>= 1.0 m), the fastest climb (<= 4.05 m/s), the rise before and
+    /// the sink after; 05b retaken with the ship over the kapok in the middle of the screen, clear of the unit panel.</item>
+    /// <item>S1 the bank: flying north, a 90 degree re-order: 10 frames through the turn (level, in, peak, out, level); the peak (12-20.5
+    /// deg) and its fastest change (<= 30 deg/s); one frame of a turn on the spot (level, <= 2 deg).</item>
+    /// <item>M19 the easing: a take-off from open grass and a flight 45 m east under a fixed camera: frames every 0.25 s from the lift-off
+    /// to the cruise and from the start of the braking to the touchdown (the ship's screen place per frame: the spacing grows, then
+    /// shrinks); three pictures: level, the peak nose-down, the peak nose-up.</item>
+    /// <item>M18 the strafe: hovering facing north (a road edge in view), enemy rockets from ahead: 14 frames over 7 s (out, hold, back)
+    /// and each glide's metres, seconds and peak sideways speed (OzPlayableShuttle.GlideLog).</item>
+    /// <item>M9 the crash landing, once on each side (the rules' side of the next landing is known from its number), on open grass; the
+    /// second one with an own squad standing near (they flinch): 16 frames over 4 s from just before the contact, a tilted / levelled
+    /// pair (the high pads' px over the ground: >= 15), the crash's numbers, "Coming in hot!" before the contact and no landing line.</item>
+    /// </list>
+    /// Output: <see cref="Folder"/>: the pictures, frames.tsv (every picture: its time, the ship's screen place and numbers),
+    /// proof_log.txt, sound_log.txt (the whole take, flushed every 2 s: no 2000-line cap). The strips and onion-skin sheets are made
+    /// from them by the kit's tools/e_flight_strips.py. Report: <see cref="Report"/>.
+    /// </summary>
     public sealed class OzShuttleFlightProof : MonoBehaviour
     {
         public static string Report = "idle";
         public static string OutDir = "";
 
-                                                                                                                                     
-                                                                       
+        /// <summary>The output folder: the work tree's records found upward from the project (milestones/k256e_flight_look_proof, or
+        /// OutDir there), else the player's own data folder.</summary>
         public static string Folder()
         {
             string sub = string.IsNullOrEmpty(OutDir) ? "k256e_flight_look_proof" : OutDir;
@@ -51,7 +51,7 @@ namespace OpenZ
             return System.IO.Path.Combine(Application.persistentDataPath, sub);
         }
 
-                                                                                                                                                    
+        /// <summary>mode: "E" every stage (S6 first: start right after the level start), or one of "S6", "M11", "S1", "M19", "M18", "M9".</summary>
         public static void Run(string mode = "E")
         {
             Report = "running " + mode;
@@ -111,8 +111,8 @@ namespace OpenZ
             Log($"frame {name}.png (hull at {hull.x:F0}, {Screen.height - hull.y:F0} px)");
         }
 
-                                                                                                                                             
-                                                                                                                                          
+        /// <summary>The picture's close twin (rule 2: an h70 picture is told from its close twin): after the h70 one is taken, the same view
+        /// at 30 m for one picture named *_extra_close, then back to 70 m (frames.tsv also logs every picture's camera height).</summary>
         IEnumerator CloseTwin(string name70)
         {
             while (shotQ.Count > 0) yield return null;
@@ -197,7 +197,7 @@ namespace OpenZ
         }
         Dictionary<long, float> plantGrid;
         static long Cell(float x, float z) => ((long)Mathf.FloorToInt(x / 4f) << 32) ^ (uint)Mathf.FloorToInt(z / 4f);
-                                                                                                                                                
+        /// <summary>A free pad at about r px from the ship toward angDeg (the old proof's way: rings outward, fanning to both sides).</summary>
         int[] Pad(int r, float angDeg, int span)
         {
             for (int dr = 0; dr <= 200; dr += 16)
@@ -215,7 +215,7 @@ namespace OpenZ
             foreach (var o in W.Objects) if (o != s && !o.Destroyed && o.IsUnit && (PxW(o.CenterX, o.CenterY) - c).magnitude < r) return true;
             return false;
         }
-                                                                                                                                                         
+        /// <summary>The nearest tile middle (within maxM of the ship, at least minM) that satisfies want(x px, y px, why the pad is not free).</summary>
         int[] Spot(System.Func<int, int, string, bool> want, float minM, float maxM)
         {
             long best = long.MaxValue; int[] r = null; long lo = (long)(minM * 8f) * (long)(minM * 8f), hi = (long)(maxM * 8f) * (long)(maxM * 8f);
@@ -312,16 +312,16 @@ namespace OpenZ
             }
             IEnumerator Until(System.Func<bool> c, float max) { float t = 0f; while (t < max && !c()) { Watch(); t += Time.deltaTime; yield return null; } }
             Fix(Vector3.Lerp(ShipG(), camp, 0.5f));
-                                              
+            // the boarding (the A proof's S2)
             stage = "boarding";
             double hd = s.ShuttleHeadingDeg * System.Math.PI / 180.0;
             var sq = Squad("grunt", PxW((int)(s.CenterX + System.Math.Cos(hd) * 80), (int)(s.CenterY + System.Math.Sin(hd) * 80)), me);
-            made.Remove(sq);                                                                                                                                                
+            made.Remove(sq);                                                                                          // it flies with the ship: never cleared by this proof
             yield return Until(() => false, 0.8f);
             int shuts0 = s.ShuttleRampShuts;
             if (sq != null) W.SendWaypoints(me, sq, new[] { new ZWaypoint { mode = WpMode.Enter, refId = s.Id, x = s.CenterX, y = s.CenterY, playerGiven = true } });
             yield return Until(() => s.ShuttleRampShuts > shuts0, 30f); yield return Until(() => false, 0.6f);
-                                                                                           
+            // the flight (the A proof's S3): 60 m east, a 90 degree re-order north halfway
             stage = "the flight east";
             var q1 = Pad(480, 0f, 60); if (q1 != null) Move(q1[0], q1[1]);
             yield return Until(() => s.ShuttleState == ZShuttleState.Cruise, 12f); yield return Until(() => false, 2.2f);
@@ -334,7 +334,7 @@ namespace OpenZ
             yield return Until(() => s.ShuttleState == ZShuttleState.Hover, 25f);
             float hov = 0f; bool pic2 = false;
             while (hov < 6f) { Watch(); if (!pic2 && hov > 2.5f) { pic2 = true; Shot("S6b_hover_over_the_camp_h70"); } hov += Time.deltaTime; yield return null; }
-            var lines = AnticDirector.Log.Where(l => (l.Contains("cancel") || l.Contains("end ")) && heroes.Any(v => v && v.Obj != null && l.Contains("#" + v.Obj.Id + " "))).ToList();                                                                            
+            var lines = AnticDirector.Log.Where(l => (l.Contains("cancel") || l.Contains("end ")) && heroes.Any(v => v && v.Obj != null && l.Contains("#" + v.Obj.Id + " "))).ToList();   // its own words: "cancel Sunbed on <type> #<id> at .. s in ..: <reason>"
             Log($"S6 the ship passed {closest:F1} m from the camp's middle, then hovered over it {hov:F1} s; the antic director's lines for the heroes: {(lines.Count == 0 ? "none" : string.Join(" | ", lines))}");
             foreach (var kv in stops) Log("S6 " + kv.Value);
             Check($"S6 the heroes stay on their loungers (the parasols as laid out) while a squad boards, the ship flies over and hovers over the camp (got up: {stops.Count}; the reason is in the lines above)", stops.Count == 0);

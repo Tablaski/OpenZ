@@ -1,24 +1,24 @@
-                                                                                                                                        
-                                                                                               
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                     
-       
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                       
-                                                         
-                                                                                                                                        
-                                                                                    
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                 
+// OpenZ (GPL-3.0)
+// disc with its bloom): THE SUN FROM THE FIRST FRAME of the level-start flyover, red and blue.
+// Before: the painted flyby sky that draws the sun disc and its bloom (FlybySky) started loading its panorama (8192 x 4096 BC7, 32 MiB,
+// no mips) when the flight began (async) and faded in over FadeSeconds (1 s), so the first shot showed the plain sky for about a second
+// and the disc from about 1 s in (red level 16's dawn_swamp, every blue shot 1 from the blue base into the sunrise).
+// Now:
+//  1. PRELOAD WITH THE LEVEL. When a level scene has loaded (SceneManager.sceneLoaded: after every Awake of the scene, before any Start,
+//     while the loading screen's last picture is still up) and its start flyover will use the sky, the panorama's async load starts
+//     there, so the disk read runs beside the first frame's own start work (the HUD build, the briefing stage). "Will use the sky" = the
+//     level has a sky entry (sky_panoramas.json) AND a level-start briefing is pending (AudioDirector.HoldStartLines: the briefing holds
+//     the start lines until it hands the level over; red today, the blue briefing too when it holds them) or ExpectStartFlyover answers
+//     true. Anything else (a bot match, a test start, the briefing off, the playground, the menu) loads nothing: zero cost there.
+//  2. FULL FROM THE FIRST FRAME. On the first frame a new flight (ZodFlyover.Live) wants the sky, a load that is not done yet is finished
+//     on that frame (the wait is timed and logged) and the sky's weight is 1 at once: no fade-in from the plain sky and no fade at the cut
+//     from the loading screen (the level's first picture is the flight's first frame). Every flight gets it, preloaded or not: the red
+//     briefing, the blue briefing, a proof's own flight.
+//  3. RELEASED AS BEFORE. The fade-out at the last shot and the unload 2 s after it are unchanged. A preload no flight takes is held at
+//     most PreloadHoldSeconds after the level load, then released by the same rule.
+//  SunFirstFrame = false is the earlier way exactly (no preload, no wait, the 1 s fade-in): kept only for the Play proof's A/B measure.
+// Logs: "[OpenZ FlybySky] preload ..." at the level load and "[OpenZ FlybySky] ... start flyover, first frame: ..." with the numbers (the
+// background read, the wait on the first frame, the size). Play check: FlybySky.PreloadStatus().
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -26,17 +26,17 @@ namespace OpenZ
 {
     public sealed partial class FlybySky
     {
-                                                                                                                                           
-                                                                                                                             
+        /// <summary>The start flyover's sky loads with the level and is full from the flight's first frame (true). False = the earlier way
+        /// (loaded when the flight begins, faded in over FadeSeconds): kept only for the Play proof's A/B measure.</summary>
         public static bool SunFirstFrame = true;
         /// <summary>A level-load preload no flight has taken is held this long (s of real time after the level load), then released.</summary>
         public static float PreloadHoldSeconds = 10f;
-                                                                                                                                        
-                                                                              
+        /// <summary>A level-start briefing that does not hold AudioDirector.HoldStartLines answers true here when its flyover will fly;
+        /// asked at the level load, after every Awake of the scene.</summary>
         public static System.Func<bool> ExpectStartFlyover;
 
-                                                                                                               
-                                                                                              
+        // ---- the numbers (real time; -1 = not measured): the log, the Play proof and PreloadStatus read them
+        /// <summary>Level loads that started the panorama's load in the background.</summary>
         public static int Preloads { get; private set; }
         /// <summary>Preloads a start flyover took on its first frame / preloads released without a flyover.</summary>
         public static int PreloadsTaken { get; private set; }
@@ -48,7 +48,7 @@ namespace OpenZ
         public static int LevelLoadedFrame { get; private set; } = -1;
         /// <summary>The last preload: ms from its start at the level load until the panorama was resident.</summary>
         public static float LastPreloadReadyMs { get; private set; } = -1f;
-                                                                                                                                     
+        /// <summary>The last flight's first frame: ms the main thread waited there for the panorama (0 = it was resident).</summary>
         public static float LastWaitMs { get; private set; } = -1f;
         public static bool LastFirstFramePreloaded { get; private set; }
         /// <summary>The sky weight the last flight's first frame was drawn with, the panorama's size (MB), and when that frame ran.</summary>
@@ -71,7 +71,7 @@ namespace OpenZ
             var g = ZGame.I;
             if (!g || g.gameObject.scene != s) return;                                                     // not a level (the menu, a tool's scene)
             LevelLoadedAt = Time.realtimeSinceStartup; LevelLoadedFrame = Time.frameCount;
-            if (!SunFirstFrame || OzCaldera.HasOwnSky || OzFrontier.OwnSky) return;                                                                                                                
+            if (!SunFirstFrame || OzCaldera.HasOwnSky || OzFrontier.OwnSky) return;
             bool expected = StartFlyoverExpected(out string why);
             if (!PreloadWanted(g.level, expected))
             {
@@ -126,8 +126,8 @@ namespace OpenZ
         /// <summary>The unload rule waits while this level's preload waits for its start flyover.</summary>
         bool PreloadHeld() => SunFirstFrame && preloadLevel != null && preloadLevel == loadedLevel && preloadLevel == Level() && Time.unscaledTime < preloadUntil;
 
-                                                                                                                                       
-                                                                                                
+        /// <summary>LateUpdate, after the load poll: the preload's bookkeeping, and on the first frame a new flight wants the sky: the
+        /// panorama finished now if it is not resident yet, and the sky full at once.</summary>
         void FlightFirstFrame(ZodFlyover fly, bool flying, bool want)
         {
             if (preloadLevel != null)

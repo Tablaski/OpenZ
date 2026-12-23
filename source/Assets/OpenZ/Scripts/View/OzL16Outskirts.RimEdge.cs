@@ -1,25 +1,25 @@
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                            
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                        
-                                                              
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                  
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                           
-                                                                                                                               
-                                                                                                                      
-                                                                                                                                   
-                                                                                                                        
+// OpenZ (GPL-3.0)
+// Just inside the map line the level stands simplified ('_lite')
+// trees and a few palms and bushes wider than the cap on the cliff tops round the playable floor; on screen they read as the jungle
+// outside, at the widest zoom as their cells' far shapes, and with the outside thinned they were the biggest thing on the rim. They are
+// decoration: the floor units can reach does not hold them. So their LOOK changes, nothing else about them:
+//  - which: every plant drawn within RimEdgeBand m inside the map line on the rim's plateau (its foot above the playable floor's own
+//    top, RimFloorTop: the highest the walkable floor stands 12 m or more inside the line; or its tile not on the floor units can reach:
+//    the level's own map, its walkable tiles joined 8-ways from the largest area, a tile a tree of the rules closes counted as floor), and
+//    every rim ring tree (RIM2_) with its foot inside the line, that is a '_lite' model or wider than RimCap (its true width), and every
+//    '_lite' tree of the band wherever it stands (one stands on the floor at the east line, as wide as a factory); the list is made off
+//    the engine (RimEdge) and each row is checked again here;
+//  - its own renderer is held off (Renderer.forceRenderingOff: its object, name, transform, colliders, the rules' binding and the
+//    felling stay exactly as they are), and a copy of an under-cap full model of the map (the closest kind that fits the cap, else a
+//    canopy tree) stands in for it as its CHILD: on its foot, upright, the source's own size (no rescale), so a felling, a lean or a
+//    knock tips the stand-in with it; a felled one is cut from the stand-in's own mesh (OzTreeFall: EdgeModelOf);
+//  - the stand-in is drawn at every zoom (outside the cell's levels, as round 5d's plants outside the map; RimFixBoxes gives it its own
+//    box in the wide overview); the plant's run leaves its cell's far mesh (Plan's hook RimEdgeCut, or RimEdgeFarCut for a cell Plan
+//    does not make: the small plant cells), every point kept in its place so the felling's runs stay true;
+//  - the parrots that sit on four of them (JungleFaunaData.TreeSeats) sit on the new crown (RimEdgeSeats, its highest points);
+//  - the start flyover's low look and the endings show it the same (it is made in the level's first frame, RimEarly).
+// Switch: RimEdgeOn (default true; read when the level starts; exe: -oz-l16-trees r5d = off). Drawn only: no rule reads any of it.
+// Play checks: RimFixCheck (its band part: RimEdgeCheck); RimEdgeFell() then, a few seconds later, RimEdgeFellResult().
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -52,7 +52,7 @@ namespace OpenZ
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetRimEdgeStatics()
-        {                                                                                                   
+        {   // every Play session: the switch on, the counters at 0, the parrots' seats as the data has them
             RimEdgeOn = true; RimEdgeMade = RimEdgeShown = RimEdgeRefused = RimEdgeBack = RimEdgeSeatsMoved = RimEdgeCutPlan = RimEdgeCutOwn = 0; RimEdgeWhy = "";
             RimSeatsBack();
         }
@@ -357,7 +357,7 @@ namespace OpenZ
         {
             var farT = e.cell ? e.cell.Find("FAR") : null; var mf = farT ? farT.GetComponent<MeshFilter>() : null; var m = mf ? mf.sharedMesh : null;
             if (!m || !RimEdgeRunOf(e.cell.name, e.row.plant, out _, out _, out int a, out int c)) return true;
-            if (!m.isReadable) return true;                                                                                                                                                                 
+            if (!m.isReadable) return true;                                                               // every edge cell holds map plants: its far mesh stays readable (else it cannot be told: counted)
             for (int s = 0; s < m.subMeshCount; s++)
             {
                 var idx = m.GetIndices(s);

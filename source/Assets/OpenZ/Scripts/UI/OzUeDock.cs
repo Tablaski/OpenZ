@@ -6,16 +6,16 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                        
-                                                                
-                  
+    /// <summary>
+    /// 1.2 item 6 (UI/OzUeControlsRoot.cs; owner 6j "left part should be red / blue / neutral ... keep flag on right side always as
+    /// extra", 6k "should be one line and tabs not two lines"; spec E040-E049): the dock, ONE row at every size: the team switch over
+    /// x1 / x3 / x5 / x10 / x20, the tabs ROBOTS | VEHICLES | GUNS | SPECIAL, the tab's tiles (the area keeps the width of the widest tab, so the dock
+    /// never moves or resizes when the tab changes), EXTRAS (the neutral FLAG and the holo OBSTACLE), PIN. A tile: drag it onto the field
+    /// (P4's OzUePlace.BeginDrag), click it to place by clicking the field (OzUePlace.ToggleArm), right-click it to see its stats
+    /// (OzUePick.InspectType), its "i" corner opens the unit card (OzUeStats.OpenCard). Under NEUTRAL the robots, the heroes and the
+    /// shuttle are OFF (robots are never neutral in Z). PIN off: the dock slides away 1.2 s after the mouse leaves it and comes back at
+    /// the bottom edge or its rail. Closed: the rail "UNITS P".
+    /// </summary>
     public sealed class OzUeDock
     {
         public const string KeyPin = "oz_ue_pin";
@@ -48,7 +48,6 @@ namespace OpenZ
         CanvasGroup plateCg;
         readonly List<Tile> tiles = new List<Tile>();
         readonly List<Tile>[] byTab = { new List<Tile>(), new List<Tile>(), new List<Tile>(), new List<Tile>() };
-        HudButton snowPager; OzText snowPagerText;                                                       // 1.6 kit ue16_snowset_explosions: the SPECIAL tab's page key
         Tile flag, obstacle, box, grenades, nuke, platMid, platHigh;                                      // 1.5 ue_boxes: + BOX
         bool pinned = true, wasInside; float leftAt = -1f;
         float slideFrom, slideTo = 0f, slideAt = -10f, slideShown;
@@ -86,7 +85,7 @@ namespace OpenZ
             count.SetTip(0, OzUeW.Tip("Drop 1 squad or vehicle per click"));
             count.SetTip(1, OzUeW.Tip("Drop 3 squads or vehicles per click"));
             count.SetTip(2, OzUeW.Tip("Drop 5 squads or vehicles per click"));
-            count.SetTip(3, OzUeW.Tip("Drop 10 squads or vehicles per click"));                                                          
+            count.SetTip(3, OzUeW.Tip("Drop 10 squads or vehicles per click"));
             count.SetTip(4, OzUeW.Tip("Drop 20 squads or vehicles per click"));
             tabs = new OzUeSeg(Plate, "Tabs", OzUeBottomLayout.TabWords, OzUeBottomLayout.TabText, OzUeBottomLayout.TabTrack);
             tabs.OnPick = k => OzUeControls.SetTab(OzUeControls.Tabs[k]);
@@ -97,21 +96,13 @@ namespace OpenZ
 
             var lists = new[] { OzUePlayground.Robots, OzUePlayground.Vehicles, OzUePlayground.Guns, OzUePlayground.Special };
             for (int k = 0; k < 4; k++) foreach (var id in lists[k]) byTab[k].Add(MakeTile(id, k, false));
-            foreach (var id in OzUeBlasts.Ids) byTab[3].Add(MakeTile(id, 3, true));                                                                                                                                      
-            foreach (var id in OzUeSnowset.TileIds) byTab[3].Add(MakeTile(id, 3, true));                                                                                                                       
-            if (OzUeSnowset.On)
-            {   // the page key stands after the tab's last tile: SNOW > shows the four winter explosions, < BACK the heroes and the seven
-                snowPager = OzUeW.Bare(Plate, "SnowPager", 48f, 48f);
-                snowPagerText = OzUeW.Centred(snowPager.Content, "Word", OzUeSnowset.PagerMore, 10f, OzUi.Ink, 0.04f);
-                snowPager.Tooltip = OzUeW.Tip("Winter explosions", null, "Four test explosions for snow maps: mushroom, starburst, splash, billow", "Click to turn the page, click again to come back");
-                snowPager.OnClick = c => { OzUeSnowset.FlipPage(); placedOnce = false; dirtyLook = true; };
-            }
+            foreach (var id in OzUeBlasts.Ids) byTab[3].Add(MakeTile(id, 3, true));
             sep = Hud.Img(Plate, "ExtrasLine", OzUi.A(OzUi.Khaki, 0.5f));
             caption = Hud.Label(Plate, "ExtrasCaption", "EXTRAS", 11f, OzUi.Khaki, 0.12f, OzStyle.Plain).FillParent(OzH.C);   // centred in its box
             caption.rectTransform.localEulerAngles = new Vector3(0f, 0f, 90f);                             // reads bottom to top
             flag = MakeTile(OzUePlayground.Flag, -1, true);
             obstacle = MakeTile(OzUePlayground.Obstacle, -1, true);
-            box = MakeTile(OzUePlayground.Box, -1, true);                                                                                                               
+            box = MakeTile(OzUePlayground.Box, -1, true);
             grenades = MakeTile(OzUePlayground.Grenades, -1, true);
             nuke = MakeTile(OzUePlayground.Nuke, -1, true);                                               // 1.3 item 2: the NUKE extra
             MakeCooldown(nuke);
@@ -218,7 +209,7 @@ namespace OpenZ
                 t.infoI = OzUeW.Centred(t.info.Content, "I", "i", 12f, OzUi.Ink, 0f);
                 t.info.Tooltip = OzUeW.Tip("Unit card", null, "What it is and all its stats");
                 var tt = t;
-                t.info.OnClick = c => { if (tt.dragFired) { tt.dragFired = false; return; } Cards++; OzUeStats.OpenCard(OzLightTank.SimKey(tt.id), CurrentTeam(tt)); };                                                                      
+                t.info.OnClick = c => { if (tt.dragFired) { tt.dragFired = false; return; } Cards++; OzUeStats.OpenCard(OzLightTank.SimKey(tt.id), CurrentTeam(tt)); };
             }
             var self = t;
             t.b.OnClick = c => TileClick(self);
@@ -282,10 +273,10 @@ namespace OpenZ
 
         // ------------------------------------------------------------------------------------------------ rows 79 / 80: one-side heroes
         Team placedFor; bool placedOnce;
-                                                                                                                                                    
-                                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                 
+        /// <summary>
+        /// one-side hero (EvilZod blue, ALAN &amp; BRAD red: OzUePlayground.ForTeam) is skipped under the other side's button, so the tiles after
+        /// it close up (no gap). The area keeps the widest tab's width (the dock never moves). Called by Layout and when the team button
+        /// changes; one log line names the SPECIAL tab's tiles when the side changes (the proof in a built exe's log).</summary>
         void PlaceTabs(Team side)
         {
             var d = lay; if (d == null) return;
@@ -297,14 +288,11 @@ namespace OpenZ
                 for (int j = 0; j < list.Count; j++)
                 {
                     float w = d.tileCells != null && k < d.tileCells.Length && j < d.tileCells[k].Length ? d.tileCells[k][j] : d.tile;
-                    if (k == 3 && OzUeSnowset.Is(list[j].id)) w = d.tile * OzUeSnowset.CellK;                    // 1.6 kit ue16_snowset_explosions: their names are longer than a tile
                     PlaceTile(list[j], x, d.tileArea.y, w, d.tile);
                     if (!OzUePlayground.ForTeam(list[j].id, side)) continue;                                  // its place goes to the next tile
-                    if (k == 3 && OzUeSnowset.OnOtherPage(list[j].id)) continue;                              // 1.6 kit ue16_snowset_explosions: so does the place of a tile of the page not shown
                     x += w + d.tileGap;
                     if (k == 3) shown.Add(OzUePlayground.ShortName(list[j].id));
                 }
-                if (k == 3 && snowPager != null) { snowPager.Rt.TL(x, d.tileArea.y, d.tile, d.tile); snowPagerText.Set(OzUeSnowset.Page == 1 ? OzUeSnowset.PagerBack : OzUeSnowset.PagerMore); }   // 1.6 kit ue16_snowset_explosions
             }
             if (!placedOnce || side != placedFor) Debug.Log("[OpenZ UnitEditor] dock SPECIAL under " + side.ToString().ToUpperInvariant() + ": " + string.Join(", ", shown));
             placedFor = side; placedOnce = true;
@@ -407,8 +395,7 @@ namespace OpenZ
             tabs.Select(tabIdx);
             tabs.SetDim(0, neutral); tabs.SetDim(3, neutral);
             if (lay != null && (!placedOnce || t0 != placedFor)) PlaceTabs(t0);                                // rows 79 / 80: the team button changed: the SPECIAL tab's tiles close up for that side's heroes
-            for (int k = 0; k < 4; k++) foreach (var t in byTab[k]) t.root.gameObject.SetActiveFast(k == tabIdx && OzUePlayground.ForTeam(t.id, t0) && !(k == 3 && OzUeSnowset.OnOtherPage(t.id)));   // rows 79 / 80: EvilZod only under BLUE, ALAN & BRAD only under RED
-            if (snowPager != null) snowPager.Rt.gameObject.SetActiveFast(tabIdx == 3);                        // 1.6 kit ue16_snowset_explosions: the page key shows on the SPECIAL tab only
+            for (int k = 0; k < 4; k++) foreach (var t in byTab[k]) t.root.gameObject.SetActiveFast(k == tabIdx && OzUePlayground.ForTeam(t.id, t0));   // rows 79 / 80: EvilZod only under BLUE, ALAN & BRAD only under RED
             foreach (var t in tiles) LookTile(t, t0);
         }
 
@@ -451,7 +438,7 @@ namespace OpenZ
                                         "Its ramp faces the view: turn the view to choose the side. " + (t.id == OzUePlayground.PlatformHigh ? "As high as a fort tower gun" : "Half a fort tower's height"),
                                         "Units drive up the ramp; dropped on it they stand on it. A blast stays on its own level",
                                         "Destructible by explosives only (Ctrl + right-click): what stands on it dies with it");
-            else if (t.id == OzUePlayground.Box)                                                                                    
+            else if (t.id == OzUePlayground.Box)
                 t.b.Tooltip = OzUeW.Tip("Holo box (always neutral)", null, "Drag onto the field, or click it and then click the field",
                                         "Drop it on a box and it goes on top: build towers, walls and castles, up to " + ZWorld.BoxLevels + " high",
                                         "Blocks every shot and every path, like the obstacle. Destructible (10000 HP) by explosives only: Ctrl + right-click it",
@@ -504,12 +491,12 @@ namespace OpenZ
 
         bool Held(Tile t) => t.b.Pressed || (t.squadHot != null && t.squadHot.Pressed) || (t.info != null && t.info.Pressed);   // its badges are part of it
 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                          
-                              
+        /// <summary>
+        /// the button under the pointer as it reads it once a frame. Three presses never reached the tile: one on its "i" corner (its own
+        /// button), one on the tile's drawn edge (up to EdgeGrace u outside its box), and one made in a long frame, when the pointer was
+        /// read only after the pull had already left the tile (OzUePressAt has the point the button really went down at). Such a press
+        /// is the tile's: its pull starts the drag, measured from where the button went down, and while it is held the field takes no box
+        /// from it.</summary>
         void Rescue()
         {
             var m = Mouse.current; if (m == null || !hud) return;
@@ -542,9 +529,9 @@ namespace OpenZ
         {
             TickCool(t);                                                                                       // 1.3 item 2: the NUKE tile's curtain and seconds
             var m = Mouse.current;
-            bool pressed = Held(t) || (t.rescued && m != null && m.leftButton.isPressed);                                                                                 
+            bool pressed = Held(t) || (t.rescued && m != null && m.leftButton.isPressed);               // 1.2 item 70: the "i" corner too; a press the dock took (Rescue)
             bool hover = (t.b.Hovered || (t.squadHot != null && t.squadHot.Hovered) || (t.info != null && t.info.Hovered)) && !t.off && t.offered;   // its badges are part of it (CSS .tile:hover)
-            if (hover && !t.wasHover && !OzUePlace.Dragging) AudioDirector.UI("ui_hover");                                                                        
+            if (hover && !t.wasHover && !OzUePlace.Dragging) AudioDirector.UI("ui_hover");          // spec 11.4: a tile hover ticks, as the testing panel's tiles
             t.wasHover = hover;
             bool armed = OzUePlace.Armed && OzUePlace.Id == t.id && OzUePlace.Team == CurrentTeam(t);
             if (m != null && m.leftButton.wasPressedThisFrame && pressed) { t.dragFired = false; t.refusedThisPress = false; }
@@ -640,7 +627,7 @@ namespace OpenZ
             var lists = new[] { OzUePlayground.Robots, OzUePlayground.Vehicles, OzUePlayground.Guns, OzUePlayground.Special };
             var o = new string[4][];
             for (int k = 0; k < 4; k++) { o[k] = new string[lists[k].Length]; for (int j = 0; j < lists[k].Length; j++) o[k][j] = OzUePlayground.ShortName(lists[k][j]); }
-            { var sp = new List<string>(o[3]); foreach (var id in OzUeBlasts.Ids) sp.Add(OzUePlayground.ShortName(id)); if (OzUeSnowset.On) sp.Add(""); /* 1.6 kit ue16_snowset_explosions: the page key's cell */ o[3] = sp.ToArray(); }   // 1.5 ue_explosions_6: + the six test explosions
+            { var sp = new List<string>(o[3]); foreach (var id in OzUeBlasts.Ids) sp.Add(OzUePlayground.ShortName(id)); o[3] = sp.ToArray(); }   // 1.5 ue_explosions_6: + the six test explosions
             return o;
         }
     }

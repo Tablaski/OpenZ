@@ -23,17 +23,15 @@ namespace OpenZ
     public sealed class OpenZPyroFlamePool
     {
         public const int Frames = 8;
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                                           
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                                                                 
-                                                                                                     
+        /// <summary>The splash on the target. Round 1 kept 12 % of the speed and aged the splashed sprites 2.5x: a tight white burst,
+        /// as is). It never reaches past the Pyro's 15 m attack range. previews/pyro_fire_v2_r2_closeup_t1.2_legacy_vs_port.png:
+        /// </summary>
+
+
         public const float SplashAgeRate = 1.0f, SplashSpreadMin = 1.2f, SplashSpreadMax = 3.0f, SplashKeep = 0.6f;
-                                                                                                                                      
-                                                                                                                                              
-                                                                                                             
+
+        /// <summary>
+        /// </summary>
         public float splashAgeRate = SplashAgeRate, splashKeep = SplashKeep;
         public readonly int Capacity;
         public int Count { get; private set; }
@@ -46,11 +44,11 @@ namespace OpenZ
         struct StreamShape { public Vector3 turn, slide; public float width; }
         readonly StreamShape[] stream;
         readonly float[] age, life, rot, rotV, baseScale, floor0, floor1, seed, boost, soft, splash, over;   // over: shots_over_walls, 1 = this sprite draws over a wall
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                               
-                                              
+        /// <summary>
+        /// Per jet sprite the arc height
+        /// h (m) over its straight stream (ShotClearance.ArcHeight), its horizontal share of the speed and the lift already applied: the sprite
+        /// rises 4 h u (1 - u) at u = the share of the way to its splash point, so it leaves the nozzle, climbs over the bank and lands on the
+        /// target (u = 1: no lift).</summary>
         readonly float[] arcH, arcHf, arcNow;
         readonly Transform[] anchor;
         readonly Vert[] verts;

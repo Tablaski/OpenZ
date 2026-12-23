@@ -10,7 +10,7 @@
 //    a longer bridge gets more charges (about one every ChargeSpacingM m, never fewer than three).
 //  - Refused (no effect player, channels missing, the Unit editor, switched off): false, and the caller plays its old booms.
 // A log line per bridge ('[OpenZ FX] bridge: ...'), counts for the checks.
-                                                                                                                                          
+// Kit long_bridge_blast_vary_r6 (14 Nov 2026): the charges of a LONG bridge no longer look pasted. Each charge of one death draws its own
 // facing about the vertical axis (spread over the full circle, no two within 60 degrees), size (+-15 %), beat, mirrored twin, place
 // along the span and water columns (View/OzBridgeBlastVary.cs: its own generator, never the rules' random stream). The ball keeps its
 // recipe (channels, counts, colours, times); a facing shows on it as a slightly oval ring and a head that leans that way.
@@ -46,7 +46,7 @@ namespace OpenZ
         public static int Tiles(ZObject o) => OzBridgeKit.Tiles(o);
         public static bool IsLong(ZObject o) => o != null && Tiles(o) >= LongFromTiles;
 
-                                                                                                                                                 
+        /// <summary>RulesView.BuildingDeath for a bridge: true = drawn here (the caller leaves its old booms out unless KeepOldBooms).</summary>
         public static bool Play(MonoBehaviour host, ZGame game, ZObject o)
         {
             if (!On || !host || !game || o == null || !o.IsBridge || !OzExpInGame.InLevel()) { Off++; return false; }
@@ -55,7 +55,7 @@ namespace OpenZ
             var c = game.CenterWorld(o);
             int tiles = Tiles(o); float len = tiles * TileM, half = len * 0.5f;
             float water = Water(game.level);
-            float deck = Mathf.Max(c.y + (OzDesert.Is(game.level) ? 1.2f : 0.3f), water + 0.4f);
+            float deck = Mathf.Max(c.y + (game.BridgeLevel == "L02" ? 1.2f : 0.3f), water + 0.4f);
             bool vert = o.Type == "bridge_vert";
             bool drawn = IsLong(o) ? Long(host, game, o, c, tiles, half, deck, water, vert) : Short(o, c, tiles, half, deck);
             return drawn && !KeepOldBooms;
@@ -89,7 +89,7 @@ namespace OpenZ
         static IEnumerator Run(ZGame game, ZObject o, Vector3 c, int n, float reach, float deck, float water, bool vert)
         {
             var along = vert ? Vector3.forward : Vector3.right; var across = vert ? Vector3.right : Vector3.forward;
-            bool city = OzCity.Is(game.level);
+            bool city = OzCity.Is(game.BridgeLevel);
             bool vary = OzBridgeBlastVary.On;                                                                // kit long_bridge_blast_vary_r6: each charge its own turn
             var turn = vary ? OzBridgeBlastVary.Pick(n, ChargeGap) : null;
             if (vary) { Varied++; LastVary = $"{Tag} bridge: #{o.Id} each charge its own turn: {OzBridgeBlastVary.Line(turn)}"; Debug.Log(LastVary); }

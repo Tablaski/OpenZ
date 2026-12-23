@@ -5,42 +5,42 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                               
-                                                                                                                                            
-                                                                                                                                                
-                                                                                                                             
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                                 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                              
-                                                                                              
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                       
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                                 
-                  
+
+
+
+    /// <summary>
+    /// The third half of the ford look (OzL10IceView.FordFx.cs): a vehicle the ice took. View only: it reads the map, the slabs and the hull and
+    /// never writes into the rules; the sinking's rules, the unit's death, its sounds and the driver's line stay as they were.
+    /// FIX ROUND after check exe 17 (frames of runs sink1 / sink2): the hull went down through DRAWN ice (the ford's skirt round the hole),
+    /// spun round (the turret slewed back to rest, up to 180 deg), floated flat on the lake and was clipped away in 0.5 s; the splash, the snow
+    /// dust and the boil were missing or hidden under the ice; the flung chunks were turquoise boxes that stayed lying. Now:
+    ///   WHERE      every footprint point is judged against the DRAWN surface: the hole, open water clear of any ice or slab tile within
+    ///              <see cref="DramaIceMargin"/> m (the drawn skirt reaches past the tiles), water by a bank, drawn ice, land. The search
+    ///              (20 directions x 3 small swings, up to <see cref="DramaMaxSlide"/> m and never faster than <see cref="DramaSlidePeak"/> m/s)
+    ///              wants the whole hull over hole / clear water. While the hull's leading end or any part of it is still over drawn ice it
+    ///              is held on top of the ice (tilt and drop gated): nothing of it ever passes under an ice mesh while it can still be seen.
+    ///   MOTION     a lurch of 7 deg (8.5 peak, 2 deg back) in 0.25 s, a hang of 0.4..0.65 s with the water-side edge already in the water,
+    ///              a tilt to 40 (light) .. 34 (heavy) deg over the slip while it slides, then it goes under in 1.2..2.0 s, the low end first,
+    ///              the high end last; rate-limited (no step over 4.5 deg a frame at 20 fps); swing at most 20 (light) .. 12 (heavy) deg; the
+    ///              turret frozen to the hull at the break (it no longer slews back to rest).
+    ///   BEATS      the break: a tall water burst at the water-side edge (Jet) and two at its corners, a crown of splashes round the hull, a
+    ///              low snow-dust sheet off the hull and the crack lines, a shake-off from the deck, 16..34 ice plates in the floes' own ice
+    ///              (white top, aqua broken edge) flung from the slab edge, landing, sliding, melting within 4 s; going down: a foam collar
+    ///              on the exact waterline every 0.1 s, a splash at each deck corner as it goes under, a sheet of water over the deck, plates
+    ///              broken off where the hull rides over drawn ice; under: from the frame it is gone, 14..20 bubble domes of mixed size and a
+    ///              ragged foam patch spreading to the hull's length + 2 m. All spawned on the surface the camera sees (lifted over ice and
+    ///              floes), on the game's own lit channels (OzWaterSplash, m12_dust_wake, l16_foam): no glow at night.
+    /// those of OzL10IceView.SinkUnder.cs (crown, column, foam band, corner bursts, deck pour, bubbles, mound, ring wave, wash, bubble domes, the
+    /// five sounds of the sound contract) on six channels of their own with a night floor; <see cref="SinkUnder"/> false = the beats below.
+    /// Nothing runs when no vehicle sinks (one count check a frame). Switch <see cref="SinkDrama"/> (false = kit l10_ford_fx's sinking exactly).
+    /// </summary>
     public sealed partial class OzL10IceView
     {
         /// <summary>THE switch of kit l10_sink_drama (read at every sinking). false = the sinking of kit l10_ford_fx exactly.</summary>
         public static bool SinkDrama = true;
-                                                                                                                                              
-                                                                                                                                        
-                                              
+        /// <summary>From the plunge (the unit's death by the ice) until nothing of the hull is above the water, for the HEAVIEST vehicle (the
+        /// Mammoth: 0.25 + 0.65 + 1.0 + 2.0); lighter ones are under sooner (<see cref="SinkSecondsOf"/>). Kit voice16_losses reads it.
+        /// Before this kit: 4.45 s.</summary>
         public const float SinkTotalSeconds = 3.9f;
         /// <summary>The same time before this kit (kit l10_ford_fx: 0.35 + hang 1.3 + under 2.8 s for the Mammoth).</summary>
         public const float SinkTotalSecondsBefore = 4.45f;
@@ -53,11 +53,11 @@ namespace OpenZ
         /// <summary>Longest slide (m), the slide's peak speed (m/s), the largest swing (deg, light .. heavy), seconds it keeps sinking after it
         /// is under, the margin (m) round any ice / slab tile that still counts as drawn ice.</summary>
         public static float DramaMaxSlide = 5f, DramaSlidePeak = 3.4f, DramaYawLight = 20f, DramaYawHeavy = 12f, DramaAfter = 2.6f, DramaIceMargin = 1.2f;
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                                      
+        /// <summary>
+        /// hull may only move toward it (cos of the angle to the hole at least this; 0.5 = within 60 deg). The take f2_polar_night final3 glided
+        /// 4.5 m at 108 deg, away from the hole, flat over the drawn ice before it went down; the take before it (same spot, same tick) went
+        /// 4.5 m at 216 deg into the hole and tipped at once (good). DramaMaxSlide is kept at 5: a hull standing mostly on the bank needs the
+        /// </summary>
         public static float DramaHoleCone = 0.5f;
         /// <summary>What one footprint point counts in the search: on land, on drawn ice (water 0.7 .. 1).</summary>
         public static float DramaLandScore = -2.5f, DramaIceScore = -1.2f;
@@ -73,7 +73,7 @@ namespace OpenZ
         public static float DramaDustPuffs = 26f, DramaDustSize = 1.8f, DramaDustAlpha = 0.4f, DramaShakePuffs = 9f;
         /// <summary>Ice plates flung at the break (light .. Mammoth), and plates broken off where the hull rides over drawn ice (at most).</summary>
         public static float DramaChunksLight = 10f, DramaChunksHeavy = 34f, DramaPathPlates = 10f;
-                                                               
+        /// <summary>Counted proof for the look hook.</summary>
         public static int DramaSinks, DramaBursts, DramaChunksFlung, DramaCrowdDodges, DramaSnowPuffs, DramaCollarMade, DramaCornerSplashes, DramaBoilDomesMade,
             DramaPlates, DramaNoClear, DramaTurretFrozen, DramaGatedFrames;
         public static float DramaLastSlide, DramaLastScale, DramaLastLeadClear, DramaLastAllClear;
@@ -103,7 +103,7 @@ namespace OpenZ
         }
         readonly List<DSink> dSinks = new List<DSink>();
 
-                                                                                                                                       
+        // ------------------------------------------------------------------ the turret (UnitView keeps it private; read once by name)
         static FieldInfo fTurret; static bool fTurretLooked;
         static Transform TurretOf(UnitView v)
         {
@@ -328,7 +328,7 @@ namespace OpenZ
             }
             if (!allSet) { s.allClear = bs; DramaNoClear++; }
             if (!leadSet) s.leadClear = bs;
-            string holeNote = hv == null ? ", no hole found (tiles only)" : toHole.sqrMagnitude < 0.5f ? ", hull over the hole centre (any direction, max " + DramaMaxSlide.ToString("F2") + " m)" : ", hole at " + Mathf.Repeat(Mathf.Atan2(toHole.x, toHole.y) * Mathf.Rad2Deg, 360f).ToString("0") + " deg (no_slide cone " + DramaHoleCone.ToString("F2") + ", max " + DramaMaxSlide.ToString("F2") + " m)";                                             
+            string holeNote = hv == null ? ", no hole found (tiles only)" : toHole.sqrMagnitude < 0.5f ? ", hull over the hole centre (any direction, max " + DramaMaxSlide.ToString("F2") + " m)" : ", hole at " + Mathf.Repeat(Mathf.Atan2(toHole.x, toHole.y) * Mathf.Rad2Deg, 360f).ToString("0") + " deg (no_slide cone " + DramaHoleCone.ToString("F2") + ", max " + DramaMaxSlide.ToString("F2") + " m)";   // kit l10_sink_no_slide: proof in the log
             DramaLastSlide = bs; DramaLastScale = s.k; DramaLastLeadClear = s.leadClear; DramaLastAllClear = s.allClear;
             float deg = Mathf.Repeat(Mathf.Atan2(bd.x, bd.y) * Mathf.Rad2Deg, 360f);                     // 0 = +z (up the map), 90 = +x
             DramaLast = $"[OpenZ] L10 sink drama: {s.type} #{s.id} tips toward {deg:0} deg ({bd.x:F2}, {bd.y:F2}), slide {bs:F2} m, swing {by:0} deg, footprint score {w0:F2} -> {bw:F2}, lead end clear at {s.leadClear:F2} m, whole hull clear at {s.allClear:F2} m{(allSet ? "" : " (NO clear water in reach)")}, hull {2f * s.hl:F1} x {2f * s.hw:F1} m, fx scale {s.k:F2}, turret {(s.tur ? "frozen" : "not found")}, under at {s.T:F2} s{holeNote}{(Crowd(s, s.end) > 0f ? ", next to another hull" : "")}";
@@ -519,8 +519,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                          
-                                                            
+        /// <summary>The floes round the hull rock (their kick) and the ones it goes down on are shoved aside: started here, done over the
+        /// next 0.35 s by <see cref="KickStep"/>.</summary>
         void KickFloes(DSink s, float amount, bool shove)
         {
             s.kickAmt = Mathf.Max(s.kickEnd > Time.time ? s.kickAmt : 0f, amount); s.kickEnd = Time.time + 0.35f;

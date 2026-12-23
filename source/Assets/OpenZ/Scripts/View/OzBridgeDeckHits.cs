@@ -4,39 +4,39 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                          
-                             
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                                
-                                                                                  
-                                                                                                                                                   
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                                
-                                                    
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                             
-                                                           
-                                                                                         
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                               
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                 
-                  
+
+    /// <summary>
+    /// The view half of
+    /// DV210 (the sim half, the aim point on the deck: Sim/ZObject.BridgeDeckAim.cs). View only: the sim's hits, damage, times and random
+    /// stream are untouched.
+    /// <para>
+    /// target's footprint box on the target's surface facing the shooter: the line from the shooter (1.2 m up) through the aim point (1 m up)
+    /// against the target's drawn meshes, else against the footprint box (inset 12 %, for a bridge 1.2 m tall). Right for a wall; a bridge is a
+    /// flat deck: that line runs about 1 m over the deck and first meets the bridge's near-end posts or the box's near face, so a shell the sim
+    /// put on the deck was drawn back at the entrance, toward the shooter.</para>
+    /// <para>Now (<see cref="Flat"/>, <see cref="FlatShot"/>) a shell, rocket or grenade at a standing bridge flies to and bursts at the sim's own
+    /// point, on the deck (ZGame.GroundY there is the deck's collider), as a shot at open ground does. The MLRS's cosmetic ripple rockets 2-8
+    /// (View/MlrsSalvo.cs: a 2.5-4.5 m disc round the real impact, stretched x1.3 along the line of fire) never land nearer to the shooter than
+    /// <see cref="MinDeckM"/> past the bridge's near end (<see cref="KeepOnDeck"/>): a rocket that would fall short of that line lands as far past
+    /// it as it fell short (x <see cref="ReflectK"/>), so the ripple keeps its spread and its look; its sideways spread is kept (a rocket may still
+    /// splash into the water beside the deck). The Tough's, the mech's and the missile cannon's twins land within 0.9-1.1 m of the real impact,
+    /// 2 m or more onto the deck: unchanged.</para>
+    /// <para>Own units (<see cref="OwnBlastSkips"/>): HitReactions.OnBlast (View/UnitView.Deaths.cs) throws shrapnel chips (metal bits, a spark
+    /// burst on the blast's side, the shrapnel sound) at every unit inside a blast's radius and makes a robot flinch, with no team test, though
+    /// the sim never hurts the shooter's own team (Sim/ZWorld.cs ProcessMissileDamage: no friendly fire). With the hits on the deck the MLRS's
+    /// 10 m splash (its hits 6-11 m from it) still reached the MLRS itself and every own unit at the entrance on most salvos, the Tough's 5 m one
+    /// a squad member 4.4 m away: sparks and chips on the attackers from their own shots, the "own legs" look. Now a blast of a shot at a bridge
+    /// skips the shooter's own team, the sim's own filter (the one View/MlrsSalvo.Marked.cs QueueMarked uses). Enemy and neutral units in that
+    /// splash react as before (the sim hurts them); every blast at anything but a bridge is unchanged (a rule for every blast in the game is
+    /// </para>
+    /// <para><see cref="On"/> false = the view before this kit (all three parts).</para>
+    /// <para>The Play check (menu OpenZ/Checks/V1.5/Bridge aim: hits drawn on bridges (Play), Editor/OpenZParity.V15BridgeAim.cs) reads the
+    /// last <see cref="RingSize"/> hits noted here: how far past the near end each one was drawn, how far from its shooter, and (with
+    /// <see cref="Probe"/> on: menu 'Bridge aim: clear the drawn hits (Play)') how high over the bridge's DRAWN deck surface straight under it
+    /// (<see cref="DeckUnder"/>, the drawn meshes, not the walk collider ZGame.GroundY reads), and every shot at a bridge that ShotLine cut short
+    /// (<see cref="CutsSeen"/>: View/ShotLine.cs stops a direct shell or rocket where a bank or deck edge rises LowBankM 1.2 m over its flight).
+    /// The probe and the watch run only while the check has them on (off in normal play).</para>
+    /// </summary>
     public static class OzBridgeDeckHits
     {
         /// <summary>THE SWITCH (view only): false = every shot at a bridge drawn as before this kit.</summary>
@@ -56,7 +56,7 @@ namespace OpenZ
         /// at a bridge did not chip / flinch.</summary>
         public static int DeckBlasts, RippleMoved, RippleSeen, OwnSkipped;
 
-                                                                                                                  
+        /// <summary>The Play check's probe and cut watch (off in normal play): see <see cref="Watch"/>.</summary>
         public static bool Probe { get; private set; }
 
         /// <summary>One hit noted for the Play check: real = a sim blast (else a cosmetic ripple rocket). deck: 0 = not probed, 1 = measured
@@ -169,7 +169,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                               
+        /// <summary>The depth of point p past the bridge's end nearer to the shooter at sp (m), that end picked as the sim picks it.</summary>
         static float Depth(Vector3 e0, Vector3 u, float len, Vector3 sp, Vector3 p)
         {
             float ds = Vector3.Dot(Flat0(sp) - e0, u), da = Vector3.Dot(Flat0(p) - e0, u);
@@ -192,8 +192,8 @@ namespace OpenZ
             ring[ringN % RingSize] = h; ringN++;
         }
 
-                                                                                                                                               
-                                                                    
+        /// <summary>ShotLine.CutSeen (only while <see cref="Watch"/> is on): a direct shell or rocket was cut short at p; noted when it is the
+        /// shot at a bridge MissileFired drew this frame.</summary>
         static void OnCut(Vector3 p)
         {
             var g = ZGame.I;
@@ -209,10 +209,10 @@ namespace OpenZ
         static readonly Dictionary<Mesh, Tris> meshes = new Dictionary<Mesh, Tris>();
         static readonly List<MeshRenderer> rends = new List<MeshRenderer>(64);
 
-                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                            
+        /// <summary>The highest surface of bridge b's DRAWN meshes straight under (or up to <see cref="SearchUpM"/> over) the burst at `at`, facing
+        /// up or down (any winding); walls and the sides of posts do not count. y = its height. 1 = found, 2 = readable meshes of the bridge stand
+        /// there but none covers the point (the burst is beside the drawn deck), 3 = nothing to test (no drawn body, or its meshes there have no
+        /// CPU copy: judge by eye). The opaque meshes only, as HitSurface (glows, rings, decals and fx left out).</summary>
         static byte DeckUnder(ZObject b, Vector3 at, out float y)
         {
             y = float.NaN;

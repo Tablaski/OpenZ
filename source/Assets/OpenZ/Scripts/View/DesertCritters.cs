@@ -6,30 +6,30 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                       
-                                                                                                                            
-                                                                                                             
-                                                                                                                            
-                                                                                                                              
-                                                                                                                             
-                                                                                                                             
-                                                                                   
-                                                                                                                          
-                                                                                                                                
-                                                                                                                               
-                                                                                                                               
-                                                                                
-                                                                                                                         
-                                                                                                                                
-                                                                                                                                  
-                                                                                             
-                                                                                                                           
-                                                                                                                
-                                                                                                                            
-                                                                                                                             
-                                                                             
-                  
+
+    /// <summary>
+    /// rattlesnakes and desert hares, the hut animals of Z (Zod ahutanimal.cpp: 3-5 critters per hut come out, walk tile to
+    /// tile preferring to go straight on, stop and look around, stay within 7 tiles of home, go home again).
+    ///   * Rabbits live in 3 burrows (2 each, near Z's huts where the sand allows): they pop out, sit, nibble, twitch their
+    ///     ears, look around, hop about within 12 m of home; a robot within 7 m or a vehicle within 12 m, a shot passing or a
+    ///     blast makes them sit up, thump and flee in quick zigzag hops (home if home is not towards the threat, else away).
+    ///     A trip home gets enough hops for the distance and they only go down the burrow within 0.6 m of it; the drawn body
+    ///     turns smoothly (700-1100 deg/s) instead of snapping round at every hop.
+    ///   * Snakes live in 4 dens near rocks: they slither out and along the sand in a true serpentine S (every body point
+    ///     follows the path the head took), rest and flick the tongue; a unit within 6.5 m makes one rear up and rattle, within
+    ///     3.8 m (or after a while) it flees. The flee target is checked on the roam mask (a fan of directions), a flight ends
+    ///     after 7 s and a roam after 45 s, a blocked snake picks a new target after 0.6 s, and it goes straight down its hole
+    ///     once within 0.35 m (no circling, no diving into the sand beside it).
+    ///   * Threats (REVIEW-FIX): only robots and vehicles that moved in the last 3 s scare critters; parked vehicles and
+    ///     cannons are 2.2 m obstacles (standing robots 0.9 m) that critters go round, and only a moving vehicle runs one over.
+    ///   * Killable: a blast within reach, a shot through it or a moving vehicle running it over: a small puff of dust with fur /
+    ///     scale bits and a pop, gone; a new one comes out of the same burrow minutes later.
+    /// Pure view-side decor: no Zod object, no collider, never blocks a tile (they roam over walkable sand like tracks and
+    /// dust do); the roam mask keeps them off rocks, props, sandbags, water, huts, worm holes and steep ground.
+    /// Pooled and cheap: 6 rabbits (one FBX hierarchy each, posed only on screen), 4 snakes (one procedural 272-vertex mesh
+    /// each, rebuilt only on screen), fixed arrays, no per-frame allocations; each critter has its own seeded System.Random.
+    /// Data: DesertCrittersData.cs (tools/plan_l02.py). Boots itself in L02.
+    /// </summary>
     [DefaultExecutionOrder(74)]
     public class DesertCritters : MonoBehaviour
     {
@@ -66,7 +66,7 @@ namespace OpenZ
         readonly Dictionary<int, float> lastFire = new Dictionary<int, float>(128);
         // task_critters_flee_sandworm: recent gunfire / blast points (shooters, impacts, blasts), a small ring
         readonly Vector3[] noisePos = new Vector3[48]; readonly float[] noiseT = new float[48]; int noiseHead;
-                                                                                   
+        /// <summary>Proof counters: flights started by units / by noise.</summary>
         public static int FleesUnit, FleesNoise;
         Vector3[] obsPos = new Vector3[256]; float[] obsR2 = new float[256]; int obsCount;
         struct Track { public Vector3 anchor; public float lastMove; public int seen; }
@@ -87,7 +87,7 @@ namespace OpenZ
 
         public static void TryAttach()
         {
-            if (!AutoBoot || !ZGame.I || !OzDesert.Is(ZGame.I.level) && !(OzL10Life.Hares && OzWinter.Wildlife(ZGame.I.level)) || FindFirstObjectByType<DesertCritters>()) return;   // 1.6 kit l10_u7u8: white hares on level 10
+            if (!AutoBoot || !ZGame.I || ZGame.I.level != "L02" && !(OzL10Life.Hares && OzWinter.View(ZGame.I)) || FindFirstObjectByType<DesertCritters>()) return;   // 1.6 kit l10_u7u8: white hares on level 10
             new GameObject("DesertCritters").AddComponent<DesertCritters>();
         }
 
@@ -96,9 +96,8 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            if (!game || game.World == null || !OzDesert.Is(game.level) && !(OzL10Life.Hares && OzWinter.Wildlife(game.level))) { enabled = false; return; }   // 1.6 kit l10_u7u8
-            bool winter = OzWinter.Wildlife(game.level);
-            checkSnowBank = winter && OzFrontier.Polar(game.level);
+            if (!game || game.World == null || game.level != "L02" && !(OzL10Life.Hares && OzWinter.View(game))) { enabled = false; return; }   // 1.6 kit l10_u7u8
+            bool winter = OzWinter.View(game);
             cam = Camera.main; rts = cam ? cam.GetComponent<RtsCamera>() : FindFirstObjectByType<RtsCamera>();
             root = new GameObject("DesertCritters_Root").transform;
             if (winter) OzL10Life.HareMask(game, out mask, out mw, out mh, ref roamCells); else DecodeMask();   // 1.6 kit l10_u7u8: the roam mask from the level's grid
@@ -335,8 +334,8 @@ namespace OpenZ
 
         void BuildHomes()
         {
-            var h = game.level == "L03" ? L03Homes : game.level == "L04" ? L04Homes : game.level == "L01" ? L01Homes : DesertCrittersData.Homes; var cnt = DesertCrittersData.HomeCount; var kind = DesertCrittersData.HomeIsSnake;
-            if (OzWinter.Wildlife(game.level)) OzL10Life.HareHomes(game, mask, mw, mh, out h, out cnt, out kind);   // 1.6 kit l10_u7u8: three burrows by the pines
+            var h = DesertCrittersData.Homes; var cnt = DesertCrittersData.HomeCount; var kind = DesertCrittersData.HomeIsSnake;
+            if (OzWinter.View(game)) OzL10Life.HareHomes(game, mask, mw, mh, out h, out cnt, out kind);   // 1.6 kit l10_u7u8: three burrows by the pines
             var rng = new System.Random(seed);
             for (int i = 0; i < h.Length; i++)
             {
@@ -383,14 +382,14 @@ namespace OpenZ
             public float lookYaw, lookTarget, lookT, earTw, earTwSide, nibble, alertK, rise; public Vector3 threat;
         }
         readonly List<Rabbit> rabs = new List<Rabbit>();
-        const float EnterRadius = 0.6f;                                                                                                         
+        const float EnterRadius = 0.6f;                                                           // REVIEW-FIX: down the burrow only this close
 
         Rabbit NewRabbit(int home, int idx)
         {
             var go = DetailKit.Model("L02C_Rabbit", root);
             if (!go) return null;
             DetailKit.SetMat(go, furMat, true);
-            if (OzWinter.Wildlife(game.level)) OzL10LifeR3.HareDress(go);   // 1.6 kit l10_u7u8 round 3: the winter coat with its markings + a contact shadow
+            if (OzWinter.View(game)) OzL10LifeR3.HareDress(go);   // 1.6 kit l10_u7u8 round 3: the winter coat with its markings + a contact shadow
             var r = new Rabbit { home = home, idx = idx, rng = new System.Random(seed * 31 + idx * 7919 + 17), go = go, tr = go.transform };
             r.body = DetailKit.Find(r.tr, "Body"); r.head = DetailKit.Find(r.tr, "Head");
             r.earL = DetailKit.Find(r.tr, "EarL"); r.earR = DetailKit.Find(r.tr, "EarR"); r.tail = DetailKit.Find(r.tr, "Tail");
@@ -398,7 +397,7 @@ namespace OpenZ
             if (r.body) { r.qBody = r.body.localRotation; r.bodyScale0 = r.body.localScale; }
             if (r.head) r.qHead = r.head.localRotation; if (r.earL) r.qEarL = r.earL.localRotation; if (r.earR) r.qEarR = r.earR.localRotation;
             if (r.legBL) r.qBL = r.legBL.localRotation; if (r.legBR) r.qBR = r.legBR.localRotation; if (r.legFL) r.qFL = r.legFL.localRotation; if (r.legFR) r.qFR = r.legFR.localRotation;
-            r.tr.localScale = Vector3.one * rabbitScale * (OzWinter.Wildlife(game.level) ? OzL10LifeR3.HareScale : 1f);   // 1.6 kit l10_u7u8 round 3: the winter hare x 1.5 (a speck at 35 m)
+            r.tr.localScale = Vector3.one * rabbitScale * (OzWinter.View(game) ? OzL10LifeR3.HareScale : 1f);   // 1.6 kit l10_u7u8 round 3: the winter hare x 1.5 (a speck at 35 m)
             r.turnRate = Rf(r.rng, rabbitTurnRate.x, rabbitTurnRate.y);
             r.st = RS.Hidden; r.t = 1f + (float)r.rng.NextDouble() * 12f;                                    // stagger the first appearance
             r.pos = homes[home].pos; go.SetActive(false);
@@ -480,8 +479,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                
-                                                                                                            
+        /// <summary>The hops ran out or the next one is blocked: into the burrow only when right at it (<= 0.6 m, REVIEW-FIX: a
+        /// hare never sinks into bare sand), else it sits down where it is and tries again later.</summary>
         void ArriveOrIdle(Rabbit r, Vector3 home)
         {
             if (r.fleeHome && Flat(r.pos, home) < EnterRadius * EnterRadius) { r.st = RS.Enter; r.t = 0f; }
@@ -556,7 +555,7 @@ namespace OpenZ
         void PoseRabbit(Rabbit r, float dt, float now)
         {
             if (!r.go.activeSelf) return;
-                                                                                                                                   
+            // REVIEW-FIX: the drawn body turns smoothly to the hop heading (700-1100 deg/s) instead of snapping up to 90 deg a hop
             r.drawYaw = Mathf.MoveTowardsAngle(r.drawYaw, r.yaw, r.turnRate * dt);
             float bury = (1f - r.rise) * 0.42f * rabbitScale;
             r.tr.SetPositionAndRotation(r.pos + Vector3.down * bury, Quaternion.Euler(0f, r.drawYaw, 0f));
@@ -736,7 +735,7 @@ namespace OpenZ
                     else if (close) StartSnakeFlee(s, home);
                 }
             }
-                                                                                                                                   
+            // REVIEW-FIX time limits: a flight ends after snakeFleeMax s (home if close, else a rest), a roam after snakeRoamMax s
             if (s.st == SS.Flee && s.stateT > snakeFleeMax) { if (Flat(s.head, home) < 1.5f * 1.5f) GoHome(s, home, 0.5f); else { SetState(s, SS.Rest); s.t = 0f; s.dur = Rf(s.rng, 3f, 8f); s.speed = 0f; } }
             else if (s.st == SS.Out && s.stateT > snakeRoamMax) GoHome(s, home, 0.35f);
             switch (s.st)
@@ -866,8 +865,8 @@ namespace OpenZ
             SetState(s, SS.Enter); s.targetSpeed = 0.35f;
         }
 
-                                                                                                                              
-                                                                                                                
+        /// <summary>REVIEW-FIX: a validated flight target: away from the threat, else a fan of directions either side (25 deg
+        /// steps up to 100 deg) at 8, 5.5 and 3.5 m, each on the roam mask with a free straight line.</summary>
         bool FleeGoal(Snake s, Vector3 away, out Vector3 goal)
         {
             away.y = 0f; away = away.sqrMagnitude > 1e-4f ? away.normalized : Quaternion.Euler(0f, s.heading, 0f) * Vector3.forward;
@@ -959,11 +958,11 @@ namespace OpenZ
             if (verbose) Debug.Log($"[OpenZ] DesertCritters: snake {s.idx} killed, back in {s.t:F0} s");
         }
 
-                                                                                                      
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                              
+        // ================================================================== threats, obstacles, hits
+        /// <summary>REVIEW-FIX (every 0.2 s): each unit view's position is tracked; a robot or vehicle that moved (0.35 m from its
+        /// last anchor, or moving in the sim) within the last movedWithin s is a threat (critters flee it, a moving vehicle runs them
+        /// over); parked vehicles and cannons are parkedObstacle-m obstacles and standing robots robotObstacle-m ones that critters
+        /// go round. Cannons never move, so they never scare anything. No allocation after warm-up.</summary>
         void RefreshUnits()
         {
             unitCount = 0; obsCount = 0; stamp++;

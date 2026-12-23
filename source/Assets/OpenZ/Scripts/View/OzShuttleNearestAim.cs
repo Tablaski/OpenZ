@@ -4,23 +4,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                           
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                              
-                                                                   
-                                                                                                                                           
-                                                                                                                                         
-                  
+    /// <summary>
+    /// 1.5 DV190 (kit shuttle_nearest_landing) on the player's side; the rule: Sim/ZWorld.ShuttleNearestLanding.cs (switch
+    /// ZWorld.ShuttleNearestLandingDeviation; off = everything here returns at once and the cursor, the mark and the click are as before).
+    ///  * THE CURSOR and the ship's red mark (OzShuttleOrderAim.NeverAt): a place where the ship can never land shows the move cursor when the
+    ///    rule finds a landing spot within its radius (the click flies it there); the NO cursor only when there is none. The search is cached
+    ///    per tile and ship (OzShuttleOrderAim.CacheSec) and spread over frames (at most <see cref="BudgetMs"/> a frame); until its answer is
+    ///    in, the move cursor (the answer for almost every place).
+    ///  * THE CLICK (OzShuttleOrderAim.Filter): a log line for a click sent to the nearest landing spot; a refused one (nothing within the
+    ///    radius) keeps its refusal blip and shows the short toast <see cref="NoPlaceText"/> (UI only, the HUD's own plate, no new art).
+    /// </summary>
     public static class OzShuttleNearestAim
     {
         /// <summary>The toast of a refused click.</summary>
         public const string NoPlaceText = "NO PLACE TO LAND HERE";
         /// <summary>The search's time a frame (ms; at least one place is tried when the frame's budget is not spent yet).</summary>
         public static float BudgetMs = 1.5f;
-                                                                                                                             
+        /// <summary>Proof counters: clicks sent to the nearest landing spot, refused clicks that showed the toast.</summary>
         public static int Redirected, NoPlace;
 
         sealed class Near { public int k, held = -1; public int state; public bool has, none; public float at; }   // state: 0 = searching, 1 = found, 2 = none
@@ -37,7 +37,7 @@ namespace OpenZ
             if (w != cacheWorld || cache.Count > 512) { cache.Clear(); cacheWorld = w; }
             long key = ((long)s.Id << 32) | ((long)((x >> 4) & 0xFFFF) << 16) | (long)((y >> 4) & 0xFFFF);
             if (!cache.TryGetValue(key, out var e)) { e = new Near(); cache[key] = e; }
-            if (e.state != 0 && now - e.at >= OzShuttleOrderAim.CacheSec) { e.state = 0; e.k = 0; e.held = -1; }                                                      
+            if (e.state != 0 && now - e.at >= OzShuttleOrderAim.CacheSec) { e.state = 0; e.k = 0; e.held = -1; }       // asked again; the last answer shown meanwhile
             if (e.state == 0)
             {
                 if (frame != frameAt) { frameAt = frame; sw.Restart(); }

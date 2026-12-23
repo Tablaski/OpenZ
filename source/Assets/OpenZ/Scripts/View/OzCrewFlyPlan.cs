@@ -2,25 +2,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                         
-                                         
-                            
-                                                                                                                                                             
-                                                                                                                                                  
-                                                                                                                                       
-                                   
-                                                                                                                                              
-                                                                       
-                                                                                                                                                   
-                                                                                                                                              
-                                                                                                             
-               
-                                                                                                                                             
-                                                                    
-                  
+    /// <summary>
+    /// The shot-down shuttle's crew bodies are blown UP first (rule DV118, view only: the kill and the crew's deaths are the rules' as
+    /// before). The bodies used to leave the breaking ship with a soft shove (on the ground well under 1 m/s up: a plain drop). Now the
+    /// blast gives every body its own strong kick, drawn from its throw's seed (the ship and the body: the same kill throws the same way
+    /// every time, no two bodies alike):
+    /// <list type="bullet">
+    /// <item>up <see cref="Up0"/>..<see cref="Up1"/> m/s (it rises about 1.8 .. 6.2 m over where it started), out <see cref="Out0"/>..<see cref="Out1"/> m/s
+    /// along its throw's own flat way (away from the hull's middle and the killing hit), a spin of <see cref="Spin0"/>..<see cref="Spin1"/> rad/s
+    /// about its own mostly flat axis (it tumbles end over end, at most <see cref="AxisTilt"/> of the axis upright), all on top of the
+    /// ship's own velocity;</item>
+    /// <item>it lands within <see cref="MaxFlightSec"/> s (the ragdoll keeps simulating for 6 s: time left to land and settle with its thud):
+    /// a body high up gets less up kick if it would fly longer;</item>
+    /// <item>it lands within <see cref="MaxReachM"/> m of where it was thrown, the ship's way during its longer flight than a piece's counted (the
+    /// bodies stay among the wreck's pieces): the out kick is lowered when it would fly farther, never under <see cref="OutFloor"/> m/s; when
+    /// even that is too far (a fast ship), the up kick is lowered too, never under <see cref="Up0"/>.</item>
+    /// </list>
+    /// Pure numbers (no engine call): OzShuttleCrewFall.FlyUp.cs gives them to the bodies, the check Editor/OzCrewFlyUpCheck.cs counts them.
+    /// Switch: <see cref="On"/> (off = the bodies' old soft throw).
+    /// </summary>
     public static class OzCrewFlyPlan
     {
         /// <summary>Switch: the crew's bodies are blown up first (on).</summary>
@@ -29,7 +29,7 @@ namespace OpenZ
         public static float Up0 = 6f, Up1 = 11f, Out0 = 3f, Out1 = 7f, Spin0 = 2.5f, Spin1 = 6f, AxisTilt = 0.4f;
         /// <summary>The longest flight (s), the farthest landing from the throw's start (m, the ship's way included), the least out kick (m/s).</summary>
         public static float MaxFlightSec = 4.2f, MaxReachM = 9f, OutFloor = 1.5f;
-                                                                                                                                         
+        /// <summary>A piece's typical up throw out of the blast (m/s): the reference flight the ship's way is counted against.</summary>
         public static float PieceUpMps = 2f;
         public const float G = 9.81f;
 

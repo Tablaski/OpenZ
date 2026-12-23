@@ -4,21 +4,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                    
-                                                                                         
-                                                    
-                  
+
+    /// <summary>
+    /// Every flag the player does not own gets a soft glowing
+    /// ring on the ground (the selection ring's OpenZ/Overlay look, warm amber, HDR for a light bloom) that breathes and sends a thin
+    /// wave outward every few seconds; it fades out when the player takes the flag. L17 by default (L02 flags stand out on the sand).
+    /// Version 1.2, owner item 5b (FlagView.Looks.cs): the enemy's flags carry their own team-colour day ring now,
+    /// so this beacon keeps to the neutral flags while those rings run; by night the
+    /// neutral flags' pool of light takes over ("neutra on night pull of light ... transiton day nigth smoohtly"): the beacon fades
+    /// with the flags' night (FlagView.NightLook), smoothly, and is back in full by day.
+    /// View only: reads the sim's flags and owners.
+    /// </summary>
     public class FlagBeacons : MonoBehaviour
     {
         public static bool OnL17 = true, OnL02 = false;
-        public float radius = 1.9f, pulsePeriod = 3.2f, glow = 1.2f;                                                              
+        public float radius = 1.9f, pulsePeriod = 3.2f, glow = 1.2f;
         public Color color = new Color(1f, 0.78f, 0.36f, 0.4f);
         Material mat, waveMat; Mesh ring;
         readonly Dictionary<int, float> fade = new Dictionary<int, float>();

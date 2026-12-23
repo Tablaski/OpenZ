@@ -3,17 +3,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                         
-                                                                                     
-                                                                                                                                         
-                                                                               
-                  
+    /// <summary>
+    /// Rule DV118, the shuttle's landing voices: Rachel's landing line (ann_shuttle_landing) and the robots' lines never overlap.
+    ///  * While her landing line plays, no robot line starts (alan_main and alan_alert: the select / order lines, "Everybody out!", "All
+    ///    aboard!", alerts, the heroes' answers): each is HELD (at most <see cref="ShuttleHeldMax"/> lines, only the latest of a kind) and
+    ///    said once she has finished (after <see cref="ShuttleHeldGapSec"/>, one after the other, never over another voice), or dropped
+    ///    when it waited longer than <see cref="ShuttleHeldMaxSec"/> (no longer to the point). A held line keeps its own cooldowns.
+    ///  * Her landing line waits in the announcer's queue while Alan speaks, but it never blocks the queue: the next line that may speak
+    ///    (the queue's own 0.6 s rule) goes first and the landing line stays queued.
+    /// Hooks: AudioDirector.cs (SayImpl, UpdateChannels, the robot line gap, the frame tick) and AudioDirector.HeroVoices.cs (HvAnswer).
+    /// Nothing changes for any other line while no shuttle landing line plays.
+    /// </summary>
     public partial class AudioDirector
     {
         public const string ShuttleLandingLine = "ann_shuttle_landing";
@@ -31,7 +31,7 @@ namespace OpenZ
         bool ShuttleRachelLanding => rachel != null && rachel.busy && rachel.src && rachel.src.isPlaying && rachel.def != null && rachel.def.id == ShuttleLandingLine;
         public static bool RachelLandingNow => I && I.ShuttleRachelLanding;
 
-                                                                                                                                 
+        /// <summary>SayImpl hook: a robot line asked while her landing line plays is held (true = do not play it now).</summary>
         bool ShuttleHoldsRobotLine(string id, string filter)
         {
             if (shuttleReleasing || !ShuttleRachelLanding) return false;

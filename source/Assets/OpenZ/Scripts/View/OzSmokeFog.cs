@@ -7,17 +7,17 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                 
+    /// <summary>
+    /// THE CAUSE: the fog pass (Shaders/AtmosphereFullscreen.shader, URP Full Screen Pass "OpenZ
+    /// Atmosphere", BeforeRenderingPostProcessing = after the transparents) marches the haze, the horizon band and the flyby sky treatment to
+    /// the OPAQUE depth; see-through smoke writes no depth, so each smoke pixel was fogged by the distance of what stood behind it (the far
+    /// cliff: heavy haze; the sky over it: the sky's haze + the horizon band) and the far land's outline cut a hard line through near smoke.
+    /// THE FIX: for every perspective game / scene camera (the game camera, the briefings' drone, the flyovers, the film recorders: all draw
+    /// through URP) this script adds one render-graph pass after the transparents: every transparent material with an "OzFxDist" pass (the
+    /// smoke / fire shaders OpenZ/FxAdditive, OpenZ/FxBlast, OpenZ/FxLit: Shaders/OzFxDist.hlsl) draws its cover and eye depth into a
+    /// per-camera R16G16 float target, set as the global _OzFxDistTex with _OzFxDistOn = 1. The fog pass fogs that cover by the smoke's own
+    /// distance and only the rest by the distance behind it. A pixel without smoke is fogged exactly as before; the fog and the smoke stay on.
+    /// Every camera this script does not serve reads _OzFxDistOn = 0 (the fog pass exactly as before).</summary>
     public static class OzSmokeFog
     {
         /// <summary>The switch (diagnosis and A/B frames only; the game keeps it on). false = the fog pass exactly as before the kit.</summary>
@@ -76,7 +76,7 @@ namespace OpenZ
         static void Begin(ScriptableRenderContext ctx, Camera cam)
         {
             Shader.SetGlobalFloat(IdOn, 0f);                                                     // every camera starts with the fog pass as before
-            if (!On || !Serves(cam)) { Skipped++; return; }
+            if (!On || OzQuality.SkipBattleFog || !Serves(cam)) { Skipped++; return; }
             ScriptableRenderer r = null;
             if (cam.TryGetComponent<UniversalAdditionalCameraData>(out var d)) r = d.scriptableRenderer;
             else if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset a) r = a.scriptableRenderer;

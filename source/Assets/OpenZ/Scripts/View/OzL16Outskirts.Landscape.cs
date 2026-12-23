@@ -1,36 +1,36 @@
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                    
-                                                                                                                           
-                                                                                                                                           
-                                  
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                     
-                                                                                      
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                        
-                                                   
-                                                                                                                                       
-                                                                                                                                       
-                                                                          
-                                                                
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                      
-                                                                       
-                                                                                                                                   
-                                                                                                                                     
-                                                                                          
+
+// OpenZ (GPL-3.0) - Level 16: the land beyond the rim as a living jungle landscape (testing the free camera,
+// the
+// plants outside the map the map's own at their own sizes, nothing floating, nothing inside the map changed, no fps loss).
+// Beyond the rim the land was a flat plain (round 4's 1.3 m rolls, then a flat far plain at LandY) with the rim floor's one picture on it.
+// Now (LandscapeOn, the default):
+//  - RELIEF (Relief55, the land's own height function, in place of round 4's Land() beyond the landmark pads): rolling hills that grow
+//    with the distance from the plateau, a few low broad ridges, shallow swamp hollows, a creek in a shallow vale where the land is low,
+//    and farther out the land rises here and there into big gentle hills; no cliff, no spike (slopes as the map's own banks at most).
+//    It eases in exactly as round 4's rolls did (the rim's own heights at the plateau's edge: the edge does not change), and keeps round
+//    4's land at every landmark beyond the rim and at the flume ends' rocks (PadAt), so nothing that stands there moves or sinks;
+//  - the FAR LAND (FarLand): instead of round 4's flat far plain, rings of land round the land's grid out to the plain's own end, on its
+//    border sharing the grid's own last points (no seam, no crack), with the same relief and colours; no water out there; k51's mist
+//    runs over it at its own height (FarMistY, its lines at most LandMistCell apart);
+//  - GROUND COLOUR (Tint55, on the rim floor's own picture and round 4's patches): wet mud round the water, bare earth on the steeper
+//    slopes, dry grass on the tops, deep moss in the hollows and in big patches, soft earth paths, and far out a darker canopy tone;
+//  - GROUND COVER: the map's own small plants (ferns, bushes, short reed tufts, a few bananas near the rim; reeds and a few young palms
+//    by the water) in dense patches with open glades between, thickest near the rim and on slopes, thinning with the distance, never on
+//    a path, a landmark, a rock or a tree's trunk;
+//  - GROVES: small groves (3 to 8) and a few lone trees of the map's own small trees and palms (mangroves at the water), never a wall;
+//  - ROCKS: outcrops of the map's own rocks (a boulder cluster or a low outcrop with a few mossy rocks round it) on slopes and ridges,
+//    seated in the land as the flume rocks are (OzL16Outskirts.Props.cs);
+//  - the mist moderate (LandMist instead of round 4's MistMax).
+// Every plant is one of the map's own full models (RimSources: each true crown at most RimCap, the map plant's own size, only turned
+// about the upright); never a '_lite' or far shape, at any zoom. COST: every plant and rock of this land and round 5e's groves are drawn
+// GPU-instanced (Graphics.RenderMeshInstanced: one draw per model per 1023), per 32 m chunk tested against the camera, a model not drawn
+// where its tallest plant there is under MinPx on the screen; the ground cover casts no shadow; a caster just outside the picture draws
+// as far as its shadow reaches (the sun's side, a low sun too); the wind's room round a plant as its object had it. Round 5e's ring and
+// grove plants have models of their own and are their own objects again in the low look, a flyover's last shot and from the ending on
+// (the fort's blast throws them). Drawn only: no rule reads any of it.
+// Switch: LandscapeOn (read when the level starts; false = the land exactly as before). Command line (the exe bench): -oz-l16-land
+// r5e | k55, and -oz-l16-land-freetilt <deg> (the bench's views turned out from the map's middle at that free-camera tilt; needs the
+// FREE CAMERA option). Play check: return OpenZ.OzL16Outskirts.OutskirtsLandscapeCheck();
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -109,7 +109,7 @@ namespace OpenZ
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void LandscapeResetStatics()
-        {                                                                                                
+        {   // every Play session starts with the landscape on (the switch is read when the level starts)
             LandscapeOn = true; LandCover = LandCoverWet = LandTrees = LandTreesWet = LandRocks = LandGroves = Land5eGroves = Land5eRing = LandLots = LandChunks = LandPieces = FarLandTris = FarLandPoints = 0;
             LandCallsNow = LandLotsNow = LandInstNow = LandRefusedRocks = 0; LandTrisNow = LandTrisAll = 0; FarLandMin = FarLandMax = 0f; LandWhy = ""; LandFrom = ""; benchTilt = -1f; benchTiltSaid = false;
         }
@@ -285,8 +285,8 @@ namespace OpenZ
 
         float[] tintN;                                                                                     // per grid point: TintNoise's 5 values (NaN: not made)
 
-                                                                                                                                           
-                                                                                          
+        /// <summary>LandAt, in BuildSliced's sliced grid loop: a grid point's TintNoise, kept for its vertex colour in the mesh frame (the
+        /// same numbers; the mesh frame is one frame, the grid loop is sliced).</summary>
         void TintCache(float x, float z)
         {
             int k = GridIndex(x, z); if (k < 0) return;
@@ -310,7 +310,7 @@ namespace OpenZ
             canopy = Ramp(150f, 300f, d) * Ramp(-0.15f, 0.3f, n45);
         }
 
-                                                                                                                            
+        /// <summary>BuildSliced's vertex colours: round 4's colour c of a land point, with the landscape's tints.</summary>
         Color Tint55(Color c, float x, float y, float z, float ny, float d)
         {
             if (!LandscapeOn) return c;
@@ -321,7 +321,7 @@ namespace OpenZ
             c.a = 1f; return c;
         }
 
-                                                                                                                       
+        /// <summary>Round 4's own colour of a land point (BuildSliced's patches), for the far land's points.</summary>
         static Color Tint4(float x, float z, float dd)
         {
             float inF = Mathf.SmoothStep(0f, 1f, (dd - 4f) / 30f);
@@ -514,7 +514,7 @@ namespace OpenZ
             lst.Add(new Vector3(x, z, radius));
         }
 
-                                                                                                                                                         
+        /// <summary>BuildSliced, after RimFixSteps (round 5e's groves are made): the rocks, the groves and the ground cover, a step at a time.</summary>
         IEnumerable<bool> LandscapeSteps()
         {
             LandCover = LandCoverWet = LandTrees = LandTreesWet = LandRocks = LandGroves = LandRefusedRocks = 0; LandWhy = "";
@@ -681,10 +681,10 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ show (with the land)
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                             
-                                                      
+        /// <summary>BuildSliced, at its end (after RimFixApply): round 5e's groves and the ring's game plants get instanced models of their
+        /// own (the same meshes, places, sizes and materials; their objects stay, held off only while their copies draw: Hold5e; the low
+        /// look, a flyover's last shot and everything from the ending on, the fort's blast included, have the objects as before), the models
+        /// are cut into chunks; the counts.</summary>
         void LandscapeApply()
         {
             Land5eGroves = Land5eRing = 0; groves5eOff.Clear(); ring5e.Clear(); held5e = false; ending5e = false; tintN = null;

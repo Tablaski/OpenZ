@@ -7,32 +7,32 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                             
-                                                                            
-                            
-                                                                                                                                           
-                                                                                                                                           
-                                                                       
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                            
-                             
-                                                                                                                                          
-               
-                                                                                                                                         
-                                                                                         
-                  
+    /// <summary>
+    /// 1.5 factory_restore_crane_r3 (VIEW ONLY: the rules revive the building exactly when they did; it produces, owns and is targeted as
+    /// before). A destroyed robot / vehicle factory, radar or repair station that the rules revive (a crane's repair, or Zod's own rebuild)
+    /// used to rise 35 % out of its rubble with haze puffs. Now it gets the bridges' restore (kit bridge_restore_r3, same shader, materials,
+    /// sounds and look), scaled to the building, over <see cref="Span"/> s:
+    /// <list type="bullet">
+    /// <item>the building's own model is cut into puzzle pieces: slices along its longer side, each split down the middle, and a lower and
+    /// an upper layer (real cuts: triangles clipped at the planes, every piece keeps each part's own mesh space, materials and team paint,
+    /// so a landed piece is exactly that part of the building);</item>
+    /// <item>a faint orange hologram of the whole building appears; the pieces fly in as half-transparent holograms (the lower ones rise out
+    /// of the ground, the upper ones drop from above) on short eased arcs, rank by rank from BOTH ends toward the middle, and turn solid as
+    /// they lock: a small clank, low dust at the ground seams, a few sparks; the last piece (middle, top) locks with a heavier thud and the
+    /// metallic ring;</item>
+    /// <item>meanwhile the construction-orange energy fill sweeps over it from both ends and fades as the building becomes normal.</item>
+    /// </list>
+    /// The cut runs a little each frame from the moment the building falls (it is long done when a crane arrives). Off (<see cref="On"/>
+    /// false), without the shader, or for a model that cannot be cut = the earlier rise.
+    /// </summary>
     public static class OzBuildingRestore
     {
         public static bool On = true;
         /// <summary>The animation's length (s of game time; 1..2).</summary>
         public static float Span = 1.8f;
-                                                                                  
+        /// <summary>The energy's fade after the building is normal (s).</summary>
         public static float FadeAfter = 0.5f;
-                                                                                                      
+        /// <summary>A piece's flight (s) and the slice length the building is cut into (m).</summary>
         public static float Flight = 0.5f, SliceM = 2.6f;
         /// <summary>The cut's share of one frame (ms).</summary>
         public static float CutBudgetMs = 1.5f;
@@ -41,8 +41,8 @@ namespace OpenZ
         /// <summary>A model with more triangles than this is not cut (the earlier rise plays).</summary>
         public const int MaxTris = 160000;
 
-                                                                                                                                         
-                                                                                                                                                       
+        /// <summary>The imported (GLB) buildings' meshes are not Read/Write in a player: the cut reads the readable copies baked by menu
+        /// OpenZ/V1.5/Building Restore/Bake readable meshes (Resources/OpenZ/RestoreMeshes/&lt;type&gt;__&lt;mesh&gt;_&lt;vertex count&gt;).</summary>
         public const string ReadableDir = "OpenZ/RestoreMeshes/";
         public static string MeshKey(string type, Mesh m) => type + "__" + San(m ? m.name : "") + "_" + (m ? m.vertexCount : 0);
         static string San(string s) { var b = new System.Text.StringBuilder(s.Length); foreach (var ch in s) b.Append(char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' ? ch : '_'); return b.ToString(); }
@@ -62,8 +62,8 @@ namespace OpenZ
 
         /// <summary>The kit draws the restore (on, and the bridge kit's shader is supported).</summary>
         public static bool Active => On && OzBridgeRestore.Materials() != null;
-                                                                                                                                              
-                                                               
+        /// <summary>The buildings this restore is for: every building with a destroyed state the rules revive, except bridges (their own kit)
+        /// and forts (a fort's death ends the game).</summary>
         public static bool Eligible(ZObject o) => o != null && o.Kind == ZKind.Building && !o.IsBridge && !o.IsFort;
 
         public static int Noted, Runs, PiecesBuilt, Landings, Locks, Clanks, Sparks, DustPuffs, BuildFails, SyncCuts, Fallbacks, Aborted;
@@ -87,8 +87,8 @@ namespace OpenZ
             return host;
         }
 
-                                                                                                                                          
-                                                                                                                                             
+        /// <summary>RulesView.BuildingDeath, BEFORE the collapse hides the model: a restore still running on it stops (its model is shown
+        /// again, so the collapse takes all of it), its renderers and poses are noted, and the cut starts (a share of each frame).</summary>
         public static void Died(ZGame g, ZObject o, GameObject root)
         {
             if (!On || !Eligible(o) || !root) return;
@@ -97,8 +97,8 @@ namespace OpenZ
             if (Active) h.Note(o, root);
         }
 
-                                                                                                                                            
-                                                 
+        /// <summary>RulesView (Revived), right after BuildingBreaker.Restore showed the model again. True = this kit draws the restore (the
+        /// earlier rise does not run).</summary>
         public static bool Begin(ZGame g, ZObject o, GameObject root)
         {
             if (!Active || g == null || g.World == null || !Eligible(o) || !root) return false;
@@ -107,10 +107,10 @@ namespace OpenZ
             return false;
         }
 
-                                                                             
+        /// <summary>A restore of this building is being drawn now.</summary>
         public static bool Running(int id) => host && host.Running(id);
 
-                                                                                                                 
+        /// <summary>BuildingBreaker.Restore / RestoreV1: no haze puff when this kit draws the restore.</summary>
         public static bool QuietDust(ZObject o) => o != null && Active && Eligible(o) && host && host.Noted(o.Id);
 
         public static string Status() => $"building restore {(On ? "on" : "off")}, {Span:0.00} s: noted {Noted}, runs {Runs} (stopped {Aborted}, earlier rise instead {Fallbacks}), pieces cut {PiecesBuilt} "
@@ -133,7 +133,7 @@ namespace OpenZ
         }
     }
 
-                                                                                                                                                   
+    /// <summary>The scene's building restores (one per building) and their cut pieces (kept for the next time that building comes back).</summary>
     public sealed class OzBuildingRestoreHost : MonoBehaviour
     {
         // ------------------------------------------------------------------ the cut

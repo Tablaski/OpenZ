@@ -4,26 +4,26 @@ using System;
 
 namespace OpenZ
 {
-                                                                                                                                              
-                                                                                                      
+    /// <summary>Who speaks for one landing: the robot pilot ("Touchdown!" / "Nice landing!" / "Coming in hot!"), Rachel ("Landing one hundred
+    /// percent successful." and her other landing lines) or nobody (neither may speak now).</summary>
     public enum OzLandingVoice { None = 0, Robot = 1, Rachel = 2 }
 
-                 
-                                                                                                                                  
-                                  
-                            
-                                                                                                                                        
-                                                                                                                                   
-                          
-                                                                                                                                        
-                                                        
-                                                                                                                                          
-                                                                                                            
-                                                                                                                                       
-                                                                                                                  
-               
-                                                                                                                                     
-                  
+    /// <summary>
+    /// The rule (item 407): every landing gets exactly ONE landing voice, never both one after the other. Some landings the robot
+    /// pilot speaks, some Rachel:
+    /// <list type="bullet">
+    /// <item>a seeded coin per landing (the ship's seed and the landing's number: the same landings give the same voices again);</item>
+    /// <item>never more than <see cref="MaxRun"/> landings in a row with the same voice while the other one may speak (the coin is
+    /// overruled);</item>
+    /// <item>Rachel's landing line at most once per <see cref="RachelGapSec"/> game seconds (her landing comment never spams; the robot
+    /// line keeps its own sound-table cooldown);</item>
+    /// <item>the chosen voice cannot speak (Rachel: the landing is off screen, her ANNOUNCER setting, her line's cooldown; the robot: his
+    /// ROBOT CHATTER setting, his line's cooldown): the other one speaks; neither: nobody (counted);</item>
+    /// <item>two ships landing close together are ONE landing: within <see cref="SharedGapSec"/> of another landing's voice (any ship)
+    /// a landing stays silent (<see cref="Quiet"/>), so the other voice never follows for the second ship.</item>
+    /// </list>
+    /// The repair-station landing never asks (it says nothing, as before); "Can't land here!" is not a landing voice and never asks.
+    /// </summary>
     public sealed class OzShuttleLandingVoice
     {
         /// <summary>The most landings in a row with the same voice (while the other one may speak).</summary>
@@ -31,13 +31,13 @@ namespace OpenZ
         /// <summary>Rachel's landing line at most once per this many game seconds.</summary>
         public static double RachelGapSec = 15.0;
 
-                                                                                                                                            
-                                                                                                                                           
-                                              
+        /// <summary>Two ships landing close together (own and enemy ships alike) are heard as ONE landing: a landing that comes within this
+        /// many real seconds of another landing's voice (any ship) stays silent, so "Touchdown!" and Rachel's line never follow each other
+        /// for two landings either.</summary>
         public static double SharedGapSec = 4.0;
         static double sharedVoiceAt = double.NaN;
-                                                                                                                                      
-                                                                           
+        /// <summary>Another landing's voice (any ship) was booked less than <see cref="SharedGapSec"/> real seconds ago (a clock that
+        /// started again, a new Play, counts as nothing booked).</summary>
         public static bool SharedBusy(double realNow) => !double.IsNaN(sharedVoiceAt) && realNow >= sharedVoiceAt && realNow - sharedVoiceAt < SharedGapSec;
         /// <summary>A landing voice (any ship) was booked now.</summary>
         public static void SharedSpoke(double realNow) { sharedVoiceAt = realNow; }
@@ -46,7 +46,7 @@ namespace OpenZ
         public readonly int Seed;
         public OzShuttleLandingVoice(int seed) { Seed = seed; }
 
-                                                                                 
+        /// <summary>Landings asked so far (the next landing's number).</summary>
         public int Ordinal { get; private set; }
         /// <summary>The voice of the last landing that had one, and how many landings in a row it has spoken.</summary>
         public OzLandingVoice Last { get; private set; }
@@ -101,7 +101,7 @@ namespace OpenZ
             return want;
         }
 
-                                                                                                                                      
+        /// <summary>A proof switch: this landing's voice is v whatever the coin says (counted as a landing like any other).</summary>
         public OzLandingVoice Force(OzLandingVoice v, double now)
         {
             Ordinal++; Why = "proof switch";

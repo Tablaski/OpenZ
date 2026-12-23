@@ -1,27 +1,27 @@
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                     
-                                                                                                                                
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                          
-                                                                                                        
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                        
-                                                                    
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                           
+
+// OpenZ (GPL-3.0)
+// The MIRROR PICTURE of the level for the water: while the player plays, the things that stand above the water (banks, quays, bridges,
+// buildings, containers, units, wrecks) are drawn once more into a small picture (half the screen's width and height), seen through the
+// water's surface as a mirror: the same camera, the level flipped at the water's height, everything under the water cut away. The water
+// shaders (Shaders/OzWaterObjReflect.hlsl, both waters) read that picture at each water point's own place in it, so every pixel of a
+// reflection is the real mirror image of the thing that stands there: a thing that is not above that water cannot appear on it (round 5's
+// screen-space ray picked up the quay tops as brown sheets), and the image is as tall on screen as the thing itself.
+// How it is drawn: one extra pass inside the player's own camera ("OZ Water Mirror", before the see-through things; put in from
+// RenderPipelineManager.beginCameraRendering like the fog of war's pass, no renderer asset is changed, no second camera exists). It uses
+// the camera's own list of visible things (no second culling), the sun's shadow map and the lights already set up for the frame (no
+// shadow pass, no light setup of its own), solid things only (no smoke, fire, rings, health bars, HUD), no anti-aliasing.
+// So units the fog of war holds off are not in it either, and a camera shake moves it with the picture.
+// Off, and nothing drawn: GRAPHICS QUALITY LOW (_OZWaterLite.w), briefings / flyovers / the menu (_OZWaterObjRefl.x = 0, as before), a
+// camera that is not the player's RTS camera, no water of these two shaders in view. There the water is exactly as before this kit
+// (_OZWaterMirror.x = 0: the screen-space reflection of kit water_tune_r3). A pool at another height than the picture's keeps that too.
+// View only: no rule of the game reads any of it. Nothing is saved.
+// The picture was made for the water NEAREST to the point the camera looks at. On level 18 the river's own box ends at z -51
+// (the north canal) while the map goes on to z 0, and the sea skirt under the whole map (-1.7 m) is under every point: wherever the camera
+// looked at the forts north of the canal the picture was made for the skirt, and the river (-0.8 m) fell back to the old screen-space
+// reflection, weaker and broken; one metre of pan across that line switched the whole river in one frame. The camera height switched
+// nothing (the point looked at stays put when zooming). Now the UPPER water round the view wins (FindPlane, NearReach), the choice is made
+// once a frame, and any change between the picture and the old reflection is a FadeSeconds cross-fade (the share in _OZWaterMirror.x),
+// never a switch. The mirror is on from the closest zoom to the widest; above ThinAbove only its refresh is halved (the look is the same).
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -40,8 +40,8 @@ namespace OpenZ
         public static float Strength = 0.75f;
         /// <summary>How far the ripples push the image about (metres on the water per unit of ripple slope).</summary>
         public static float Bend = 0.35f;
-                                                                                                                                                 
-                                                                                                                                               
+        /// <summary>1 = the true mirror image (as tall on screen as the thing, touching it at the waterline). LEAVE AT 1: tried 1.6 / 2.2 at the
+        /// build, the images of things standing back from the edge then lie loose in the water (the kit's proof sheet); checks only.</summary>
         public static float Stretch = 1f;
         /// <summary>The picture is the screen's size divided by this (2 = a quarter of the pixels).</summary>
         public static int Scale = 2;
@@ -64,21 +64,6 @@ namespace OpenZ
         public static int Mask = ~((1 << 1) | (1 << 4) | (1 << 5) | (1 << 12) | (1 << 29));
         /// <summary>Things under the water are cut this far below its surface (m), so no gap opens at the waterline.</summary>
         public const float ClipBias = 0.02f;
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                      
-                                  
-        public static bool SkipUnseen = true;
-        /// <summary>1.6 kit perf16_water_mirror. false = 1.5's code. true: not drawn on a frame where the mirror's share is 0 (the water
-        /// multiplies the picture by _OZWaterMirror.x = 0 then).</summary>
-        public static bool SkipIdle = true;
-        /// <summary>Read-out (checks): pictures that were due and skipped by the two cures since the start.</summary>
-        public static int Skips { get; private set; }
-        /// <summary>m added round each water box for the in-view test (vertex waves, ripples, the camera's shake): only ever draws more.</summary>
-        const float SeenPad = 2f;
-        static readonly List<Renderer> seers = new List<Renderer>();                                     // every renderer of the two waters (flat or not)
-        static readonly Plane[] viewPlanes = new Plane[6];
 
         // ------------------------------------------------------------------ read-outs for the checks
         /// <summary>Pictures drawn since the program started; water surfaces known in this level; the water height of the last picture.</summary>
@@ -107,10 +92,14 @@ namespace OpenZ
         static bool shown; static float shownY, share, stepAt = -1f; static Camera lastCam;
         /// <summary>Two water surfaces closer in height than this are one (the water shader's own test, OzWaterObjReflect.hlsl).</summary>
         const float SameY = 0.06f;
+        const float VisibilityPadding = 2f;
 
         struct Pool { public Renderer r; public float y; }
         static readonly List<Pool> pools = new List<Pool>();
+        static readonly List<Renderer> mirrorSurfaces = new List<Renderer>();
         static readonly Plane[] planes = new Plane[6];
+        static readonly Plane[] visibilityPlanes = new Plane[6];
+        static bool probeVisibility;
         static bool dirty = true; static int tries; static float nextScan;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -119,9 +108,7 @@ namespace OpenZ
             Shader.SetGlobalVector(IdMirror, Vector4.zero);
             var args = System.Environment.GetCommandLineArgs();                                          // the fps bench's before run: OpenZ.exe ... -oz-water-mirror-off
             for (int i = 0; i < args.Length; i++) if (args[i] == "-oz-water-mirror-off") On = false;
-            SkipUnseen = SkipIdle = true;
-            for (int i = 0; i < args.Length; i++) if (args[i] == "-oz-mirror-skip-off" || (!OzRelease.IsRelease && args[i] == "-ozperfold")) { SkipUnseen = false; SkipIdle = false; }   // 1.6 kit perf16_water_mirror: the bench's before run
-            Debug.Log("[OpenZ Perf] water mirror skip " + (SkipUnseen ? "on" : "OFF (as 1.5)"));
+            probeVisibility = !OzBattleViewCulling.Baseline;
             if (run) return;
             var go = new GameObject("OZ_WaterMirror"); DontDestroyOnLoad(go);
             run = go.AddComponent<OzWaterMirror>();
@@ -145,33 +132,23 @@ namespace OpenZ
 
         static void SceneLoaded(Scene s, LoadSceneMode m)
         {
-            pools.Clear(); dirty = true; tries = 0; nextScan = 0f; pictureOk = false; shown = false; stepAt = -1f; lastCam = null;
-            if (m != LoadSceneMode.Single) return;
-            // These are static on a persistent manager. A previous map's renderer
-            // keys and partition meshes cannot be used after a single-scene load.
-            seers.Clear();
-            seenPieces.Clear();
-            Live = false;
-            if (s.name != "MainMenu") return;
-            // The orthographic menu never consumes the perspective water picture.
-            // Recreate lazily through Ensure when the next map needs water.
-            Shader.SetGlobalVector(IdMirror, Vector4.zero);
-            if (colRT && Shader.GetGlobalTexture(IdTex) == colRT) Shader.SetGlobalTexture(IdTex, (Texture)null);
-            if (depRT && Shader.GetGlobalTexture(IdDep) == depRT) Shader.SetGlobalTexture(IdDep, (Texture)null);
-            Release();
+            pools.Clear();
+            mirrorSurfaces.Clear();
+            dirty = true; tries = 0; nextScan = 0f;
+            pictureOk = false; shown = false; stepAt = -1f; lastCam = null;
         }
 
-                                                                                                                       
+        /// <summary>Is the reflection of objects asked for now (the player plays, not GRAPHICS QUALITY LOW)?</summary>
         static bool Wanted => On && Shader.GetGlobalVector(IdRefl).x > 0f && Shader.GetGlobalVector(IdLite).w < 0.5f;
 
         void LateUpdate()
         {
             Live = false;
-            if (!Wanted) { stepAt = -1f; return; }                                                      // kit reflections_ease_r7: wanted again later = a cut (at once)
+            if (!Wanted) { stepAt = -1f; pictureOk = false; return; }
             for (int i = pools.Count - 1; i >= 0; i--) if (!pools[i].r) { pools.RemoveAt(i); dirty = true; tries = 0; }
             if (dirty && Time.unscaledTime >= nextScan) Scan();
-                                                                                                                                                
-                                                                                      
+            // 1.5 kit reflections_ease_r7: the water the picture is for, chosen ONCE a frame here (was: in every draw of the camera; the checks
+            // draw the camera again inside one frame); the draws of this frame use it
             var cam = lastCam && PlayerView(lastCam) ? lastCam : Camera.main;
             if (!PlayerView(cam)) { stepAt = -1f; return; }
             lastCam = cam;
@@ -202,7 +179,8 @@ namespace OpenZ
         /// while none is found: a level without water costs nothing after that).</summary>
         static void Scan()
         {
-            pools.Clear(); seers.Clear();                                                                // 1.6 kit perf16_water_mirror
+            pools.Clear();
+            mirrorSurfaces.Clear();
             Shader a = Shader.Find("OpenZ/WaterStylized"), b = Shader.Find("OpenZ/WaterV4");
             if (a || b)
             {
@@ -211,7 +189,7 @@ namespace OpenZ
                 {
                     var r = all[i]; var m = r ? r.sharedMaterial : null; if (!m) continue;
                     var sh = m.shader; if (!sh || (sh != a && sh != b)) continue;
-                    seers.Add(r);                                                                        // 1.6 kit perf16_water_mirror: a sloped one reads the picture too
+                    mirrorSurfaces.Add(r);
                     var bd = r.bounds; if (bd.size.y > 0.1f) continue;                                   // not a flat surface: it keeps the reflection it had
                     pools.Add(new Pool { r = r, y = bd.center.y });
                 }
@@ -257,74 +235,32 @@ namespace OpenZ
         static bool PlayerView(Camera c) =>
             c && c.cameraType == CameraType.Game && !c.orthographic && (c.targetTexture == null || c.CompareTag("MainCamera")) && c.TryGetComponent<RtsCamera>(out var r) && r.enabled;
 
-                                                                                                                                               
-                                                                                                                               
+        // Include sloped surfaces that can sample the mirror near this height.
+        // Pad the bounds for shader displacement.
         static bool WaterSeen(Camera cam, float y)
         {
-            GeometryUtility.CalculateFrustumPlanes(cam, viewPlanes);
-            for (int i = 0; i < seers.Count; i++)
+            if (dirty || mirrorSurfaces.Count == 0) return true;
+            GeometryUtility.CalculateFrustumPlanes(cam, visibilityPlanes);
+            foreach (var renderer in mirrorSurfaces)
             {
-                var r = seers[i];
-                if (!r || !r.enabled || !r.gameObject.activeInHierarchy) continue;
-                var b = r.bounds;
-                if (b.max.y < y - SameY - SeenPad || b.min.y > y + SameY + SeenPad) continue;
-                b.Expand(2f * SeenPad);
-                if (GeometryUtility.TestPlanesAABB(viewPlanes, b) && (!SeenTight || SeenInPieces(r))) return true;
+                if (!renderer || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                var bounds = renderer.bounds;
+                bounds.Expand(2f * VisibilityPadding);
+                if (bounds.min.y <= y + SameY && bounds.max.y >= y - SameY
+                    && GeometryUtility.TestPlanesAABB(visibilityPlanes, bounds)) return true;
             }
             return false;
         }
 
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                       
-        public static bool SeenTight = true;
-        /// <summary>The size of a piece's cell (m, in the mesh's own x and z).</summary>
-        public const float SeenCellM = 16f;
-        sealed class SeenPieces { public Mesh mesh; public int verts; public Bounds meshBounds; public Matrix4x4 l2w; public Bounds[] boxes; }
-        static readonly Dictionary<Renderer, SeenPieces> seenPieces = new Dictionary<Renderer, SeenPieces>();
-
-        /// <summary>Does one of this water's pieces meet the view (viewPlanes, set by WaterSeen)? True whenever the pieces cannot be made.</summary>
-        static bool SeenInPieces(Renderer r)
-        {
-            if (!r.TryGetComponent<MeshFilter>(out var mf)) return true;
-            var mesh = mf.sharedMesh;
-            if (!mesh || !mesh.isReadable) return true;
-            Matrix4x4 l2w = r.localToWorldMatrix;
-            if (!seenPieces.TryGetValue(r, out var sp) || sp.mesh != mesh || sp.verts != mesh.vertexCount || sp.meshBounds != mesh.bounds || sp.l2w != l2w)
-            {
-                if (seenPieces.Count > 64) seenPieces.Clear();                                           // renderers of unloaded levels
-                sp = new SeenPieces { mesh = mesh, verts = mesh.vertexCount, meshBounds = mesh.bounds, l2w = l2w, boxes = null };
-                var v = mesh.vertices; var t = mesh.triangles;
-                if (v != null && t != null && v.Length > 0 && t.Length >= 3)
-                {
-                    var cells = new Dictionary<long, Bounds>();
-                    for (int i = 0; i + 2 < t.Length; i += 3)
-                    {
-                        Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]];
-                        Vector3 mid = (a + b + c) / 3f;
-                        long key = ((long)Mathf.FloorToInt(mid.x / SeenCellM) << 32) ^ (uint)Mathf.FloorToInt(mid.z / SeenCellM);
-                        var tb = new Bounds(l2w.MultiplyPoint3x4(a), Vector3.zero);
-                        tb.Encapsulate(l2w.MultiplyPoint3x4(b)); tb.Encapsulate(l2w.MultiplyPoint3x4(c));
-                        if (cells.TryGetValue(key, out var cb)) { cb.Encapsulate(tb); cells[key] = cb; } else cells[key] = tb;
-                    }
-                    sp.boxes = new Bounds[cells.Count];
-                    int n = 0;
-                    foreach (var kv in cells) { var pb = kv.Value; pb.Expand(2f * SeenPad); sp.boxes[n++] = pb; }
-                }
-                seenPieces[r] = sp;
-            }
-            if (sp.boxes == null) return true;
-            for (int i = 0; i < sp.boxes.Length; i++) if (GeometryUtility.TestPlanesAABB(viewPlanes, sp.boxes[i])) return true;
-            return false;
-        }
+        internal static bool MayRenderObjectReflections => Wanted && (dirty || mirrorSurfaces.Count != 0);
 
         void BeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
             bool mine = false; float y = shownY;                                                         // 1.5 kit reflections_ease_r7: the height LateUpdate chose this frame
             bool player = Wanted && PlayerView(cam); if (player) lastCam = cam;                            // 1.5 kit reflections_ease_r7: the camera LateUpdate looks from
-            if (player && shown && cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
+            // The shader samples no mirror at zero blend. Defer the draw until it becomes visible again.
+            if (player && shown && share > 0f && (!probeVisibility || WaterSeen(cam, y))
+                && cam.TryGetComponent<UniversalAdditionalCameraData>(out var d) && d.scriptableRenderer != null)
             {
                 var tt = cam.targetTexture; int div = Mathf.Clamp(Scale, 1, 4);
                 int w = Mathf.Max(64, (tt ? tt.width : cam.pixelWidth) / div), h = Mathf.Max(64, (tt ? tt.height : cam.pixelHeight) / div);
@@ -332,7 +268,6 @@ namespace OpenZ
                 {
                     int nth = Mathf.Max(1, EveryNth); if (cam.transform.position.y - y > ThinAbove) nth *= 2;
                     bool draw = !pictureOk || pictureY != y || nth == 1 || Time.frameCount % nth == 0;
-                    if (draw && ((SkipIdle && share <= 0f) || (SkipUnseen && !WaterSeen(cam, y)))) { draw = false; pictureOk = false; Skips++; }   // 1.6 kit perf16_water_mirror: nothing reads it this frame
                     if (draw)
                     {
                         if (pass == null) pass = new MirrorPass();
@@ -342,6 +277,7 @@ namespace OpenZ
                     mine = true; PlaneY = y; Live = true;
                 }
             }
+            else if (player && shown) pictureOk = false;
             // every camera gets its own answer: only the player's camera reads the picture (it is true for that camera alone)
             float s = share * share * (3f - 2f * share);                                                 // 1.5 kit reflections_ease_r7: x = the mirror's share, eased (1 = the picture alone, as r6)
             // The high north wall of L01 fills much of the reflection frustum at play height.

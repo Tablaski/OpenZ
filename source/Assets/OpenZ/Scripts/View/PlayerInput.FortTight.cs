@@ -4,29 +4,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                   
-                                                                                                                                                
-                                                               
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                          
-                  
+
+    /// <summary>
+    /// View and input only, no
+    /// rule changes: the ENTER_FORT order itself is as before.
+    /// <para>Why: an enemy fort became the hovered target (and the cursor ENTER) in three ways that reach past the fort itself: (1) its pick box
+    /// is the screen rectangle round its whole model (towers included), so the ground and the road beside its back wall and between its towers
+    /// counted as the fort; (2) 1.4's gate zone on the ground (DV168's 4 tiles round the gate's exit point and the gate mouth) turned bare road
+    /// in front of the gate into the fort, so the cursor came up well before the pointer reached the fort and stayed while it moved away along
+    /// the road; (3) the door's box reached 2 m out of the gate and 1.5 m past each side and over the top.</para>
+    /// <para>Now the cursor is ENTER only while the pointer is really over the fort: (1) inside its screen box the pointer's ray must hit one of
+    /// the fort's own drawn parts (each solid part's own mesh box in its own frame, as the unit pick boxes are made from the real model:
+    /// <see cref="FortUnder"/>), else the fort is not hovered (the pointer is beside it: a plain move); (2) the bare ground round the gate is no
+    /// longer the fort; (3) the door's box is the door's own picture (<see cref="DoorSideTightM"/> past each side, <see cref="DoorTopTightM"/>
+    /// over it, <see cref="DoorOutTightM"/> out). A right-click gives exactly what the cursor shows (the same hover). Every enemy fort, every
+    /// level, infantry or vehicles selected. <see cref="FortTightOn"/> off = 1.4's zone as before.</para>
+    /// </summary>
     public partial class PlayerInput
     {
         /// <summary>N21: the fort is the target only where the pointer really is over it (on).</summary>
         public static bool FortTightOn = true;
         /// <summary>N21: the door's box past its opening (m): each side, over the top, out of the tunnel.</summary>
         public static float DoorSideTightM = 0.5f, DoorTopTightM = 0.5f, DoorOutTightM = 0.5f;
-                                                                                                                                                  
+        /// <summary>N21 proof: frames an enemy fort's screen box held the pointer while no part of the fort was under it (not hovered).</summary>
         public static int FortBesideFrames;
 
         sealed class FortParts { public GameObject go; public readonly List<Renderer> rs = new List<Renderer>(); public readonly List<Bounds> boxes = new List<Bounds>(); public readonly List<FortHeights> hf = new List<FortHeights>(); }
@@ -42,7 +42,7 @@ namespace OpenZ
         /// <summary>The pointer's ray hits one of enemy fort f's own solid drawn parts (no picture known: true, as before).</summary>
         bool FortUnder(ZObject f, Ray ray)
         {
-            if (!FortTightOn) return true;
+            if (!FortTightOn || W.Get(f.Id) != f) return true;
             if (game == null || !game.StaticViews.TryGetValue(f.Id, out var go) || !go) return true;
             var fp = FortPartsOf(f.Id, go);
             if (fp.rs.Count == 0) return true;
@@ -153,10 +153,10 @@ namespace OpenZ
             return false;
         }
 
-                                                             
+        /// <summary>N21 proof: height fields read.</summary>
         public static int FieldsBuilt;
 
-                                                                                                                            
+        /// <summary>Proof: the parts read for enemy fort f (count, and the largest part's box size in its frame).</summary>
         public string FortPartsInfo(ZObject f)
         {
             if (f == null || game == null || !game.StaticViews.TryGetValue(f.Id, out var go) || !go) return "no picture";

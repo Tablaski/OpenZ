@@ -1,18 +1,18 @@
-                                                                                                                                      
-                                                                                                                                       
-                                    
-  
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                
-  
-                                                                                                               
-                                                                                                                              
-  
-                                                                                                                                         
-                                                                                                                                      
+// OpenZ (GPL-3.0)
+// polar night, sunset storm) play in the main menu's flyby rotation, and in the two winter months the first menu flyby of every launch
+// is one of them, picked at random.
+//
+// THE RULE: when the player's local date is from 1 December to 31 January (both days included, any year), the first flyby the main menu
+// shows after the game starts is a random one of the three (level 10's slot of the rotation; level 10's own card clip never plays in the
+// main menu: UI/OzLevelPreview.CardOnly.cs). After it the rotation goes on as always (the next level in menu order, each level's own
+// flybys in a random order, the three included). Any other date: nothing is forced, the desert opens the menu as before and the three
+// come up in level 10's turn. One launch = one forced pick: a menu opened again after a match starts as before.
+//
+// THIS FILE IS PURE: no UnityEngine, so the date rule, the first pick and the shuffle are tested outside Unity
+// (kits\menu16_winter_flybys\tools\winter_test: a plain C# table check). The menu's side is UI/OpenZMainMenu.WinterFlybys.cs.
+//
+// TEST IN A BUILT EXE without touching the PC clock: the launch argument -ozmenudate yyyy-MM-dd (any build, the release exe too: it only
+// changes which flyby opens the main menu of that launch, nothing is saved). Switch: OzWinterFlybys.On (false = 1.6 before this kit).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -31,7 +31,7 @@ namespace OpenZ
         public const string DateArg = "-ozmenudate";
 
         // ------------------------------------------------------------------ the date rule (pure)
-                                                                                                
+        /// <summary>1 December to 31 January, both days included, any year, any hour.</summary>
         public static bool IsWinter(DateTime d) => d.Month == 12 || d.Month == 1;
 
         /// <summary>The level index whose flyby opens the main menu: in the winter window the winter level when it is in the rotation and can
@@ -81,12 +81,12 @@ namespace OpenZ
             why = "the local date"; return DateTime.Now;
         }
 
-                                                                                                        
-                                                                                                                                               
+        // ------------------------------------------------------------------ one forced pick per launch
+        /// <summary>Set when the first main menu of this launch has picked its first flyby (static: lives as long as the game runs).</summary>
         public static bool FirstTaken;
         /// <summary>The log line of that pick (checks read it: look file 'get OzWinterFlybys.LastLine').</summary>
         public static string LastLine = "";
-                                                                                                            
+        /// <summary>The clip name the first menu flyby of this launch opened with ("" = not yet).</summary>
         public static string FirstClip = "";
 
         // ------------------------------------------------------------------ the small date test (also run by the game at the first pick)

@@ -6,31 +6,31 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                                 
-                            
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                        
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                                                                                                                     
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                              
-                                          
-               
-                                                                                                                                                     
-                  
+
+    /// <summary>
+    /// The rule is DV206 (Sim/ZObject.CraneLandEnd.cs: the crane stops at the bridge's
+    /// nearest reachable dry end and works there). This is what is SEEN and HEARD while a crane works (view only, nothing written to the rules):
+    /// <list type="bullet">
+    /// <item>sound: every crane job (bridges and buildings) plays the owner's construction track (AudioDirector.CraneConstruct.cs) from the
+    /// moment the job starts (fade in 0.3 s) until it ends or is called off (fade out 0.5 s: the job's end, the crane destroyed or sent away),
+    /// in place of the old repair-work noise: the repeating wrench / repair clips (veh_crane_work, AudioDirector), the job-start wrench
+    /// (sound_v3 "crane", RulesView) and the weld crackle of the crane's work (bld_repair_weld from CraneArmRig and RulesView's fallback welds;
+    /// <see cref="WeldQuiet"/> false = the crackle back on top); the arm's own movement sounds (slew, hoist, luff, clank, servo) stay;</item>
+    /// <item>bridges: while the crane stands at its stop (its arm slews to the bridge as before, CraneArmRig), a stream of small orange hologram pieces (the bridge restore's own hologram material, Shaders/OzBridgeRestore.shader)
+    /// flies from the tip of its hook on short arcs into the span, a faint glow trail behind each; each piece lights a cell of the deck where
+    /// the bridge will stand, from the crane's end to the far end as the repair goes on (the rules' own work window, DV206 / DV61), so the
+    /// orange hologram deck spreads over the gap; when the rules repair the bridge the existing restore animation (OzBridgeRestore) plays and
+    /// the lit cells fade into it.</item>
+    /// </list>
+    /// Cheap: at most <see cref="MaxFlying"/> pieces in the air and one cell plate per 1.3 m of deck per side, pooled; nothing while no crane works.
+    /// </summary>
     public static class OzCraneLandEnd
     {
         public static bool On = true, Stream = true, Sound = true, WeldQuiet = true;
         public static float SpawnEvery = 0.11f, FlightMin = 0.55f, FlightMax = 0.75f, PieceSize = 0.34f, Arc = 2.2f, CellM = 1.3f;
         public const int MaxFlying = 16;
         public static int Jobs, BridgeJobs, Pieces, Landed, CellsLit, Sounds, SoundStops, WeldsQuiet;
-                                                                                                                                                 
+        /// <summary>The owner's construction track is the crane's work sound (his clip is in the build): the old work noise stays out.</summary>
         public static bool OwnsWorkSound => On && Sound && AudioDirector.I && AudioDirector.I.CraneConstructReady;
         /// <summary>CraneArmRig.Weld / RulesView's fallback welds: true = no weld crackle (the sparks still fly; his track is the work sound).</summary>
         public static bool QuietWeld() { if (!WeldQuiet || !OwnsWorkSound) return false; WeldsQuiet++; return true; }
@@ -51,7 +51,7 @@ namespace OpenZ
             return host;
         }
 
-                                                                                                                                    
+        /// <summary>RulesView.Handle(ZEventType.CraneAnim): on = crane starts working on `building`, off = the job ended.</summary>
         public static void Job(ZGame g, ZObject crane, ZObject building, bool on)
         {
             if (!On || g == null || building == null) return;
@@ -67,25 +67,25 @@ namespace OpenZ
                                          + $"pieces {Pieces} (landed {Landed}), deck cells lit {CellsLit}, construction sound starts {Sounds} / stops {SoundStops}, weld crackles left out {WeldsQuiet}; last: {(Last.Length > 0 ? Last : "-")}";
     }
 
-                                                                                                                                                   
-                                                                                                                                                  
-                                                                                                                                        
-                                                                                                                                                
-                                                             
+    /// <summary>
+    /// announcer line ann_bridge_repaired kept, the robot's 'Bridge' line (vo_building_events) dropped for a bridge Rachel was asked to announce;
+    /// when Rachel is not asked (nothing of the player's near, off screen) the robot's line plays as before, so it is still said once).
+    /// <see cref="KeepRachel"/> false = the robot's line kept and Rachel's dropped (the one switch for the lead). <see cref="On"/> false = both
+    /// lines as before. Other buildings unchanged.</summary>
     public static class OzBridgeSaidOnce
     {
         public static bool On = true, KeepRachel = true;
         public static int RobotDropped, RachelDropped, RachelSaid, ClusterDropped;
         static int rachelFor = -1;
-                                                                                                                                                  
-                                                                                                                                                             
+        // round 5 (14 Nov, A1b caveat): two crane repairs 3.4 s apart gave Rachel's line and then the robot's 'Bridge' line = heard as the double
+        // the owner named; one repair cluster = ONE 'bridge repaired': a bridge repaired within ClusterGap s (real time) of the last spoken one gets no line
         public static float ClusterGap = 12f;
         static float lastSaidAt = -100f;
         static bool InCluster => Time.unscaledTime - lastSaidAt < ClusterGap;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { On = true; KeepRachel = true; RobotDropped = RachelDropped = RachelSaid = ClusterDropped = 0; rachelFor = -1; ClusterGap = 12f; lastSaidAt = -100f; }
 
-                                                                                                                                                    
+        /// <summary>AudioDirector.OnRevived, before Rachel's ann_bridge_repaired for this repaired bridge: true = she is asked to say it.</summary>
         public static bool RachelSays(ZObject a)
         {
             rachelFor = -1;
@@ -96,17 +96,17 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                                                 
-                                                                                                                                               
-                                                                    
+        /// <summary>AudioDirector.OnRevived, right after Rachel was asked: `queued` = the announcer took the line (AnnounceImpl; it drops a line
+        /// on its own rules: ANNOUNCER Minimal, the same line a moment ago, a full queue). Only a line she really says takes the robot's turn,
+        /// so 'bridge repaired' is never said zero times.</summary>
         public static void RachelQueued(ZObject a, bool queued)
         {
             if (a == null || !a.IsBridge || !On || !KeepRachel) return;
             if (queued) { rachelFor = a.Id; RachelSaid++; lastSaidAt = Time.unscaledTime; }   // round 5 A1b: the cluster starts at her line
             else OzSoundLog.Add("dir", "ann_bridge_repaired", null, "bridge repaired: Rachel's line not taken by the announcer: the robot says it");
         }
-                                                                                                                                                 
-                                                                            
+        /// <summary>AudioDirector.OnRevived, at the robot's 'Bridge' / 'repaired' line (vo_building_events) of every revived building; `wants` =
+        /// the line's own condition as before. True = it is said.</summary>
         public static bool RobotSays(ZObject a, bool wants)
         {
             bool rachel = a != null && KeepRachel && rachelFor == a.Id; rachelFor = -1;                 // read once per revive: never a stale bridge id
@@ -184,7 +184,7 @@ namespace OpenZ
         public void Begin(ZGame g, ZObject crane, ZObject b)
         {
             game = g;
-            foreach (var x in jobs) if (!x.ended && x.crane == crane && x.b == b) return;                             
+            foreach (var x in jobs) if (!x.ended && x.crane == crane && x.b == b) return;   // the same job told twice
             var j = new JobState { crane = crane, b = b, bridge = b.IsBridge, key = "cranework:" + crane.Id, startAt = Time.time, wasDestroyed = b.Destroyed };
             g.Views.TryGetValue(crane.Id, out j.v);
             if (j.bridge) { if (!OzCraneRepairLook.Begin(g, crane, b, j.v)) Deck(g, j); OzCraneLandEnd.BridgeJobs++; }   // 1.5 kit crane_repair_look_r6 (A8): the big plates + the spreading fill (View/OzCraneRepairLook.cs) draw the job; the earlier small stream only when that look is off

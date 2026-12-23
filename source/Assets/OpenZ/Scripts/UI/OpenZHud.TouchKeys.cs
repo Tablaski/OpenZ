@@ -57,7 +57,7 @@ namespace OpenZ
             MakeTouchKey(0, "BACK", "BACK|Closes what is open and cancels a placement or the rally tool. With nothing open: the pause menu.|ESC", c => { if (!TouchHelpClose()) OzTouch.TapKey(Key.Escape); });
             MakeTouchKey(1, "UI", "MINIMAL UI|Hides or shows the permanent panels.|" + OzBindings.Cap(OzAction.MinimalUi), c => { if (!MinimalUiKey()) OzSfx.Ui("ui_disabled"); });
             MakeTouchKey(2, "HELP", "HELP|The touch gestures and the gamepad buttons.|", c => ShowTouchHelp(!touchHelpOn));
-            MakeTouchKey(3, "EXIT", "EXIT CREW|The crew of the selected gun or carrier gets out; with no gun or carrier selected, the drivers of the selected " + (OpenZ.Sim.ZWorld.CraneExitDeviation ? "tanks, mechs and cranes" : "tanks and mechs") + " climb out.|" + OzBindings.Cap(OzAction.ExitCrew), c => ExitSelected());   // 1.4 DV171: + the drivers (UI/OpenZHud.VehicleExit.cs); 1.6 kit player16_reports cure 4: + the crane
+            MakeTouchKey(3, "EXIT", "EXIT CREW|The crew of the selected gun or carrier gets out. Otherwise, drivers climb out of selected tanks, mechs and cranes when the rules allow it.|" + OzBindings.Cap(OzAction.ExitCrew), c => ExitSelected());
             MakeTouchKey(4, "REPAIR", "REPAIR|The damaged vehicles of the selection drive to a repair station and come back.|" + OzBindings.Cap(OzAction.RepairVehicles), c => { if (!input.SendToRepair()) AudioDirector.UI("ui_order_invalid"); });
             MakeTouchKey(5, "ZOOM +", "ZOOM IN|One step closer. Two fingers: pinch. Gamepad: the right trigger.|", c => { if (rts) rts.ZoomBy(1f - Mathf.Clamp(rts.wheelStep, 0.01f, 0.9f)); });
             MakeTouchKey(6, "SPEED -", "GAME SPEED|One step slower.|-", c => { if (!OzSpeedKeys.ProofStep(-1)) OzSfx.Ui("ui_disabled"); });
@@ -100,7 +100,7 @@ namespace OpenZ
             ("LB · RB", "Hold: CTRL · SHIFT"),
             ("D-PAD", "Groups 1 to 4 · with LB: store"),
             ("START · SELECT", "Pause menu · minimal UI"),
-            (OpenZHud.PadR3Key, OpenZHud.PadR3Text),                                                                                                                                       
+            (OpenZHud.PadR3Key, OpenZHud.PadR3Text),   // 1.5 kit player_reports_1111 P3: "Exit crew · tactical pause" while the switch has the LAST MESSAGE key (UI/OpenZHud.PadR3Text.cs)
         };
 
         void BuildTouchHelp()

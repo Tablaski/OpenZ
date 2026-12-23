@@ -5,17 +5,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                     
-                                                                                                                                                
-                                                                                                                             
-                                                                                                                                              
-                                                                                                                                                       
-                                                                                                                               
-                                                                                                                                                 
-                                                                  
-                                                                                                                                  
-                  
+
+    /// <summary>
+    /// the EXTRAS. Dragged or click-placed like the obstacle; the drop point is the footprint's middle; the ramp's foot looks toward the viewer
+    /// (the camera's turn snapped to four sides: turn the view to choose). Always neutral, one per drop, no unit of the cap.
+    /// Units and guns dropped on a platform stand on its deck or ramp, never inside it: FreeSpot keeps to the level the drop started on, guns
+    /// only on the deck (they are drawn flat). A crate and an obstacle are refused there; a flag stands on the deck or the ramp (1.5 ue_flag_anywhere,
+    /// View/FlagView.Deck.cs), goes with the platform on a removal and comes down to the floor when the platform is destroyed.
+    /// Delete and CLEAR FIELD never kill: a platform removed takes what stands on it off the field too, quietly, and what is dead or loose on it
+    /// (OzUePlatformViews.Remove), so nothing is left in the air.
+    /// Saved in the field block as "platforms": [{"id", "tx", "ty", "dir", "hp"}], read first (the units then land on the decks).
+    /// </summary>
     public static partial class OzUePlayground
     {
         public const string PlatformMid = "platform_mid", PlatformHigh = "platform_high";
@@ -111,7 +111,7 @@ namespace OpenZ
             return new Dictionary<string, object> { ["id"] = PlatformIdOf(o), ["tx"] = (double)p.TileX, ["ty"] = (double)p.TileY, ["dir"] = (double)p.Dir, ["hp"] = (double)o.Health };
         }
 
-                                                                                                                                                           
+        /// <summary>The "platforms" block, first of all: by the saved tile and side, not through DropCore (the saved side wins over the camera).</summary>
         static int PlatformsFromTree(ZWorld w, Dictionary<string, object> root, ref int skipped)
         {
             if (!root.TryGetValue("platforms", out var v) || !(v is List<object> list)) return 0;

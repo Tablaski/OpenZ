@@ -1,43 +1,43 @@
-                                                                                                                                             
-                                                                                                                                                 
+// OpenZ (GPL-3.0)
+// View only: nothing here touches the rules.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                 
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                     
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                          
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                     
-                  
+    /// <summary>
+    /// Every fire of a vehicle / cannon wreck, of a crushed or rammed hull, of a wreck piece, of a burst fuel can and of a death in the air is
+    /// tied to what is DRAWN of its source at the moment it is made (view only).
+    /// <para>The fault: these fires took their place from numbers kept from an earlier moment: the hull's height measured once at the death
+    /// (with its turret, label quads and light cones), a box of the whole model built once for the sticky fire, flame spots picked once in the
+    /// world, the ground under a point. When the hull was then dented by a Bizon, lost its turret, was shoved on by a big tank, lay flipped,
+    /// broke into pieces or was hidden, the fire stayed where the hull WAS: flames and fire glows in the air.</para>
+    /// <para>The rule: the source of a fire is the set of solid parts drawn under its root right now (<see cref="Src"/>: each part's own box
+    /// in its own frame; no shadow or label quads, no glows, cones or decals). A fire's foot is put on the top of what is drawn under it
+    /// (<see cref="Src.Foot"/>), or over on the nearest part when nothing is drawn under it; a ground flame hugs the hull
+    /// (<see cref="GroundOutM"/>) and goes with it; a sticky lick sits within <see cref="LickLiftM"/> m of a part; a fire whose kept place is
+    /// far from everything drawn (<see cref="ReachM"/>: it was measured with a turret that now lies metres away) goes home, onto the hull
+    /// itself; and a fire whose source shows nothing any more (broken into pieces, hidden; the thrown turret is not the hull) goes out: its
+    /// last flames fade in under a second, nothing new is made. No fire is made farther than <see cref="NearM"/> m from its drawn source.</para>
+    /// <para>A hull is posed by several scripts in one frame (the rules' place first, then the ram / crush / shove on top of it), so a root
+    /// that late scripts pose is read at the pose it was DRAWN with on the last frame (kept here every frame, after all of them).</para>
+    /// Hooks (one line each): UnitView.Deaths (the wreck's burn and its flame tongues), OpenZPyroFire (the sticky fire of a wreck or of a dented
+    /// hull), OzRamImpactLook (the crushed hull's fires), WreckPieces (a burning piece), OzBigTanksFx.Cans (a fuel can's burst), LegacyMatch
+    /// (the death's fire burst). Switch <see cref="On"/> (off = every fire exactly where it was before, for the side-by-side check).
+    /// </summary>
     [DefaultExecutionOrder(1500)]   // after every script that poses a hull late (OzRamLunge 998 .. OzCrushSquash 1020)
     public sealed class OzFireSource : MonoBehaviour
     {
         public static bool On = true;
         /// <summary>The rule's number: no fire farther than this from what is drawn of its source (m).</summary>
         public const float NearM = 0.3f;
-                                                                                                                                              
-                                                                                                                                                         
+        /// <summary>A ground flame's place out from the hull's nearest drawn part (m, at most); a deck flame's foot under the deck top (m); a
+        /// sticky lick's lift off a part (m) and the gap from which it is brought back to it (m); a hull is "in the air" from this height (m).</summary>
         public static float GroundOutM = 0.2f, DeckSinkM = 0.05f, LickLiftM = 0.09f, LickFarM = 0.15f, AirM = 0.5f;
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                      
+        /// <summary>A fire is brought to the NEAREST drawn part over at most this far (m): the hull's shape changed under it (a dent, a lost turret,
+        /// a part torn off). Farther than that it goes home, onto the part at the hull's root (it never jumps to a part lying metres away). A view
+        /// whose biggest drawn part is smaller than <see cref="BodyMinM"/> (a lamp left over) is no source.</summary>
         public static float ReachM = 1.5f, BodyMinM = 0.3f;
 
         public enum Kind { WreckBurn, Tongue, Sticky, Lick, Small, Crush, Piece, Can, Death }
@@ -129,7 +129,7 @@ namespace OpenZ
             Matrix4x4[] l2w = new Matrix4x4[24], w2l = new Matrix4x4[24]; Bounds[] lb = new Bounds[24];
             Matrix4x4 c = Matrix4x4.identity, cInv = Matrix4x4.identity; bool shifted;
             float listAt = -10f; int builtFrame = -1, n, body = -1, home = -2; Rigidbody rb;
-                                                                                                                                                                  
+            /// <summary>The lowest and the highest drawn point (world y) and the longest side of the biggest drawn part (m), after <see cref="Build"/>.</summary>
             public float MinY, MaxY, BodySize;
             /// <summary>Something of a hull is drawn (not only a lamp-sized leftover).</summary>
             public bool Hull => n > 0 && BodySize >= BodyMinM;
@@ -272,9 +272,9 @@ namespace OpenZ
                 return (on - p).magnitude;
             }
 
-                                                                                                                                                 
-                                                                                                                                            
-                                           
+            /// <summary>The foot of a fire wanted at `want`: on the top of what is drawn in its column; when nothing is drawn there, over on the
+            /// nearest part (a little inside its edge); when that is farther than <see cref="ReachM"/> (sideways), on the home part. False:
+            /// nothing is drawn.</summary>
             public bool Foot(Vector3 want, out Vector3 foot)
             {
                 foot = want;
@@ -362,7 +362,7 @@ namespace OpenZ
                 float d = s.Nearest(p, out var on);
                 var h = new Vector3(p.x - on.x, 0f, p.z - on.z); float hl = h.magnitude;
                 if (hl > ReachM)
-                {                                                                                                                                     
+                {   // far from everything drawn (its place was picked on the box of a hull whose turret now lies metres away): beside the hull itself
                     d = s.OnHome(p, out on); h = new Vector3(p.x - on.x, 0f, p.z - on.z); hl = h.magnitude;
                 }
                 if (hl > GroundOutM || d > NearM)
@@ -548,8 +548,8 @@ namespace OpenZ
         public static bool Record;
         struct NoteRow { public Kind kind; public Vector3 p; public Transform src; public int id; public bool local, gone; }
         static readonly List<NoteRow> notes = new List<NoteRow>(256);
-                                                                                                                                              
-                                                                                                                                                
+        /// <summary>Since <see cref="ResetStats"/>: fires noted, fires farther than <see cref="NearM"/> from their drawn source, the farthest
+        /// (m, by kind; 99 = the source shows nothing); the distinct fires (kind + source) that were too far; a few of them in words.</summary>
         public static readonly int[] Seen = new int[Kinds], Far = new int[Kinds];
         public static readonly float[] Worst = new float[Kinds];
         public static readonly HashSet<long> FarFires = new HashSet<long>();

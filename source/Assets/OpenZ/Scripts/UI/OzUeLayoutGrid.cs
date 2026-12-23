@@ -17,7 +17,7 @@ namespace OpenZ
     internal static class OzUeLayoutGrid
     {
         public static readonly (int w, int h)[] Screens = { (1920, 1080), (1600, 900), (2000, 1125), (2560, 1440), (2560, 1600), (1536, 730), (1366, 768) };
-                                                                                                                            
+        /// <summary>The counts plate's widest (both teams at the unit cap: "300/300", View/OzUeCap.cs), canvas u.</summary>
         public const float CountsW = 240f, CountsH = 36f;
         static readonly string[] States = { "open", "dock closed", "STATS box closed" };
 

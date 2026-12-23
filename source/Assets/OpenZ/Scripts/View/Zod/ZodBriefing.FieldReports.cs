@@ -67,7 +67,7 @@ namespace OpenZ
 
         // RW3 carries the boys' song in the report itself. Include its short
         // pre-roll so the score has faded before that recording starts. The
-                                                                              
+
         internal static bool SpeakerShow => I && I.isActiveAndEnabled && I.perf != null &&
             I.perf.id == "RW3" && I.perf.report != null && !I.perf.done && !I.perf.closing &&
             I.perf.fadeSpeed <= 0f && I.perf.t < I.perf.voiceEnd;

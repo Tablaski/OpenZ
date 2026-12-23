@@ -1,19 +1,19 @@
-                                                                                                                                          
+// OpenZ (GPL-3.0) - version 1.2, owner item 49: the frame rate bench looks at its own picture (View/OzFpsBench.cs, View/OzWorldLight.cs).
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                            
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                        
-                                                                          
-                  
+
+    /// <summary>
+    /// Shaders/FlybySky.hlsl), and the bench starts its level without one, so its runs could be timed on a black world with nothing in
+    /// the result to say so. Now the bench reads the world's light once per view (<see cref="OzWorldLight.Request"/>: the game camera into
+    /// a 96 x 54 picture, read back a few frames later without a wait) after the view's settle time and before its measure, so the
+    /// measured frames never carry it. A view whose world is black (mean under <see cref="OzWorldLight.BlackBelow"/> of 255) or whose
+    /// light could not be read makes the run NOT VALID ("the world drew black in view(s) ..."). The VIEW lines, the result line's views
+    /// and the result file's DATA (worldLight, worldNan) carry the light.
+    /// </summary>
     public sealed partial class OzFpsBench
     {
         /// <summary>The longest wait (real seconds, never measured) for a view's light reading.</summary>

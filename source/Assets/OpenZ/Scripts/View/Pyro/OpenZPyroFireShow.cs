@@ -6,18 +6,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                    
-                                                                      
-                                                                                                                                  
-                                                                                                                          
-                                                                                                                           
-                  
+
+
+
+    /// <summary>
+    /// pyro_fire_v2 staged show (Play mode, menu OpenZ/FX/Pyro Fire v2/Stage Fire Show): near the camera focus a red Pyro squad
+    /// burns, for real through the sim (Zod damage, rolls, hit chance): a blue grunt squad (they melt), a blue light tank, then a
+    /// and in the sim, ZObject.CanAttackObject: a Pyro never flames one, the step showed nothing). The targets do not shoot back.
+    /// critic round 2: then a blue squad next to the nearest thing that can burn (decor prop / hut / crate / enemy building within
+    /// 30 m): the drawn stream passes through it, so it must catch (visual) sticky fire (OpenZPyroFire.TouchAlong).
+    /// By day, then again at night (NightLights.JumpTo .62), then the
+    /// clock is put back. Every .25 s it samples OpenZPyroFire (jets, sprites, burning things, ground patches, real lights, sound
+    /// </summary>
     public sealed class OpenZPyroFireShow : MonoBehaviour
     {
         public const float Duration = 64f;
@@ -122,11 +122,11 @@ namespace OpenZ
             // a blue gun: sticky fire on a rigid hull that is not a vehicle (buildings cannot be flamed in Zod: explosive-only)
             if (W.Get(gat.Id) != null) { Order(pyros, gat); yield return Watch(7f); Shot("b2_cannon_day"); yield return Watch(2f); }
             else log.AppendLine("- the gatling was gone before its turn: cannon case skipped");
-                                                                                                                               
+
             var pf = OpenZPyroFire.I;
             if (pf && pf.NearestTouchable(focus, 30f, out var tp))
             {
-                                                                                                                                     
+
                 // only, so a prop north or south of the Pyros was not in the stream and the check could fail with a working feature)
                 var pyroAt = g.Views.TryGetValue(pyros.Id, out var pview) && pview ? pview.transform.position : ZGame.PxToWorld(px * 16 + 8, py * 16 + 8);
                 var away = tp - pyroAt; away.y = 0f; away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.right;

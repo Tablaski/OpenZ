@@ -6,26 +6,26 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                      
-                            
-                                                                                                                                  
-                                                                                                                            
-                                                                                                                                  
-                                                                                                                                        
-                                                                                                                          
-                                                                                                                         
-                                                                                                                                           
-                                                                                                                                
-                                                                                                                                 
-                                                                                                     
-                                                                                                                           
-                                                                                                                                  
-                                                                                                                        
-                                                                                    
-               
-                                                                                                                     
-                  
+
+    /// <summary>
+    /// <list type="bullet">
+    /// <item><b>Ruin, not a silhouette</b>: the old collapse squashed the whole model to 24 % height and charred it 90 % (a black
+    /// fort-shaped slab). Now the model is swapped for its RUIN (BuildingRuins: broken walls on a jagged cut, corner towers
+    /// taller, double-sided), lightly scorched (TeamPaint-style charring 45 %, never black), with a rubble pile of chunks settled
+    /// in the footprint, fire and a smoke column. Without a ruin mesh the model sinks half into the ground instead of squashing.</item>
+    /// <item><b>Big parts</b>: the cut-off upper model (wall sections, tower tops, roof) flies as 4-12 heavy rigid parts,
+    /// thrown up by the blast, tumbling, crashing down with dust, a heavy crash sound and a camera kick (map 13).</item>
+    /// <item><b>Chunks game-style</b> (the project rules): the baked rounded low-poly chunks (OpenZFracture) are no longer replaced by the
+    /// Unity cube with a quarter of the building texture on every face (noisy grey square chips): they keep their rounded
+    /// shape, flat-shaded, one clean colour each from the building's own palette (light walls, some trim, a few scorched, one in
+    /// eight in the owner's team accent), sizes varied, thrown high, bounce, settle, pop out.</item>
+    /// <item><b>No hitch</b>: everything is prepared at level load (OpenZEnding prewarm): the fracture set is instantiated
+    /// inactive with its colliders, bodies and colours, the palette GPU read-back and the debris materials are done, the ruin and
+    /// parts are built. The death only activates and launches (the old path loaded, instantiated, added ~60 colliders +
+    /// continuous bodies and did a ReadPixels GPU stall in the death frame).</item>
+    /// </list>
+    /// Visual only: the sim keeps its ruin. Restore (auto-repair, crane) clears everything and prepares a fresh set.
+    /// </summary>
     public partial class BuildingBreaker
     {
         public static bool RuinV1 = true, RuinAllBuildings = true;
@@ -62,7 +62,7 @@ namespace OpenZ
             return poolRoot;
         }
 
-                                                                                                                                   
+        /// <summary>Level-load work for this building (OpenZEnding prewarm, one building per frame). Safe to call twice.</summary>
         public void Prepare()
         {
             if (prepared || collapsed || obj == null) return;
@@ -113,6 +113,9 @@ namespace OpenZ
             if (useLib) LogChunkStats();
             prepared = true;
         }
+
+        internal GameObject FogRuinModel => ruinGo && ruinGo.activeInHierarchy ? ruinGo : null;
+        internal GameObject FogDebrisModel => collapsed ? (holder ? holder : fracture) : null;
 
         /// <summary>The ruin model and the big parts (inactive until the collapse), placed exactly on the main model renderer.</summary>
         void BuildRuinObjects()
@@ -166,13 +169,13 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                 
-                                                                                                                               
+        /// <summary>endings_v1 chunk look: the baked rounded chunk keeps its shape (never the Unity cube), one clean flat colour
+        /// from the building's own palette, varied size; one in eight in the owner's team accent (set at the death).</summary>
         void ChunkLook(GameObject go, int i, List<Color> pal, bool fort)
         {
             var mr = go.GetComponent<MeshRenderer>(); var t = go.transform;
             float f1 = (i * 0.7548776f) % 1f, f2 = (i * 0.5698403f + 0.31f) % 1f;
-            float s = 0.6f + 0.45f * f1;                                                                                                                                              
+            float s = 0.6f + 0.45f * f1;
             if (i % 5 == 1) s *= 0.7f;                                                                  // some small bits between them
             if (fort && i % 7 == 3) s *= 1.35f;                                                         // a few big boulders (was 1.55)
             t.localScale = Vector3.Scale(t.localScale, new Vector3(s, s * (0.82f + 0.3f * f2), s * (0.9f + 0.2f * f1)));
@@ -229,7 +232,7 @@ namespace OpenZ
                 var go = p.gameObject;
                 if (p.lib != null) { if (p.lib.band) ConcreteChunkLib.SetTrim(go.GetComponent<MeshRenderer>(), p.lib, owned ? accent : TeamColors.Neutral, new System.Random(obj.Id * 31 + i)); }   // task_fort_debris_v2: the band's Trim submesh only
                 else if (owned && i % 8 == 3)
-                {                                                        
+                {   // team accent chunk (owner colour, a touch scorched)
                     var mr = go.GetComponent<MeshRenderer>(); mpbV1 ??= new MaterialPropertyBlock();
                     mr.GetPropertyBlock(mpbV1); mpbV1.SetColor(BaseColorIdV1, Color.Lerp(accent, Color.black, 0.18f)); mr.SetPropertyBlock(mpbV1);
                 }
@@ -263,7 +266,7 @@ namespace OpenZ
                     tr.SetPositionAndRotation(new Vector3(x, gy - p.lib.rest_bottom_y * ly - sink, z), Quaternion.Euler(0f, yaw, 0f));
                     continue;
                 }
-                tr.localScale *= 1.0f + 0.4f * (float)rnd.NextDouble();                                                                 
+                tr.localScale *= 1.0f + 0.4f * (float)rnd.NextDouble();
                 var mf = tr.GetComponent<MeshFilter>(); float half = mf && mf.sharedMesh ? mf.sharedMesh.bounds.extents.y * Mathf.Abs(tr.lossyScale.y) : 0.5f;
                 tr.SetPositionAndRotation(new Vector3(x, gy + half * 0.35f, z), Quaternion.Euler((float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 360f, (float)rnd.NextDouble() * 360f));
             }
@@ -289,8 +292,8 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                          
-                                                                                                                                                 
+        /// <summary>v1.3 ENDING DEBRIS: LIGHT, during the end-of-level sequence only: of a building's small (S / XS) library chunks every
+        /// second one is not thrown (true = skip it); the thrown small ones cast no shadow and are not smoothed between physics steps.</summary>
         static bool LightSkip(Rigidbody rb, ref int smallSeen)
         {
             var bp = rb.GetComponent<BigPart>();
@@ -501,7 +504,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                  
+        /// <summary>Smoke column over the ruin (fort 45 s, others 16 s) on top of BuildingBreaker's fire on the pieces.</summary>
         float nextSmoke;
         void LateUpdate()
         {
@@ -556,7 +559,7 @@ namespace OpenZ
             public ConcreteChunkLib.Entry lib; public Vector3 partCenter;                              // task_fort_debris_v2: a library chunk
             float age, life = 16f, contactAt = -10f; int crashes; bool keep, done;
             public void Arm(float lifeSeconds, bool stays) { life = lifeSeconds; keep = stays; age = 0f; crashes = 0; done = false; }
-            bool RockPop() { if (!OzRockBody.OnRockNow(gameObject) || !OzRockBody.PopIfOnRock(gameObject, () => gameObject.SetActive(false))) return false; done = true; return true; }                                                                              
+            bool RockPop() { if (!OzRockBody.OnRockNow(gameObject) || !OzRockBody.PopIfOnRock(gameObject, () => gameObject.SetActive(false))) return false; done = true; return true; }   // items 331 + 332 (asked every sinking frame: nothing made unless it pops)
             void Start() { OzWaterLanding.Watch(transform, "building part", rb); }                  // b27: the shared water landing rule (the part is switched on at the collapse)
 
             void OnCollisionEnter(Collision c)
@@ -576,8 +579,8 @@ namespace OpenZ
                 else CombatAudio.I?.Play("debris", p, vol, 0, GetInstanceID(), "v3-collapse-large-a", "final-metal-land-a");
             }
 
-                                                                                                                                           
-                                                                                                                                                      
+            /// <summary>
+            /// concrete thud + dust (max 8 / s), S / XS = dust and a quiet small concrete knock through the global debris budget; no shake.</summary>
             void LibCrash(Vector3 p, float speed)
             {
                 var fx = FxManager.I; int id = GetInstanceID();

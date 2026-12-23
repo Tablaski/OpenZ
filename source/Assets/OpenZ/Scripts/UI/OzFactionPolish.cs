@@ -2,27 +2,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                         
-                                                                                        
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                            
-                                                                                
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                           
-                                                                                                                                         
-                                                                                                                           
-                  
+
+    /// <summary>
+    /// k75a4 (1.2 owner items 102, 104, 108, 112, 113, 115): the faction screen's polish. Pure numbers and rules (counted headless by
+    /// Editor/OzV12FactionPolishCheck.cs); UI/OpenZMainMenu.FactionPolish.cs puts them on the screen, the shader OzPosterFigure draws them.
+    ///    back (OzFactionDeck.SoundIn / SoundOut) and a quiet ui_dossier_row as each of its rows appears: one tick per row, never two in
+    ///    the same 45 ms (the menu's own guard plays one sound id at most every 40 ms).
+    ///  * EvilZod a tiny bit bigger (item 108): his poster's render is drawn <see cref="EvilScale"/> times its size about a point on the
+    ///    frame band's top edge three quarters across, so the band still covers what it covered, his head grows upward and the figure
+    ///    grows toward the poster's free left side (his cape is already cut by the right edge, his fist never reaches the left one).
+    ///  * The cape's torn ends (item 113): just above EvilZod's frame band his cape ends in rags that showed the print between them as two
+    ///    spikes with the paper rim round them. In a strip above the band (<see cref="Fill"/>) the render is completed downward with its own
+    ///    row at the strip's top (laid under what is there), so the cape reaches the band like the legs do: no gaps, no rim there.
+    ///  * Smooth edges (item 115): the renders are supersampled (OzFactionPosters.Supersample, their mipmaps make the downsample).
+    ///  * A light glint across Zod's sunglasses (item 115): a soft slanted band runs over both lenses, left to right, every
+    ///    <see cref="GlintPeriod"/> s, only on the dark glass inside each lens.
+    ///  * EvilZod's eyes glow (item 115): their own light brightens and a soft red halo grows round them on a slow pulse (never off).
+    ///  * The poster's shadow on its card (item 112): the posters' hard drop shadow and focus glow lie under the cards; the poster casts
+    ///    only a narrow, light shade (<see cref="ShadeW"/> u, <see cref="ShadeAlpha"/>) on its card while the card is out.
+    /// The lenses and the eyes are measured on the light models' own renders at the measured poster cameras (their middles and half-axes
+    /// in the model's root, metres); the game projects them with the poster's camera every frame, so they follow the sway.
+    /// </summary>
     public static class OzFactionPolish
     {
         // ---------------------------------------------------------------- sounds (item 104)
@@ -40,10 +40,10 @@ namespace OpenZ
         public static bool RowDue(int r, float t) => r < OzFactionDeck.Rows && t >= OzFactionDeck.RowAt + r * OzFactionDeck.RowStagger;
 
         // ---------------------------------------------------------------- EvilZod's figure (item 108)
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                              
-                                                                                              
+        /// <summary>His render's scale and the
+        /// point it scales about (poster uv from the bottom left: three quarters across, the frame band's top edge; measured on the light
+        /// model's renders in the sway range: the figure's rows touching the right edge grow by 11 .. 50 of 791 px instead of 14 .. 103 about
+        /// the middle, the left edge stays clear, his head moves 6 px to the left).</summary>
         public const float EvilScale = 1.06f;
         public const float BandV = 0.1934f;
         public static readonly Vector2 EvilAnchor = new Vector2(0.75f, BandV);
@@ -114,10 +114,10 @@ namespace OpenZ
             return true;
         }
 
-                    
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                                     
+        // the glint
+        /// <summary>The glint: once every GlintPeriod s (the first GlintDelay s after the screen's clock passes a period's start) a band of
+        /// GlintWidth (share of the two lenses' span) runs from GlintFrom to GlintTo across both lenses in GlintTime s, eased in and out,
+        /// slanted (GlintSlant px of x per px of y: a "/"), adding up to GlintStrength of a warm white on the dark glass. CALM MODE: none.</summary>
         public const float GlintPeriod = 4.6f, GlintDelay = 1.2f, GlintTime = 0.9f, GlintFrom = -0.25f, GlintTo = 1.25f, GlintWidth = 0.05f, GlintStrength = 0.42f, GlintSlant = 0.55f;
         /// <summary>The glass: linear lightness up to DarkLo is glass (the band shows fully), from DarkHi up not (the frame, the face). The
         /// glass measures 0.01 on the light model's render and 0.014 .. 0.045 in the game's picture; the face round it 0.06 .. 0.21.</summary>

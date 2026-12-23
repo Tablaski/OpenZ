@@ -3,16 +3,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                 
-                                                                                             
-                                                                                                                                 
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                    
-                                  
-                                                                                                                                   
+
+
+
+    // ============================================================================================================================
+    // "Z COMMUNITY" section with clickable links: fan site + Discord, the ORIGINAL Z on Steam / GOG (not Z: Steel Soldiers), the
+    // left out). Each link is a short underlined amber label with its site in muted grey; hover = ink + underline + ui_hover, click =
+    // ui_click + Application.OpenURL (the default system browser, never an in-game view; the player keeps running: runInBackground
+    // is on). A link's hot area only lives while the whole row is inside the scroll view, so a row scrolled under the header or the
+    // footer never takes a click.
+    // ============================================================================================================================
     public partial class OpenZMainMenu
     {
         // every address lives in the one links file (OzLinks): a row holds its key there, the site shown beside it is read from the address
@@ -38,7 +38,7 @@ namespace OpenZ
 
         sealed class CreditLink { public OzText text; public RectTransform hot; public float y, h; public string key, label, normal, over; public string url => OzLinks.Get(key); }
         readonly List<CreditLink> creditLinks = new List<CreditLink>();
-                                                                                                         
+        /// <summary>Proof switch (session only): log the click instead of opening the browser.</summary>
         public static bool ProofNoOpen;
         public static string LastLinkOpened;
         public int ProofLinkCount => creditLinks.Count;
@@ -131,7 +131,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                              
+        /// <summary>Proof: screen centre of the n-th link's hot area (null when it is out of view).</summary>
         public Vector2? ProofLinkPoint(int n)
         {
             if (n < 0 || n >= creditLinks.Count || !creditLinks[n].hot || !creditLinks[n].hot.gameObject.activeInHierarchy) return null;

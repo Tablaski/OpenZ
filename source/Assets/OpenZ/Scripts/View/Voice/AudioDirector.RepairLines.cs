@@ -7,22 +7,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                            
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                
-                                                                                                                                  
-                         
-                                                                                                                                   
+    // ============================================================================================================================
+    // 1.2 items 25 / 25a: the repair lines (View/Voice/OzRepairLines.cs says which vehicles an order sent and which line is next).
+    // Hook (one line in UvOrder, AudioDirector.UnitVoices.cs): when the order just given sends vehicles to a repair station (the R key,
+    // the wrench key, the touch / gamepad REPAIR key: all PlayerInput.SendToRepair; or a right-click on an own repair station with
+    // damaged vehicles selected: their UNIT_REPAIR order), ONE of those vehicles answers with a line of its own repair pool
+    // vo_order_x_<type>_repair instead of a move line. The speaker is the unit that spoke last if it is among them, else one at random
+    // (as every order). The line goes through SayImpl on Alan's main channel with the order rules of UnitVoices.DecideOrder: never
+    // over another robot line, the quiet gap after a line (AlanMainGap), one answer per right-click burst, the voice and robot chatter
+    // options (every vo_order line stays even on MINIMAL). The one difference from a move answer: a repair line that meets a selection
+    // line (or the quiet gap after one) is not dropped but waits until the gap is over (unitRepairWait s at most, while the vehicle is
+    // still on its way and no newer order came), because a repair order usually follows the selection of the damaged vehicle at once;
+    // behind an order line it stays silent like every order. A refused repair order (no own station, nothing damaged, every damaged
+    // one already on its way) gives no order marker, so it keeps its own blip and says nothing.
+    // Console proof: "[repair_lines] live: ..." once when the pools load, "[repair_lines] first <event>: ..." the first time each
+    // pool really plays.
+    // ============================================================================================================================
     public partial class AudioDirector
     {
         [Header("Repair lines (1.2 item 25)")]
@@ -40,9 +40,9 @@ namespace OpenZ
         readonly Dictionary<string, SoundEventDef> rvLinesOf = new Dictionary<string, SoundEventDef>();
         readonly HashSet<string> rvFirst = new HashSet<string>();
         bool rvBootLogged;
-                                                                                                                                
+        /// <summary>Proof: the last repair line that started (event, line, the clip, the unit that said it) and when.</summary>
         public static string RepairLastEvent, RepairLastLine, RepairLastClip; public static int RepairLastUnit = -1; public static float RepairLastAt = -10f;
-                                                                                                                                 
+        /// <summary>Proof: Alan's main channel is silent and its quiet gap over (a select / order line may start now).</summary>
         public static bool RobotChannelFree => I && !I.AlanMainSpeaking && Time.unscaledTime >= I.alanMainUntil + AlanMainGap + 0.1f;
 
         /// <summary>The distinct lines of a repair pool (its loaded clips), in table order; rebuilt when the table reloads.</summary>
@@ -112,7 +112,7 @@ namespace OpenZ
             {
                 if (serial != rvWaitSerial || !input || input.MarkerTime != marker || !OzRepairLines.Sent(u)) break;
                 if (!AlanMainSpeaking && Time.unscaledTime >= alanMainUntil + AlanMainGap + 0.05f)
-                {                                                                                                                                    
+                {   // the channel is free and the gap over: one try (a line held by another rule, e.g. the shuttle landing line, is not asked again)
                     if (UvCanSpeak(id) && RvSay(u, id, OzRepairLines.Pick(RvLines(id), () => UnityEngine.Random.value), true)) { OzRepairLines.Waited++; yield break; }
                     break;
                 }
@@ -121,8 +121,8 @@ namespace OpenZ
             OzRepairLines.Silent++;
         }
 
-                                                                                                                                           
-                                                 
+        /// <summary>Says the repair line through SayImpl (the never-cut rule, the quiet gap, the cooldown, the options); it counts as said
+        /// only when it really starts.</summary>
         bool RvSay(ZObject u, string id, string line, bool waited)
         {
             if (string.IsNullOrEmpty(line)) return false;
@@ -137,7 +137,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                                                      
+        /// <summary>Checks: the next repair line of a type now, through the game's path (e.g. <c>return OpenZ.AudioDirector.DebugRepairLine("heavy");</c>).</summary>
         public static string DebugRepairLine(string type)
         {
             if (!I) return "no AudioDirector";
@@ -150,8 +150,8 @@ namespace OpenZ
             return $"{type}: \"{line}\" ({(on ? "playing" : "dropped: a robot line speaks, the quiet gap, the cooldown or muted")}) ({pool.Count} lines) | {OzRepairLines.Summary()}";
         }
 
-                                                                                                                                             
-                                                         
+        /// <summary>Play proof: says every (event, line) once: waits for Alan's speaking line and the quiet gap first, so every line starts,
+        /// then logs the clip alan_main plays.</summary>
         internal IEnumerator RepairLinesPlayRun(List<KeyValuePair<string, string>> takes, StringBuilder log, Action done)
         {
             foreach (var t in takes)
@@ -159,7 +159,7 @@ namespace OpenZ
                 string ev = t.Key, line = t.Value;
                 float t0 = Time.unscaledTime;
                 while ((AlanBusy || Time.unscaledTime < alanMainUntil + AlanMainGap + 0.1f) && Time.unscaledTime - t0 < 12f) yield return null;
-                lastLine.Remove(ev);                                                                                                        
+                lastLine.Remove(ev);                                                                 // the proof paces itself (no cooldown)
                 SayImpl(ev, "=" + line);
                 yield return null;
                 bool on = alanMain.src && alanMain.src.isPlaying && alanMain.src.clip && alanMain.def != null && alanMain.def.id == ev;

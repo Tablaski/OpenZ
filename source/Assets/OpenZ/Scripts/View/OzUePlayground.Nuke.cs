@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                        
-                                                                                               
-                  
+    /// <summary>
+    /// 1.3 item 2 (View/OzUePlayground.cs DropCore, View/OzUeNuke.cs): the NUKE extra's drop. Dragged or click-placed like the flag and
+    /// the crate, it places nothing: it calls the levels' ending bomber onto the floor point (OzUeNuke.Call). Refused while the last nuke's
+    /// 30 s run (the toast "NUKE READY IN 12 S", ui_error). Accepted: ui_confirm and the toast "NUKE INBOUND"; the strike plays its own
+    /// sounds (the launch alarm, the engine, the fly-by, the release, the whistle, the blast).
+    /// </summary>
     public static partial class OzUePlayground
     {
         static UeDrop NukeDrop(ZGame g, ZWorld w, Vector3 centre, bool sound, UeDrop d)

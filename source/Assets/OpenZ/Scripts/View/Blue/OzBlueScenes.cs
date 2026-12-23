@@ -1,8 +1,8 @@
-                                                                                                         
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                               
+// OpenZ (GPL-3.0)
+// Resources/OpenZ/Blue/blue_scenes.json holds the four scenes (briefing, win, lose, win_nuke): the subtitle lines with their speaker
+// and times, the words of the approved voice join with their times, and the beats (what the stage does at which second: the camera
+// framings, EvilZod's gestures, the sidekick's moods and moves, the set). Times are seconds from the voice start (negative = in the
+// window's opening); every beat was placed on the words of the approved take. Plain data; OzBlueCameo plays it on OzEvilStage.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -11,8 +11,8 @@ namespace OpenZ
 {
     [Serializable] public class OzBlueLine { public string who, text; public float start, end; }
     [Serializable] public class OzBlueWord { public string w, who; public float s, e; }
-                                                                                                                                    
-                                                                                                                                     
+    /// <summary>One beat: at t, for `who` ("ez" EvilZod, "sk" the sidekick, "cam" the camera, "set" the room), the beat's name with
+    /// two numbers (a, b: strength / seconds / a sign, as the beat needs), a hold (s) and a word (a mood name for "mood").</summary>
     [Serializable] public class OzBlueBeat { public float t; public string who, beat, word; public float a, b, hold; }
     [Serializable]
     public class OzBlueScene
@@ -22,7 +22,7 @@ namespace OpenZ
     }
     [Serializable] public class OzBlueSceneFile { public int version; public float pumpLen; public OzBlueScene[] scenes; }
 
-                                                                                                                                          
+    /// <summary>The scenes, read once per session; the voice joins loaded on demand (Resources/OpenZ/Blue/Voice/&lt;voice&gt;).</summary>
     public sealed class OzBlueScenes
     {
         public const string Path = "OpenZ/Blue/blue_scenes", VoicePath = "OpenZ/Blue/Voice/";

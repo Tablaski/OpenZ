@@ -1,9 +1,9 @@
-                                                                                                          
-                                                                                                           
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                 
+
+// OpenZ (GPL-3.0) - version 1.6, kit l10_shuttle_prints (6 Dec 2026). View only: no rule reads this file.
+// A NEW part of the playable shuttle's class: nothing of the ship's own pose, legs, flight, look or sounds is changed here. It only lets
+// the prints' watcher (View/OzShuttleSnowPrints.cs) READ two things that are private to the class: where each pad stands on the ground
+// now (the visible suspension's planted foot, else the model's pad), and the shape of each pad's sole as the model has it (the leg's own
+// mesh in its rest pose, the vertices within PrintSoleBandM of the lowest one, seen from above).
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -30,9 +30,9 @@ namespace OpenZ
         /// <summary>Kit l10_shuttle_prints: the model's pad i sole middle in the root's space (y 0).</summary>
         internal static Vector3 PrintPadRoot(int i) => i >= 0 && i < 4 ? new Vector3(PadSoles[i].x, 0f, PadSoles[i].z) : Vector3.zero;
 
-                                                                                                                                 
-                                                                                                                                               
-                                                                                   
+        /// <summary>Kit l10_shuttle_prints: the points of pad i's sole seen from above, in the root's x / z (metres) relative to
+        /// <see cref="PrintPadRoot"/>, taken from the leg's own mesh in its rest pose (so the legs' fold or a spring cannot bend the measure).
+        /// False (pts empty) when the leg or a readable mesh is missing.</summary>
         internal bool PrintSole(int i, List<Vector2> pts)
         {
             pts.Clear();

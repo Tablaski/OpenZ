@@ -1,20 +1,20 @@
-                                                                                                                                  
-                                                   
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                        
-                                                                               
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                       
-                                          
-                                                                                  
+// OpenZ (GPL-3.0)
+// ROBOT ANTICS UNDER THE BLUE FLYOVER.
+// While a level-start flyover flies, the simulation is held (ZGame disabled: no ticks, nobody gets a head start), so no unit moves,
+// turns or jostles; the robots stand in their calm idle loop, which reads as frozen from the flyover's distance. The antics director
+// (phone, rocket-fuel drink, a turn, a look round, a neck roll) never ran there: it counts level PLAY time (none under the hold), needs
+// 40 s of it and 12-20 s of idling, and sits out while the game object is off.
+// Now, while a BLUE level's start flyover owns the camera and the game object is off (the hold), the director scans anyway, with the
+// flyover's own numbers: a robot on screen that has stood idle FlyoverIdleMin s (+ its own jitter) may start one of the standing antics
+// (the resting ones, fishing and the sunbed, keep their 5-minute rule, so they never come here); more may run at once and they start
+// closer together, so the robots of BOTH teams the camera shows do their small things during the shots. Everything else is the
+// director's normal way: the same clips, props and sounds, the same cancel on an order, a threat or a hit; after the hand-back the
+// normal rules count again (an antic still running finishes or cancels as always). The RED start is not changed (FlyoverAnticsRed is
+// off: the red briefing's flyover is as it was). View only: UnityEngine.Random, no sim writes, the sim hash and replays untouched.
+// Item 100 (AnticDirector.FlyoverAll.cs): this scan rule fell short (0-2 starts a flight, blue robots first); under the hold the DRIVE
+// there now gives EVERY standing robot the phone or the drink, on blue AND red starts (FlyoverAnticsRed on). The scan rule below stays
+// as the fallback for FlyoverAll = false.
+// Play check: AnticDirector.FlyoverStatus(); counts: FlyoverStarts, FlyoverScans.
 using UnityEngine;
 
 namespace OpenZ

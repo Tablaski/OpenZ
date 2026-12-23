@@ -4,9 +4,9 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                                            
-                                                                                                         
-                                                                                                                                                        
+    /// <summary>
+    /// No low fog: the lava must stay readable, so the haze stays thin at the game camera.
+    /// Statics, so Play can tune them without a rebuild; the numbers are starting values, set side by side with the owner's picture in Unity.</summary>
     public static class OzVolcanicAir
     {
         public static Color HazeDay = new Color(0.92f, 0.78f, 0.64f), HazeGolden = new Color(1.0f, 0.70f, 0.48f), HazeNight = new Color(0.70f, 0.40f, 0.26f);

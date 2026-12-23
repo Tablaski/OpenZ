@@ -5,25 +5,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                    
-                            
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                             
-                                                                                   
-                                                                                                                                          
-                                                                                                                              
-                                                                                                                                               
-                                                                                                            
-                                                                                                                                       
-                                                                                                                                           
-               
-                                                                                                                              
-                  
+    /// <summary>
+    /// K256g2 Play proof (rule DV118, owner item 343 + the K256g review points P2 / P3), on level 16 in Play (menu OpenZ/V1.1/Shuttle:
+    /// K256g2 Mark Proof, Editor/OzShuttleMarkMenu.cs). Counted PASS / FAIL lines and full-screen pictures from the normal RTS camera at
+    /// 70 m (uncropped; the self-shadow pair close at 18 m). Set-up: the CPU teams removed, morning (day clock 0.10, held), 60 fps.
+    /// <list type="bullet">
+    /// <item>M1 the lines of the off-Unity twin's cases, flown at cruise with a run-up (Z0 open ground first: the reference), each with six
+    /// moments: a picture with the mark and one without it (ProofHide) the next frame; the mark's darkening inside its core from the two
+    /// (luminance). PASS per line: drawn as the decal every frame of the line, its centre glides (jitter rms &lt;= 0.3 px, worst &lt;= 1.5
+    /// px at the camera), no size step (the radius &lt;= 0.05 m a frame), visible at every moment (darkening
+    /// at least a quarter of the reference on open ground: never vanishes).</item>
+    /// <item>M2 down onto the deck of station 92_29 (the repair order): the deck under the mark (PlaneKind deck), drawn every frame until
+    /// the touchdown's cross-fade takes it; then along the station again with the crane parked away and its rams (C3).</item>
+    /// <item>M3 its self-shadow in the air: a picture close with it and one without (OzShuttleSelfShadow.Enabled off a frame): the hull darker
+    /// where the pods shade it, the ground round it the same in both (no real shadow on the ground).</item>
+    /// <item>M4 (Watch): stays on and checks every hand-over at a kill in the air (run the K256e Break-up Proof GK, or shoot it down):
+    /// the mark and the real shadow add up to one (within 0.02), neither changes by more than 0.05 a frame, it lasts 0.5 .. 0.75 s.</item>
+    /// </list>
+    /// <see cref="Folder"/>
+    /// </summary>
     public sealed partial class OzShuttleMarkProof : MonoBehaviour                                // + OzShuttleMarkProof.Guard.cs (its ship is not shot down while it flies the lines)
     {
         public static string Report = "idle";
@@ -44,7 +44,7 @@ namespace OpenZ
             var p = new GameObject("OzShuttleMarkProof").AddComponent<OzShuttleMarkProof>(); p.watchOnly = watchOnly;
         }
 
-                                                                                           
+        // the lines (world x, z): the twin's cases on level 16 (tools/cases.py of the kit)
         static readonly (string id, string what, Vector2 a, Vector2 b)[] Lines =
         {
             ("Z0", "open flat ground (the reference)", new Vector2(136, -82), new Vector2(176, -82)),

@@ -7,36 +7,36 @@ using Debug = UnityEngine.Debug;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                  
-                            
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                              
-                                                                                                                                        
-                                                                                                                                             
-                                                                         
-                                                                                                                                            
-                                                        
-               
-                  
+
+    /// <summary>
+    /// radar of the player's side (a radar building of his team, not a ruin) opens a circle of 48 m round its centre, like Zod's scan circle.
+    /// It grows from the radar's own building sight (<see cref="SightPx"/>, 20 m, which the stamp round opens with the zone's flag and
+    /// buildings: the game's normal reveal of a capture) to 48 m over 2.5 s of real time with smootherstep easing, stamped every frame with a
+    /// fractional radius; the per-cell reveal (<see cref="RevealSeconds"/>) still softens behind the edge. Where the open ground round the
+    /// radar already reaches further all round, it grows from there (View/OzFowRadar.cs StartPx).
+    /// <list type="bullet">
+    /// <item>Hooks in View/OzFogOfWar.cs: <see cref="RadarStart"/> (StartFog, before the first frame: radars held at the start open at once,
+    /// the start area rule), <see cref="RadarStep"/> (Update, next to the stamp round, every frame), <see cref="RadarReset"/> (COVER AGAIN:
+    /// every radar of ours opens again, animated); the growth steps on <see cref="FogStep"/>, the fog's own clock (the reveal's).</item>
+    /// <item>When it plays: a radar gained with its zone, a ruined radar of ours rebuilt (a crane or the automatic rebuild: it stands again),
+    /// after COVER AGAIN. Lost or ruined: the growth is forgotten (a regain begins again; explore-once keeps the open ground open).</item>
+    /// <item>While a circle grows the minimap cover is repainted up to <see cref="RadarMinimapPace"/> apart (otherwise 0.2 s,
+    /// View/OzFogOfWar.Minimap.cs), so it eases with the fog; the soft edge field and its signed distance (FieldDist) are made again on
+    /// every frame the reveal map changed (the fog's own Upload / RunField), and the units held off under the fog (HideCovered, Covers) read
+    /// the same reveal map, so the circle shows them as it opens.</item>
+    /// <item>Only while the fog is on (never in 'Zod exact', the Unit editor, a computer match): RadarStep runs on the fog's own path only.
+    /// The rules and the computer never read it.</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzFogOfWar
     {
         /// <summary>The minimap cover's repaint pace while a radar circle grows (s; about 30 a second).</summary>
         public const float RadarMinimapPace = 0.03f;
 
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                    
+        /// <summary>The fog's frame clock (s): <see cref="FowDt"/> (View/OzFogOfWar.Render.cs, the fog's own since its round 4): the fixed
+        /// capture step while a take records frame-locked (Time.captureDeltaTime; Time.unscaledDeltaTime stays real time then), else the real
+        /// frame time (at most 0.25 s). The radar circle's growth (at most 0.1 s a frame, View/OzFowRadar.cs) and the fog's per-cell reveal and
+        /// fade (OzFogOfWar.Update) all step on it, so a recorded clip shows them as the game plays them.</summary>
         public static float FogStep => FowDt;
 
         readonly OzFowRadar radar = new OzFowRadar();
@@ -44,11 +44,11 @@ namespace OpenZ
         struct RadarNote { public int Id, Sight; public float From, Edge; public OzFowRadar.Step S; }
         readonly List<RadarNote> radarNotes = new List<RadarNote>(8);
 
-                                                                                                                                                  
-                                                                                                  
+        /// <summary>Checks: the radar circle's processor time a frame (ms): the last frame, the worst since <see cref="RadarCostReset"/>, frames.
+        /// Its log lines are written after the time is taken (they are not part of it).</summary>
         public static double RadarMsLast, RadarMsMax; public static int RadarFrames;
         public static void RadarCostReset() { RadarMsLast = RadarMsMax = 0.0; RadarFrames = 0; }
-                                                                                                                                      
+        /// <summary>Checks: the fog's clock (<see cref="FogStep"/>) summed over the frames RadarStep ran, and those frames.</summary>
         public static double FogClockSeconds; public static int FogClockFrames;
         /// <summary>Checks: a radar's circle radius now (Zod px); -1 = none (not ours, a ruin, the fog off).</summary>
         public static float RadarRadiusPx(int id) => I && I.mask != null ? I.radar.RadiusOf(id) : -1f;
@@ -96,7 +96,7 @@ namespace OpenZ
             if (radarNotes.Count > 0) RadarLog();                                       // after the time is taken
         }
 
-                                                                                                                          
+        /// <summary>COVER AGAIN: every radar of ours opens its circle again, animated, from its building sight.</summary>
         void RadarReset() => radar.Reset();
 
         /// <summary>Feeds the player's standing radars to the growth; returns how many there are. A start or an end is noted (logged later).</summary>
@@ -107,7 +107,7 @@ namespace OpenZ
             for (int i = 0; i < list.Count; i++)
             {
                 var o = list[i];
-                if (o == null || o.Kind != ZKind.Building || o.Type != "radar" || o.Owner != player || o.Destroyed || o.KillAt >= 0) continue;
+                if (o == null || !o.ProvidesRadarTo(player)) continue;
                 n++;
                 int sight = SightPx(o, agro);
                 var s = radar.See(mask, o.Id, o.CenterX, o.CenterY, sight, instant);

@@ -77,7 +77,7 @@ namespace OpenZ
             return null;
         }
 
-                                                                                                                 
+        /// <summary>UnitView's animation step (first owner): true while the antic owns the base layer.</summary>
         bool AnticAnim(float dt)
         {
             if (Obj == null || Obj.Kind != ZKind.Robot) return false;
@@ -136,7 +136,7 @@ namespace OpenZ
             if (AnticDirector.I) AnticDirector.I.Stopped(r, cancelled, reason);
         }
 
-                                                                                                                                                     
+        /// <summary>AnticRun: turns the standing robot toward `want` (fishing faces the water, the lounger's spot) at the robot turn rate.</summary>
         public void AnticFace(float want, float dt)
         {
             if (Mathf.Abs(Mathf.DeltaAngle(yaw, want)) < 0.5f) return;

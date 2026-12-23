@@ -4,9 +4,9 @@ namespace OpenZ
 {
     public partial class AudioDirector
     {
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                           
+        /// <summary>1.5 quick fix 14d (OzFuelCan's first-landing retries): true when <see cref="Play"/> would refuse this event at `pos` right
+        /// now for being off screen (the same view test as Play: Zod's PlayWavRestricted margins, the off-screen "distant battle" band for
+        /// events that allow it, the fps view's own sounds in view). Asks nothing, logs nothing.</summary>
         public bool OffScreenNow(string id, Vector3 pos)
         {
             id = Canon(id);

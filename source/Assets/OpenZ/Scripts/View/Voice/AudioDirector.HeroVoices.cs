@@ -4,23 +4,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                          
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                             
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                          
-                                                                                                                           
-                                                                                                                                   
+    // ============================================================================================================================
+    // DV108 hero squads, KC4b: the ALAN & BRAD squad's own voice lines (their running gags of the original cutscenes, each in its own
+    // robot's voice), on top of the unit voices (AudioDirector.UnitVoices.cs). Only this squad says them; every other unit is as before.
+    //  - select (UvSelect hook): one of the two (at random, the other one than last time twice as often) says one of its own lines;
+    //    apart (one died, one sits in a vehicle or gun, the squad split: View/OzHeroPair.cs) only the one selected speaks, his own lines;
+    //  - move / attack (UvOrder hook): one of its own move or attack lines; Alan's refusal stays the classic "No way!" (his voice),
+    //    Brad has none (the second voice never answers a refusal), as for every unit of the second voice;
+    //  - boarding a vehicle (EnteredLines hook, own or captured): Alan begs to drive ("Let me drive!") and, when Brad sits at the
+    //    wheel or rides along, Brad answers right after him ("Too late!"); Brad alone: "Up, up, and away!"; Alan at the wheel: the
+    //    classic driving lines (his own voice). A captured vehicle: the announcer's "Vehicle captured" as after a grunt's capture quip
+    //    (OpenZVoiceV3.CaptureRachelToo after their exchange; no hero line started: the announcer as for a grunt's capture).
+    // Every line goes through SayImpl on alan_main, so it never starts over another robot line (the speaking line finishes; the
+    // channel's gap holds); Brad's answer starts only when Alan's line has ended and nothing else speaks. Each event's lines come
+    // in a shuffled order and none comes back before every line of that event was said; a line counts as
+    // said when it starts. The lines are the table events vo_select_hero_<member>, vo_order_hero_<member>_move / _attack,
+    // vo_hero_<member>_board and vo_hero_brad_answer (Resources/OpenZ/Audio/Voice/Hero). No table rows: the old behaviour.
+    // ============================================================================================================================
     public partial class AudioDirector
     {
         /// <summary>Play checks: hero lines started (select, move, attack, board, answers).</summary>
@@ -66,7 +66,7 @@ namespace OpenZ
             OzSoundLog.Add("VO", id, line, "HERO LINE");
         }
 
-                                                                                                                          
+        /// <summary>Says the event's next line through SayImpl (never over a speaking line). True = it started.</summary>
         bool HvSay(string id, int cat, System.Action started = null)                               // 1.4 radar_voice_fix: `started` runs when the line really starts (now, or after it waited for the voice floor)
         {
             var line = HvNext(id); if (line == null) return false;
@@ -129,7 +129,7 @@ namespace OpenZ
             bool atk = attack || u.Waypoints[u.Waypoints.Count - 1].mode == WpMode.Attack;
             string id = HvEvent(m, atk ? "attack" : "move");
             if (!HvHas(id)) return false;
-            if (noWay) return m != "alan";                                                                                                               
+            if (noWay) return m != "alan";                                                         // Alan: the classic "No way!" (his voice); Brad: none
             if (AlanMainSpeaking && (alanMainClipLeft() > unitOrderWaitMax || UnitVoices.IsOrderLine(alanMainId))) return true;   // never late, never chained
             if (Time.unscaledTime - hvLastOrder < unitOrderGap) return true;                       // right-click spam: one answer
             hvLastOrder = Time.unscaledTime;
@@ -137,8 +137,8 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                           
-                                                                                                                                               
+        /// <summary>EnteredLines hook: heroes got into the vehicle v (own or captured). True = a hero line was asked (the generic boarding
+        /// lines stay silent); false = no hero aboard, or Alan alone at the wheel (the classic "I'm driving!" lines, his own voice).</summary>
         bool HvBoarded(ZObject v)
         {
             hvBoardSaid = false; hvExchangeLeft = 0f;
@@ -176,15 +176,15 @@ namespace OpenZ
 
         /// <summary>The length of Brad's answer counted for the announcer's wait (s; the answers are under 2 s).</summary>
         public static float HeroAnswerLen = 2.0f;
-                                                                                                                
+        /// <summary>Seconds between the end of their exchange and the announcer's "Vehicle captured".</summary>
         public static float HeroAnnounceGap = 0.4f;
         bool hvBoardSaid; float hvExchangeLeft;
         /// <summary>Play checks: captures by the heroes, and how many of them the announcer followed.</summary>
         public static int HeroCaptures, HeroCaptureAnnounced;
 
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                                     
+        /// <summary>EnteredLines hook, a vehicle captured by the heroes (after HvBoarded said their lines): the announcer's "Vehicle
+        /// captured" as for a grunt squad. Their line(s) said = the capture quip's path (with OpenZVoiceV3.CaptureRachelToo's chance,
+        /// HeroAnnounceGap s after their exchange); nothing said = the plain capture path (always, after OpenZVoiceV3.CaptureRachelDelay).</summary>
         void HvCaptured()
         {
             HeroCaptures++;

@@ -1,5 +1,5 @@
-                                                                                                                                               
-                                                                             
+
+// Do not edit by hand: re-measure (place_fx.py, pick_spots.py) and re-write.
 using UnityEngine;
 
 namespace OpenZ

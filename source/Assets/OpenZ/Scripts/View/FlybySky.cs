@@ -1,14 +1,14 @@
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                             
+// OpenZ (GPL-3.0)
+// While a low shot can show the horizon (ZodFlyover.Active and its goal is not "home", or a CaptureKit cine camera / recording runs)
+// the game camera gets a sky dome made from the painted panorama of the level (sky_panoramas_v1: Resources/OpenZ/Sky, loaded on
+// demand, unloaded after the fade), a sun disc + glow on the DayNight sun direction (the side the shadows fall away from), and the
+// haze is driven to the painting's own horizon colour (option B: far ground, skirt edge and painted horizon meet in one colour).
+// Fade in / out over FadeSeconds (eased); at the "home" shot it fades out and is gone before the player gets control. Weight 0 =
+// gameplay: no dome draw, no texture resident, every global back to what Atmosphere / DayNight set (zero cost, zero change).
 using UnityEngine;
 using UnityEngine.Rendering;
-                                                                                                                                            
-                                                                                                                                         
+
+
 // drew sits LOW, just above the far horizon, centre-right, with a big warm bloom halo, the painted dawn sky with lit cloud streaks over a
 // warm haze. So: (1) the drawn sun keeps the DayNight key light's azimuth (the shadows at the start of play fall away from where the sun
 // was) but is held at most SunVisualMaxDeg over the horizon (the key light itself is 9-16 deg up during the briefing); (2) the disc is an
@@ -22,20 +22,20 @@ namespace OpenZ
     public sealed partial class FlybySky : MonoBehaviour                                              // + FlybySky.Preload.cs: the start flyover's sky loads with the level, full from its first frame
     {
         public static FlybySky I { get; private set; }
-                                                                                                             
+        /// <summary>Fade time in and out (s). The row: "fades out over ~1 s before the hand-back".</summary>
         public static float FadeSeconds = 1f;
         /// <summary>After the hand-back (no flyby, no cine) any rest of the fade finishes this fast (s).</summary>
         public static float LateFadeSeconds = 0.25f;
-                                                                                          
+        /// <summary>Proofs / capture recipes: hold the sky on (it still fades).</summary>
         public static bool ForceOn;
-                                                                                                                                        
+        /// <summary>Sun disc radius and soft edge (deg) and the glow shape. Tunables for the Play look (statics, no rebuild).</summary>
         public static float DiscRadiusDeg = 1.1f, DiscEdgeDeg = 0.25f, DiscGain = 9f, GlowTightExp = 360f, GlowWideExp = 10f,
-            GlowWide = 0.45f, GlowGain = 1.3f;                                                                                                        
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                           
+            GlowWide = 0.45f, GlowGain = 1.3f;
+        /// <summary>
+        /// the far fog clears over the haze band on sky pixels (0 = all haze as before, 1 = the painting), the haze band height as a multiple
+        /// of the painting's horizon blend, and how much of the HDR disc shows through the haze.</summary>
         public static float SunVisualMaxDeg = 1.4f, SkyClear = 0.92f, HazeBandK = 1.4f, SunThroughHaze = 0.9f;
-                                                             
+        /// <summary>Last unload (Status / proofs).</summary>
         public static string LastUnload = "none yet";
         /// <summary>Dome radius (m): inside the near / far planes; the shader puts every pixel on the far plane.</summary>
         const float DomeRadius = 50f;
@@ -53,6 +53,7 @@ namespace OpenZ
             IdExp = Shader.PropertyToID("_Exponent"), IdGainH = Shader.PropertyToID("_PanoGainH"), IdGainZ = Shader.PropertyToID("_PanoGainZ"),
             IdAway = Shader.PropertyToID("_Away"), IdClear = Shader.PropertyToID("_FlybySkyClear"),
             IdBandK = Shader.PropertyToID("_FlybyHazeBandK"), IdThrough = Shader.PropertyToID("_FlybySunThrough");
+        static readonly int WinterAuroraId = Shader.PropertyToID("_OzL10Aurora");
 
         [System.Serializable] public class SkyLevel { public string texture, textureHi; public float[] horizonSRGB, zenithSRGB, sky15SRGB; public float corridorWidthDeg, corridorClearFromDeg, horizonBlendDeg = 3f, hazeToPanoramaHorizon = 1f; }
         [System.Serializable] public class SkyLevels { public SkyLevel L02, L07, L16, L17; }
@@ -61,7 +62,7 @@ namespace OpenZ
         static SkyJson json; static bool jsonTried;
         static Mesh dome;
         Material mat; Texture2D tex; ResourceRequest req; string loadedLevel, failedLevel; float offSince = -1f;
-        DayNight dayNight; float seaY = -1.5f; int sceneSeen = int.MinValue;                                                                          
+        DayNight dayNight; float seaY = -1.5f; int sceneSeen = int.MinValue;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -120,8 +121,14 @@ namespace OpenZ
             PollLoad();
             FlightFirstFrame(fly, flying, want);                                                            // a new start flyover's first frame: the sky full at once (FlybySky.Preload.cs)
             bool ready = tex && Mat() && (!plainTex || FpsMode);                                             // fps_view_sky: a flyby never draws the view's plain map
-            float target = FpsAuroraTarget(want && ready);                                                                                                                                                                                                            
-            if (!ready) Weight = 0f;                                                                                                               
+            float target = want && ready ? 1f : 0f;
+            if (target > 0f && FpsMode && OzWinter.Here && OzL10Weather.On && OzL10Weather.I)
+            {
+                // Fade the first-person dome before it can cover the winter skybox's aurora.
+                float night = Shader.GetGlobalVector(WinterAuroraId).y;
+                target = 1f - Mathf.InverseLerp(0.005f, 0.03f, night);
+            }
+            if (!ready) Weight = 0f;
             float secs = FpsMode ? (target > Weight ? FpsFadeSeconds : LateFadeSeconds) : target > Weight || flying || cine || ForceOn ? FadeSeconds : LateFadeSeconds;   // fps_view_sky: the view's short fade in
             Weight = Mathf.MoveTowards(Weight, target, dt / Mathf.Max(0.01f, secs));
             float w = Mathf.SmoothStep(0f, 1f, Weight);
@@ -295,7 +302,7 @@ namespace OpenZ
             return dome;
         }
 
-        //                                                                         
+        //
         public static string Status()
         {
             if (!I) return "FlybySky: not booted";

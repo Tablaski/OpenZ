@@ -1,4 +1,4 @@
-                                                                                                                            
+
 namespace OpenZ.Sim
 {
     /// <summary>DV67 (task_props_attack_targets): every destructible details_v2 prop as a sim map item (ZWorld.DetailProps.cs):

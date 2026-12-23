@@ -6,8 +6,8 @@ namespace OpenZ
     {
         public sealed partial class Tank
         {
-                                                                                                                                                      
-                                                                                                                              
+            // 1.5 kit big_tanks_dust_redo: the track dust and the exhaust are drawn by this tank's own OzBigTanksDust emitter (View/OzBigTanksDust.cs
+            // says what and why); the old DustStep / Exhaust above stay for OzBigTanksDust.On = false (a before / after only)
             OzBigTanksDust dfx; bool dfxDone; float dfxRetry;
 
             /// <summary>The emitter (null before the first frame, after the death fade or with the switch off).</summary>

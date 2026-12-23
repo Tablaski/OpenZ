@@ -6,25 +6,25 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                                 
-                                                                                                                                          
-                            
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                          
-                                                                                                                                    
-               
-                                                                                                                                         
-                                                                   
-                  
+
+    /// <summary>
+    /// VIEW ONLY: the rule is DV206 as it was (where the crane stops, when the bridge is repaired);
+    /// this draws the crane's work on a bridge in place of kit crane_deck_sound_r3's stream (<see cref="On"/> false = that stream again).
+    /// <list type="bullet">
+    /// <item>the stream: glowing orange deck plates (about 1.15 m, were 0.34 m) fly from the tip of the crane's hook on an arc into the span,
+    /// each with a glow trail; between them small hot embers on the same path; a glow at the hook; a burst of sparks, a flash and a warm
+    /// light where a plate lands. Drawn with the bridge restore's own energy look (Shaders/OzBridgeRestore.shader mode 1, construction
+    /// orange, brighter than 1 so the bloom takes it). A plate leaves the hook small and is full size 0.3 of its way out: nothing big is
+    /// ever drawn over the crane. The stream runs only while the crane stands and works (the rules' work window) and stops with it.</item>
+    /// <item>the spreading: the flag capture's zone wash laid along the deck (the restore's energy fill is that wash; here it runs ONE way):
+    /// from the crane's end to the far end, a bright front band, a glowing trail and energy streaks behind it, a light orange tint that
+    /// stays; the front moves on row by row as the rules' repair goes on, each move eased out like the capture's sweep; a row flashes when
+    /// a plate lands on it. When the rules repair the bridge the fill fades in <see cref="HandOver"/> s while the restore
+    /// (OzBridgeRestore) starts: its holographic pieces and its own fill take over, nothing is drawn twice at full strength.</item>
+    /// </list>
+    /// Cheap: at most <see cref="MaxPlates"/> plates and <see cref="MaxEmbers"/> embers in the air, one quad per <see cref="RowM"/> m of
+    /// deck, all pooled; nothing while no crane works on a bridge.
+    /// </summary>
     public static class OzCraneRepairLook
     {
         public static bool On = true;
@@ -35,9 +35,9 @@ namespace OpenZ
         /// row (1 / s, eased out: 3.5 = 97 % of the way in 1 s, the capture sweep's second), the bright band's width (m), the fade into the
         /// restore (s).</summary>
         public static float RowM = 2.4f, FillTint = 0.5f, FillEase = 3.5f, BandM = 1.1f, HandOver = 0.45f;
-                                                                                                                                                 
-                                                                                                                                           
-                                                                              
+        /// <summary>
+        /// full-size plates + 1.5 m flashes hid the hook tip for about 2 s): a plate grows to full size only this far (m, seen from above)
+        /// from the hook, and a landing that close flashes smaller.</summary>
         public static float HookClearM = 4f;
         public const int MaxPlates = 14, MaxEmbers = 30;
         public static int Jobs, Plates, Embers, Landed, RowsLit, HandOvers, CalledOff;
@@ -163,7 +163,7 @@ namespace OpenZ
         internal bool Begin(ZGame g, ZObject crane, ZObject b, UnitView v)
         {
             game = g;
-            foreach (var x in jobs) if (!x.ended && x.crane == crane && x.b == b) return true;                                    
+            foreach (var x in jobs) if (!x.ended && x.crane == crane && x.b == b) return true;          // the same job told twice
             var mats = OzBridgeRestore.Materials(); if (mats == null) return false;
             var j = new Job { crane = crane, b = b, v = v, startAt = Time.time, wasDestroyed = b.Destroyed };
             // the deck: its middle, its long and its across axis, its ends, its width, its height (OzCraneDeck's measure; else the rules' box)

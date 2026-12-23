@@ -2,20 +2,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                                                                         
-                                                                                                                                                  
-                                                                                                                                       
-                  
+
+    /// <summary>
+    /// 1.4 vehicle_exit_jump, part B (View/OzVehicleQuiet.cs): a vehicle whose driver is gone (EXIT DRIVER, sniped, killed inside: nobody inside)
+    /// stops its turret, gun and torso where they are from the frame the view sees it empty. Before: UnitAim kept slewing onto the shots it still
+    /// held (up to 1.5 s for a shell) and onto the target it had predicted (rescanned every 0.25 s), and replayed those held shots as it got on
+    /// fired them before the click; fix round 1: the others are dropped, so the turret never snaps and no shell leaves a barrel that points
+    /// elsewhere; fix round 2: nor are their impacts), the turret's and the gun's slew stops (no speed carried on), the barrel spin stops (no spin-down), the traverse loop stops; every
+    /// frame after: no aim, no idle scan, no recoil kick, the turret keeps its angle on the hull (it turns only with the hull, never on its own),
+    /// the recoil slides home and an MLRS rack reloads as before. Crewed again: the normal aim from the next frame. Robots: untouched.
+    /// </summary>
     public partial class UnitAim
     {
         int quietFrame = -1;
-                                                                         
+        /// <summary>Proof: frames this unit's gun stood quiet.</summary>
         public int QuietFrames { get; private set; }
 
         /// <summary>LateUpdate, right after its dying line: true = the vehicle is empty, its gun stands still this frame (the rest of the aim is skipped).</summary>
@@ -26,15 +26,15 @@ namespace OpenZ
             {
                 quietFrame = Time.frameCount; OzVehicleQuiet.TurretsFrozen++;
                 if (held.Count > 0)
-                {                                                                                                                                 
-                                                                                                                     
+                {   // fired by the rules before the click (fix round 1): drawn now only when the gun is already on it (no snap, no shell out of a
+                    // barrel that points elsewhere); the others are dropped, their impacts too (fix round 2, review)
                     var now = held.ToArray(); held.Clear();
                     foreach (var h in now)
                     {
                         float Tn = Mathf.Max(0.05f, h.T - (Time.time - h.at) * Speed);
                         bool on = ErrorTo(h.point, h.ballistic, Tn, h.g, h.grenade) <= Mathf.Min(slew.tol, OzVehicleQuiet.QuietDrawDeg);
                         OzVehicleQuiet.NoteHeld(obj, on);
-                        if (on) Replay(h); else OzVehicleQuiet.DropImpact(obj, h.e);                                                                                       
+                        if (on) Replay(h); else OzVehicleQuiet.DropImpact(obj, h.e);                                // fix round 2 (review): its impact is not drawn either
                     }
                 }
                 holdUntil = 0f; predicted = null; nextScan = 0.25f; lastShot = -10f;

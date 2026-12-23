@@ -1,18 +1,18 @@
-                                                                                                           
-                                                                                                                                   
-                                                                                                                                      
-                                                                     
-                                                                                                            
-                                                                                                                                    
-                                                                                                                            
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                             
-                                                                                                                                        
-                                
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                          
+
+// OpenZ (GPL-3.0) - version 1.2, the blue side's cutscenes: the stage camera of the evil HQ (OzEvilStage).
+//  - SINGLES of the speaker most of the time;
+//  a two-shot only where both react together.
+//  - EvilZod from a LOW camera looking up at him (towering); BS-01 from slightly ABOVE looking down at him.
+//  - Every framing is fitted every frame to the character's REAL bones (head, hat top, chest, hips, feet) for the feed's aspect, so
+//    nobody is cut in half: a framing names the part of the body it shows (full / medium = from the belt / close = head and
+//    shoulders) and the margins round it; the aim and the distance are smoothed (a robot that leans or bows is followed, not jerked).
+//  - CRASH ZOOMS on the strong words (beat "crash": a = strength, hold = seconds, 0 = until the next cut): the commander's under-damped
+//    zoom spring (snap in, a small overshoot, hold, ease back) with the aim sliding to the face, and a kick.
+//  - The commander's hand-held field camera: layered sway + tremor, a footstep bob, the operator's re-frames, kicks on the big moments.
+//    Reduced motion keeps 15 %.
+// Framings: two / two_tight / two_wide (both), ez_full / ez_med / ez_close / ez_gun / ez_point (the board) / ez_doors / ez_press (the
+// button on its stand) / bomb_reveal, sk_full / sk_med / sk_close / sk_box (with the button on its stand). A beat cuts (a = 0) or eases
+// (a = seconds); "lock" freezes the picture where it is (a robot walking off leaves the picture); "push" dollies in slowly over the shot.
 using UnityEngine;
 
 namespace OpenZ
@@ -50,7 +50,7 @@ namespace OpenZ
             if (camDur <= 0f)
             {   // a cut: the new picture at once, the zoom and the push of the last shot gone (as the commander's SnapFraming)
                 camSnap = true; camFovMul = 1f; camFovVel = 0f; camPunchUntil = -1f; camPushT0 = -10f;
-                ezLookInit = false; skLookInit = false;                                                                                                                                                                                
+                ezLookInit = false; skLookInit = false;                                                 // a head still turning finishes its turn under the cut (r3: the hat brim hid his face for 0.3 s after the cut on "EXCELLENT!")
             }
         }
         public bool CamLocked => camLockOn;
@@ -86,8 +86,8 @@ namespace OpenZ
             hips = L(r.Hips.position);
             feet = new Vector3(hips.x, p.y, hips.z);
         }
-                                                                                                                                              
-                                                                                                                                                     
+        /// <summary>EvilZod's whole head, stage-local: the hat's top and his chin (the neck bone a little up: the jaw plate's lower edge, the
+        /// </summary>
         void EzHead(out Vector3 top, out Vector3 chin)
         {
             float H = EzHeight; Vector3 p = EzPos;
@@ -146,29 +146,29 @@ namespace OpenZ
                 case "ez_full": return Single(eChest, eFeet.y - 0.06f, eTop.y + 0.24f, 1.5f, 30f, EzLowDeg + 3f, 8f, 1);
                 case "ez_med": return Single(eChest, eHips.y - 0.10f, eTop.y + 0.40f, 1.45f, 30f, EzLowDeg, 16f, 1);
                 case "ez_wide":
-                    {                                                                                                                               
-                                                                                            
+                    {   // the arms spread ("ONE STEP CLOSER TO WORLD DOMINATION!"): from the belt up, 2.4 m wide, the aim a little to his left side
+                        // of the lens so the little one beside him stays out of the picture
                         var at = eChest + new Vector3(-0.25f, 0f, 0f);
                         return Single(at, eHips.y - 0.15f, eTop.y + 0.30f, 2.4f, 30f, EzLowDeg, 6f, 1);
                     }
                 case "ez_face":
-                    {                                                                                                                            
-                                                                                                     
-                                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                                     
-                                                     
+                    {
+                        // a raised fist, a point, a shrug or the arms spread stay out of the picture
+                        // (his hand gestures are not made under these shots at all: blue_scenes.json, tools/redo_beats.py FACE_DROP; from either side a
+                        // raised fist or the fist at the lens showed at an edge: proof/redo/f4_brief_feeds.jpg, f5_brief_feeds.jpg)
+                        // frame free above and below
+
                         EzHead(out var hTop, out var hChin);
                         float span = hTop.y - hChin.y, m = span * HeadMargin / (1f - 2f * HeadMargin);
                         var mid = (hTop + hChin) * 0.5f;
                         return Single(mid, hChin.y - m, hTop.y + m, 0.62f, 26f, EzLowDeg + 4f, 8f, 1);
                     }
                 case "ez_close": return Single(eFace, eChest.y - 0.12f, eTop.y + 0.18f, 0.95f, 28f, EzLowDeg + 2f, 22f, 1);   // from BS-01's side of the lens: his face, turned down at the little one, comes to the lens
-                case "ez_gunclose": return Single(eChest, eChest.y - 0.32f, eTop.y + 0.16f, 1.0f, 28f, EzLowDeg + 2f, 12f, 1);                                                        
+                case "ez_gunclose": return Single(eChest, eChest.y - 0.32f, eTop.y + 0.16f, 1.0f, 28f, EzLowDeg + 2f, 12f, 1);   // "Fine!": the push in on his face and the gun's top
                 case "ez_gun": return Single(eChest, eHips.y + 0.02f, eTop.y + 0.22f, 1.30f, 30f, EzLowDeg + 1f, 14f, 1);
                 case "ez_point":
-                    {                                                                                                                                 
-                                                                                                                            
+                    {   // "THAT RED FORT!": wide and low: EvilZod whole at the right, his arm out to the board at the left (+X is screen left), BS-01
+                        // whole between them (he stands there; round 2 cut him at the bottom edge and EvilZod at the right)
                         Vector3 board = BoardPoint; var at = new Vector3(Mathf.Lerp(eChest.x, board.x, 0.33f), 0f, Mathf.Lerp(eChest.z, board.z, 0.15f));
                         var f = Single(at, eFeet.y - 0.06f, eTop.y + 0.32f, Mathf.Abs(board.x - eChest.x) + 2.0f, 32f, -5f, 4f, 1); f.wide = true; return f;
                     }
@@ -179,7 +179,7 @@ namespace OpenZ
                     }
                 case "bomb_reveal":
                     {   // the World-Domination-inator in the alcove, centred, EvilZod out of the picture
-                                                                                                                                               
+
                         var f = Single(new Vector3(0.05f, 0f, -4.6f), -0.05f, 3.0f, 5.4f, 34f, -3f, 6f, 0); f.wide = true; return f;
                     }
                 case "ez_press":
@@ -195,11 +195,11 @@ namespace OpenZ
                 case "sk_med": return Single(sHips + new Vector3(0.10f, 0f, 0f), sFeet.y + 0.12f * h, sTop.y + 0.12f, 0.95f, 32f, SkHighDeg, -18f, 2);
                 case "sk_close": return Single(sEyes + new Vector3(0.05f, 0f, 0f), sEyes.y - 0.36f * h, sTop.y + 0.08f, 0.70f, 30f, SkHighDeg - 3f, -16f, 2);
                 case "two_box":
-                    {                                                                                                                       
+                    {   // "Right here, sir!": both whole, BS-01 behind the box on its stand at the left, EvilZod turning to it at the right
                         var f = Pair(eChest, sEyes, Mathf.Min(sFeet.y, eFeet.y) - 0.06f, eTop.y + 0.45f, 1.4f, 32f, -4f, -10f); f.subject = 2; return f;
                     }
                 case "sk_box":
-                    {                                                                                                         
+                    {   // "Right here, sir!": BS-01 and the box on its stand before him (EvilZod's leg kept out at the right)
                         Vector3 box = buttonShown ? L(ButtonTop) : DomePoint;
                         var at = new Vector3(Mathf.Lerp(sEyes.x, box.x, 0.25f) + 0.10f, 0f, Mathf.Lerp(sEyes.z, box.z, 0.25f));
                         var f = Single(at, Mathf.Min(box.y - 0.28f, sFeet.y + 0.25f), sTop.y + 0.14f, 0.9f, 32f, SkHighDeg - 5f, -6f, 2); f.wide = true; return f;
@@ -261,7 +261,7 @@ namespace OpenZ
                 reframeCur = Vector2.Lerp(reframeFrom, reframeTo, Mathf.SmoothStep(0f, 1f, (t - camReframeT0) / 0.35f));
             }
             // the zoom never cuts his head: on EvilZod the field of view stays wide enough for his whole head (hat top to chin) with
-                                                                                                                                          
+
             if (camNow.subject == 1 && camDistS > 0.05f)
             {
                 EzHead(out var hT, out var hC);
@@ -295,7 +295,7 @@ namespace OpenZ
             float k = camKick * camKick;
             if (k > 0f)
             {
-                                                                                                                                        
+
                 pitch += k * 0.9f * Mathf.Sin(t * 21f); yaw += k * 0.7f * Mathf.Sin(t * 25f + 1.1f); roll += k * 0.6f * Mathf.Sin(t * 19f + 2.3f);
                 off += new Vector3(Mathf.Sin(t * 22f), Mathf.Sin(t * 26f + 0.7f), 0f) * 0.004f * k;
             }

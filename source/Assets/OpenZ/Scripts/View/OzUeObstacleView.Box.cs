@@ -4,15 +4,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                             
-                  
+
+    /// <summary>
+    /// OpenZ/UeHolo, the same hit flash, low-health flicker and shatter) as a 4 m cube drawn on its stack level (Sim/ZWorld.UeBoxes.cs:
+    /// level x 4 m). Only a box on the floor shows the projector's light pool. When its level drops in the rules (a box under it was destroyed
+    /// or removed) it FALLS: gravity (9.81 m/s2, game time: it stops while the game is paused and follows the game's speed), a small tumble
+    /// when it is off-centre (tipping toward the side that has nothing under it, at most <see cref="OzUeBoxes.TumbleMaxDeg"/>), and on landing a
+    /// damped rock back to level, the hologram's hit flash, a heavy thud, a crackle of holo sparks along the contact and a puff (the floor's own
+    /// dust on Desert dunes / Snow field, holo light on the dark studio floors; a holo flash where it lands on another box).
+    /// </summary>
     public sealed partial class OzUeObstacleView
     {
         bool isBox, falling, poolOff;
@@ -136,7 +136,7 @@ namespace OpenZ
             "Only explosives hurt it (Ctrl + right-click). When a box breaks, the boxes above it fall.",
         };
 
-                                                                                                             
+        /// <summary>The panel's size row: "4 x 4 m, 4 m tall, on the floor" / "..., level 3 of 6".</summary>
         public static string SizeWords(ZObject o)
         {
             int lv = OzUePlayground.BoxLevel(o);
@@ -174,9 +174,9 @@ namespace OpenZ
             return best;
         }
 
-                                                                                                                                                      
-                                                                                                                                              
-                                     
+        /// <summary>The hover picks (View/OzUeField.cs HoverAt, View/PlayerInput.cs HoverAt): the box the pointer really is on (the drawn cube on its
+        /// level, the nearest one), in place of a box picked by its floor footprint; h unchanged when no box view exists or the pointer is on
+        /// something else.</summary>
         public static ZObject Pick(Camera cam, Vector2 mp, ZObject h)
         {
             if (views.Count == 0 || !cam || !OzUnitEditor.Active) return h;

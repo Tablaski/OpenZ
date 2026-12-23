@@ -5,44 +5,42 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                   
-                                                                                             
-                            
-                                                                                                                                         
-                                                                                                    
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                          
-                            
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                  
-                                                                                            
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                                
-               
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                
-                                                                                                                            
-                                                             
-                  
+
+
+    /// <summary>
+    /// The view of the sim's DV45 events (ZObject.Electro.cs), all procedural, our own work:
+    /// <list type="bullet">
+    /// <item><b>Windup</b> (ElectroCharge, 0.35 s): ElectrobotView spins the barrels up, flares the cells and grows a charge ball at the
+    /// emitter with ring arcs converging on it; a charge whine; a light swelling at the gun.</item>
+    /// <item><b>Bolt</b> (ElectroBolt): two main bolts twisting around each other from the emitter ring to the target's surface (17
+    /// jagged points each, 2-4 forks, crackle filaments, re-randomised every 33 ms: leader 35 ms, return stroke, re-strike, afterglow
+    /// to 0.45 s; a 0.6 m ribbon with a white-hot core (8 cm, HDR 9) in a cyan glow (HDR 2.6), inside a wide soft blue aura (3.6 m,
+    /// HDR 1.5, its own slower fade): over the bloom threshold by day and at night), a blue energy sphere at the emitter (1.9 m) and
+    /// at the impact (3.4 m, to 0.45 s), 8 arcs bursting round the ring, the coils discharging into the gun, 3-5 ground strikes and a
+    /// radial burst of 10 short arcs from the hit point; the impact: a white flash, a blue flash disc on the target, a shock ring
+    /// on the ground (0 -> 4 m, visual only: no splash), a blue ground wash (a conforming additive disc, reads blue on sand by day), 40-60
+    /// bouncing sparks, an ozone puff, a scorch + a Lichtenberg fern that glows then cools, the target flashes; REAL lights (muzzle,
+    /// travelling, impact) that light the ground, cliffs, water and units, day x1.6 like the pyro, the range x0.75 at night like the
+    /// pyro (nightRangeScale); a small camera kick (on screen only), a bloom sustain (no full-screen flash); recoil (gun climb + body
+    /// rock); the fire crack at the gun, the zap at the target, the recharge whine from +0.25 s whose ready ping lands on
+    /// ElectroReady.</item>
+    /// <item><b>Stun</b> (StunStart / Refresh / Pulse / End): the hit moment shakes the target smoothly (a damped 6 Hz swing along the
+    /// bolt + 5 Hz across it, 2-3 visible cycles with the first swing the largest, never a per-frame random offset; the head snaps
+    /// back), then for the whole stun 3-6 arcs crawl over its body (bones / hull), sparks drip, the body glows a flat pulsing cyan
+    /// (TeamLit _EmissionColor written as LINEAR values through SetVector, no fresnel rim), a real blue light and the buzz loop on the
+    /// 3 nearest, a draining timer ring on the ground; the last 2 s sputter; the end: a discharge puff, a fizzle and a shake-off.
+    /// Cannons and the fort defender (never stunned, D5) get a 1.5 s jolt with arcs.</item>
+    /// <item><b>Deaths</b>: a victim killed within 1.5 s of a bolt keeps crawling arcs for 1.5 s, smokes and chars; the Electrobot's
+    /// own death blows his coils (short-circuit burst); a new Electrobot leaving the factory gets a lightning strike (D11).</item>
+    /// <item><b>Voices</b> (Alan, player team only): zap / kill barks of our Electrobot, his spawn line, our stunned units (the line
+    /// by kind and in the unit's own voice colour: vo_electro_stunned_&lt;type&gt;, robots "Legs offline!", vehicles "Engine's fried!").</item>
+    /// </list>
+    /// Colours: every HDR colour here is LINEAR. Vertex colours (the arc mesh) reach the shader as they are; material colours go through
+    /// ElectroColour.Shader (MaterialPropertyBlock.SetVector), never SetColor, which gamma-decodes each channel in this linear project
+    /// (the NukeFx "pale white ball" / NightV2 lamp bug: 2.4 x Glow would become (0.02, 1.2, 7.6), royal blue).
+    /// Budgets: at most 6 bolts, 24 stun arcs, 6 real lights (priority pool, like the pyro's), one draw call for every arc.
+    /// Menu: OpenZ/FX/Electro FX (A/B switch, Show, Report).
+    /// </summary>
     [DefaultExecutionOrder(97)]
     public sealed class OpenZElectroFx : MonoBehaviour
     {
@@ -61,9 +59,9 @@ namespace OpenZ
 
         [Header("Look")]
         [Tooltip("The jagged bolt ribbon, full width (m); was 0.42")] [Range(0.2f, 3f)] public float boltWidth = 0.72f;
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                                
+        /// <summary>
+        /// 1.63 linear, x1.35) and ACES: the SPEC's core 12-20 / glow 3-5 on a 0.6 m ribbon turned the whole bolt into one white column
+        /// and hid the blue, so the core stays thin and white (8 cm, HDR 9) and the SIZE and the BLUE come from the aura and spheres.</summary>
         [Tooltip("the white-hot core's share of the ribbon (0.14 x 0.6 = 8 cm)")] [Range(0.05f, 0.5f)] public float coreShare = 0.14f;
         [Tooltip("HDR of the core")] [Range(2f, 30f)] public float coreGain = 9f;
         [Tooltip("HDR of the ribbon's cyan glow")] [Range(0.5f, 8f)] public float glowGain = 2.6f;
@@ -85,10 +83,10 @@ namespace OpenZ
         public bool lichtenberg = true, groundStrikes = true, targetFlash = true;
         [Header("Stun")]
         [Range(0, 16)] public int stunArcsMax = 16;                                           // fx16_stun_lightning: was 6; fix round exe 20: 10 -> 16 (OzStunArcs.WantArcs: robot 3-4 .. shuttle 13-16)
-        [Range(0, 128)] public int stunArcBudget = 64;                                                                                                                       
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                        
+        [Range(0, 128)] public int stunArcBudget = 64;                                        // fx16_stun_lightning: was 24; fix round exe 20: 48 -> 64 (~180 vertices each)
+        /// <summary>The flat emissive tint's peak (linear x Ice), x stunGlowNight at full night. Set on the default-camera previews: 0.35
+        /// turned a stunned unit into a pale cyan ghost (its team paint lost) by day and a glowing silhouette at night; 0.18 reads as
+        /// "charged" on the unit and keeps its paint (the earlier gamma-decoded value, ~0.02, was invisible).</summary>
         [Range(0f, 1f)] public float stunGlow = 0.18f;
         [Range(0f, 1f)] public float stunGlowNight = 0.5f;
         [Tooltip("the hit shake's first swing (m): robots, vehicles (+ a 1.5 deg roll); 6 Hz, 2-3 visible cycles (OpenZElectroJolts)")]
@@ -96,17 +94,17 @@ namespace OpenZ
         public bool stunRing = true;
         [Header("Lights")]
         [Range(0, 12)] public int maxLights = 6;
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                 
+        /// <summary>
+        /// three-units put ~15x the sun on the sand 2 m under the hit (a white-out to ~6 m that hid the blue); these sit with the pyro jet
+        /// (22 at 10 m, the fitted day look): a bright blue-white pool under the hit fading by ~6 m. The BLUE of the ground comes from the
+        /// additive ground wash (groundWash) and the GroundLight decal, not from over-driving a light.</summary>
         [Tooltip("three.js units (x 1/pi x LightGain 2 x day 1.6 / night 1.0): the muzzle flash, the travelling bolt, the impact, his death")]
         [Range(0f, 120f)] public float muzzleLight = 20f, boltLight = 28f, impactLight = 36f, deathLight = 40f;
         [Range(0f, 3f)] public float lightGain = 1f;
         [Range(0.5f, 3f)] public float dayLightBoost = 1.6f;
         [Range(0.5f, 3f)] public float nightLightBoost = 1.0f;
-                                                                                                                                    
-                                                                                                                                                  
+        /// <summary>
+        /// range reads farther, so every electro light's range shrinks toward this share at full night (OpenZPyroFire.nightRangeScale).</summary>
         [Range(0.3f, 1f)] public float nightRangeScale = 0.75f;
         [Header("Sound / voice")]
         public bool sounds = true, voices = true;
@@ -463,7 +461,7 @@ namespace OpenZ
                     for (int k = 0; k < 8; k++) b.strands.Add(new Strand { kind = 3, ringA = k, ringB = (k + 1 + r.Int(2)) % 8, width = 0.14f, strength = r.Range(0.6f, 1f) });
                     for (int k = 0; k < 2; k++) b.strands.Add(new Strand { kind = 4, ringA = k, width = 0.22f, strength = 0.9f });
                 }
-                                                                                                                                          
+
                 if (!b.deploy) for (int k = 0; k < radialArcs; k++) b.strands.Add(new Strand { kind = 6, width = r.Range(0.16f, 0.26f), strength = r.Range(0.6f, 1f) });
             }
             ElectroBoltShape.Frame(b.endWorld - b.startWorld, out var fu, out var fv);
@@ -538,8 +536,8 @@ namespace OpenZ
             var A = b.startWorld; var B = b.endWorld;
             float len = Vector3.Distance(A, B);
             float w = boltWidth * (age < 0.09f && age > 0.035f ? 1.15f : 1f);
-                                                                                                                                    
-                                                                                                                         
+            // tonemapper keeps the electric blue around the white core; at night (NightK 1) the fx review's values stand
+
             float dk = 1f - Mathf.Clamp01(NightGrade.NightK);
             float cg = coreGain * Mathf.Lerp(1f, dayCoreK, dk), gg = glowGain * Mathf.Lerp(1f, dayGlowK, dk), ag = auraGain * Mathf.Lerp(1f, dayAuraK, dk);
             bool near=OzFpsView.Viewed(b.av);
@@ -624,9 +622,9 @@ namespace OpenZ
                 }
             }
             Arcs.Over = false;
-                                                                                                                                     
-                                                                                                                                     
-                                                                            
+            // glows: the emitter's white flash + its blue energy sphere; the impact's white flash, the blue flash disc on the target
+
+
             if (b.nearDeath)return;
             if (!near && age < 0.12f) Arcs.Glow(A, 1.3f * (1f - age / 0.12f) + 0.4f, 0.3f, 12f, 2.5f, Glow, 1f);
             if (!near && !b.deploy && emitterSphere > 0f && slow > 0.002f) Arcs.Glow(A, emitterSphere * (0.8f + 0.2f * slow), 0.18f, 2.5f, sphereGain, Aura, slow);
@@ -724,9 +722,9 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                        
-                                                                                                                                                 
-                                                                                                                                                 
+        /// <summary>
+        /// tingle): vo_electro_stunned_&lt;type&gt; ("Legs offline!" for a grunt in the grunt's voice, "Engine's fried!" for a light tank in the
+        /// light tank's); else the kind's generic pool (robots vo_electro_stunned, vehicles vo_electro_stunned_vehicle); else nothing.</summary>
         public static string StunnedLine(ZObject o)
         {
             if (o == null) return null;
@@ -862,7 +860,7 @@ namespace OpenZ
                     int wantF = Mathf.Min(arcBudget, Mathf.RoundToInt(Mathf.Lerp(1f, OzStunArcs.WantArcs(hull), last2)) + (now < flashUntil + 0.2f ? 2 : 0));
                     used = crawl.Step(fx.Arcs, hull, id, now, wantF, strength, fx.cam ? fx.cam.transform.position : c + Vector3.up * 40f);
                 }
-                                                                                                                     
+                // ---- the old arcs (re-picked every 0.12-0.25 s): only when no part of the model could carry points
                 else if (vis && pts.Count >= 2)
                 {
                     int want = Mathf.Min(arcBudget, Mathf.RoundToInt(Mathf.Lerp(1f, fx.stunArcsMax, last2)) + (now < flashUntil + 0.2f ? 2 : 0));
@@ -1144,7 +1142,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                          
+        /// <summary>A short flash light (muzzle, impact, deaths): three-units peak, (1 - t)^1.6 decay with a lightning flicker.</summary>
         void AddFlash(Vector3 at, float lift, float life, float three, float range, int prio) =>
             flashes.Add(new Flash { at = at + Vector3.up * lift * 0.5f, born = Time.time, life = life, three = three, range = range, prio = prio, seed = R(0f, 10f) });
 
@@ -1218,9 +1216,9 @@ namespace OpenZ
             StepLights(now, dt);
         }
 
-                                                                                                                         
-                                                                                                                                         
-                                                                                                      
+        // ------------------------------------------------------------------------------------------------ show / checks
+        /// <summary>Menu "Electro FX Show" (Play): the full bolt + stun look from one unit view to another with no Electrobot in the sim
+        /// (the sim is not touched: the stun FX runs as a view-only jolt of `stunSeconds`).</summary>
         public void DemoBolt(UnitView from, UnitView to, float stunSeconds = 15f)
         {
             if (!ready || !from || !to || from.Obj == null || to.Obj == null) return;
@@ -1236,7 +1234,7 @@ namespace OpenZ
             if (stuns.TryGetValue(to.Obj.Id, out var s)) { s.demo = true; s.Refresh(this, stunSeconds, true); }
         }
 
-                                                                                                                                       
+        /// <summary>Menu "Electro FX Show": `cycles` full cycles (windup, bolt, 3.65 s recharge) from one view onto another.</summary>
         public void DemoCycle(UnitView from, UnitView to, int cycles, float stunSeconds = 15f) { if (ready) StartCoroutine(DemoLoop(from, to, cycles, stunSeconds)); }
 
         System.Collections.IEnumerator DemoLoop(UnitView from, UnitView to, int cycles, float stunSeconds)

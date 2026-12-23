@@ -1,28 +1,28 @@
-                                                                                                                                         
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", kit l10_u7u8 (Unity step U7): the penguin's own moves and its far copy. View only.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                 
-                                                                                                                              
-                  
+    /// <summary>
+    /// Level 10's penguins (FLORA_FAUNA.md, penguin kit takes): a fleeing penguin drops on its belly and SLIDES away (2.4 m/s, up to 9 m) with
+    /// a panic flap and the slide's swish; with open water within 9 m on the far side of the threat it slides to the edge and DIVES (splash,
+    /// rings), stays under 4 to 9 s and comes up at another shore place of its home ground (a small splash), then waddles off. A blast that
+    /// does not kill it sends it spinning over the snow; it sits DIZZY, shakes its head and waddles off. In a storm a colony huddles (roam
+    /// 2.5 m). Far penguins (camera over <see cref="LodFar"/> m) draw the penguin kit's far copy (Penguin_LOD1, 2,992 triangles, same rig
+    /// and take) instead of the 16,630-triangle model; off-screen penguins are not skinned. Switches <see cref="PenguinMoves"/>,
+    /// <see cref="PenguinLod"/>; the look / die / step / slide / dive / flap / dizzy sounds are events critter_l10_penguin_*.
+    /// </summary>
     public sealed partial class L07HutAnimals
     {
         public static bool PenguinMoves = true, PenguinLod = true;
-                                                                                                                                                        
-                                                                                                                                            
-                                                                                                                       
+        /// <summary>
+        /// no far / near model swap; a penguin stands, idles, waddles a few metres on land with an eased turn (at most 90 deg/s), and walks
+        /// calmly away from a unit. Off: the l10_u7u8 / l10_owner28 behaviours (kept in the code for later).</summary>
         public static bool PenguinSimple = true;
         public static float LodFar = 40f;
-                                                                                             
+        /// <summary>Proof: slides, dives, surfacings, dizzy spins; far-copy swaps.</summary>
         public static int Slides, Dives, Surfaced, Dizzies, LodSwaps;
         const int PenSlideA = 211, PenSlideB = 235, PenDiveA = 241, PenDiveB = 270, PenDizzyA = 281, PenDizzyB = 340;
         const float SlideSpeed = 2.4f, SpinFor = 0.7f;
@@ -76,13 +76,6 @@ namespace OpenZ
                 else Debug.LogWarning("[OpenZ] L10 penguins: far copy Resources/" + Res + "Penguin_LOD1 " + (pf ? "has another bone order" : "missing") + ": the full model is drawn at every distance");
             }
             Debug.Log($"[OpenZ] L10 penguins (kit l10_u7u8): {shore.Count} shore places by open water, moves {(PenguinMoves ? "on" : "off")}, far copy {(penLod1 ? penLod1.GetIndexCount(0) / 3 + " triangles from " + LodFar + " m" : "off")}");
-        }
-
-        /// <summary>The door place of a hut (the igloo turns its door there; OzL10Life).</summary>
-        public bool DoorOfHut(int simId, out Vector3 door)
-        {
-            foreach (var h in huts) if (h.id == simId) { door = h.door; return true; }
-            door = Vector3.zero; return false;
         }
 
         float PenRoam(Animal a) => a.kind == Kind.Penguin && huts[a.hut].colony && OzL10Weather.W > 0.75f ? 2.5f : a.s.roam;

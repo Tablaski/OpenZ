@@ -1,11 +1,11 @@
-                                                                                                                
-                                                                                                         
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                
-                                             
-                                                                                                                                
+// OpenZ (GPL-3.0) - version 1.2, run 10 item 1d: the Play proof of the "Boom!" cheer after a big kill on camera
+// (the rule: View/AudioDirector.cs BoomCandidate / BoomTick, Voice/AudioDirector.KillLines.cs BoomLull).
+//   OzBoomCheerProof.Run(seconds)   in any level (Play): waves of enemy MEDIUM / BIG vehicles and guns (medium tank, mech, heavy, MLRS,
+//   APC, crane, gun) with robot squads at the centre of the screen, and our heavy / medium tanks and squads sent at them; counts the big
+//   kills on camera, the cheers asked / taken / said / dropped (with why), the delay from the kill to each cheer, the chatter held for
+//   a waiting cheer, and whether a cheer ever started over the announcer, the commander or another robot voice.
+//   OzBoomCheerProof.Running / Report / Last
+// View only: it never changes a rule of the simulation (it spawns units and gives orders as the cheat spawner and a player do).
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;

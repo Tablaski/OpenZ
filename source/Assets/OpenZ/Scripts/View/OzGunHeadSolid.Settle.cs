@@ -5,19 +5,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                        
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                                   
-                                                                                                                                                           
-                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                                                                                                    
-                                                                                                                                             
-                                                                  
-                  
+    /// <summary>
+    /// <para><b>The settled pose</b> (<see cref="SettledOn"/>): of the stable faces of the (body's) hull, the one with the LOWEST centre of mass (least
+    /// potential energy: where a heavy piece that bounced and rocked ends). Never a thin one: the centre must stand inside the face by at least
+    /// <see cref="MinTipDeg"/> of tip angle (atan(margin / centre height)); never one more than <see cref="MaxCentreK"/> x the lowest firm one's
+    /// centre height. Faces within <see cref="TieK"/> of the lowest are ties: of those the larger supports (at least <see cref="TieAreaK"/> of the
+    /// largest), then the seed. Variety otherwise only by the turn about the vertical. This replaces the side-first draw (PreferSide) on this path.</para>
+    /// <para><b>The bed-in</b> (<see cref="BedIn"/>, the cut types only: <see cref="BodyTypes"/>): a heavy head digs its ring and barrel end in. In
+    /// that pose it may lean up to <see cref="BedLeanMaxDeg"/> (steps of <see cref="BedLeanStepDeg"/>, <see cref="BedDirs"/> ways round) and press
+    /// <see cref="BedDigM"/> of its body into the ground; the lean whose body touches the ground over the most 10 cm cells seen from above wins, if
+    /// its centre of mass stays inside what touches by MinMargin and it touches at least <see cref="BedGainK"/> x as many cells as the pose without
+    /// it. The tip-over on uneven ground counts what lies within that dig as touching. The settle's rock and bounce end in exactly this pose
+    /// (OzGunHeadRest.Final), and the watch keeps the dig.</para>
+    /// </summary>
     public static partial class OzGunHeadSolid
     {
         public static bool SettledOn = true;

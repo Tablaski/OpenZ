@@ -3,18 +3,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                                                     
-                                                                                                                                                                                                                
-                                                                                                                
-                  
+
+    /// <summary>
+    /// paint: head with hat, chest, hips, upper and lower arms, upper and lower legs. They fly out from the chest, fall, bounce, lie for some seconds and sink into the ground. View only: nothing of the rules
+    /// is read, its random is the view's. The gun, the cloak, sparks and chips are RobotPopDeath's. No new art.
+    /// </summary>
     [DefaultExecutionOrder(96)]
     public sealed class OzEvilZodBurst : MonoBehaviour
     {
         public static float Gravity = 13f, OutMin = 4f, OutMax = 9f, UpMin = 3.5f, UpMax = 8f, SpinMax = 300f, Bounce = 0.32f, LieSeconds = 7f, SinkSeconds = 1f;
         public static int Pieces { get; private set; }
-                                                                                                                                                                     
-                                                                                                                                                       
+        /// <summary>
+        /// same frame throws no made-up chunks (plates, boots, domes) with them; his gun, the sparks, chips and smoke stay. Off = as before.</summary>
         public static bool OwnPartsOnly = true;
         /// <summary>Checks: bursts whose bake gave no points (a built player with Read/Write off on Hero_EvilZod.fbx: the editor keeps mesh data, a player does not).</summary>
         public static int EmptyBakes { get; private set; }
@@ -56,10 +56,10 @@ namespace OpenZ
         /// <summary>Checks: bursts whose cape became a piece.</summary>
         public static int Capes { get; private set; }
 
-                                                                                                                                                                           
-                                                                                                                                                                       
-                                                                                                                                                                     
-                                                                                                                                                   
+        /// <summary>
+        /// one more piece with his body pieces' flight, bounce, rest and sink; it turns flat as it comes down and lies on the ground, its lowest point on it. Its live
+        /// renderer is switched off: the robot pop that follows takes only shown renderers, so it no longer throws the cloak's mesh about a point far from the cloth
+        /// (that piece landed on its pivot and left the cloth hanging in the air). The view is hidden right after and never shown again.</summary>
         bool Cape(SkinnedMeshRenderer skin, Vector3 centre)
         {
             var an = skin.GetComponentInParent<Animator>(); var cape = an ? an.GetComponentInChildren<OzEvilZodCape>() : null;
@@ -104,7 +104,8 @@ namespace OpenZ
 
         int Cut(SkinnedMeshRenderer skin, Vector3 centre)
         {
-            var baked = new Mesh { name = "EvilZod baked" }; skin.BakeMesh(baked, true);
+            // Bone matching, fragment radii and ground contacts all use world distances.
+            var baked = new Mesh { name = "EvilZod baked" }; skin.BakeMesh(baked, false);
             if (baked.vertexCount == 0) { EmptyBakes++; Debug.LogWarning("[OpenZ EvilZod] burst: the bake of " + skin.sharedMesh.name + " gave no points (readable " + skin.sharedMesh.isReadable + "; a built player needs Read/Write on Hero_EvilZod.fbx): no pieces"); Destroy(baked); return 0; }
             Vector3[] vs = baked.vertices, ns = baked.normals; Vector2[] uv = baked.uv; Vector4[] ts = baked.tangents;
             var bones = skin.bones; int nv = vs.Length;
@@ -157,7 +158,7 @@ namespace OpenZ
                 var r = go.AddComponent<MeshRenderer>(); r.sharedMaterials = mats; r.SetPropertyBlock(block);
                 for (int i = 0; i < slot.Length; i++) if (slot[i] != null) r.SetPropertyBlock(slot[i], i);
                 var away = t.position - centre; away.y = 0f; if (away.sqrMagnitude < 0.04f) away = Random.onUnitSphere; away.y = 0f; away.Normalize();
-                parts.Add(new Part { pts = OzRobotPieceRest.Sample(pv), t = t, mesh = m, rad = rad, w = Random.onUnitSphere * Random.Range(SpinMax * 0.4f, SpinMax), v = away * Random.Range(OutMin, OutMax) + Vector3.up * Random.Range(UpMin, UpMax) + Vector3.ProjectOnPlane(Random.onUnitSphere, Vector3.up) * 2f });                                                                                                                            
+                parts.Add(new Part { pts = OzRobotPieceRest.Sample(pv), t = t, mesh = m, rad = rad, w = Random.onUnitSphere * Random.Range(SpinMax * 0.4f, SpinMax), v = away * Random.Range(OutMin, OutMax) + Vector3.up * Random.Range(UpMin, UpMax) + Vector3.ProjectOnPlane(Random.onUnitSphere, Vector3.up) * 2f });
                 made++;
             }
             Destroy(baked);
@@ -173,8 +174,8 @@ namespace OpenZ
                 var p = parts[i]; if (!p.t) continue;
                 if (p.rest)
                 {
-                    if (p.cloth && p.lie < LieSeconds) { Flat(p, dt); var q = p.t.position; float cy = OzRestSurface.CapeY(p.t); q.y = float.IsNaN(cy) ? g.GroundY(q.x, q.z) + HalfY(p) + 0.02f : cy; p.t.position = q; }                                                                                                                                                                                                           
-                    else if (p.pts != null && p.lie < LieSeconds) { if (!OzRestSurface.EvilRest(p.t, p.mesh, dt, g)) OzRobotPieceRest.Settle(p.t, p.pts, g, dt, ref p.v.y); }   /* 1.5 kit robot_pieces_ground_r11b (A35): on a box face, on the real surface, lifted out of the ground too (View/OzRestSurface.cs) */                                                                                                                                                                                                                                 
+                    if (p.cloth && p.lie < LieSeconds) { Flat(p, dt); var q = p.t.position; float cy = OzRestSurface.CapeY(p.t); q.y = float.IsNaN(cy) ? g.GroundY(q.x, q.z) + HalfY(p) + 0.02f : cy; p.t.position = q; }
+                    else if (p.pts != null && p.lie < LieSeconds) { if (!OzRestSurface.EvilRest(p.t, p.mesh, dt, g)) OzRobotPieceRest.Settle(p.t, p.pts, g, dt, ref p.v.y); }   /* 1.5 kit robot_pieces_ground_r11b (A35): on a box face, on the real surface, lifted out of the ground too (View/OzRestSurface.cs) */
                     p.lie += dt;
                     if (p.lie > LieSeconds)
                     {

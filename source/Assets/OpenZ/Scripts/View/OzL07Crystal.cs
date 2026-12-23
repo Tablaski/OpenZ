@@ -20,7 +20,7 @@ namespace OpenZ
         public const string BreakEvent = "dst_glass";
         static readonly string[] ShardLand = { "sd_lamp_glass_a", "sd_lamp_glass_b" };
         public GameObject[] body; public GameObject ruin; public Transform[] loose;
-        public Color[] chips = { new Color(0.80f, 0.80f, 0.33f), new Color(0.61f, 0.61f, 0.24f), new Color(0.89f, 0.84f, 0.35f) };                                                 
+        public Color[] chips = { new Color(0.80f, 0.80f, 0.33f), new Color(0.61f, 0.61f, 0.24f), new Color(0.89f, 0.84f, 0.35f) };   // the crystal's own paint (dv2_atlas_L07.png)
         public bool Broken { get; private set; }
         DetailKit.Bits bits;
 

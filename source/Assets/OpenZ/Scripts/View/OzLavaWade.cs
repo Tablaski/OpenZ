@@ -5,17 +5,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                               
-                                                                                           
-                                                                                                                                   
-                  
+    /// <summary>
+    /// A robot in lava, view side only (the rule is Sim/ZWorld.Lava.cs). OpenZWading does nothing here: it wants WAT_ water and water tiles, and
+    /// lava is neither. After UnitView has put a robot on the pit bed this lowers it so the lava line stands on its shins (LineShare of its
+    /// measured height, so a Tough is right too), eased, ramped across the shore by the real depth, the team colour band lowered with it.
+    /// Legs: a view heat of its own (full in HeatUp s, cools in HeatDown s; the sim's own heat follows health), three floats in the body skin's
+    /// block, never through TeamPaint.Apply: TeamLit draws the glow climbing from the line, the soot above it and the warm light from below.
+    /// Smoke from the legs, steam on each footfall, droplets, a tiny ember, a ring, the crust opening round the foot (OzLavaWake), a thick slow
+    /// ring round the legs, and out on the bank a few hot footprints (OzLavaPrints) and drips: for the SmokeCap robots nearest the camera that
+    /// are on screen. Rings and discs lift to the lava surface through <see cref="Lift"/>.
+    /// Reads the sim, writes nothing to it; own numbers for jitter. Every clock stops with the game's pause. No garbage per frame.
+    /// </summary>
     [DefaultExecutionOrder(70)]   // after UnitView (60): UnitView places the robot, this lowers it
     public sealed class OzLavaWade : MonoBehaviour
     {
@@ -24,7 +24,7 @@ namespace OpenZ
         /// <summary>Lava line and glow band as shares of the measured height, the sink's ease, the heat's rise and fall, how long smoke trails after leaving (s).</summary>
         public const float ClimbUp = 8f, ClimbDown = 10f, ClimbShare = 0.12f;   // 1.3 row 17 tail: was 0.42, which lit a long wader to the neck while alive; now the band climbs the legs to the hips and the melt takes it on to the head
         public const float LineShare = 0.16f, BandShare = 0.34f, SinkEase = 0.35f, HeatUp = 1.5f, HeatDown = 8f, Trail = 4.5f, DeadCool = 1f;
-                                                                                                                                                                      
+        /// <summary>Depth (m) at which the shore ramp starts and how far it runs; how far inside a lake a point counts as lava whatever the walk mesh says.</summary>
         public const float RampFrom = 0.10f, RampDepth = 0.25f, InnerM = 0.9f;
         /// <summary>Robots that get smoke and footfall effects, nearest the camera on screen. Seconds between puffs, between thick rings, a step without foot bones (m).</summary>
         public const int SmokeCap = 24;

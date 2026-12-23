@@ -74,15 +74,15 @@ namespace OpenZ
         public static int UnseenNow;
         public static bool Unseen(UnitView v) => On && UnseenPose && Active && v && v.ozUnseen;
 
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                    
-                                           
+
+
+
+
+
+
+
+
+
         public static bool UnseenBody = false;
         public const int AwakeFrames = 3;
         public static long BodyOffs;

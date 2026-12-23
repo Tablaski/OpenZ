@@ -1,12 +1,12 @@
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                              
-                              
+// OpenZ (GPL-3.0) - version 1.4 kit fps_glow: the sun by day in the hidden first-person view, per level. Unity chain v8 U1 measured the view's
+// sun on L02 by day (checks/u1/sky_L02/fps_sky_sun_day.png, the key light 30.5 deg up): the disc 0.99 against 0.95 a quarter screen beside it
+// (and 0.97 - 0.96 at 2 - 6 deg from its centre): a white spot in a near-white haze, while L17 passes (0.99 against 0.92). The haze round it
+// is the dome graded to DayNight's pale desert sky plus the sun glow: the tight glow (cos^360, sun colour x GlowGain 1.3) saturates to white
+// out to about 4 deg and the wide one (GlowWide 0.45 x cos^10) lifts the whole half of the sky by about 0.1. So on L02, in the view only:
+// the dome x FpsLook.sky (0.82), the tight glow x glow (0.55) in a warm tint (the flybys' dawn sun is warm), the wide glow x wide (0.25 of its
+// share), the disc 1.45 deg (was 1.1) at the same HDR gain (the URP bloom's warm halo stays): a bright disc in a warm halo over a sky a step
+// darker. Every other level keeps FpsLook.Plain (exactly fps_view_sky's look; L17 passed). Flybys, cine and the RTS camera: FpsMode is false,
+// every line here is skipped.
 using UnityEngine;
 
 namespace OpenZ

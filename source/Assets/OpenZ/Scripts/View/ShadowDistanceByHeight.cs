@@ -4,13 +4,13 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                         
-                  
+
+    /// <summary>
+    /// The URP asset's fixed 260 m reaches only part of the ground seen from the 230 m overview (the top of
+    /// the view lies ~360 m away), and wastes cascade texels when zoomed in. Each frame the main-light shadow distance follows the
+    /// farthest ground point in view (the viewport's top corners on the ground plane) + 8 %, clamped 110-480 m, in 20 m steps with
+    /// hysteresis (no cascade swim while the camera only pans). View only; the asset's value is put back when Play ends.
+    /// </summary>
     [DefaultExecutionOrder(900)]
     public class ShadowDistanceByHeight : MonoBehaviour
     {

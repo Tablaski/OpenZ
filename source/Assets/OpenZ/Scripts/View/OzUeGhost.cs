@@ -35,7 +35,7 @@ namespace OpenZ
         /// <summary>Checks: renderers given the ghost material, parts left out (not drawn: glows, beams, particles, shadow proxies).</summary>
         public static int Swaps, LeftOut;
 
-                                                                                                                                              
+        /// <summary>The ghost shader (Resources, so the player build carries it), or null when it is missing or not supported here.</summary>
         public static Shader GhostShader
         {
             get
@@ -125,8 +125,8 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ counted check
-                                                                                                                                    
-                                                                                           
+        /// <summary>Menu 2: the shader is in the build and supported, its two passes and its queue, the three team colours as drawn
+        /// (red and blue hues, neutral grey) and the two opacities (40 .. 50 %).</summary>
         public static int SelfCheck(StringBuilder log)
         {
             if (log == null) log = new StringBuilder();

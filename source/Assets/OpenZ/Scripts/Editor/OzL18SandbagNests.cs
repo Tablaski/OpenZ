@@ -1,19 +1,19 @@
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                             
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                              
-                                                                                                                                              
-                                      
+// OpenZ (GPL-3.0)
+// Editor only. Level 18's twelve Zod map objects 14 get a sandbag position from the approved SandbagsV2 kit instead of the
+// pale textured cube of kit l18_street_r3 (L18S_ConcreteBlock), which read as a placeholder box with a face.
+//   What they are: map items of the original Z map (p02_bb_orig18.map, Resources/OpenZ/Maps/L18_grid.json, "map_item:map_object14"), Zod's
+//   destroyable cover block (refs/zod_engine/assets/other/map_items/map_object14.png: a grey cracked block). The Sim keeps them as they are:
+//   each blocks its tile (ZWorld SetMapImpassables) and direct fire (ZSight, city map objects but 11 / 12 / 13), explosives wear it down
+//   (map_item_health), its death throws Zod's debris missile. They stand beside the flags, the neutral factories, the gun posts and the two
+//   north bridgeheads: a sandbag position is what a city at war puts there. Only the look changes: no Sim file, no map, no place, no rule.
+//   The nest: a front wall of 2 x 2 bags (SB2_Seg_I2, 1.54 m) and two side walls running back from its ends (open at the back), drawn x0.95:
+//   1.46 x 1.90 m inside the 2 m Zod tile, 0.58 m high; Damaged = SB2_Seg_D2, Rubble = SB2_Seg_R2 (each wall's spill side outward), LOD0 +
+//   LOD1 like the level 17 walls (OpenZSandbagsV2), level 17's material M_SandbagsV2_L17 (not changed), no collider. The front faces the other
+//   side of the river: a nest in the north (blue) half faces south, one in the south (red) half faces north (the two bridgeheads face the
+//   bridge they guard); each sits on the lowest ground under its footprint. View/OzSandbagNest.cs draws the stages and the break.
+// Menus: OpenZ/V1.5/L18 placeholder boxes r6/1 (open level 18 scene: builds the 12 nests, saves the scene), /2 checks the open level 18 scene
+// (no write) into Logs/l18_placeholder_boxes_r6_check.txt. OzStreetR3.Blocks() (Street furniture r3 menu 1) builds the nests too, so the cube
+// can never come back from that menu.
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -84,8 +84,8 @@ namespace OpenZ.EditorTools
         }
 
         // ------------------------------------------------------------------ build
-                                                                                                                                           
-                                                                                                                              
+        /// <summary>Builds the nest on every map_object14 of the open level 18 scene (idempotent: the r3 concrete block, any Unity cube of
+        /// Z_city_block and a nest made before go first). save = save the scene (OzStreetR3's menu 1 saves itself).</summary>
         public static string Build(bool save)
         {
             var scene = EditorSceneManager.GetActiveScene();

@@ -6,27 +6,25 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                             
-                            
-                                                                                                                                         
-                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                 
-                                                                                                                                       
-                                                                                                                                                  
-                                                        
-                                                                                                                                
-                                                                                                                            
-                                                                                                                             
-                                                                                                                                  
-               
-                                                                                                                               
-                                                                                                                                   
-                                                                             
-                  
+
+
+    /// <summary>
+    /// <list type="number">
+    /// <item>
+    /// (AudioDirector.Nuke), the camera frames the fort (RulesView). The fort model keeps standing until the impact.</item>
+    /// <item>
+    /// (v3-aircraft-engine-a), a fly-by whoosh when it passes the fort, casting its shadow on the ground.</item>
+    /// <item>
+    /// glow halo) with the nuke-descent whistle.</item>
+    /// <item>Impact: a slow-motion beat (time scale SlowMo for SlowMoHold real seconds, eased back), the exposure + bloom flash
+    /// (OpenZBloomDirector.Flash), the queued building collapse + NukeFx (mushroom, shock ring, side explosions), a ring of
+    /// secondary blasts running out with the shock wave (Zod bfort.cpp 12-17 side explosions, spread wider), burning debris,
+    /// </item>
+    /// </list>
+    /// RulesView.BuildingDeath (fort branch, fx_v2 patch) calls Begin(); both fort halves die together and are merged into one
+    /// strike. Impacted is raised for OpenZVictory (voices, celebration, end screen). Pause-safe: the slow motion never writes the
+    /// time scale while the pause menu holds it at 0, and always restores 1.
+    /// </summary>
     public sealed partial class OpenZNukeStrike : MonoBehaviour   // 1.3 item 2: + View/FxV2/OpenZNukeStrike.Playground.cs (the Unit editor's NUKE)
     {
         public static bool Enabled = true;
@@ -34,10 +32,10 @@ namespace OpenZ
         public static float PlaneScale = 1.6f, PlaneAltitude = 33f, PlaneSpeed = 45f, PlaneLeadIn = 75f, PlaneExit = 95f, PlaneYawTowardCamera = 18f;
         public static float PlaneYawOffset = 0f;                  // the glb nose is -Z in the imported prefab (glTFast: x -> -x); tweak if it flies sideways
         public static float EnginePreRoll = 0.9f;   // task_endings_fix_v2 (6)
-        public static float FallSeconds = 2.3f, ReleaseLead = 14f, MissileScale = 2.6f, ExhaustScale = 3.2f, DescentPitch = 1.11f;                                                                                                                
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                          
+        public static float FallSeconds = 2.3f, ReleaseLead = 14f, MissileScale = 2.6f, ExhaustScale = 3.2f, DescentPitch = 1.11f;
+        /// <summary>
+        /// the old screen height at the default RTS camera (70 m, 55 deg, fov 32: 35 m over the fort alone = viewport y 1.12, off the top;
+        /// 33 m + 8 m = 0.90, the 26 m line was 0.90); the bomb still eases onto the same spot.</summary>
         public static float PlaneCameraOffset = 8f;
         // impact
         public static float SlowMo = 0.3f, SlowMoHold = 0.85f, SlowMoRelease = 0.6f;
@@ -56,7 +54,7 @@ namespace OpenZ
 
         static OpenZNukeStrike current;
 
-                                                                                                                                      
+        // (OpenZVoiceV3.PlanNuke gives the longest wait; LaunchNow ends it early). While held the bomber is hidden and silent.
         // (OpenZVoiceV3.PlanNuke gives the longest wait; LaunchNow ends it early). While held the bomber is hidden and silent.
         float hold, heldFor, beganAt; bool launchFired;
         /// <summary>voice_lines_v3: seconds the current strike's launch is (or was) held for the voices; 0 without a strike in flight.</summary>
@@ -64,37 +62,58 @@ namespace OpenZ
         /// <summary>voice_lines_v3: launch the held strike now (Zod slammed the button, or the voices are done).</summary>
         public static void LaunchNow() { if (current && !current.impacted && !current.launchFired) current.Launch(); }
 
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                            
-                                                                                                                                     
+        /// <summary>
+        /// The bomber flies in the ATTACKER's shown team colour. The shark bomber's own paint has red
+        /// accent panels (= the red team); a blue attacker gets airstrike_plane_blue.png (the same texture, its red accents
+        /// recoloured to team blue 47,79,168 with their shading, khaki body untouched). Swap-aware through TeamColors.Key.</summary>
         public static string PlaneColour { get; private set; } = "red";
         void PaintPlane(GameObject model)
         {
             var g = ZGame.I; Team player = g ? g.player : Team.Red;
             Team attacker = ours ? (player == Team.Red ? Team.Blue : Team.Red) : player;           // ours = the player's fort falls: the enemy flies
+            if (surrenderTeam != Team.Neutral) attacker = surrenderTeam;
             PlaneColour = TeamColors.Key(attacker);
-            if (PlaneColour != "blue") return;                                                     // the model's own paint is red
+            bool custom = surrenderTeam != Team.Neutral && TeamColors.Shown(attacker) > Team.Blue;
+            if (custom) PlaneColour = TeamColors.Name(attacker).ToLowerInvariant();
+            if (!custom && PlaneColour != "blue") return;                                                     // the model's own paint is red
             var blue = Resources.Load<Texture2D>("OpenZ/FX/airstrike_plane_blue");
             if (!blue) { Debug.LogWarning("[OpenZ] nuke strike: Resources/OpenZ/FX/airstrike_plane_blue.png missing: the bomber stays red"); return; }
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
             {
                 var mats = r.materials;                                                            // instances: the shared glb material stays red
-                foreach (var m in mats) if (m && m.HasProperty("baseColorTexture")) m.SetTexture("baseColorTexture", blue);
+                foreach (var m in mats)
+                {
+                    if (!m || !m.HasProperty("baseColorTexture")) continue;
+                    m.SetTexture("baseColorTexture", blue);
+                    if (!custom) continue;
+                    // Reuse the blue livery as a hue mask, keeping grey fuselage and markings.
+                    var scale = m.GetTextureScale("baseColorTexture");
+                    var offset = m.GetTextureOffset("baseColorTexture");
+                    m.shader = Shader.Find("OpenZ/TeamLit");
+                    m.SetTexture("_BaseMap", blue);
+                    m.SetTextureScale("_BaseMap", scale);
+                    m.SetTextureOffset("_BaseMap", offset);
+                    m.SetFloat("_TeamMode", 1);
+                    m.SetFloat("_HueMin", .51f);
+                    m.SetFloat("_HueMax", .75f);
+                    m.SetFloat("_ValMax", 1);
+                }
                 r.materials = mats;
             }
+            if (custom) model.AddComponent<TeamPaint>().Team = attacker;
             Debug.Log($"[OpenZ] nuke strike: bomber painted {PlaneColour} (attacker {attacker}, player's fort {ours})");
         }
 
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                            
+        /// <summary>
+        /// (its 1024 atlas with the red / orange fins, nose and dark maroon recoloured to team blue with their shading; the cream body
+        /// and the yellow radiation sign untouched). PlaneColour is set by PaintPlane first (same attacker rule).</summary>
+
         public static string BombColour { get; private set; } = "red";
         void PaintBomb(GameObject model)
         {
             var g = ZGame.I; Team player = g ? g.player : Team.Red;
             Team attacker = ours ? (player == Team.Red ? Team.Blue : Team.Red) : player;
+            if (surrenderTeam != Team.Neutral) attacker = surrenderTeam;
             BombColour = TeamColors.Key(attacker);
             if (BombColour != "blue") return;                                                      // the model's own paint is red / orange
             var blue = Resources.Load<Texture2D>("OpenZ/FX/legacy_nuke_blue");
@@ -129,13 +148,14 @@ namespace OpenZ
                 impactAt = releaseAt + FallSeconds;
             }
             heldFor = Mathf.Max(0f, t0 - beganAt);
-                                                                                
-                                                                               
-                                                                                 
-            if (!launchTransmission)
-                CombatAudio.I?.PlayWide("fortboom", target, 0.9f, "legacy-nuclear-launch");
+            if (InBackground) CombatAudio.I?.Play("fortboom", target, 0.9f, 0f, -1, "legacy-nuclear-launch");
+            else CombatAudio.I?.PlayWide("fortboom", target, 0.9f, "legacy-nuclear-launch");
             Place(now - t0);
         }
+
+        static readonly Dictionary<Team, OpenZNukeStrike> backgroundStrikes = new Dictionary<Team, OpenZNukeStrike>();
+        Team backgroundTeam, surrenderTeam;
+        bool InBackground => backgroundTeam != Team.Neutral;
 
         Vector3 target, dir, planeFrom; bool ours, impacted; float t0, releaseAt, impactAt, impactTime = -100f;
         float noseReach = .5f;
@@ -144,21 +164,38 @@ namespace OpenZ
         Transform plane, missile; AudioSource engine; Light missileLight;
         Vector3 releasePos, missilePrev; float smokeRemainder; bool released, whooshed;
 
+        public static bool JoinImpact(Team backgroundTeam, Action collapse)
+        {
+            var strike = backgroundTeam == Team.Neutral ? current :
+                backgroundStrikes.TryGetValue(backgroundTeam, out var pending) ? pending : null;
+            if (!strike || strike.impacted) return false;
+            strike.onImpact += collapse;
+            return true;
+        }
+
         /// <summary>Starts (or joins) the strike on a fort. onImpact runs at the impact (collapse the model + NukeFx). Returns false
         /// when strikes are off (the caller then does the old immediate nuke).</summary>
-        public static bool Begin(Vector3 fortCentre, bool ours, Action onImpact)
+        public static bool Begin(Vector3 fortCentre, bool ours, Action onImpact, Team backgroundTeam = Team.Neutral, Team surrenderTeam = Team.Neutral)
         {
             if (!Enabled) return false;
-            if (current && !current.impacted && (current.target - fortCentre).sqrMagnitude < 60f * 60f)
+            var pending = backgroundTeam == Team.Neutral ? current :
+                backgroundStrikes.TryGetValue(backgroundTeam, out var strike) ? strike : null;
+            if (pending && !pending.impacted && pending.ours == ours && (pending.target - fortCentre).sqrMagnitude < 60f * 60f)
             {   // fort_front + fort_back die in the same tick: one bomber, one nuke, both halves collapse at the impact
-                current.onImpact += onImpact;
+                pending.onImpact += onImpact;
                 return true;
             }
             var go = new GameObject("OpenZNukeStrike");
             var s = go.AddComponent<OpenZNukeStrike>();
             s.target = fortCentre; s.ours = ours; s.onImpact = onImpact;
-            s.hold = Mathf.Max(0f, OpenZVoiceV3.PlanNuke(ours));                                     // voice_lines_v3: 0 = launch at once (as before)
-            current = s;
+            s.backgroundTeam = backgroundTeam;
+            s.surrenderTeam = surrenderTeam;
+            if (s.InBackground) backgroundStrikes[backgroundTeam] = s;
+            else
+            {
+                s.hold = Mathf.Max(0f, OpenZVoiceV3.PlanNuke(ours));
+                current = s;
+            }
             s.Build();
             return true;
         }
@@ -174,7 +211,7 @@ namespace OpenZ
             float gy = ZGame.I ? ZGame.I.GroundY(target.x, target.z) : target.y;
             target.y = gy;
             impactY = playground ? FortTopAt(target, gy, true) : gy;                                          // combat_nb_v1 NB29: the bomb meets the roof, not the ground inside
-            planeFrom = target - dir * PlaneLeadIn + Vector3.up * PlaneAltitude + toCam * PlaneCameraOffset;                                         
+            planeFrom = target - dir * PlaneLeadIn + Vector3.up * PlaneAltitude + toCam * PlaneCameraOffset;
             releaseAt = t0 + Mathf.Max(0.3f, PlaneLeadIn - ReleaseLead) / PlaneSpeed;                  // dropped a little before the fort: a curved dive
             impactAt = releaseAt + FallSeconds;
 
@@ -187,7 +224,7 @@ namespace OpenZ
                 PaintPlane(model);                                                                     // bundle_exe2_audio_endings (35): the attacker's colour
                 root.localScale = Vector3.one * PlaneScale;
                 plane = root;
-                if (playground) LightPlaneBlur(model);                                                                                                                                                       
+                if (playground) LightPlaneBlur(model);
                 var ca = CombatAudio.I; var clip = ca ? ca.Clip("v3-aircraft-engine-a") : null;
                 if (clip)
                 {
@@ -258,7 +295,7 @@ namespace OpenZ
                     top = Mathf.Max(top, tr.TransformPoint(origin).y);
                     return true;
                 }
-
+        /// fort: the fort mesh's own top there (TowerMounts.FortSurface, FortBase read / write) and the top of any part of the fort view
                 // The raised head and barrel can tilt. Keep the local ray unnormalized
                 // so its parameter is still vertical distance in world metres.
                 mesh.GetVertices(vertices ??= new List<Vector3>());
@@ -364,7 +401,8 @@ namespace OpenZ
             if (!whooshed && age >= PlaneLeadIn / PlaneSpeed - 0.35f)
             {   // the fly-by whoosh as it passes over the fort (shooter-project demo-flyby-whoosh)
                 whooshed = true;
-                CombatAudio.I?.PlayWide("collapse", pos, 0.85f, "demo-flyby-whoosh");
+                if (InBackground) CombatAudio.I?.Play("collapse", pos, 0.85f, 0f, -1, "demo-flyby-whoosh");
+                else CombatAudio.I?.PlayWide("collapse", pos, 0.85f, "demo-flyby-whoosh");
             }
             plane.gameObject.SetActive(age >= 0f && age < total);                                    // voice_lines_v3: hidden while the launch is held
         }
@@ -393,7 +431,7 @@ namespace OpenZ
             if (missile) { missile.gameObject.SetActive(true); missile.position = releasePos; }
             CombatAudio.I?.Play("launch", releasePos, 0.8f, 0f, -1, "v3-bomb-release-a");
             CombatAudio.I?.PlayPitched("nuke", releasePos, 1.0f, 0f, -1, DescentPitch, "nuke-descent-20260909");
-            if (!playground) OpenZVoiceV3.OnBombReleased(ours);                                                                                                                     
+            if (!playground && !InBackground) OpenZVoiceV3.OnBombReleased(ours);                           // voice_lines_v3: "Here comes the delivery!" (1.3 item 2: not for the Unit editor's NUKE)
         }
 
         /// <summary>shooter-project descent: horizontal ease from the release point to the fort, fall .35 u + .65 u^2, nose along the velocity.</summary>
@@ -441,7 +479,8 @@ namespace OpenZ
         {
             impacted = true;
             impactTime = Time.time;
-            if (!playground) { LastImpactTime = impactTime; LastImpactPoint = target; }           // 1.3 item 2: the endings, the victory and the level fauna read these; the Unit editor's NUKE keeps out of them
+            bool ownsEnding = !playground && current == this;
+            if (ownsEnding) { LastImpactTime = impactTime; LastImpactPoint = target; }
             if (missile) missile.gameObject.SetActive(false);
             if (impactY > target.y + 1f && OpenZFxPlayer.I)                                           // combat_nb_v1 NB29: the bomb bursts where it hits the roof
                 OpenZFxPlayer.I.Blast(new Vector3(target.x, impactY + (playground ? 0.5f : 0f), target.z), 9f, FxBlastKind.Missile, 98000 + (int)(t0 * 10f) % 1000, 2.2f);
@@ -449,10 +488,12 @@ namespace OpenZ
             var act = onImpact; onImpact = null;
             try { act?.Invoke(); }
             catch (Exception e) { Debug.LogException(e); }
-            OpenZBloomDirector.Flash(1f);
-            if (!playground) StartCoroutine(SlowMotion());                                // 1.3 item 2: the Unit editor owns the time scale (its PAUSE)
-            StartCoroutine(Aftermath());
-            if (!playground) { try { Impacted?.Invoke(target, ours); } catch (Exception e) { Debug.LogException(e); } }   // 1.3 item 2: no victory / ending for the Unit editor's NUKE
+            if (!InBackground) OpenZBloomDirector.Flash(1f);
+            var world = ZGame.I?.World;
+            if (!playground && !InBackground && (world?.HasIndividualDefeatSequence != true || world.LocalSkirmishDefeat))
+                StartCoroutine(SlowMotion());                                                             // 1.3 item 2: the Unit editor owns the time scale (its PAUSE)
+            if (!InBackground) StartCoroutine(Aftermath());
+            if (ownsEnding) { try { Impacted?.Invoke(target, ours); } catch (Exception e) { Debug.LogException(e); } }
             Debug.Log($"[OpenZ] nuke strike impact at {target} ({(playground ? "the Unit editor's NUKE" : ours ? "our fort" : "enemy fort")}), {Time.time - t0:F1} s after the {(playground ? "call" : "fort fell")}");
         }
 
@@ -492,8 +533,8 @@ namespace OpenZ
             AudioDirector.Fire("nuke_shockwave", at);
             // The shooter project's major-effects: camera rumble 4 x (1 - smoothstep(.4, 8.5, age)) while the mushroom grows
             StartCoroutine(Rumble(at));
-            yield return null; yield return null;                                                                                                            
-                                                                                                                 
+            yield return null; yield return null;                                                    // nuke_fx_v3: not in the impact frame (fort-fall hitch)
+            // Z-style "more parts": secondary blasts running out with the shock ring, burning debris thrown high
             float gy = at.y;
             for (int i = 0; i < SecondaryBlasts; i++)
             {
@@ -511,11 +552,11 @@ namespace OpenZ
 
         IEnumerator Rumble(Vector3 at)
         {
-                                                                                                                                           
+            // 2.6 s rumble through OzShakeGate (RumbleSeconds still times the object's clean-up)
             // 2.6 s rumble through OzShakeGate (RumbleSeconds still times the object's clean-up)
             var shake = OpenZFxPlayer.I ? OpenZFxPlayer.I.Shake : null;
             if (shake == null) yield break;
-                                                                                                                                        
+
             // (ShakeNukeRumble, ~1 s at full strength, eased out by ShakeNukeRumbleSeconds), above the fort fall without a strike
             shake.TimedRumble(at, OpenZFxCatalog.ShakeNukeRumble, OpenZFxCatalog.ShakeNukeRumbleSeconds, "nuke");
             if (!playground) OzEndingVignette.Begin(ours ? 1 : 0);                                           // bundle_ending_bugs (10): tension vignette eases in with the blast (1.3 item 2: not in the Unit editor)
@@ -525,6 +566,8 @@ namespace OpenZ
         {
             if (scaleWritten > 0f && Time.timeScale > 0f) Time.timeScale = 1f;               // never leave the game in slow motion
             if (current == this) current = null;
+            if (InBackground && backgroundStrikes.TryGetValue(backgroundTeam, out var strike) && strike == this)
+                backgroundStrikes.Remove(backgroundTeam);
         }
     }
 }

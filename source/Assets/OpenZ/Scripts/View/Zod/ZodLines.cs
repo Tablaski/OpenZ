@@ -22,11 +22,11 @@ namespace OpenZ
     [Serializable] public class ZodGesture : ZodBeatAt { public string clip; public bool bed; public float fade = 0.25f; public float hold = -1f; }
     /// <summary>Briefing camera shot (ZodFlyover.Shots) from a moment on; smooth = SmoothDamp time.</summary>
     [Serializable] public class ZodShot : ZodBeatAt { public string shot; public float smooth = 1.2f; }
-                                                                                                                           
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                             
-                                                                           
+    /// <summary>Effect at a moment: "badge" (30th-anniversary stamp), "puff" (cigar glow + smoke), "exhale" (smoke cloud),
+    /// "chatter" (laugh jaw for `value` seconds), "framing:tight|medium|wide". v2 transmission fx: "punch" (zoom punch-in on his
+    /// face, value = strength, hold = seconds), "pull" (pull-out for `value` seconds), "thrust" (the fist jabs at the camera, hold
+    /// `value` s after the jab), "glitch" (signal burst: static, tearing, colour split + a static crackle; value = strength,
+    /// hold = seconds), "kick" (a jolt of the hand-held camera).</summary>
     [Serializable] public class ZodFx : ZodBeatAt { public string fx; public float value = 1f; public float hold = -1f; }
     [Serializable]
     public class ZodBeatLine
@@ -39,7 +39,7 @@ namespace OpenZ
     }
     [Serializable] public class ZodBeatFile { public int version; public ZodBeatLine[] lines; }
 
-                                                                                                                                                     
+    /// <summary>Lines + beats loaded once per session from Resources; voice clips loaded on demand (Resources/OpenZ/Zod/Voice/&lt;id&gt;).</summary>
     public sealed class ZodLibrary
     {
         public const string LinesPath = "OpenZ/Zod/zod_lines", BeatsPath = "OpenZ/Zod/zod_beats", VoicePath = "OpenZ/Zod/Voice/";
@@ -124,9 +124,9 @@ namespace OpenZ
             string key = "oz_zod_last_" + group, bagKey = (extra == null ? "oz_zod_bag_" : "oz_zod_reports17_") + group, last = PlayerPrefs.GetString(key, "");
             var bag = new List<string>();
             foreach (var id in PlayerPrefs.GetString(bagKey, "").Split(',')) if (id.Length > 0 && all.Contains(id) && !bag.Contains(id)) bag.Add(id);
-            if (bag.Count == 0) bag.AddRange(all);                                                                    
-                                                                                                                             
-                                                                                                           
+            if (bag.Count == 0) bag.AddRange(all);                                    // a new round: every line again
+            // The most recent half of the group is never picked while another line is free, so a line cannot come back after
+            // only one or two others when a new round starts (it stays in the bag for later in the round).
             string recentKey = "oz_zod_recent_" + group;
             var recent = new List<string>();
             foreach (var id in PlayerPrefs.GetString(recentKey, "").Split(',')) if (id.Length > 0) recent.Add(id);

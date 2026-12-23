@@ -38,13 +38,13 @@ namespace OpenZ
         /// <summary>A held vehicle that was driving slows from its speed to a stop within this many seconds (or by its explosion, if sooner).</summary>
         public const float GlideStopS = 0.4f;
 
-                                  
+        // statistics (Play proof)
         public static int OnFrame { get; private set; }
         public static int HeldForRound { get; private set; }
         public static int HeldForRipple { get; private set; }
         public static int MarkedHits { get; private set; }
         public static float MaxHeld { get; private set; }
-                                                                                                        
+        /// <summary>Play proof: the farthest a held vehicle rolled on before it exploded (m).</summary>
         public static float MaxGlide { get; private set; }
 
         /// <summary>One vehicle / gun death: the sim's frame, the wait (switched off: what it would have waited), why, (filled in when
@@ -59,7 +59,7 @@ namespace OpenZ
         /// <summary>1.5 pass 6a: the Bizon-crush waits handed out this frame (wait -> the target's id), so After (AudioDirector's death sounds,
         /// BoardingView's crew) follows the crush ride's explosion time (OzCrushRide.DueAt) like Later does.</summary>
         static readonly List<KeyValuePair<float, int>> crushWaits = new List<KeyValuePair<float, int>>();
-        static readonly List<KeyValuePair<float, ZObject>> leverWaits = new List<KeyValuePair<float, ZObject>>();                                                                
+        static readonly List<KeyValuePair<float, ZObject>> leverWaits = new List<KeyValuePair<float, ZObject>>();   // 1.5 rework 14i: a ram flip's held death (OzRamLever.DueAt)
         static int leverFrame = -1;
         static ZObject LeverFor(float wait) { if (leverFrame != Time.frameCount) return null; foreach (var kv in leverWaits) if (kv.Key == wait) return kv.Value; return null; }
         static int crushFrame = -1;
@@ -84,7 +84,7 @@ namespace OpenZ
             if (d<=.015f && why!="mlrs marked rocket" && why!="ram flip" && why!="bizon crush")
                 d=Mathf.Max(d,OzFpsFeel.BreakDelay(o));
             cache[o.Id] = new Entry { delay = d, why = why };                                           // report shows what it would wait), played at once
-            if (why == "ram flip" && d > 0.015f) { if (leverFrame != Time.frameCount) { leverWaits.Clear(); leverFrame = Time.frameCount; } leverWaits.Add(new KeyValuePair<float, ZObject>(d, o)); }                    
+            if (why == "ram flip" && d > 0.015f) { if (leverFrame != Time.frameCount) { leverWaits.Clear(); leverFrame = Time.frameCount; } leverWaits.Add(new KeyValuePair<float, ZObject>(d, o)); }   // 1.5 rework 14i
             if (why == "bizon crush" && d > 0.015f)
             {   // 1.5 pass 6a: After() of this frame finds the ride by its wait
                 if (crushFrame != Time.frameCount) { crushWaits.Clear(); crushFrame = Time.frameCount; }
@@ -111,7 +111,7 @@ namespace OpenZ
         {
             why = "on the frame";
             if (OzCrushRide.DeathWait(g, o, out float crushWait)) { why = "bizon crush"; return crushWait; }   // 1.5 kit crush_swamp_fix: crushed by a Bizon: it explodes after the Bizon has rolled over it (View/OzCrushRide.cs)
-            if (OzRamLever.DeathWait(o, out float leverWait)) { why = "ram flip"; return leverWait; }                                                                                                                
+            if (OzRamLever.DeathWait(o, out float leverWait)) { why = "ram flip"; return leverWait; }   // 1.5 rework 14i: turned over by a Mammoth: it explodes after it has landed on its roof (View/OzRamLever.cs)
             var ev = g.World.Events; var killer = g.World.GetAny(e.otherId);
             // the killer's blast of this frame that reached it (the sim emits the MissileExploded, then its victims' deaths)
             bool blast = false; ZEvent best = default; float bd = float.MaxValue;
@@ -192,7 +192,7 @@ namespace OpenZ
             yield return null;
             if (why.StartsWith("round") && BlastWave.DrawnArrival(e.otherId, o.Id, f0, out float at)) { due = at; Noted(o, at); }   // the drawing code noted its killing round: exactly then
             bool crush = why == "bizon crush";                                                         // 1.5 pass 6a: its time follows the drawn roll-off (OzCrushRide.DueAt)
-            bool lever = why == "ram flip";                                                                                                                                    
+            bool lever = why == "ram flip";                                                            // 1.5 rework 14i: its time follows the drawn landing (OzRamLever.DueAt)
             while (Time.time < (crush ? (due = OzCrushRide.DueAt(o.Id, due)) : lever ? (due = OzRamLever.DueAt(o, due)) : due)) { rolled += Glide(v, vel, t0, t0 + Mathf.Min(GlideStopS, due - t0)); yield return null; }
             if (!v) yield break;
             var p = v.transform.position;
@@ -220,7 +220,7 @@ namespace OpenZ
         public static IEnumerator After(float wait, System.Action then)
         {
             int crushId = CrushIdFor(wait);                                                             // 1.5 pass 6a: a Bizon crush's held death follows the ride
-            var leverObj = LeverFor(wait);                                                                                                                            
+            var leverObj = LeverFor(wait);                                                              // 1.5 rework 14i: a ram flip's held death follows the landing
             float due = Time.time + wait;
             while (Time.time < (crushId >= 0 ? (due = OzCrushRide.DueAt(crushId, due)) : leverObj != null ? (due = OzRamLever.DueAt(leverObj, due)) : due)) yield return null;
             then?.Invoke();

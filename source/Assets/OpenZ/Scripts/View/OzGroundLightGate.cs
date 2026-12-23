@@ -9,27 +9,27 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                               
-                            
-                                                                                                                                
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                           
-                                                                                                                            
-                                                                                                                                      
-               
-                                                                                                                               
-                                                                                                                
-                                                                                                     
-                  
+
+
+
+    /// <summary>
+    /// one level loaded; the clock is jumped to night (0.62) when it is not night. Two stages:
+    /// <list type="number">
+    /// <item><b>Materials</b> (catches shader regressions): every ground-class material of the level (OpenZ/Sand ground, skirt,
+    /// cliffs v3, rock pillars, bridge decks / underlays, quay walls, env palette) goes on a 14 x 14 m test tile far outside the
+    /// map (x, z = -600), lit by the level's own current moon + ambient. A probe camera (55 deg like RtsCamera) renders it into a
+    /// linear HDR target (post off, atmosphere off) with a reference headlight spot (2 m up, aimed 8 m ahead, 78) and a reference
+    /// lamp point light (3.5 m up, 20), each on and off. ratio = mean luminance of the pool window lit / unlit. PASS >= 2.0. A shader
+    /// that stops looping Forward+ additional lights (custom lighting, missing _CLUSTER_LIGHT_LOOP, unlit, baked only) reads ~1.0.</item>
+    /// <item><b>Live</b> (catches budget / heat gating / weak intensities: what the player sees): time frozen (timeScale 0, DayNight
+    /// stopped); haze cones, halos and HUD overlay canvases off in both frames. Frame ON = every night light as the game drives it;
+    /// frame OFF = the probed lights forced off + every pool impostor off. For each crewed vehicle's headlight (4 m ahead), lamp
+    /// (under it, and a 2.5 m ring), flood / searchlight (aim point) and two FX lights spawned in view (explosion light as
+    /// FxManager.LightPulse, a FxManager.Burn fire) the display-linear luminance ratio ON / OFF at the ground window. PASS:
+    /// headlight and lamp >= 1.8, flood / searchlight >= 1.6, FX >= 1.8 (FX are measured at their flash peak: time is frozen).</item>
+    /// </list>
+    /// persistentDataPath (build). Start: OzGroundLightGate.Run() (menu OpenZ/QC/Ground Light Gate).
+    /// </summary>
     [DefaultExecutionOrder(1000)]   // LateUpdate after VehicleLights (80), NightLights (90) and FxManager: forced-off lights stay off
     public class OzGroundLightGate : MonoBehaviour
     {

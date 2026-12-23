@@ -1,28 +1,28 @@
-                                                                                                                                       
-                                                                                                                                         
-  
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                       
-                                
-                                                                                            
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                              
-                                                                                             
-                                                                                             
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                           
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                  
-                                                                   
-                                                                                                                               
-                                              
-                                                                                                                                                 
+// OpenZ (GPL-3.0)
+// Where a vehicle sinks through a broken ford slab, the hull is seen going down through the water.
+//
+// Why the hull was not seen: (1) the level's open water is opaque (OzL10Shore.hlsl, the shore cure: A = 1 from the line outward; a sinking
+// hull is in no water contact list); (2) the hole's dark well (OzL10IceFloe.shader, _Well mode, 90 %) lies over it; (3) the map ground under
+// a ford lies only 12 cm under the water sheet (OzL10Snow.shader OZL10UnderIce: y -0.32 against the water at -0.20), so below that the
+// ground itself hides the hull.
+// The cure, only near a sinking hull (at most four places, View/OzL10IceView.SinkClear.cs):
+//   water   (OpenZ/WaterV4, level 10's keyword only) its opacity over the hull is lowered by how near under the surface the hull is: right
+//           under it see-through by _OzL10SinkLook.x, fading with depth (1 / e at _OzL10SinkLook.y m). Over anything deep (or nothing) the
+//           water stays exactly as opaque as before, so the place shows as the hull going down, never as a clear disc. The bed tint and the
+//           absorption of what shows through follow its REAL depth there (OzL10SinkClearA's sinkK), not the shore picture's fixed deep colour
+//           depth: clear just under the surface, tinting to the deep colour as it goes down.
+//   well    the hole's dark well clears over the hull the same way (share _OzL10SinkLook.w).
+//   ground  the map ground under the water sheet is not drawn on the broken slab's open tiles inside the place (+ 0.6 m), on the water side
+//           of the baked shore line only, so the hull is not hidden at 12 cm (colour, depth, depth-normals and shadow passes: the hull gets
+//           its sun). Over the cut ground the depth picture is deep, so the water there stays opaque: nothing new is seen.
+// Every place is a soft disc round the hull (full to 45 % of its radius, none at its radius) times its weight (0.4 s in, a few s out), and
+// only down to the depth the hull can reach (_OzL10SinkHull.x): anything deeper (a river bed under the cut ground) never shows through.
+// Globals (outside every material CBUFFER), set by the view; unset = 0 = no place: every function below then returns its input unchanged
+// (A as given and sinkK 0, x 1.0 for the well, + 1 for the ground: no clip), so every pixel is as before the kit.
+//   _OzL10SinkPts[4]  x, z (m), the disc's radius (m), weight 0..1
+//   _OzL10SinkHull[4] x = metres under the water line down to which anything shows (the hull's lowest drawn point now + 0.3 m)
+//   _OzL10SinkN       how many places to read
+//   _OzL10SinkLook    x see-through right under the surface (0..1), y metres to 1 / e of it, z the water line y (m), w share of the well cleared
 #ifndef OZ_L10_SINK_CLEAR_INCLUDED
 #define OZ_L10_SINK_CLEAR_INCLUDED
 

@@ -4,31 +4,31 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                          
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                
-                                                   
-                                                                                                                                    
-                                                                                                                           
-                                                                                                                                 
-                                           
-                                                                                                                                         
-                                                                                                                            
-                                                                                                                                 
-                                           
-                                                                                                  
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                       
-                                                                      
-                  
+
+
+
+    /// <summary>
+    /// A crisp SOFTWARE cursor. Hardware cursors (Cursor.SetCursor) are drawn by
+    /// the OS at the texture's own pixel size with no filtering, so the kit's 48 px set looked small and stair-stepped at
+    /// 2560 x 1600. This draws the kit's cursor set from 256 px anti-aliased sources (Kit/Cursors/HD, the kit's own vector shapes
+    /// at whole screen pixels: 32 px at 1080p x (screen height / 1080) x the HUD's UI SCALE (64 px at 2560 x 1600 with the 1.35
+    /// default), hotspot on the exact mouse pixel.
+    ///  - The OS pointer is replaced by a fully transparent hardware cursor (not Cursor.visible = false), so the other systems that
+    ///    own Cursor.visible (CaptureKit cinematics, ZodBriefing) keep working: this cursor simply follows Cursor.visible.
+    ///  - Window unfocused / mouse outside the window: the kit's hardware cursor comes back (a visible pointer over a background
+    ///    window), the software one hides.
+    ///  - Every cursor state OpenZCursors decides (arrow, move, attack, enter, exit, grab, pickup, nono, repair, cannon, place) with the
+    ///    kit's 4 frames x 0.2 s; "move" is baked in the GO green (OzKit.GreenCursors) like the hardware path recolours it.
+    ///  - PlayerPrefs oz_soft_cursor = 0 keeps the old hardware path (OzKit.SetHardwareCursor); oz_kit_cursor = 0 (OpenZCursors)
+    ///    still means the plain OS cursor.
+    /// Called only through OzKit.SetCursor / OzKit.ResetCursor; never changes what an order does.
+    /// Cause = the 40 HD PNGs were imported as CUBEMAPS (textureShape 2), so Resources.Load<Texture2D>
+    /// returned null, this overlay never showed and the game always fell back to the kit's 32 / 48 px pixel-art hardware set. Fixed
+    /// to Texture2D, and by default the cursor is now a HARDWARE cursor baked from the 256 px HD frames at the SAME size as before
+    /// (OzKit.HardwareCursorSize: 32 / 48 / 64 by screen height; GPU down-sample of the mip chain, cached per state /
+    /// frame / size): the OS draws it at native pixels, no frame of lag. Same art, hotspots and sizes.
+    /// PlayerPrefs oz_cursor_hw = 0 = the software overlay as before.
+    /// </summary>
     [DefaultExecutionOrder(32000)]
     public sealed class OzSoftCursor : MonoBehaviour
     {
@@ -36,11 +36,11 @@ namespace OpenZ
         public const int HdSize = 256;
         /// <summary>Cursor side in screen px at 1080p and UI scale 1 (the kit's 32 px set); scaled by height / 1080 x UI scale.</summary>
         public static float BaseSize = 32f;
-                                                                                                                
+        /// <summary>Close-up captures / QA: show this cursor instead of the decided one (null = off).</summary>
         public static string ForceName;
         /// <summary>Close-up captures: draw every cursor state in a row, left edge at this screen point (bottom-left origin).</summary>
         public static bool Gallery; public static Vector2 GalleryAt = new Vector2(200f, 200f);
-        public static readonly string[] Names = { "arrow", "move", "attack", "enter", "exit", "grab", "pickup", "nono", "repair", "cannon", "place" };   // 1.2 item 17: pickup = the grenade hand
+        public static readonly string[] Names = { "arrow", "move", "attack", "enter", "exit", "grab", "pickup", "nono", "repair", "cannon", "place", OpenZCursors.BlockedOrderCursor };   // 1.2 item 17: pickup = the grenade hand
 
         static OzSoftCursor inst;
         static int prefsFrame = -1; static bool prefsOn = true, prefsHw = true; static float prefsScale = 1f;
@@ -84,8 +84,8 @@ namespace OpenZ
         public static void Hide() { if (inst && inst.active) inst.Deactivate(true); }
 
         static readonly System.Collections.Generic.Dictionary<string, Texture2D[]> frames = new System.Collections.Generic.Dictionary<string, Texture2D[]>();
-                                                                                                                                      
-                                                                                                                                                       
+        /// <summary>HD frame texture (cached per state: no per-frame string building / allocation). 1.3 item 34: on the blue side the
+        /// state's blue twin (OzKit.CursorArt); red side: the same file as before. A blue picture that is missing falls back to the red one.</summary>
         static Texture2D Tex(string name, int frame)
         {
             string art = OzKit.CursorArt(name);
@@ -93,23 +93,61 @@ namespace OpenZ
             return t != null || art == name ? t : Frames(name)[frame & 3];
         }
 
+        internal static Texture2D GhostTexture(string name, int frame, bool blue)
+        {
+            if (System.Array.IndexOf(Names, name) < 0) name = "arrow";
+            string art = OzKit.CursorArt(name, blue);
+            return Frames(art)[frame & 3] ?? Frames(name)[frame & 3] ??
+                OzKit.GetTexture("Cursors/cur_" + name + "_32_" + (frame & 3));
+        }
+
         static Texture2D[] Frames(string art)
         {
             if (!frames.TryGetValue(art, out var f))
             {
                 f = new Texture2D[4];
-                for (int i = 0; i < 4; i++) f[i] = OzKit.GetTexture(HdPrefix + art + "_" + HdSize + "_" + i);
+                var cross = art == OpenZCursors.BlockedOrderCursor ? BlockedOrderTexture(HdSize) : null;
+                for (int i = 0; i < 4; i++) f[i] = cross ? cross : OzKit.GetTexture(HdPrefix + art + "_" + HdSize + "_" + i);
                 frames[art] = f;
             }
             return f;
         }
 
         static readonly System.Collections.Generic.Dictionary<string, Texture2D> hwCache = new System.Collections.Generic.Dictionary<string, Texture2D>();
-        /// <summary>Read the native size from the HD bake. For missing or nonstandard tiles use the original hardware path.</summary>
+        /// <summary>
+        /// exactly), read back as a readable RGBA32 texture without mips (what Cursor.SetCursor needs). Cached; null without the HD set.</summary>
+        static Texture2D BlockedOrderTexture(int size)
+        {
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = "Blocked order cursor", hideFlags = HideFlags.DontSave, filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var pixels = new Color32[size * size];
+            float center = (size - 1) * .5f;
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = Mathf.Abs(x - center), dy = Mathf.Abs(y - center);
+                float edge = Mathf.Max(Mathf.Max(dx, dy) - size * .27f, Mathf.Abs(dx - dy) * .7071f - size * .065f);
+                if (edge <= 0) pixels[y * size + x] = new Color32(247, 60, 53, 255);
+                else if (edge < size * .036f) pixels[y * size + x] = new Color32(43, 14, 14, 255);
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply(false, false);
+            return texture;
+        }
+
         public static Texture2D HardwareTexture(string name, int frame, int n)
         {
             if (string.IsNullOrEmpty(name)) return null;
             n = Mathf.Clamp(n, 8, HdSize);
+            if (name == OpenZCursors.BlockedOrderCursor)
+            {
+                string crossKey = name + "_" + n;
+                if (!hwCache.TryGetValue(crossKey, out var cross) || !cross) hwCache[crossKey] = cross = BlockedOrderTexture(n);
+                return cross;
+            }
             string key = OzKit.CursorArt(name) + "_" + (frame & 3) + "_" + n;                                 // 1.3 item 34: the blue twin bakes under its own key (red: as before)
             if (hwCache.TryGetValue(key, out var t) && t) return t;
             t = OzCursorFrames.Get(key, n);
@@ -155,7 +193,7 @@ namespace OpenZ
         /// <summary>task_cursors_hires: apply the HD hardware cursor at the overlay's size in physical display pixels. False = unavailable.</summary>
         bool HardwareTick(string name, int frame)
         {
-            int n = OzKit.HardwareCursorSize;                                                                                                                                                         
+            int n = OzKit.HardwareCursorSize;
             string art = OzKit.CursorArt(name);                                                        // 1.3 item 34: the side's set (red side: art == name)
             if (hwName != null && art == hwName && frame == hwFrame && n == hwN) return true;
             var t = HardwareTexture(name, frame, n);

@@ -33,9 +33,9 @@ namespace OpenZ
         }
     }
 
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                               
+    /// <summary>The numbers of the one colour ramp (Shaders/OzLavaRamp.hlsl). sRGB bytes from the owner's picture, re-measured (review_owner.md
+    /// F7): crust dark, warm crust, molten, core; dull red is the midpoint the cooling droplets and the legs need. The gains are starting
+    /// values: they are set in Play against captured frames, because the tone mapper moves orange (plan section 10).</summary>
     public static class OzLavaRampTable
     {
         public static readonly Color32[] Stops =
@@ -64,8 +64,8 @@ namespace OpenZ
             c.a = 1f; return c;
         }
 
-                                                                                                                                                  
-                                                                                                                                                      
+        /// <summary>The ramp as a particle colour-over-lifetime: from temperature <paramref name="from"/> at birth down to <paramref name="to"/>,
+        /// no gain and 0..1 (a particle's HDR is its channel's intensity, OpenZFxPlayer.CreateChannel). Unity gradients hold 8 colour keys.</summary>
         public static Gradient Cooling(float from = 1f, float to = 0f, float alphaEnd = 0f)
         {
             var ck = new GradientColorKey[6];

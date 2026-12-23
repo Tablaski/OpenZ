@@ -3,33 +3,33 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                
-                            
-                                                                                                                                     
-                                                                                                                    
-                                                                                                                                  
-                                                                                                           
-                                                                                                                                       
-                                                              
-               
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                 
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                      
-                                                                                                                                  
-                                                                                                                     
-                  
+
+    /// <summary>
+    /// The points ON a stunned
+    /// unit's own skin that the stun arcs crawl between. Before, the arcs ran between points on ONE box round the whole model (all
+    /// renderers in one AABB, faces of that box: for the round shuttle the corners of that box sit far off the hull) and bowed out by a
+    /// fifth of their length: lines in the air, wider than the ship. Here every body PART gives its own points:
+    /// <list type="bullet">
+    /// <item>a readable mesh (the shuttle kit and the vehicles in the built player: exe 21 counted BuiltReadable for every vehicle):
+    /// points spread over its TRIANGLES by area (cached per mesh once), with the interpolated vertex normal;</item>
+    /// <item>a mesh that is not readable in the player: a point on the part's own ROUNDED box (an L4 superellipsoid fitted to the
+    /// renderer's local bounds): it touches the box faces in the middle and rounds the corners off;</item>
+    /// <item>robots (Humanoid): points round the body segments (hips-spine-chest-head, upper / lower arms and legs), on a capsule of a
+    /// share of the segment's length, riding the bone.</item>
+    /// </list>
+    /// Fix round 2 after exe 21 (lead: "only ONE to THREE short squiggles show at any moment, always at the unit's silhouette ... nothing
+    /// crawls over the top of the hull"). Two causes, both here: (1) the old vertex pick stepped through a part's 120 vertex samples by
+    /// 7919, and 7919 = 7920 - 1 with 7920 divisible by 120, 24, 36, 40, 48, 60, 72, 80 ...: the step was -1, so the up to 40 points of a
+    /// part were CONSECUTIVE vertices of its buffer, one patch of the mesh (on the shuttle one pod's rim and the nose); (2) vertices
+    /// anywhere: undersides, under the turret, inside the fenders, on the far side; the arcs between them run inside or behind the hull
+    /// and the depth test hides them. Now the candidates (CandTotal, spread over the parts by surface, then over each part's triangles by
+    /// area) are filtered to the SEEN skin: no undersides (normal up-share below UnderMax), and on a height grid over the unit's
+    /// footprint (root frame, cells of CellShare x the half size) a point is kept only near the TOP of its cell (TopTol + TopTolSize x
+    /// half size) or on an exposed wall (a side face whose outward neighbour cell is lower); then up to MaxPts are picked spread out
+    /// (min spacing SpreadShare x the half size). The arcs (OzStunArcs) are also pulled toward the camera when drawn.
+    /// Every point keeps the transform it rides (a turning turret, the shuttle's legs, a robot's arm), its local position and its
+    /// outward normal. Built once when the stun starts (no per-frame allocation). View only: never the sim's random.
+    /// </summary>
     public sealed class OzStunHull
     {
         public struct Pt { public Transform t; public Vector3 lp, ln; }

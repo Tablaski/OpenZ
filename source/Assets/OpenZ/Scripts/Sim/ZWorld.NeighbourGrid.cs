@@ -3,42 +3,42 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                          
-                                                   
-                            
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                          
-                                                                                   
-                                                                                                                                        
-                                                                                                                                          
-                             
-                                                                                                                                      
-                                                                                                                                         
-                                     
-                                                                                                                                       
-                                          
-               
-                                                                                                                                        
-                                                                                            
-                  
+    /// <summary>
+    /// Version 1.4 speed-up 5 (the rules' who-is-near loops). The same rules, less work: a neighbour grid of the units of Objects, so a
+    /// loop that only wants units within a reach looks at the cells around it instead of walking every object of the map. Every answer
+    /// is the one the old loop gives, in the same order, with the same random draws, so a match is identical tick for tick (proven by the
+    /// kit's headless harness against the 1.3 rules and by Editor/OzV14NeighbourGridCount.cs). Not a deviation: no rule, number or timing
+    /// changes. Switch <see cref="PerfNeighbourGrid"/> (on); off = the old loops, kept for the A/B proof.
+    /// <para>Why the answers cannot change:</para>
+    /// <list type="bullet">
+    /// <item>Each loop asks <see cref="NearUnits"/> for the units whose centre is within a square of half side r around a point, r being
+    /// the farthest any test of that loop can reach (<see cref="ZObject.NbRangeReach"/> and the others below). A unit outside that square
+    /// fails the loop's own distance test, because a centre distance is never shorter than its larger axis part; and every test the old
+    /// loop made on such a unit before its distance test reads state only (no draw, no counter, no field written). So skipping it changes
+    /// nothing. The loop body is left as it was and still makes every test.</item>
+    /// <item>The units come back in object order: CreateObject gives ids in the order it appends to Objects, and DeleteObject keeps the
+    /// order, so object order is id order. Every rebuild checks it; if Objects were ever out of id order the grid answers nothing and the
+    /// old loops run.</item>
+    /// <item>The cells follow every move: the three places that write a centre (SetCords, ZObject.ProcessMoveCore, ZObject.PathNudge)
+    /// call <see cref="NbMoved"/>. A unit made or deleted, or a check that edited Objects itself, rebuilds the grid at the next question
+    /// (as UnitObjects does).</item>
+    /// <item>None of these loops moves, makes or deletes an object while it walks, so the list taken at its first line is the list the
+    /// old loop would have walked.</item>
+    /// </list>
+    /// Counted check: <see cref="NbVerify"/> makes every question walk Objects as well and compare (Editor/OzV14NeighbourGridCount.cs).
+    /// Pure C# like the rest of the Sim folder: integers, object order, no Unity, no clock.
+    /// </summary>
     public sealed partial class ZWorld
     {
-                                                                                                                                          
-                                                                                              
+        /// <summary>1.4 speed-up 5: the rules' who-is-near loops read the neighbour grid (the same answers, bit for bit). False = the old
+        /// loops over Objects, kept for the A/B proof only; the game never sets it.</summary>
         public static bool PerfNeighbourGrid = true;
 
-                                                                                                                                 
-                                                                                
+        /// <summary>Counted check only (default off): every question also walks Objects and compares; a difference is counted in
+        /// <see cref="NbVerifyFails"/> and the walked answer is used.</summary>
         public static bool NbVerify;
 
-                                                                                                                                           
+        /// <summary>Questions the grid answered, and (with <see cref="NbVerify"/>) the ones whose answer differed from the walk.</summary>
         public long NbQueries { get; private set; }
         public long NbVerifyFails { get; private set; }
         public string NbVerifyFirst { get; private set; }
@@ -59,7 +59,7 @@ namespace OpenZ.Sim
             return cy * nbW + cx;
         }
 
-                                                                                                                                                        
+        /// <summary>The grid can answer now (switch on, a map, Objects in id order); rebuilt first when Objects changed since the last build.</summary>
         bool NbReady()
         {
             if (!PerfNeighbourGrid || Map == null) return false;
@@ -105,9 +105,9 @@ namespace OpenZ.Sim
             o.nbCell = c; o.nbSlot = to.Count; to.Add(o);
         }
 
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                              
+        /// <summary>The units (robots, vehicles, guns; dead ones too, as Objects holds them) whose centre is within the square of half side
+        /// r around (x, y) and whose id is at most maxId, in object order; to be walked by a foreach in place of <paramref name="all"/>.
+        /// When the grid cannot answer it walks <paramref name="all"/> itself, as the old loop did.</summary>
         internal ZNearUnits NearUnits(int x, int y, int r, List<ZObject> all, int maxId = int.MaxValue)
         {
             if (!NbReady()) return new ZNearUnits(this, null, all);
@@ -127,7 +127,7 @@ namespace OpenZ.Sim
             return new ZNearUnits(this, l, all);
         }
 
-                                                                                                                                                
+        /// <summary><see cref="NbVerify"/>: the same question by walking Objects; a difference is counted and the walk's answer used.</summary>
         void NbCheck(List<ZObject> l, int x, int y, int r, int maxId)
         {
             var walk = new List<ZObject>();
@@ -160,8 +160,8 @@ namespace OpenZ.Sim
         readonly List<ZObject> nbCrates = new List<ZObject>();
         int nbCratesCount = -1, nbCratesAdds = -1, nbCratesRemoves = -1;
 
-                                                                                                                                            
-                                                                                                                                             
+        /// <summary>The grenade crates of Objects (Type grenades; a type never changes after CreateObject) in object order, to be walked in
+        /// place of <paramref name="all"/> by a loop that only wants crates; <paramref name="all"/> itself when the switch is off.</summary>
         internal List<ZObject> GrenadeCratesOr(List<ZObject> all)
         {
             if (!PerfNeighbourGrid) return all;
@@ -193,8 +193,8 @@ namespace OpenZ.Sim
         public const int RunOverBoxPx = 40;
     }
 
-                                                                                                                                    
-                                                                             
+    /// <summary>What <see cref="ZWorld.NearUnits"/> gives a foreach: the grid's list (handed back to the pool when the loop ends, a
+    /// return or break included) or the old list walked as before.</summary>
     internal struct ZNearUnits
     {
         readonly ZWorld w; List<ZObject> grid; readonly List<ZObject> all;

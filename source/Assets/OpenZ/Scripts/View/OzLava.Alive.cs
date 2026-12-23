@@ -242,7 +242,7 @@ namespace OpenZ
             Shader.SetGlobalVector(OzLavaIds.Surge, heat.SurgeField >= 0 ? new Vector4((float)heat.SurgeDirX, (float)heat.SurgeDirZ, (float)heat.SurgeFront, (float)heat.SurgeHalf) : Vector4.zero);
         }
 
-        //                                                                                                                                                
+        //
         void FindGlows()
         {
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
@@ -273,7 +273,7 @@ namespace OpenZ
         void BloomCap()
         {
             var b = OpenZBloomDirector.I; if (!b) return;
-            bloomStart = b.nightIntensity; bloomScatter = b.nightScatter; b.nightIntensity = NightBloomCap; b.nightScatter = NightBloomScatter; bloomDone = true;                                                                                                   
+            bloomStart = b.nightIntensity; bloomScatter = b.nightScatter; b.nightIntensity = NightBloomCap; b.nightScatter = NightBloomScatter; bloomDone = true;
         }
 
         partial void Lv2Down()

@@ -4,29 +4,29 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                              
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                            
-                                             
-                  
+
+    /// <summary>
+    /// Kit l10_ford_attack (N39, Sim/ZWorld.IceFordAttack.cs): the order input and the cursor of Ctrl + right-click on a ford, as for a bridge.
+    /// BuildWaypoint (nothing under the pointer that HoverAt picks) asks <see cref="IceFordClick"/>; OpenZCursors.Decide asks
+    /// <see cref="IceFordCursor"/> last. View only: the rules decide everything again from the waypoint (ZWorld.IceFordAttackOrder).
+    /// aboard) of the player's makes the cursor ATTACK too while the slab can still burn (ZWorld.IceFordBurnable), and the first Pyro order
+    /// on a ford in a match prints one line.
+    /// </summary>
     public partial class PlayerInput
     {
         /// <summary>The world the line was printed for, held weakly: a finished match's world is not kept alive by this note.</summary>
         static readonly System.WeakReference<ZWorld> iceFordNoted = new System.WeakReference<ZWorld>(null);
         static readonly System.WeakReference<ZWorld> iceFordBurnNoted = new System.WeakReference<ZWorld>(null);   // kit l10_ford_burn
 
-                                                                                                                                               
-                                                                                                                                              
+        /// <summary>BuildWaypoint, nothing hovered: with Ctrl over a whole ford the waypoint is an ATTACK on it (Ctrl's attack-to / force-fire
+        /// flags as BuildWaypoint set them; Alt's attack-to off kept). Without Ctrl, off a ford, or with the switch off: unchanged.</summary>
         void IceFordClick(ZObject u, int x, int y, bool ctrl, ref ZWaypoint wp)
         {
             if (!ctrl || W == null || u == null) return;
             int k = W.IceFordAttackSlabAt(x, y);
             if (k < 0) return;
             wp.mode = WpMode.Attack; wp.refId = ZWorld.IceFordAttackRef(k);
-            if (ZWorld.IceFordBurn && u.PyroBurnShooter && !(iceFordBurnNoted.TryGetTarget(out var wasB) && ReferenceEquals(wasB, W)))
+            if (ZWorld.IceFordBurn && u.IceFordPyroShooter && !(iceFordBurnNoted.TryGetTarget(out var wasB) && ReferenceEquals(wasB, W)))
             {   // kit l10_ford_burn: once per match, at the first Pyro on a ford
                 iceFordBurnNoted.SetTarget(W);
                 var sl = W.IceSlabs[k];
@@ -59,7 +59,7 @@ namespace OpenZ
             for (int i = 0; i < Selection.Count; i++)
             {
                 var u = Selection[i];
-                if (u != null && !u.Destroyed && Mine(u.Owner) && u.PyroBurnShooter && u.CanAttack()) return true;
+                if (u != null && !u.Destroyed && Mine(u.Owner) && u.IceFordPyroShooter && u.CanAttack()) return true;
             }
             return false;
         }

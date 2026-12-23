@@ -3,16 +3,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                          
-                                                                                                                                                                                       
-                                                                                                                                                                                             
-                                                                                                                                                                                    
-                                                                                                                                                                     
-                                                                                                                                                                                                              
-                                                                                                                                                                                        
-                                                                                                                                                           
-                  
+
+
+    /// <summary>
+    /// Base | TurretYaw > BarrelSpin > Muzzle, with no BarrelPitch, so UnitAim's pitchJ stayed null, the gatling's limits in SlewFor were never read and GunError let it fire level at
+    /// anything. OpenZ/V1.3/Gatling tilt/1 cuts the head out of the yaw mesh (Editor/OzGatlingTiltSetup.cs): TurretYaw (collar, neck, yoke, drum, seat kit) > BarrelPitch (shield, receiver,
+    /// tunnel, on the yoke's hub bolt) > BarrelSpin > Muzzle, so the shot's start (UnitView.MuzzlePos = this Muzzle) rides on the tilt. Two small parts of the kit stand beside it:
+    ///  * GatlingSkirt, the shield's lower apron: it tilts with the head and stops on the collar at <see cref="GatlingSkirtStop"/>; the head goes on down behind it;
+    ///  * GatlingBreech, a dark sheet about the hub under the head's roof, and a plate in the drum's mouth behind the head: the head leaves a wedge over the drum's flange when it tilts down, these fill it.
+    /// other gun widens (OzUePlatformViews.PitchMin / PitchMax). View only. Before the menu step ran there is no BarrelPitch and all of this does nothing.
+    /// </summary>
     public partial class UnitAim
     {
         /// <summary>The head's stops (deg about its rest, + up). Up: the shield clears every fixed part to +45, +46.5 with the kick (0.017 m), the same top as any gun with a platform standing; the receiver goes into the drum, hidden. Down: past -30 the head's floor goes deep into the neck.</summary>

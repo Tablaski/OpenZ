@@ -2,27 +2,27 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                               
-                                                   
-                                                                                                                             
-                                                                                                                               
-                                                                             
-                                                                                                                             
-                                                              
-                                                                                                                              
-                                                                                                                                    
-                                                                                                 
-                                                                                                                               
-                  
+    /// <summary>
+    /// DV108 hero squads (View/OzHeroSquadView.cs): the layout of the level-start camp, plain maths with no engine types, so the
+    /// view (at run time, from the drawn robots) and the headless rule check (Editor/OzV11HeroSquadCount.cs, from the start tiles)
+    /// lay it out with the same rule and the same numbers. World metres on the ground plane (x, z); "toward the camera" is the
+    /// standard game view's screen-down direction.
+    ///  * The robots lie side by side where they start, both turned toward the camera and VAngle deg in toward the middle: a
+    ///    shallow V FACING the fire. Each lounger lies BedBack x k behind its robot (the sun-lounger antic's own rule), so the
+    ///    lounger's foot end is (BedBack - BedHalfLen) x k behind the robot.
+    ///  * The fire stands in front of them (toward the camera) on their middle, so far that the clear gap between the fire's
+    ///    footprint and the loungers' foot ends is CampGap m.
+    ///  * Each parasol stands beside its lounger on the outer side (away from the other lounger), ParasolAlong x k behind the
+    ///    robot (by the head end), ParasolSide x k out from the lounger's edge; it leans away from the camera as the antic's do, so
+    ///    its canopy sits over the lounger's head end on screen and the two canopies never meet.
+    /// k = the robot's world metres per authored metre (AnticSockets.WorldScale), wf = its lounger width factor (BedWidthFor).
+    /// </summary>
     public static class OzHeroCampPlan
     {
         /// <summary>Clear gap (m) between the fire's footprint and the loungers' foot ends.</summary>
         public static double CampGap = 1.4;
-                                                                                                                                   
-                                                         
+        /// <summary>Each lounger turns this far (deg) in toward the fire (0 = the two PARALLEL, side by side, as in the briefing's
+        /// lounger set: the owner's item 175).</summary>
         public static double VAngle = 0.0;
         /// <summary>The antic's lounger: centre behind the robot, half length, half width (authored m; AnticSockets.BedBack, the
         /// delivered 2.4 m lounger, the 1.1 m frame).</summary>

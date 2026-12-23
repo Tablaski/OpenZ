@@ -1,23 +1,23 @@
-                                                                                                                               
-                                                                                                               
-                                                                                                                             
-                                                                                                                              
-                                                                                                          
-                                                                                            
-                                                                                                                     
-                                                                                                                                           
-                                                                                                                                                          
-                                                                                        
-                                                                                                                            
-                                                                                                                        
-                                                                            
-                                                                                                                             
-                                                                                                               
-                                                                                                                              
-                                                                                                                         
-                                                                                                                            
-                                                                                                                      
-                               
+
+
+
+// OpenZ/PyroTongues: the upright ground-fire tongues and embers of our earlier projects, ported line for line.
+//  * every tongue = a quad rooted in the ground, spanning camera-right (flattened to the ground plane) x world-up, so it can
+//    never flatten into a screen point; its own life cycle fract(seed + t speed .52), height mix(1.1, 3.6) x (.66 + .34 sin),
+//    sway, feathered tongue body, base glow, flicker, and the yellow HDR core (12, 8.2, .48) that blooms;
+//  * embers (kind 1): small rising sparks (.2 + .5 l + 1.55 l^2 up, shrinking .12 -> .035);
+//  * alpha-composited orange body (THREE.NormalBlending, unpremultiplied: SrcAlpha, OneMinusSrcAlpha), double sided.
+// colours mapped through _LegacyToUrp rows (tools/color_fit.py, tongue layer), URP fog.
+// Day glow: _CoreGain multiplies the hot core (1 = the legacy value, kept at night). By day OpenZPyroFire raises it, so the
+// core passes the day bloom threshold and blooms like the stream. The extra heat starts a little above the root, so the
+// flat cut where a tongue meets the ground is not turned into a bright bar.
+// MOTION BLUR option (global _OZFxSmear, x > 0 = on): a tongue is drawn out sideways by its own sway and thinned by the same
+// share (_Smear x the global shutter), and it fades out and in where its cycle starts over instead of jumping.
+// FLAME VARIETY: a share of the tongues (_BookShare, picked per tongue by its seed, so it never changes) is drawn from one of
+// four looping flame flipbooks (_Books: four books of 8 x 8 frames side by side, one grey heat channel) through the same
+// colour ramp, each with its own start frame, speed, mirror, width and a small lean; the other tongues are the drawn tongue
+// as before. The hot core of both is a little lower than it was (_CoreTrim, _BookCore), and every tongue fades softly
+// into the ground at its root.
 Shader "OpenZ/PyroTongues"
 {
     Properties

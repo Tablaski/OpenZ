@@ -2,33 +2,33 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                  
-                                                                                                                                                      
-                                              
-                                                                                                                                                   
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                         
-                                                                                                                                           
-                                                                                     
-                                                                                                                                                     
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                      
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                               
-                  
+
+    /// <summary>
+    /// DV182 the Mammoth's ram, DV183 the Bizon's crush, DV185, DV187, DV188 and DV192 / DV193 (kit sim_notes11), whose rules it leaves as they are).
+    /// Z has no ram; every number is OpenZ's.
+    /// <para>
+    /// doomed: RamDoomBy set) until it is destroyed: (1) every order to it is refused (ZWorld.SendWaypoints: a player's, the computer's, a
+    /// patrol, a stop, a hold), before this an order was taken and wiped again at its next tick, so between two ticks it had a fresh order;
+    /// (2) it is a fixed obstacle for the pathing layer (ZPathing.Static: never pushed apart, never stepped aside, never shoved out of an
+    /// overlap), before this the Mammoth's rammed target was pushed 16-25 px (or jumped 46-52 px in one tick) by the spacing push once the
+    /// Mammoth's ram had ended; (3) the big tank that doomed it and the doomed vehicle may overlap until it is destroyed
+    /// (<see cref="ZWorld.RamPair"/>), so neither is pushed off the other. DV182's hold (no step, no turn, no shot, no exit) is unchanged.
+    /// The view holds the doomed hull where it is drawn (View/OzRamStill.cs).</para>
+    /// <para>
+    /// When a ram ends with a hit (the Mammoth's lift and stop are over,
+    /// the Bizon's drive over the crushed target is over), the next enemy that DV182's start rules accept right now (an enemy crewed vehicle or,
+    /// for the Bizon, a ground gun: RamTargetOk, incl. DV192's never in water or lava; the nearest one inside +/- RamStartArcDeg of the hull's
+    /// heading and within RamStartGapPx; the way clear; DV185's duel) is rammed at once: the ram's waypoint is replaced in the same tick, no stop,
+    /// no plain-speed step, no cool-down; the boost builds up again from the speed it has (its plain speed after the brake, as DV182's start
+    /// from a move) over RamRampTicks. When the old ram cannot move on this tick, the new one drives in the same tick (no idle tick). A drive
+    /// that is held by the next target's room (the Bizon rolling over a target with the next one right behind it, the Mammoth's lift held by
+    /// it) ends at once when that next target can be rammed, instead of standing RamHeldTicks first. The big tank's own doomed victims are no
+    /// obstacle for the way check (they are destroyed within CrushFallbackTicks). Nothing fits: DV182 as before (the order behind it goes
+    /// on), except that the next look is RamLookTicks away instead of RamCoolTicks (no 3 s pause after a hit).</para>
+    /// <para>Deterministic: whole numbers only in every decision (DV182's pick, arc and way tests), object order, no random draw, no clock. Switch
+    /// <see cref="ZWorld.RamChainDeviation"/>: View/ZGame.cs on at every start (off in 'Zod exact'); headless default off; the parity report's
+    /// Zod rows and probes and every older counted check hold it off. Off: every hook returns at its first test, not one field changes.</para>
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV195: the tick a chained ram began (-1 = none): RamStep drives the new lunge in that tick when the old ram ended without a move.</summary>

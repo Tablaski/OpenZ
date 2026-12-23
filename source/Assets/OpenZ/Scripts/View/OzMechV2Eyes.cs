@@ -6,27 +6,27 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                    
-                            
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                 
-                                                                                                                                           
-                                                                     
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                                    
-                                                                                                                                              
-                                                                                                                                  
-                                       
-                                                                                                                                            
-                                                                           
-               
-                                                                                                                                      
-                  
+
+    /// <summary>
+    /// dark visor glass, as the reference picture has them. View side only; the Sim is never touched; the v1 mech is never touched.
+    /// <list type="bullet">
+    /// <item><b>The picture</b>: TeamLit's own emission map path (the fort / shuttle windows use it): Resources/OpenZ/MechV2/mech_v2b_eyes
+    /// (1024, the toy atlas's UV layout, black but the two eyes: a white-blue core with a soft round blue glow, only on the visor glass)
+    /// is set per renderer on the v2's Mech_body slot that wears mech_v2b_toy, with its tint (_EmissionMapColor, linear HDR) and
+    /// _EmissionNight 0 (lit by day too). The material itself keeps no emission (tint black): a wreck piece, a menu picture or any copy of
+    /// the model that this script does not drive never glows.</item>
+    /// <item><b>When they burn</b>: exactly with the mech's eye lamps (VehicleLights: the same lamp power, so a crew = lit, an empty mech =
+    /// dark, boarding / capture = the engine-start flicker, a sniped driver = out, destroyed = out, the level 16 ending's hidden units =
+    /// out). Bright enough to read at the RTS camera by day (tint <see cref="dayGain"/>, a little over the day bloom threshold, so the core
+    /// blooms softly), a little lower at night (<see cref="nightGain"/>: the night bloom is wider and the eye lamps' own glows burn on top).</item>
+    /// <item><b>A failing eye</b> (HeadlightFaults: below ~40 % health one eye lamp of a mech dies or flickers): the picture of that eye goes
+    /// out with its lamp (mech_v2b_eyes_px / _nx = only the eye on the prefab's -x / +x side burns while the faulty lamp is below
+    /// <see cref="faultCut"/>).</item>
+    /// <item>The v2's eye lamps (vehicle_lights.json "medium@v2" eye_L / eye_R) sit <see cref="SocketDrop"/> lower than v1's, in the middle
+    /// of the painted eyes, so the night glow and the eyes are one.</item>
+    /// </list>
+    /// Auto-boots in level scenes (a ZGame is present), like VehicleLights. Status(): the counted state (editor menu "Mech v2 / 26").
+    /// </summary>
     [DefaultExecutionOrder(85)]   // after VehicleLights (80): its lamp power of this frame is set
     public sealed class OzMechV2Eyes : MonoBehaviour
     {

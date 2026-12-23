@@ -9,8 +9,8 @@ namespace OpenZ
         static readonly int NeutralPaintId = Shader.PropertyToID("_NeutralPaint");
         static readonly System.Collections.Generic.Dictionary<Material, Vector3> neutralAccent = new System.Collections.Generic.Dictionary<Material, Vector3>();
 
-                                                                                                                                    
-                                                                                                                               
+        /// <summary>K389: 1 = no ease (the paint of <see cref="Team"/>); below 1 an owned paint is drawn this far from the paint of
+        /// <see cref="EaseFrom"/> to its own (View/OzShuttleCaptureFx.cs: the shuttle's capture, 0 to 1 over 0.6 s).</summary>
         public float EaseK => easeK;
         public Team EaseFrom => easeFrom;
 
@@ -25,7 +25,7 @@ namespace OpenZ
 
         bool Easing => easeK < 1f && easeFrom != team && team != Team.Neutral;
 
-                                                                                                                      
+        /// <summary>The owner colour (_TeamColor, linear, the neutral lift included) between the two teams.</summary>
         Color EasedPaint(Color c)
         {
             if (!Easing) return c;

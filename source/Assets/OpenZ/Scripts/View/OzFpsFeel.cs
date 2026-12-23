@@ -1,5 +1,5 @@
-                                                                                                                                          
-                                                                                         
+// OpenZ (GPL-3.0) - version 1.5 kit fps_feel: the feel of the private first-person view (View/OzFpsView.cs). View only, except the sprint
+// move it asks for (Sim/ZObject.SprintOrder.cs, DV178), which only this view ever sends.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -8,63 +8,63 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                       
-                            
-                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                                  
-                                                                                                                                           
-                                                                                                                      
-                                                                                                                                   
-                                                                                                                                            
-                                                                                                                                               
-                       
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                 
-               
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                        
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                           
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                            
-                                                                                                                                             
-                                                                                                                                 
-                                                                                                                                              
-                                                                                            
-                  
+    /// <summary>
+    /// Version 1.5 kit fps_feel. Four things on top of the first-person view (OzFpsView), all on the view's own camera, all off while the view is off:
+    /// <list type="bullet">
+    /// <item>(1) Weapon in range: while an enemy the viewed unit can attack is inside its weapon's reach (the rules' own test,
+    /// ZObject.CanAttackObject + WithinAttackRadius, as View/BS01Stance.cs asks it; one the fog of war covers does not count), the gun copy in the
+    /// lower part of the view eases slightly whiter over <see cref="WhitenSeconds"/> s (an emission lift on the copy only, by day
+    /// <see cref="WhitenDay"/>, at night <see cref="WhitenNight"/>, linear) and back the same way when nothing is in reach. A target must stay in
+    /// (or out of) reach <see cref="RangeHold"/> s before the copy changes, so a target at the edge of the reach never makes it blink. The
+    /// rising edge plays the game's own lock blip (ui_target_lock), at most every <see cref="LockBlipGap"/> s.</item>
+    /// <item>(2) Shift held while walking: the view's move order carries the sprint mark (PlayerInput.FpsSprint; the rule DV178 in
+    /// Sim/ZObject.SprintOrder.cs: x ZWorld.SprintPct / 100 while that order is the unit's first waypoint). Pressing or letting go of Shift
+    /// sends the next order at once (with or without the mark). A gun does not walk; in 'Zod exact' the rule's switch is off and Shift changes
+    /// nothing.</item>
+    /// <item>(3) In and out: the camera glides between the RTS camera's pose and the eye over <see cref="GlideSeconds"/> s (a cubic ease in and
+    /// out; the field of view and the near clip with it), a soft whoosh (ui_band_whoosh) each way. A second Alt+F (or Esc) during the glide
+    /// in turns it round smoothly (the speed it had is carried on), an Alt+F during the glide out goes back in the same way. While the camera
+    /// glides out the RTS camera, the keys and the clicks wait (OzFpsView.On stays true until the glide ends; the bound keys and Esc mean
+    /// nothing for those 0.75 s). Leaves that belong to the game (the level ends, the pause menu, a scene, a question, the camera switched off)
+    /// are instant, exactly as before. While the camera is high above the eye the gun copy is lowered out of sight and the crosshair waits.</item>
+    /// <item>(4) Units by the eye fade: a unit (a squad mate, any robot, vehicle or gun) or a crew figure coming near the eye is dithered away
+    /// with OpenZ/TeamLit's own 4 x 4 screen-door cut (_OZCamFade, written as OzShuttleCamFade writes it), from <see cref="FadeClearM"/> m (drawn)
+    /// to <see cref="FadeGoneM"/> m (gone), eased over at least <see cref="FadeSeconds"/> s, never in one frame; its non-TeamLit parts (glows,
+    /// particles) are held off inside the camera's pictures once it is half gone. Before, OzFpsView held the whole unit off at 1.5 m and gave it
+    /// back at 2.5 m (a snap). The viewed unit's own model and crew fade the same way during the glide (their own cut follows the glide), and
+    /// are held off by OzFpsView as before once the camera is at the eye.</item>
+    /// </list>
+    /// <para>
+    /// (4) took only the renderers under
+    /// the unit's own view and held its non-TeamLit parts off inside the pictures only. Left drawn were a big tank's code-built parts (team
+    /// marker lamps and halos, head lamp housings, exhaust stubs, pads, neon, searchlight, beacon: OzBigTanksFx keeps them under OZ_BigTanksFx),
+    /// a vehicle's crew figure (BoardingView keeps it under OZ_BoardingCrew, and it was judged by its own distance: the Mammoth's hatch
+    /// commander, 3 m and more from an eye at the hull, stayed whole), VehicleLights' lamp glows, haze cones and ground pool (Graphics.DrawMesh,
+    /// no renderer at all), a block-less non-TeamLit mesh part (the GPU Resident Drawer draws it from its own copy: a switch inside one picture
+    /// never reaches it), sprites and billboards (not collected) and its lights. Now everything of a unit by the eye goes and comes back with it:
+    /// its crew figure takes the vehicle's cut (never less than its own; a crewman who gets out is his own unit again, BoardingView then gives
+    /// the vehicle no crew figure), a big tank's code-built parts are dithered with it and their holders switched off from
+    /// <see cref="HideOthersAt"/> (View/OzBigTanksFx.FpsHold.cs, as for the viewed tank), VehicleLights draws no glow, cone or pool and keeps
+    /// its real light off from there (as for a vehicle the fog hides), every renderer kind is taken, a block-less mesh part gets the badge
+    /// hold's block (OzFpsBadgeHold.Keep: the engine culls it again, so the per-picture hold reaches it), the unit's lights are off inside the
+    /// pictures from there, and its parts are collected again every frame while it is faded at all (a part another kit adds then joins at
+    /// once). World smoke and dust already in the air stay as they are. <see cref="EyeHides"/> is the readers' test.</para>
+    /// The 1.4 Play checks of the view (OzFpsViewPlayCheck) measure the 1.4 view itself: while one of them runs, the glide, the fade and the
+    /// whitening are not used (the view behaves exactly as 1.4). The 1.5 Play check (View/OzFpsFeelPlayCheck.cs) measures these.
+    /// Hook lines in View/OzFpsView.cs (each a static read, false or the old value while the view is off): On, Holds, Begin (Entering), Leave
+    /// (Leaving), OnBeginCam (OwnDrawn, Fades), OnGUI (HideGui), Walk (SprintFlip, Sprint).
+    /// </summary>
     [DefaultExecutionOrder(31950)]                                                                       // LateUpdate after OzFpsView (31900) placed the eye, before the 32000 readers of the camera's pose
     public sealed partial class OzFpsFeel : MonoBehaviour
     {
         // ------------------------------------------------------------------ switches (for a before / after look; on in the game)
         public static bool GlideOn = true, FadeOn = true, WhitenOn = true, SprintOn = true;
 
-                                                                                         
-                                                                                                                                                              
+        // ------------------------------------------------------------------ the numbers
+        /// <summary>The glide's length for the whole way (s); a turn round takes the share of the way left, at least <see cref="GlideMinSeconds"/>.</summary>
         public const float GlideSeconds = 0.75f, GlideMinSeconds = 0.2f;
-                                                                                                                                       
-                                                                                                                          
+        /// <summary>The gun copy is this far (m, camera space) under its place at the start of the glide in, and rises into place from
+        /// <see cref="GunRiseFrom"/> of the way on; the crosshair waits until <see cref="GuiFrom"/> of the way.</summary>
         public const float GunDrop = .206f, GunRiseFrom = .729f, GuiFrom = 0.9f;
         /// <summary>The viewed vehicle's own lamp glows are held from this share of the way (the eye sits in their halos at the end).</summary>
         public const float LampHoldFrom = 0.14f;
@@ -77,8 +77,8 @@ namespace OpenZ
         public const float ScanRootM = 12f, ScanCrewM = 6f, CollectEvery = 0.5f;
         /// <summary>The viewed unit's own model during the glide: drawn up to OwnFadeFrom of the way, gone from OwnFadeTo.</summary>
         public const float OwnFadeFrom = .34f, OwnFadeTo = .922f;
-                                                                                                                                                
-                                                                                            
+        /// <summary>The weapon in range: the ease (s), the emission lift by day and at night (linear, added), how often the reach is asked (s),
+        /// how long the answer must hold (s), the lock blip's gap (s) and volume.</summary>
         public const float WhitenSeconds = 0.25f, WhitenDay = 0.10f, WhitenNight = 0.045f, RangeScan = 0.1f, RangeHold = 0.15f, LockBlipGap = 2.5f, LockVol = 0.7f;
 
         // ------------------------------------------------------------------ the hooks' reads (View/OzFpsView.cs)
@@ -93,8 +93,8 @@ namespace OpenZ
         public static bool Fades(Transform t, Transform crewT) => inst && inst.active && FadeOn && t && (t != crewT || inst.gliding);
         /// <summary>OzFpsView.OnGUI: the crosshair and the ESC hint wait while the camera is still high.</summary>
         public static bool HideGui => inst && inst.active && inst.gliding && inst.dir > 0 && CameraShare(inst.g) < GuiFrom;
-                                                                                                                                                  
-                                                                                                                                                  
+        /// <summary>OzFpsView.Holds: the viewed vehicle's lamp glows held (VehicleLights). held = the view's own answer; during a glide only from
+        /// <see cref="LampHoldFrom"/> of the way (the camera near the eye), so they are not switched off while the camera is still far.</summary>
         public static bool LampHold(UnitView v, bool held)
         {
             if (!inst || !inst.active || !inst.gliding) return held;
@@ -119,10 +119,10 @@ namespace OpenZ
         public static float CutOf(Transform t) => inst && t && inst.fades.TryGetValue(t, out var f) ? f.shown : 0f;
         public static int FadeEntries => inst ? inst.fades.Count : 0;
         public static int HeldNow => inst ? inst.heldNow.Count : 0;
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                
+        /// <summary>1.5 close_hide_all_parts_r6: unit view v is another unit by the eye faded at least <see cref="HideOthersAt"/> of the way (from
+        /// there its non-TeamLit parts and its lights are held off): View/VehicleLights.cs then draws none of its lamp glows, cones or pool and
+        /// keeps its real light off, View/OzBigTanksFx.FpsHold.cs switches a big tank's code-built parts off. Never the viewed unit itself; false
+        /// always once the view is over and its fades have eased out.</summary>
         public static bool EyeHides(UnitView v) => inst && inst.active && v && inst.fades.TryGetValue(v.transform, out var f) && !f.own && f.shown >= HideOthersAt;
         /// <summary>close_hide_all_parts_r6 counters: crew figures linked to their vehicle this frame (and the most at once), block-less mesh parts
         /// given the badge hold's block, lights held off in the last picture, big-tank code-built parts taken into a fade.</summary>
@@ -206,9 +206,7 @@ namespace OpenZ
             float rise = a.position.y - e.position.y;
             if (routeHeading == 0f || !scene || scene.World == null || rise < 1f) return;
 
-                                                                         
-                                                                            
-                                                                       
+
             var life = AmbientLife.I;
             var fx = OpenZFxPlayer.I;
             float ceiling = Mathf.Max(19f, e.position.y + 2f);
@@ -267,9 +265,7 @@ namespace OpenZ
                 f.gD=Mathf.Max(f.gD,1.22f);
         }
 
-                                                                                
-                                                                           
-                                                                              
+
         internal static bool OwnsShuttleFade(Transform root)
         {
             var fv = OzFpsView.I;
@@ -301,16 +297,16 @@ namespace OpenZ
                 a0 = new Pose(transform.position, transform.rotation); aFov = fov0; aNear = near0; g = 0f; gv = 0f;
                 planReturn = true; routeHeading = routeClearance = 0f;
             }
-            if (!back || everIn) focusEntry = rts ? rts.focus : Vector3.zero;                                                                                                                                                                                         
+            if (!back || everIn) focusEntry = rts ? rts.focus : Vector3.zero;                              // review: a turn round before the camera ever got in keeps the player's own place from before the first Alt+F (Leave has put the focus on the unit by now)
             everIn = false; dir = 1; Segment(1f); GlidesIn++;
             Whoosh(1f);
         }
 
-                                                                                                                                                    
-                                                                                                                                                      
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                        
+        // ------------------------------------------------------------------ out (OzFpsView.Leave, right after it decided who keeps the RTS camera)
+        /// <summary>OzFpsView.Leave, right after the view was switched off and LastLeaveKeptCamera was set (review: the hook sits after that line, so
+        /// a leave whose camera belongs to the ending or to another script is known here): a leave by the player (Esc, Alt+F again) or by the unit
+        /// (died, got in, crew out, the selection changed) glides out; every other leave (the level ends, the pause menu, a scene, a question, the
+        /// camera switched off: quiet, the ending or another script owning the camera) is instant, as before, with no whoosh.</summary>
         public static void Leaving(string why, bool quiet)
         {
             var f = inst; if (!f) return;
@@ -548,11 +544,11 @@ namespace OpenZ
             f.root.GetComponentsInChildren(true, lbuf); f.lights.AddRange(lbuf);
         }
 
-                                                                                                                                                    
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                                    
-                                                                                           
+        /// <summary>close_hide_all_parts_r6: one renderer of a fade entry. A TeamLit with the cut is dithered (and measured, when box); every other
+        /// kind (mesh, skinned mesh, particles, trail, line, sprite, billboard: before, only the first five) is held off inside the pictures from
+        /// <see cref="HideOthersAt"/>, and a block-less mesh part gets the badge hold's block (the GPU Resident Drawer draws a block-less mesh
+        /// from its own copy, which a switch inside one picture never reaches; with the block the engine culls it, as the body). A shadow-only part
+        /// keeps its shadow; never the gun copy (under the camera). True: taken.</summary>
         bool Take(Fade f, Renderer r, bool box)
         {
             if (!r || r.transform.IsChildOf(transform)) return false;
@@ -744,7 +740,16 @@ namespace OpenZ
             if (inRange != rawIn && now - rawSince >= RangeHold)
             {
                 inRange = rawIn;
-                if (inRange) { WhitenRises++; if (now - lockAt >= LockBlipGap) { lockAt = now; LockBlips++; AudioDirector.UI("ui_target_lock", LockVol, 1f); } }                                            
+                if (inRange)
+                {
+                    WhitenRises++;
+                    if (OzHoverSounds.Enabled && now - lockAt >= LockBlipGap)
+                    {
+                        lockAt = now;
+                        LockBlips++;
+                        AudioDirector.UI("ui_target_lock", LockVol);
+                    }
+                }
             }
             wRamp = Mathf.MoveTowards(wRamp, inRange ? 1f : 0f, dt / WhitenSeconds);
             float night = Mathf.Clamp01(Shader.GetGlobalFloat(NightId));
@@ -797,9 +802,9 @@ namespace OpenZ
                     swappedPaint.Add((r,r.sharedMaterials));
                     r.sharedMaterials = mats;
                 }
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                   
+                // review: one slot per material, always written as that material's own block (Write starts it from the renderer's block, so the
+                // team paint stays). A single renderer-wide slot with material 0's emission put that colour on every other material of the part
+                // (a glow or a dark trim of a two-material weapon lost its own emission for the rest of the view).
                 for (int j = 0; j < mats.Length; j++)
                 {
                     r.GetPropertyBlock(wpb, j);

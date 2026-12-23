@@ -2,43 +2,43 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                                   
-                                                                                                                              
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                                      
-                                                                                                                                                                                         
-                                                                                                                       
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                               
-                                                                     
-                                                                                                                                                       
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                                   
-                                                                                                                                                     
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                            
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                                    
-                                                                                                                                                 
-                                                      
-                  
+    /// <summary>
+    /// OpenZ 1.5 deviation DV182 "the MAMMOTH RAM" (kit mammoth_ram, on top of DV180 the Mammoth, Sim/ZBigTanks.cs). Z has no ram; every number is
+    /// OpenZ's. The Mammoth's front carries spikes: when an ENEMY vehicle is close in front of its hull it rams it by itself.
+    /// <para>WHO: a crewed Mammoth of any team (player or computer) with its switch on, moving or standing, not stunned, not on HOLD POSITION, not
+    /// leaving a building, not in a fort door, not mid way through an entry, repair, crane job, factory exit, lava walk or step aside (its first
+    /// waypoint, if any, is a plain MOVE, ATTACK or AGRO one). WHOM: an enemy VEHICLE with its crew inside (never our own, never a neutral empty
+    /// one, never a robot, a cannon, a building or the shuttle), not already rammed, not inside a building.</para>
+    /// <para>WHEN (every <see cref="RamLookTicks"/> ticks): its hull's heading is known (it has moved at least once) and the vehicle is inside the
+    /// narrow arc in front of it (+/- <see cref="RamStartArcDeg"/> degrees of its heading, an integer test: |cross| x 1000 &lt;= dot x
+    /// <see cref="RamStartTanMilli"/>) and close: at most <see cref="RamStartGapPx"/> px (2 tiles) between the two hulls (centre distance less both
+    /// spacing radii). Several in that arc: the NEAREST (squared centre distance, whole numbers), ties by object order. Its way there must be
+    /// drivable: the Mammoth's box swept along the line to the contact point stays on free vehicle tiles, dry, out of the lanes' zones (bridge decks,
+    /// one-lane chokepoints; a target standing in one is never rammed), and no other unit (only enemy robots, who are run over as always, DV65) stands within the spacing of that sweep.
+    /// Nothing that would need a turn, a reverse or a long run: a target not in front and near is never rammed.</para>
+    /// <para>HOW: a MOVE waypoint (refId <see cref="ZWorld.RefRam"/>) is put in FRONT of its list (the player's order stays behind it, untouched)
+    /// and the ram drives itself, every tick straight at the target's centre, x <see cref="RamBoostPct"/> / 100 its speed (RunSpeed, only while
+    /// the ram lasts). The spacing gate lets the two hulls touch (ZPathing.PairExempt: the Mammoth and its target), every other unit keeps its
+    /// room. It does not step aside for shells while it rams.</para>
+    /// <para>IMPACT: front contact (at most <see cref="RamContactPx"/> px between the hulls, the target inside +/- <see cref="RamKeepArcDeg"/> degrees
+    /// of the heading it moved in this tick, the Mammoth moved forward this tick): the target is RAMMED: it stops, drops its target and orders and
+    /// is held (no step, no shot, no exit, no entry) for <see cref="RamFlipTicks"/> ticks (the view lifts it on the spikes and flips it over),
+    /// then it is destroyed with its crew (ZWorld.MammothRamTick: the kill is the Mammoth's, veterancy as any kill). Nothing else is hurt by the
+    /// ram: a second vehicle beside or behind the target is not touched (only a later valid ram of its own can hit it); a target already rammed is
+    /// never rammed again (no double kill); a side or rear contact does nothing special; robots are run over as before (DV65).</para>
+    /// <para>END (no hit): the target gone or rammed by another Mammoth, no longer an enemy crewed vehicle, out of the arc it started in (+/-
+    /// <see cref="RamKeepArcDeg"/> degrees of the start heading: it never chases round), farther than <see cref="RamKeepGapPx"/> px, the way
+    /// blocked (checked every <see cref="RamCheckTicks"/> ticks, a wall in the step, or no progress for <see cref="RamHeldTicks"/> ticks), its own
+    /// crew gone, or <see cref="RamMaxTicks"/> ticks. The ram's waypoint goes, the player's order (or the computer's) starts again from here exactly
+    /// as it was (a fresh first waypoint: its path from the new spot), or it stands when it had none. A new order (ZWorld.SendWaypoints) ends it
+    /// at once. After a hit it waits <see cref="RamCoolTicks"/> ticks before it looks again (no chain hunt), after a ram that ended without a hit
+    /// <see cref="RamRetryTicks"/> ticks (no flip-flop between starting and ending).</para>
+    /// <para>Deterministic: whole numbers only in every decision (squared distances, integer dot / cross products, the heading as whole
+    /// numbers x 1024, tick counts), object order, no random draw, no clock. The one double is the heading's length once per look (Math.Sqrt,
+    /// exact in IEEE) and the boost factor handed to Zod's own RunSpeed. Switch <see cref="ZWorld.MammothRamDeviation"/>: View/ZGame.cs on at every
+    /// start (off in 'Zod exact'); headless default off; the parity report and the counted checks hold it off; it also needs DV180's own switch.
+    /// Off: not one field of any unit changes.</para>
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>Look for a ram every this many ticks (0.05 s).</summary>
@@ -61,15 +61,15 @@ namespace OpenZ.Sim
         public const int RamKeepGapPx = 48;
         /// <summary>The hulls touch: at most this many px between them.</summary>
         public const int RamContactPx = 3;
-                                                                                                                                                
-                                                                                                                                          
-                                                 
+
+        /// <summary>The speed boost while it rams (percent of its speed): the Mammoth's ram speed (x 6.00 of its 1 m/s = 6 m/s). 1.5 rework 14i
+        /// <see cref="RamRampTicks"/>.</summary>
         public const int RamBoostPct = 600;
-                                                                                                                                                    
-                                                                                                                     
+        /// <summary>
+        /// Reached by the same acceleration.</summary>
         public const int CrushBoostPct = 800;
-                                                                                                                                                    
-                                                                                                                 
+        /// <summary>1.5 rework 14i: the boost builds up from the tank's speed at the start (its plain speed when it was moving, 0 when it stood) to
+        /// the full boost over this many ticks (1.3 s), in whole-percent steps every tick, then holds.</summary>
         public const int RamRampTicks = 130;
         /// <summary>This tank's full boost (percent): the Mammoth's ram or the Bizon's crush.</summary>
         int RamFullPct => IsCrusher ? CrushBoostPct : RamBoostPct;
@@ -77,13 +77,13 @@ namespace OpenZ.Sim
         public const int RamMaxTicks = 450, RamHeldTicks = 30, RamCheckTicks = 10;
         /// <summary>After a hit no new ram for 3 s; after a ram without a hit 1 s.</summary>
         public const int RamCoolTicks = 300, RamRetryTicks = 100;
-                                                                                                                                               
-                                                                                                                                      
+        /// <summary>A rammed vehicle is held this long (0.8 s: from the tipping point it falls over onto its roof in the view, lands, then the
+        /// blast), then destroyed. 1.5 rework 14i: was 1.3 s (the flip launched it up in the air "too fast for no reason").</summary>
         public const int RamFlipTicks = 80;
 
         sealed class RamState
         {
-            public int targetId = -1, hx, hy, noMoveTicks, startPct;                                                                                         
+            public int targetId = -1, hx, hy, noMoveTicks, startPct;   // 1.5 rework 14i: startPct = its speed at the start (percent: 100 moving, 0 standing)
             public long startTick, nextCheck;
             public ZWaypoint wp;
         }
@@ -100,9 +100,9 @@ namespace OpenZ.Sim
         public long RamDoomTick = -1, RamHitTick = -1;
         public bool RamDoomed => RamDoomBy >= 0;
 
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                 
+        /// <summary>RunSpeed: the ram's boost (only while it rams). 1.5 rework 14i: it ACCELERATES: from the speed at the start to the full boost
+        /// over <see cref="RamRampTicks"/> (whole percent, <see cref="RamSpeedPct"/>), then it holds; a push / crush drive may brake it toward
+        /// its end (<see cref="RamBrakeCap"/>, Sim/ZObject.RamPolish.cs), never below its plain speed.</summary>
         bool RamHurry(out double speed)   // 1.5 DV183 (kit bizon_crush): the Mammoth's or the Bizon's own switch
         {
             speed = 1.0;
@@ -117,8 +117,8 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                                  
-                                                                                                                                  
+        /// <summary>1.5 rework 14i: the ram's speed now (percent of its plain speed): from its start speed to the full boost over
+        /// <see cref="RamRampTicks"/> ticks in whole-percent steps (integer division), then the full boost. 0 = no ram.</summary>
         public int RamSpeedPct
         {
             get
@@ -138,7 +138,7 @@ namespace OpenZ.Sim
         internal void RamOrdered()
         {
             if (ram == null) return;
-            RamPushClear();                                                                                                                                         
+            RamPushClear();                                                              // 1.5 rework 14i: a lift in progress heaves now (Sim/ZObject.RamPolish.cs)
             ram = null; lastWp = ZWaypoint.Cleared; cur = default;                      // the new first waypoint starts as new, also when it equals the old one
             RamPlainSpeed();
             ramNextLook = World != null ? World.TickIndex + RamRetryTicks : -1;
@@ -163,7 +163,7 @@ namespace OpenZ.Sim
 
         /// <summary>t may be rammed by this Mammoth (see the class notes, WHOM).</summary>
         bool RamTargetOk(ZObject t) =>
-            t != null && t != this && RamKindOk(t) /* 1.5 DV183 (kit bizon_crush): the Bizon also takes ground guns */ && !t.Destroyed && t.KillAt < 0 && t.Health > 0 && t.Owner != Team.Neutral && t.Owner != Owner
+            t != null && t != this && RamKindOk(t) /* 1.5 DV183 (kit bizon_crush): the Bizon also takes ground guns */ && !t.Destroyed && t.KillAt < 0 && t.Health > 0 && t.Owner != Team.Neutral && !World.AreAllied(Owner, t.Owner)
             && t.Drivers.Count > 0 && !t.RamDoomed && !t.IsShuttle && !t.PathInBuildingStage && t.World == World && !RamWet(t) /* 1.5 DV192 (kit sim_notes11): never in water or lava */;
 
         /// <summary>The hull's heading as whole numbers (x 1024) from its last move (FaceX / FaceY); false = it has not moved yet (no front known).</summary>
@@ -243,7 +243,7 @@ namespace OpenZ.Sim
             {
                 var o = all[i];
                 if (o == this || o == t || !ZPathing.Separable(o) || RamChainOwn(o) /* 1.5 DV195: its own doomed victims are no obstacle */) continue;
-                if (o.Kind == ZKind.Robot && o.Owner != Owner && o.Owner != Team.Neutral) continue;   // an enemy robot in the way is run over (DV65)
+                if (o.Kind == ZKind.Robot && o.Owner != Team.Neutral && !World.AreAllied(Owner, o.Owner)) continue;   // an enemy robot in the way is run over (DV65)
                 long ox = o.CenterX - CenterX, oy = o.CenterY - CenterY, room = ZPathing.MinSpacing(this, o);
                 long along = ox * dx + oy * dy;                                          // x len
                 if (along <= 0) continue;                                                // beside or behind it: the gate keeps that room as always
@@ -317,7 +317,7 @@ namespace OpenZ.Sim
 
         void RamBegin(ZObject t, int hx, int hy, long now)
         {
-            ram = new RamState { targetId = t.Id, hx = hx, hy = hy, startTick = now, nextCheck = now + RamCheckTicks, startPct = IsMoving ? 100 : 0 };                                                   
+            ram = new RamState { targetId = t.Id, hx = hx, hy = hy, startTick = now, nextCheck = now + RamCheckTicks, startPct = IsMoving ? 100 : 0 };   // 1.5 rework 14i: the boost builds up from here
             ram.wp = new ZWaypoint { mode = WpMode.Move, refId = ZWorld.RefRam, x = t.CenterX, y = t.CenterY };
             Waypoints.Insert(0, ram.wp);
             UpdatedWaypoints = true;
@@ -331,7 +331,7 @@ namespace OpenZ.Sim
         void RamEnd(string why, bool hit)
         {
             if (ram == null) return;
-            RamPushClear();                                                                                                                                         
+            RamPushClear();                                                              // 1.5 rework 14i: a lift in progress heaves now (Sim/ZObject.RamPolish.cs)
             var w = ram.wp; ram = null;
             for (int i = 0; i < Waypoints.Count; i++) if (Waypoints[i].refId == ZWorld.RefRam && Waypoints[i].Equals(w)) { Waypoints.RemoveAt(i); break; }
             lastWp = ZWaypoint.Cleared;                                                  // the order behind it starts as new: its path from here

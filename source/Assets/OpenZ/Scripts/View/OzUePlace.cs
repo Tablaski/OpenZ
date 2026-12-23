@@ -7,20 +7,20 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                 
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                 
-                                                                                      
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                            
-                                                                                                                                  
-                                                                                                                                                   
-                                                  
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor, View/OzUnitEditor.cs): placing units, flags and obstacles (DESIGN_SPEC E183, E185, E188, E205,
+    /// section 9.3), as the testing panel P does it, both ways of the prototype:
+    ///  - DRAG: a left press that travelled more than 6 u on a dock tile or a picture (P2 / P3 call BeginDrag): the picture follows
+    ///    the mouse (56 u with a team edge and a soft amber glow; over the field 32 u at 55 % beside the mouse) while the true-size
+    ///    drop preview lies on the floor; released over the field = the drop, over a panel = nothing (ui_drag_cancel), the right
+    ///    button or Esc = cancelled (ui_cancel), the window losing focus = cancelled.
+    ///  - CLICK TO PLACE: a click on a tile arms it (ToggleArm: ui_confirm, its inspector opens, the arm bar shows, PlayerInput is held
+    ///    so no box or pick starts); a left press on the field drops; Shift keeps it armed; a right click (no drag), Esc, DONE, the same
+    ///    tile again = stop (ui_cancel). The team switch moves an armed unit to the new side (a robot under NEUTRAL stops).
+    /// Robots, heroes and the shuttle are never neutral: refused with the toast "ROBOTS ARE NEVER NEUTRAL: PICK RED OR BLUE". The
+    /// drop itself (rooms, the Sim calls, the drop sounds, its toasts) is OzUePlayground.Drop (P1); x1 / x3 / x5 / x10 / x20 = OzUeControls.Count,
+    /// a flag or an obstacle drops one at a time.
+    /// </summary>
     public static class OzUePlace
     {
         public static bool Busy => Dragging || Armed;
@@ -56,7 +56,7 @@ namespace OpenZ
             if (Dragging) EndDrag();
             Armed = true; Id = id; Team = team; Arms++;
             OzUePick.HoldInput(holder, true);
-            if (!OzUePlayground.AlwaysNeutral(id)) OzUePick.InspectType(id, team);                                                                     
+            if (!OzUePlayground.AlwaysNeutral(id)) OzUePick.InspectType(id, team);                      // spec 4.10: arming a tile shows its inspector
             AudioDirector.UI("ui_confirm");
             Debug.Log("[OpenZ UnitEditor] armed " + Team + " " + id);
             Raise();
@@ -114,12 +114,12 @@ namespace OpenZ
         static bool Allowed(string id, ref Team team)
         {
             if(id==ZGeneralBike.Type) team=Team.Red;
-            if (id == ZEvilZod.Type)                                                                                                            
+            if (id == ZEvilZod.Type)                                                          // DV161: he is always Blue, and the human is told
             {
                 if (OzUeControls.Team != Team.Blue) OzUeToast.Show("EVILZOD ALWAYS JOINS " + OzUeUi.TeamWord(Team.Blue));
                 team = Team.Blue;
             }
-            if (id == OzUePlayground.Heroes && team == Team.Blue)                                                                                                                     
+            if (id == OzUePlayground.Heroes && team == Team.Blue)
             {
                 OzUeToast.Show("ALAN & BRAD ALWAYS JOIN " + OzUeUi.TeamWord(Team.Red));
                 team = Team.Red;
@@ -154,7 +154,7 @@ namespace OpenZ
             if (d.ok && Armed && OzUePlayground.KindOf(id) == UeKind.Nuke && !OzUeBlasts.Is(id) /* 1.5 ue_explosions_6 */) Disarm(false);                     // 1.3 item 2: one nuke per call, Shift does not keep it armed (its 30 s run now)
         }
 
-                                                                                                  
+        /// <summary>The editor closed: nothing armed, no listener of this session left.</summary>
         internal static void Reset()
         {
             Dragging = false; Armed = false; Id = null; Team = Team.Neutral; Changed = null;
@@ -351,8 +351,8 @@ namespace OpenZ
         }
 
         public const string ArmedHint = "Click to place  -  Shift keeps placing  -  Esc cancels";
-                                                                                                                                           
-                                                                                                                                                
+        /// <summary>Checks (the Play proof's drop preview picture): the last frame's words and preview in canvas u from the canvas bottom:
+        /// the words' lowest and highest plate edge, the preview's lowest and highest point, whether the words went over the preview.</summary>
         internal static float WordsLow, WordsTop, PreviewLow, PreviewHigh; internal static bool WordsOver;
 
         /// <summary>Where the drop's words go, as OzUeDraw.Label's up (canvas u from the centre's screen point to the label's box bottom).
@@ -493,22 +493,14 @@ namespace OpenZ
                 pf = id == "laser" && !g.Prefab("Z_bs01_laser") ? g.Prefab("Z_robot") : g.Prefab("Z_bs01_" + id);
                 if (!pf) pf = g.Prefab(id == "tough" ? "Z_tough" : "Z_robot");
             }
-            else if (id == OzLightTank.TileV2) pf = OzLightTank.Models.PrefabV2;
-            else if (id == OzLightTank.TileV3) pf = OzLightTank.Preview;
-            else if (id == ZHovercraft.Type) pf = Resources.Load<GameObject>(OzHovercraftView.Art);
-            else if (id == ZGeneralBike.Type) pf = Resources.Load<GameObject>("OpenZ/Zod/Bike/GeneralBike");
-            else if (kind == UeKind.Vehicle || kind == UeKind.Gun) pf = g.Prefab("Z_" + id);
+            else if (kind == UeKind.Vehicle || kind == UeKind.Gun) pf = g.Prefab("Z_" + OzUePlayground.GameUnitType(id));
             if (!pf) return null;
             if (!modelHold) { modelHold = new GameObject("OzUe_DropModelsHold"); modelHold.SetActive(false); }   // made here inactive: nothing of it runs before it is a ghost
             if (!modelRoot) modelRoot = new GameObject("OzUe_DropModels");
             var go = Instantiate(pf, modelHold.transform);
             go.name = "OzUe_DropModel_" + id;
-            if (id == ZGeneralBike.Type) OzGeneralBikeView.Preview(go);
-            if (id == ZHovercraft.Type)
-            {
-                go.transform.localScale *= OzHovercraftView.HullScale;
-                if (!go.GetComponent<TeamPaint>()) go.AddComponent<TeamPaint>();
-            }
+            if (id == OzUePlayground.Heavy1996) OzHeavy1996Model.FitPlacementGhost(go, team);
+            if (id == OzUePlayground.ClassicLauncher) OzClassicMlrsModel.FitPlacementGhost(go, team);
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);                    // never in the way of a click or a ground ray
             foreach (var l in go.GetComponentsInChildren<Light>(true)) l.enabled = false;
             foreach (var a in go.GetComponentsInChildren<AudioSource>(true)) a.enabled = false;

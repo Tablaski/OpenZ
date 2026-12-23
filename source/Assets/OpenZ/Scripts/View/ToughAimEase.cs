@@ -3,15 +3,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                    
-                                                                                                                                             
-                                                                                                                   
-                  
+
+    /// <summary>
+    /// (ToughKick reads the tube's heading), no longer jump from target to target in one frame. VIEW ONLY: the simulation, the rockets'
+    /// timing, damage and targets are untouched. The rules are in <see cref="ToughAimEaseCore"/> (plain C#, run as they are by the
+    /// off-engine replay); this component feeds it once a frame from WeaponHold (its Tough shoulder hold, after weapons_v2's ballistic
+    /// line and before the carry pitch and the fire climb, which stay as they were) and gives UnitAim the fire gate
+    /// (<see cref="HoldsFire"/>, through UnitView.StanceHoldsFire): a rocket waits, within UnitAim's own cap, until the drawn tube is on it.
+    /// Added to a Tough by WeaponHold on its first frame. <see cref="On"/> = false: exactly the drawing of before.
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class ToughAimEase : MonoBehaviour
     {

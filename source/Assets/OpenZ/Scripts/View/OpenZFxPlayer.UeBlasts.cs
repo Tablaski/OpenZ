@@ -14,9 +14,9 @@ namespace OpenZ
         /// <summary>Checks: the test explosions' channels made on this player.</summary>
         public int UeBlastChannels { get; private set; }
 
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                
+        /// <summary>Makes one more channel from a definition (the catalog's own builder). dress = the caller's own finish of the
+        /// channel's material, particle system and renderer (the test explosions draw their smoke and fire with their own shader and
+        /// flipbooks, and set their own curves). True when the channel is there (made now or before).</summary>
         public bool UeAddChannel(FxChannelDef d, Action<Material, ParticleSystem, ParticleSystemRenderer> dress = null)
         {
             if (string.IsNullOrEmpty(d.name)) return false;

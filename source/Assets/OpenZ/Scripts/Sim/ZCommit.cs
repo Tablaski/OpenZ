@@ -3,30 +3,30 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                              
-                                                                                                                      
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                                
-                                                                                                                            
-                                                                                                                                 
-                                                                                                                                       
-                                                                                                         
-                                                                                                                             
-                                                                                                                                  
-                                                                                                                
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                               
-                                                                  
-                                                                                                                                
-                                                                                                                                
-                                                                                                
-                  
+
+
+
+    /// <summary>
+    /// Sim-side, deterministic (fixed
+    /// tick, object / id order, no RNG, no clock). Zod's speeds, ranges, walkable tiles and water / bridge rules are untouched:
+    /// every unit's step is at most its own Zod speed x the DV24 catch-up (minions on dry ground only, never in water); the
+    /// changes are about where the pathing layer (DV6 / DV24, OpenZ's own) steers, waits and pushes, and when path searches run.
+    /// Pathing v3 (ZPathV3.cs): every rule below applies only to units outside the bridge / bottleneck ZONES (in a zone the live layer
+    /// runs); ZWorld.PathV3Deviation = false restores the pathing layer exactly as before (bit for bit).
+    ///  1. Squads follow their leader (ZCommit.Follow.cs): a minion on its leader's MOVE makes no path search of its own; it
+    ///     keeps its DV24 V slot measured ALONG the leader's walked trail, or walks single file on the trail where the V does not
+    ///     fit, at a pace from its own Zod speed (DV24 catch-up on dry ground) with hysteresis on every switch.
+    ///  2. Path requests are budgeted per tick by their measured work (ZPathFinder.Work: Zod A* open-list scans and closed-list
+    ///     walks; the layer's own searches: heap pops), at most SearchCap requests start per 10 ms tick; the rest wait first come
+    ///     first served (orders arrive leader first, id order), standing like a unit waiting for its path answer. A request that
+    ///     starts runs whole (with its clean-up searches: wall clip, bridge and parked-unit re-plans), so one tick does at most
+    ///     WorkBudget + one request's work. (Zod itself starts one path thread per request, zpath_finding.cpp:885, and the threads
+    ///     run concurrently; OpenZ runs them in the sim tick, so a group order is spread over ticks instead.) The budget is in
+    ///     ticks and work units, never frame time: deterministic.
+    ///  3. Arrival (ZCommit.Settle.cs): a unit whose MOVE ended settles; separation pushes have a dead-band (small overlaps are
+    ///     left alone, a push that starts carries on until the pair is clear, never a sub-0.1 m correction of a standing unit),
+    ///     and a unit near its goal that is blocked by its own team arrives instead of inching.
+    /// </summary>
     public sealed class ZCommitState
     {
         // ---- squad leader: the breadcrumb trail of the current MOVE (oldest first) and the squad's follow mode
@@ -60,11 +60,11 @@ namespace OpenZ.Sim
         internal int clearSide; internal double clearAt = -100;   // the side it stepped out of the leader's line to on this order (kept)
         internal string why;                               // debug: why the follow was left
         internal double mateFreeUntil = -1;                // may go round a standing mate until then
-        internal int wallBlocks; internal double followSince;                                                                                      
-                                  
+        internal int wallBlocks; internal double followSince;   // follow steps blocked by a wall in a row (own path for 1, 2, 4.. s), follow start
+        // ---- path request queue
         internal bool queued, serving; internal ZWaypoint queuedWp; internal double queuedAt;
-        internal bool orderWaits;                                                                                                                                                            
-                      
+        internal bool orderWaits;                          // the first path request after a large group order with the live rules waits its turn in the queue too (ZPathV3.cs SpreadGroupV3)
+        // ---- settle
         internal int pushPartner = -1, pushNext = -1;      // separation push in progress with this unit (hysteresis per pair)
         internal bool easing;                              // DV22 idle ease in progress (dead-band)
         internal double nextReslot = -1;                   // group order: last free-spot search (rate limit)
@@ -77,13 +77,13 @@ namespace OpenZ.Sim
         internal bool zoneOwn, zoned, zonedNext, goalZoned, sticky; internal double zoneLastIn = -100, zoneOffAt = -100; internal ZWaypoint goalWp = ZWaypoint.Cleared, stickyWp = ZWaypoint.Cleared;
         internal bool encOn, encWas, encHit; internal double encSeen = -100;
         internal bool passOwn, zonedDyn; internal double passLastIn = -100;              // zoned by an active bottleneck passage (opposing traffic)
-        internal bool liveOrder; internal double liveLastIn = -100;                                                                         
-        internal ZWaypoint zoneWp = ZWaypoint.Cleared;                                                                                                                      
-        internal double stallSince = -1, followAlong = double.NaN; internal double stallX = double.NaN, stallY;                                                                   
-        internal double mStandX = double.NaN, mStandY, mStandSince = -1;                                                                                           
-        internal double holdD = -1; internal int holdBy = -1; internal double holdSince = -1;                                                                                  
-        internal bool tightNow, liveZOff, passActive; internal int zwhy, zCls, zSwitchCls = -1, zSwitchX, zSwitchY; internal double zSwitchAt = -100, zSwitchPrevAt = -100; internal ZWaypoint zSwitchWp = ZWaypoint.Cleared; internal double tightLastIn = -100, zWantLast = -100;                                                                                                                                 
-        internal bool passLive, oppNow, oppSquad, stuckLive, liveOrderPass; internal double passLiveIn = -100, stuckLiveAt = -100, headLast = -100; internal int stuckLiveX, stuckLiveY; internal ZWaypoint stuckLiveWp = ZWaypoint.Cleared, passLiveWp = ZWaypoint.Cleared, dvSpotWp = ZWaypoint.Cleared, passLiveAtOrder = ZWaypoint.Cleared;                                                                                    
+        internal bool liveOrder; internal double liveLastIn = -100;                       // review round 2: the live-order term's exit hold
+        internal ZWaypoint zoneWp = ZWaypoint.Cleared;                                    // review round 2: the order the zone state was decided for (a new one re-decides)
+        internal double stallSince = -1, followAlong = double.NaN; internal double stallX = double.NaN, stallY;   // review round 2: a follower that stands while its leader walks
+        internal double mStandX = double.NaN, mStandY, mStandSince = -1;                 // review round 2: DV47 clock for a minion left standing behind its leader
+        internal double holdD = -1; internal int holdBy = -1; internal double holdSince = -1;   // review round 2: a zoned minion's resume hysteresis behind its own squad mate
+        internal bool tightNow, liveZOff, passActive; internal int zwhy, zCls, zSwitchCls = -1, zSwitchX, zSwitchY; internal double zSwitchAt = -100, zSwitchPrevAt = -100; internal ZWaypoint zSwitchWp = ZWaypoint.Cleared; internal double tightLastIn = -100, zWantLast = -100;                              // review round 2: in a tight place this tick; the live order's zone term ended; why zoned (checks)
+        internal bool passLive, oppNow, oppSquad, stuckLive, liveOrderPass; internal double passLiveIn = -100, stuckLiveAt = -100, headLast = -100; internal int stuckLiveX, stuckLiveY; internal ZWaypoint stuckLiveWp = ZWaypoint.Cleared, passLiveWp = ZWaypoint.Cleared, dvSpotWp = ZWaypoint.Cleared, passLiveAtOrder = ZWaypoint.Cleared;   // review round 3: a passage live one way; opposing traffic; DV47's live hand-off
         internal double stOdo, stRem = double.NaN, stActive, stNextSample; internal readonly List<(double t, double odo)> stHist = new List<(double t, double odo)>(24); internal bool shortTodo;
         internal double softUntil, softOffSince = -1, softNextTry = -1;
         internal ZWaypoint stWp = ZWaypoint.Cleared, softWp = ZWaypoint.Cleared;
@@ -98,10 +98,10 @@ namespace OpenZ.Sim
         public int PathFollowMode => PC.followMode;
         /// <summary>Checks (parity pace rows): the pathing layer pushed this unit off an overlap this tick.</summary>
         public bool PathPushedThisTick => PS.pushX * PS.pushX + PS.pushY * PS.pushY > 1e-8;
-        internal const int QueuedPathId = -7;                                                                                                     
+        internal const int QueuedPathId = -7;               // cur.pathFindingId while the request waits in the DV44 queue (Find_Path ids are > 0)
 
-                                                                                                                          
-                                                                              
+        /// <summary>DV44 queue: park the unit until its request is served (the waypoint handlers wait on !gotPfResponse /
+        /// pathFindingId != 0, exactly like for Zod's path thread).</summary>
         internal void PathQueueHold() { StopMove(); cur.gotPfResponse = false; cur.pathFindingId = QueuedPathId; }
         internal bool PathQueuedStill() => World.Get(Id) == this && !Destroyed && KillAt < 0 && Waypoints.Count > 0 && Waypoints[0].Equals(PC.queuedWp) && cur.pathFindingId == QueuedPathId;
         /// <summary>Run the queued Find_Path now (StartPath from where the unit stands, to the target it had).</summary>
@@ -130,9 +130,9 @@ namespace OpenZ.Sim
         public bool CommitFollow = TestPartDefaults[0], CommitBudget = TestPartDefaults[1], CommitSettle = TestPartDefaults[2];
         /// <summary>Headless A/B harnesses only (never set by the game): the parts a new world starts with.</summary>
         internal static readonly bool[] TestPartDefaults = { true, true, true };
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                               
+        /// <summary>Path search work allowed to START per 10 ms sim tick (ZPathFinder.Work units + the layer's heap pops x PopWork),
+        /// and requests started per tick at most. A request that would go over waits in the queue for the next tick; a started
+        /// request is never split (its clean-up searches included), so a tick does at most WorkBudget + one request.</summary>
         public const long WorkBudget = 1000000;
         public const int SearchCap = 4, PopWork = 12;
         internal bool CommitOn => Enabled && ZWorld.PathV3Deviation;
@@ -159,8 +159,8 @@ namespace OpenZ.Sim
 
         bool BudgetLeft => startedThisTick < SearchCap && NodesTotal - tickWorkBase < WorkBudget;
 
-                                                                                                                                      
-                                                                                         
+        /// <summary>ZObject.StartPath hook (first line). True = no Find_Path now: the minion follows its leader, or the request waits
+        /// in the queue (budget used up this tick, or older requests waiting).</summary>
         public bool DeferPath(ZObject o)
         {
             if (!CommitOn) return false;
@@ -170,7 +170,7 @@ namespace OpenZ.Sim
                 if (c.serving) return false;                                              // served from the queue right now
                 if (FollowOn(o) && o.FollowsInsteadOfPath()) { FollowNoSearch++; return true; }   // (v3: not in a zone)
                 c.noPath = false;                                                         // it plans its own path from here on
-                if (!BudgetFor(o) && !c.orderWaits) return false;                                                                                                                                        
+                if (!BudgetFor(o) && !c.orderWaits) return false;                         // (v3: a unit in a zone plans at once, like live; but the first request of a large group order waits its turn)
                 if (pathQueue.Count == 0 && BudgetLeft) { startedThisTick++; c.orderWaits = false; return false; }
                 for (int i = pathQueue.Count - 1; i >= 0; i--) if (pathQueue[i] == o) pathQueue.RemoveAt(i);
                 pathQueue.Add(o);
@@ -259,7 +259,7 @@ namespace OpenZ.Sim
         /// gap or bridge the evacuation rules still move it).</summary>
         internal bool GroupSettledNear(ZObject a, ZObject b) => GroupSettled(a, b) && a.Waypoints.Count > 0 && a.Waypoints[0].mode == WpMode.Move && !InNarrowArea(b) && !InNarrowArea(a)
                                                                 && !(SameSquad(a, b) && a.Waypoints[0].refId == RefRegroup)
-                                                                && !MinionMustPass(a, b);                                                                                      
+                                                                && !MinionMustPass(a, b);   // review round 3: a minion rejoining its leader held 1 s by it (ZCommit.Settle.cs)
 
     }
 
@@ -270,6 +270,6 @@ namespace OpenZ.Sim
         /// layer exactly as before (the one quick rollback). Static like the other DV switches; ZGame sets it at every match start
         /// (PlayerPrefs oz_path_v3, default 0 since task_pathing_v3_import: the EXPERIMENTAL Options row; off in 'Zod exact' oz_zod_exact = 1) - a future online match must send it with the match
         /// settings, like every other DV switch.</summary>
-        public static bool PathV3Deviation = true;                                                                                                                                        
+        public static bool PathV3Deviation = true;
     }
 }

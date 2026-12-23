@@ -3,33 +3,33 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                     
-       
-                                       
-                                                                                                                                     
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                      
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                               
-                                                                                                                                           
-                                                                                                                                      
-                                                                  
-                  
+
+    /// <summary>
+    /// View only: the rules never read a turret direction, every shot is still held until the gun is on it (the same
+    /// tolerance and caps), the sim's targets and timing are untouched; v1 and v2 run the same code.
+    ///
+    /// Causes found (View/UnitAim.cs):
+    ///  1. THE SHAKE (heavy v2 only): SolveGunFor turns the turret by the error seen FROM THE MUZZLE, three times a frame. That step
+    ///     overshoots by d / (d - L) (d = the target's distance from the turn axis, L = the muzzles' reach from it) and only settles while
+    ///     d &gt; 2 L. v1's barrels reach 2.05 m from the axis, so it settles beyond 4.1 m (its 4 m minimum range keeps it there); v2's long
+    ///     barrels reach 4.12 m, so every target closer than about 8 m made the solved angle flip from side to side frame after frame, and
+    ///     the 4 m minimum range even sat inside the muzzles' reach (no solution at all). Robots walking up to the tank, a second target
+    ///     close by: the turret shook back and forth. The frame model (tools/turret_model.py of the kit): v2 at 4.5-6 m 27-70 reversals in
+    ///     4 s, a shake up to 7.5 deg; a ring of near targets switching every 1.2 s 41-54 reversals in 24 s; v1 none.
+    ///     Fix: the step is scaled by the solve's own slope (a Newton step, <see cref="SteadyGain"/>: the same answer, reached without
+    ///     overshoot; a step with the barrels turned away is unchanged, so K433's behind case is as before) and the minimum range is
+    ///     at least 1.25 x the muzzles' reach (<see cref="SteadyMinRange"/>: v2 5.15 m; 4 m for every other gun, v1 included).
+    ///  2. BETWEEN TWO TARGETS (v1 and v2): a dying target (its kill time set, not yet removed) or none for a moment made the gun idle at
+    ///     once: standing, it stopped dead; driving, it swung back to the hull front, then out again to the next target the sim picked.
+    ///     Fix: the gun stays on the last point it aimed at for up to <see cref="SteadyLingerS"/> s (<see cref="SteadyHold"/>).
+    ///  3. A SHOT AT ITS WAIT CAP (v1 and v2): a shell that waited for the turret until its cap snapped the turret the rest of the way in
+    ///     one frame when the next target was far round and the flight short. Fix: while a shot waits, the slew is set to arrive before
+    ///     the cap (smoothing at most a 3.5th of the time left, speed what the gap needs, at most <see cref="SteadyDeadlineMax"/> deg/s):
+    ///     still eased in and out, and the cap's snap is left with nothing (or a degree) to do (<see cref="SteadyDeadline"/>).
+    ///  4. TICK STEPS (all shell guns): the pre-aim point of a shell gun was the target's place in whole sim ticks, so the goal stepped at
+    ///     the tick rate; now the target's smooth place (ZGame.CenterWorldSmooth, as its view is drawn) (<see cref="SteadyGround"/>).
+    /// Switch: <see cref="SteadyOn"/> (off = all four as before).
+    /// </summary>
     public partial class UnitAim
     {
         /// <summary>The switch (the Play check turns it off for its comparison run and back on).</summary>
@@ -43,10 +43,10 @@ namespace OpenZ
         float steadyReach;
         Vector3 steadyP; bool steadyBall; float steadyT, steadyG, steadyAt = -100f;
 
-                                                                                                                              
+        /// <summary>Proof: the yaw joint's angle (deg) and its turn speed (deg/s) as the slew left them this frame.</summary>
         public float ProofYawAngle => yawJ != null ? yawJ.ang : 0f;
         public float ProofYawSpeed => yawJ != null ? yawJ.vel : 0f;
-                                                                    
+        /// <summary>Proof: shots waiting for the gun now.</summary>
         public int ProofHeld => held.Count;
 
         /// <summary>SolveGunFor: the minimum range round the turn axis, at least 1.25 x the farthest muzzle's flat reach seen (4 m before).</summary>

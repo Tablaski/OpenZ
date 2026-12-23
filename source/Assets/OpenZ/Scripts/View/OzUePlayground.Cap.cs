@@ -5,20 +5,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                            
-                                                                                                                                        
-                                                                              
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                         
-                                                                                                                                             
-                                                                                                                                           
-                                                            
-                                                                                                            
-                  
+    /// <summary>
+    /// 1.2 item 6 (View/OzUePlayground.cs): the field's unit cap in every drop (View/OzUeCap.cs) and SAMPLE FIGHT on free ground.
+    ///  The cap: DropCore asks before each group (a squad, a vehicle, a gun, a shuttle) whether its units still fit; an x3 / x5 drop places
+    ///   the groups that fit and says the rest did not ("RED IS FULL: 300 UNITS, THE EDITOR'S LIMIT (2 OF 5 PLACED)"); the drop preview
+    ///   turns to "no room" with the same words when not even one group fits.
+    ///  SAMPLE FIGHT (spec E025, the same twelve groups as before: UI/OzUePlan.cs): never over units, flags or obstacles. Its spots are
+    ///   tried round the free field's middle first, then on a 44 m grid round it (one fight and its room fits one cell), the ones in view
+    ///   first, nearest first; a place counts when every group's spot is inside the map, on open tiles (no obstacle, no flag) and clear
+    ///   of everything standing (its own room + the other's: robots 3 m + 1 m, vehicles and guns 3.5 m + 2.5 m). At most
+    ///   OzUeCap.SampleFightsMax fights on the field at once (a fight counts while one of its units stands; CLEAR FIELD frees them all), and
+    ///   none that would pass the unit cap. A refusal places nothing and says why (a toast, ui_error); a fight placed beside the view says
+    ///   so. One drop sound for the whole fight, as before.
+    ///  The cap bench (View/OzUeCapBench.cs): its armies placed past the cap, without a log line per group.
+    /// </summary>
     public static partial class OzUePlayground
     {
         static readonly List<int[]> fights = new List<int[]>();

@@ -1,4 +1,4 @@
-                                                                                                                                                                         
+// OpenZ (GPL-3.0) - version 1.3, level 7, kit LV5: the time line of one melting piece. Plain sums, no Unity types, so it can be counted alone (LV5/tools/plan_count.py).
 namespace OpenZ
 {
     /// <summary>What happens to a piece over its melt, k = 0 at the touch .. 1 when its top is under. Heat and the hot band come first, then it goes down.</summary>

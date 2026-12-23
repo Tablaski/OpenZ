@@ -8,24 +8,22 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                             
-                                                                                                                      
-                                                                                                                         
-                                                                   
-                                                                                                                                
-                                                                                                                              
-                                                                                                                                  
-                                                                                                                             
-                                                                                                                               
-                                                                                                                                
-                                                                                                                         
-                                                                                                                                          
-                                                                
-                                                                                                                                
-                                                                                                                                 
-                  
+
+
+    /// <summary>
+    /// The sim is untouched: same tile, same single blocked tile, same hut health; only the look is bigger
+    /// (a 3.4 x 3.0 m framed pad with the tall parts on the tile).
+    /// <para>
+    /// tilt, NRM_ = panel normal: camera-facing tracker, slow sun tracking inside +-18 deg yaw, 22-46 deg tilt, visible eased
+    /// steps), SPIN_ (fan, dish), BLINK_ (small bulbs: no halo, no pool), LAMP_ (work light: a real URP spot granted by the night
+    /// light budget through NightBudgetShare, else a soft NightPool ground pool; small lens glow below the bloom threshold),
+    /// SMOKE_, TOPPLE_ (the comms mast and the light poles fall on the break), FIRE_, OBST_ (robot view obstacles for the tall
+    /// parts that overhang walkable tiles), KEEP_RING_* (the frame: stays after the break; one gate side per hut), RUIN.</para>
+    /// <para>All sets are driven by one BasePropDirector (no per-prop Update): animation only inside the camera frustum,
+    /// RockPillar chunk physics (RockChunkLife, PopOut).</para>
+    /// <para>Break(): CombatView calls it when Zod removes the hut (patch CV_BP1); without the patch ZGame.HideStatic hides the
+    /// hut, OnDisable notices and the director re-shows it next frame and breaks it. At half health the set shows damage.</para>
+    /// </summary>
     [DisallowMultipleComponent]
     public class BaseProp : MonoBehaviour
     {
@@ -83,7 +81,7 @@ namespace OpenZ
         static readonly Regex LensRx = new Regex(@"^LENS_[a-z0-9]+_r([\d.]+)", RegexOptions.Compiled);
         static readonly Regex ObstRx = new Regex(@"^OBST_r(\d+)", RegexOptions.Compiled);
         internal static readonly Color Red = new Color(1f, 0.16f, 0.08f), Green = new Color(0.25f, 1f, 0.3f), Amber = new Color(1f, 0.56f, 0.12f);
-                                                                                                                                          
+        /// <summary>Warm work-light colour (linear), a touch paler than the street sodium (soft pools, never blobs).</summary>
         internal static readonly Color Warm = new Color(1f, 0.74f, 0.47f);
 
         static string Clean(string n) { int k = n.IndexOf("__", System.StringComparison.Ordinal); return k >= 0 ? n.Substring(0, k) : n; }
@@ -94,7 +92,7 @@ namespace OpenZ
         void OnApplicationQuit() { quitting = true; }
         void OnDestroy() { foreach (var l in lamps) if (l.fix != null) NightBudgetShare.Fixtures.Remove(l.fix); ReleaseObstacles(); }
 
-                                                                                                                             
+        /// <summary>Parses the kit nodes once (play mode; the editor prefab builder also calls it for the report).</summary>
         public void Build()
         {
             if (built) return;
@@ -240,7 +238,7 @@ namespace OpenZ
         void BuildLights()
         {
             foreach (var b in blinks)
-            {                                                                                                                               
+            {
                 b.bulb = NightMeshes.Part("Bulb", b.at, NightMeshes.Sphere(), NightMeshes.Bulb(), false, Vector3.zero, Quaternion.identity,
                     Vector3.one * b.radius).GetComponent<Renderer>();
             }
@@ -310,7 +308,7 @@ namespace OpenZ
             if (stage >= 2) return;
             var list = new List<Vector3>(obstLocal);
             if (kind == "supply" && ring.Count > 0)
-            {                                                                                                                           
+            {   // the boom barrier post on the gate's end of the ring (build_base_props_v2.py boom_barrier: 0.7 m from the side middle)
                 if (gate == "E") list.Add(new Vector3(1.55f, 0.7f, 0.12f));
                 else if (gate == "W") list.Add(new Vector3(-1.55f, 0.7f, 0.12f));
                 else list.Add(new Vector3(0.7f, -1.35f, 0.12f));
@@ -354,9 +352,9 @@ namespace OpenZ
             if (panels.Count > 0 && stage == 0) Track(t, dt, night, sunDir, sunUp);
         }
 
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                     
+        /// <summary>
+        /// side (the rest pose = the camera direction, 55 deg); inside that they follow the sun's azimuth (+-18 deg) and elevation
+        /// (22-46 deg tilt) and step to a new aim every 7-11 s, eased like a geared drive, the six pedestals a beat apart.</summary>
         void Track(float t, float dt, float night, Vector3 sunDirW, bool sunUp)
         {
             bool day = sunUp && night <= 0.5f;

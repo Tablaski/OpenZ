@@ -2,35 +2,35 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                 
-                            
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                        
-                                                                                                                                          
-                                                                                                                                           
-                                                                                           
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                           
-                                
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                              
-                                                                                 
-               
-                                                                                                                                          
-                                                                                                                            
-                  
+
+    /// <summary>
+    /// The
+    /// deviation row DV154 on top of DV118 (the playable shuttle) and its rough landing (Sim/ZWorld.Shuttle.cs).
+    /// <list type="bullet">
+    /// <item>
+    /// crash landings stay exactly as in 1.2 (one landing in <see cref="ZWorld.ShuttleRoughEvery"/>, by the landing's number, never on a
+    /// repair station), and one crash landing in <see cref="ZWorld.ShuttleBigCrashEvery"/> (3) of those is the BIG crash landing (about one
+    /// landing in 12). No random draw: in every block of 3 crash landings of a ship (by the ship's own crash count: its crashes 1-3, 4-6,
+    /// ...) exactly one is the big crash, which one by the ship's id and the block's number (<see cref="ShuttleBagPick"/>), so it is exactly
+    /// one crash in 3 over a match, never more than 2 big crashes in a row and never more than 4 of today's crashes in a row between them
+    /// (the plain hash bunches: up to 11-15 in a row, checks/big_crash_share.py of the 1.3 kit).</item>
+    /// <item>READING switch: <see cref="ZWorld.ShuttleBigCrashOfAllLandings"/> off (the default, the owner's answer above). On (the other
+    /// reading, kept as a code switch only): one landing in 3 of ALL landings is the big crash (the same bag over the ship's landings) and
+    /// every crash landing is the big one (today's one-in-4 test is not used then).</item>
+    /// <item>THE RULES' TIMING of a big crash is the rough landing's (crash, tilted rest, self-righting; EXIT, the ramp and a take-off wait for
+    /// it to stand level): <see cref="ShuttleRoughLanding"/> is true for it too, so every rule and view that knows the rough landing goes on
+    /// as before; <see cref="ShuttleBigCrash"/> says it is the big one (the view adds its sparks, its harder sound, its stronger shake and
+    /// the banter line).</item>
+    /// <item>THE DAMAGE, at the touchdown (the slam): <see cref="ZWorld.ShuttleBigCrashLossPct"/> % of the FULL health (MaxHealth), but the
+    /// health never goes under the safe floor, <see cref="ZWorld.ShuttleBigCrashFloorPct"/> % of the full health; a ship already at or under
+    /// the floor loses nothing. Whole hit points, rounded half up: the shuttle's 4054 = 1014 lost, the floor 405. So it is never destroyed by
+    /// its own landing. Only the hull: the squad aboard and the pilot are not hurt. Nobody is credited with it (no attacker, no kill).</item>
+    /// <item>Every shuttle the same (level 16's, level 17's, the testing panel's, the computer's under DV138; a Custom level's own hit points
+    /// scale it). Deterministic: whole numbers, no random draw, no clock.</item>
+    /// </list>
+    /// Switch <see cref="ZWorld.ShuttleBigCrashDeviation"/> (code switch; ZGame: with DV118, so off in 'Zod exact'; headless default off,
+    /// so every older counted check keeps its numbers): off = the 1.2 rough landing exactly (one in 4, no hit points lost).
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV154: this landing is the BIG crash landing (from the start of its descent until the next take-off; always with
@@ -88,15 +88,15 @@ namespace OpenZ.Sim
     {
         /// <summary>DV154 switch (code switch; ZGame: with DV118, off in 'Zod exact'; headless default off). Off = the 1.2 rough landing.</summary>
         public static bool ShuttleBigCrashDeviation = false;
-                                                                                                                                          
-                                                                                                                                            
-                                                                     
+        /// <summary>
+        /// stay, one in 3 of those is the big one (about one landing in 12). On (code switch only): one landing in 3 of ALL landings is the
+        /// big crash (every crash landing is the big one).</summary>
         public static bool ShuttleBigCrashOfAllLandings = false;
         /// <summary>DV154: one crash landing (the default; or one landing of all, the other reading) in this many is the big crash.</summary>
         public const int ShuttleBigCrashEvery = 3;
         /// <summary>DV154: the big crash takes this share of the full health (%), never going under the safe floor (% of the full health).</summary>
         public const int ShuttleBigCrashLossPct = 25, ShuttleBigCrashFloorPct = 10;
-                                                                                                                                              
+        /// <summary>Proof only: the next landing (not on a repair station) is a big crash (the switch on); cleared when it is used.</summary>
         public static bool ShuttleBigCrashProofNext;
         /// <summary>Check counter: hit points taken by big crashes (every shuttle).</summary>
         public static int ShuttleBigCrashHpTaken;
@@ -113,7 +113,7 @@ namespace OpenZ.Sim
             return Math.Max(floor, hp - ShuttleBigCrashLoss(maxHp));
         }
 
-                                                                                                                                               
+        /// <summary>The parity report and the older counted checks: no DV154 while this lives (a Play session leaves the switch on).</summary>
         public static IDisposable ShuttleBigCrashOff() => new ShuttleBigCrashOffHold();
         sealed class ShuttleBigCrashOffHold : IDisposable
         {

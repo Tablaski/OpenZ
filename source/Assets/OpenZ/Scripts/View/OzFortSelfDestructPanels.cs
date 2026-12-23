@@ -6,35 +6,35 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                                                
-                                  
-                            
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                                                                               
-                                                                                                                                              
-                                   
-                                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                    
-                                                                                                                                                    
-                                                                                                                  
-                                                                                                                                                  
-                                                                                                                                              
-                                                                                              
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                                        
-               
-                                                                                                                                                 
-                                                                                                                                          
-                  
+
+    /// <summary>
+    /// hallway, on the side wall next to the lit inner portal, readable from a camera inside the hallway. Decoration only: no collider, no
+    /// gameplay, no sound (nothing on it moves or acts), no shadow caster, no light. View only: the Sim is not read for anything but the fort's
+    /// state, nothing is written.
+    /// <list type="bullet">
+    /// <item>Where: the gate kit's hallway (Models/Gates/Fort_Gate.glb, the nodes GateKitView binds; one prefab Models -> Prefabs/Z_fort.prefab for
+    /// fort_front and fort_back). Prefab-root metres (+z = out of the door): the hall's left wall (seen walking in: the right-hand wall) is the
+    /// plane x = gate_mark_min.x (-1.50), its floor gate_mark_min.y (1.29), the lit inner portal gate_mark_in.z (3.723). The last bay before the
+    /// portal is free wall from the portal post's front (z_end + 0.04) to the first rib's back (z_end + 0.53). The panel's centre: z_end +
+    /// <see cref="CentreBack"/> (4.008), floor + <see cref="CentreUp"/> (2.79: about 0.4 m under a robot's eye in the view), its back 4 mm off the wall; 0.40 m along the wall x 0.52 m high x
+    /// 0.096 m deep (button top). 4.5 cm to the portal post and to the rib, 0.34 m under the wall light strip (README: every gap, measured on
+    /// the kit's own mesh).</item>
+    /// <item>The build: one shared mesh (yellow-black hazard frame, gunmetal face plate, SELF / DESTRUCT label, yellow collar, red domed button,
+    /// four bolts; 230 triangles) and one material per source material: a copy of the hall's own material (OpenZ/TeamLit, the gate kit's
+    /// shading and night grade) with a 256 x 256 atlas made here at the first use (no texture asset; the label's letters are a 5 x 7 pixel
+    /// font) and its emission map (the letters and the button glow a little, day and night).</item>
+    /// <item>Parent: the fort's FactoryView rig (the sibling of the static model, so TeamPaint, the burn and BuildingBreaker's debris palette never
+    /// see it). FactoryView.SetShown hides the rig's children the moment the fort is destroyed in the Sim.</item>
+    /// <item>Shown only while the hall is: every LateUpdate the panel's renderer follows the gate_hall renderer (BuildingBreaker's collapse turns
+    /// it off), FortFallAtGameOver.Fallen (a fort dropped at the game over still stands in the Sim) and BuildingBreaker.Collapsed. So it goes
+    /// down with the fort on every path and never hangs in the air where the hall was.</item>
+    /// <item>Not seen from the RTS camera: the game's camera looks down at 55 degrees; from 33 degrees down no line from any point of the panel
+    /// to it passes the gate's opening, even with the doors open (README: rays against the fort's own mesh). Only the free look tilted under
+    /// about 32 degrees, at a moment the gate stands open, could catch the panel's lower part deep in the hall, as it does the rest of the hall.</item>
+    /// </list>
+    /// Boots itself in every level scene (ZGame present), like FactoryViews; builds a panel on every fort rig that has the gate kit (both teams,
+    /// both fort types, every placement) and again after FactoryViews.Rebuild. Off: <see cref="Enabled"/> = false before the level loads.
+    /// </summary>
     [DefaultExecutionOrder(32100)]
     public sealed class OzFortSelfDestructPanels : MonoBehaviour
     {
@@ -46,7 +46,7 @@ namespace OpenZ
         /// no panel (the gaps were proved on this one only).</summary>
         public static readonly Vector3 KitMin = new Vector3(-1.5f, 1.29f, 3.223f);
         public const float KitInZ = 3.723f, KitTolerance = 0.02f;
-                                                                                                                
+        /// <summary>Proof counters: panels built this session, forts skipped (and why, the last one).</summary>
         public static int Built { get; private set; }
         public static int Skipped { get; private set; }
         public static string LastSkip { get; private set; } = "";
@@ -157,7 +157,7 @@ namespace OpenZ
         {
             var b = e.building;
             e.panel.SetPositionAndRotation(b.TransformPoint(e.pos), b.rotation * e.rot);
-                                                                                                                                                       
+            // review: the mesh is in prefab-root metres, so it takes the fort's own (uniform) scale; every placement today is scale 1 (no change then)
             var ps = e.panel.parent ? e.panel.parent.lossyScale.x : 1f; float s = b.lossyScale.x / (Mathf.Abs(ps) > 1e-4f ? ps : 1f);
             if (Mathf.Abs(e.panel.localScale.x - s) > 1e-5f) e.panel.localScale = new Vector3(s, s, s);
             e.at = b.localToWorldMatrix;
@@ -222,7 +222,7 @@ namespace OpenZ
                                 CGunmetal = new Color32(58, 62, 66, 255), CRed = new Color32(205, 22, 16, 255), CSteel = new Color32(120, 124, 128, 255),
                                 CBlack = new Color32(12, 12, 14, 255), CText = new Color32(255, 238, 205, 255),
                                 GText = new Color32(230, 212, 170, 255), GBorder = new Color32(70, 52, 8, 255), GRed = new Color32(170, 14, 8, 255);
-                                                                                                                                            
+        /// <summary>The stripes: 45 degrees, a period of <see cref="StripePeriod"/> texels (5 cm on the frame), 7 of them yellow.</summary>
         public const int StripePeriod = 13, StripeYellow = 7, FontW = 4, FontH = 5, Advance = 24, LineGap = 12, BorderIn = 4, BorderW = 3;
         /// <summary>5 x 7 pixel letters, the top row first.</summary>
         static readonly Dictionary<char, string[]> Font = new Dictionary<char, string[]>
@@ -356,7 +356,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                             
+        /// <summary>The red domed button on the collar: a half ellipsoid (radius <see cref="DomeR"/>, height <see cref="DomeH"/>), smooth normals.</summary>
         static void Dome()
         {
             var u = UV(Red, 0.5f, 0.5f);

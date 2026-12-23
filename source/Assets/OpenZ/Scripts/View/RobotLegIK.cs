@@ -2,22 +2,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                    
-                                                                                                                                            
-                                                                                                                       
-                                                                                                                               
-                                                                                                                          
-                                                                                                                            
-                                                                                                                    
-                                                               
-                                                                                                                                          
-                                                                                                                             
-                                                                                                                               
-                                                                                                                              
-                                                                                                                            
-                                                                     
-                  
+
+
+
+    /// <summary>
+    /// its leg muscle data is degenerate: bent knees are stored as a 150-190 deg thigh twist plus a shin counter-twist
+    /// (walking: Upper Leg Twist +0.60..+3.11, Lower Leg Twist -2.03..-0.22 muscle units; a real walk stays inside +-0.3), and
+    /// the decomposition jumps branch each time the knee straightens (most likely because both avatars were built from an
+    /// "enforced T-pose" with exactly straight knees). Anything that interpolates those muscles (keys at 24 fps, the LegFix
+    /// smoothing, every idle / walk / run / strafe cross-fade) swings the leg through that twist: boots flick ~8 cm
+    /// sideways twice a step and pop 28-47 cm at gait changes.
+    /// (walking: at most 0.95 cm per 60 fps frame). So on every live BS-01 robot this pins both feet to those goals (blended
+    /// goals during cross-fades = a straight glide, never a twist sweep) and bends the knees toward the robot's front (a hint,
+    /// so the thigh twist can no longer flip the knee). A body-space slew guard (12 m/s, 1080 deg/s x anim speed) catches any
+    /// goal pop that is left (phase restarts, sign-flipped FootQ keys). Needs IK Pass on RobotBS01.controller's Base Layer.
+    /// Toggles for A/B in Play: RobotLegIK.On, RobotLegIK.KneeHints.
+    /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(70)]   // LateUpdate after UnitView (60): reads the root where it was drawn this frame
     public partial class RobotLegIK : MonoBehaviour                                               // KH: + View/RobotLegIK.Hero.cs (the heroes' legs)
@@ -38,34 +38,34 @@ namespace OpenZ
         /// <summary>True while this component drove the legs in the last evaluated frame.</summary>
         public bool Active { get; private set; }
 
-                                                                                                                                          
-                                                                                                                                           
-                                  
-        public static bool GroundAdapt = false;                                                                                                                   
+        /// <summary>
+        /// without IK): the retargeted clips' foot goals sit ~6 cm above the sole the muscles give; the goals are lowered by this (world m
+        /// at scale 1).</summary>
+        public static bool GroundAdapt = false;
         ZGame game => ZGame.I;
-        public static float GoalDrop = 0f;                                                                                
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                            
-                                                                                                                                     
+        public static float GoalDrop = 0f;
+        /// <summary>
+        /// a foot whose clip goal is at its recent lowest (contact) is pinned to a world spot on the ground under it (ankle at its bind
+        /// height), released on lift-off or when the clip has moved on more than ReleaseDist; the pelvis drops by what a planted foot needs so
+        /// </summary>
+        // popped 4-16 cm, because UnitView moves the root in LateUpdate AFTER the Animator posed the pinned boot (the boot is drawn a
         // popped 4-16 cm, because UnitView moves the root in LateUpdate AFTER the Animator posed the pinned boot (the boot is drawn a
         // frame's root step off its pin). Root-lead prediction made it worse. Needs the root placed before the Animator evaluates
         // (MASTER_TODO legs status).
-        public static bool StanceLock = true;                                                                                           
+        public static bool StanceLock = true;
         /// <summary>Reach guard: a pin farther from the hip than this share of the leg's length is released (minions shoved by formation /
         /// spacing stretched a pinned leg straight and flipped the knee: 2-5 flips per minion in the legs gate).</summary>
-        public static float MaxReach = 0.93f; float[] legLen; Transform[] kneeB, footBB;                                                                                                                
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                 
+        public static float MaxReach = 0.93f; float[] legLen; Transform[] kneeB, footBB;
+        /// <summary>Contact also needs the clip boot nearly still over the ground (m/s x scale): the walking clip keeps a boot within 3 cm
+        /// of its lowest for 56 % of the cycle while the first part is still the end of its swing (gliding forward), so height alone
+        /// </summary>
         public static float ContactSpeed = 0.8f;
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                 
-                                                                                                                                          
-                                     
+        /// <summary>
+        /// flickers 0.2-2.5 m/s frame to frame (uneven frame times), so height / speed tests caught only fragments of each stance. Contact
+        /// is now the clip's own stance window by phase (normalized time), measured on the LegFix curves (boot low and moving steadily
+        /// back): walking L 0.150-0.680 / R 0.650-0.180, run_forward L 0.155-0.662 / R 0.655-0.163, run_backward L 0.323-0.853 /
+        /// R 0.823-0.353. Locks start PhaseIn after the window opens and end PhaseOut before it closes (the hand-back ends while the boot
+        /// is still slow).</summary>
         public static bool PhaseContact = true; public static float PhaseIn = 0.02f, PhaseOut = 0.12f;
         /// <summary>A lock holds at least this long (s): a phase jump on a gait cross-fade flickered locks on / off.</summary>
         public static float MinLock = 0.12f; readonly float[] lockT = new float[2];
@@ -79,7 +79,7 @@ namespace OpenZ
             switch (st)
             {
                 // measured in game (clip boot ground speed by phase): the curves' left window starts 0.15 but the boot still glides until
-                                                                                                                                        
+                // a mirrored 0.800-0.200 was tried and was worse)
                 // a mirrored 0.800-0.200 was tried and was worse)
                 case "walking": return foot == 0 ? InWindow(ph, 0.300f, 0.700f) : InWindow(ph, 0.650f, 0.240f);
                 case "run_forward": return foot == 0 ? InWindow(ph, 0.155f, 0.662f) : InWindow(ph, 0.655f, 0.163f);
@@ -88,24 +88,24 @@ namespace OpenZ
             return false;
         }
         readonly Vector3[] clipLast = new Vector3[2]; bool clipLastOk;
-                                                                                                                                        
-                                                                                                                                              
+        /// <summary>Outside a steady gait (stopping / starting cross-fades) an unplanted boot is eased onto the ground over LandTime s:
+        /// </summary>
         public static float LandTime = 0.15f; float landW;
         // ---------------------------------------------------------------------------------------------------------- legs_gate_v2
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                               
-                                                                                                                                    
-                                                                                                                                    
-                                                                                         
+        /// <summary>
+        /// free RIGHT boot never leaves the ground in a steady walk (ankle at the ground clamp on every walking frame, the left at most
+        /// 8 cm up: the pelvis drop pulls the clip swing under the clamp); (3) the right boot is never planted (reach guard) and stands
+        /// on the ground toe-up 3-4 cm (R stance +4.2, L/R 2.7-3.6 cm), and every idle robot holds its LEFT boot toe-up 12 cm.
+        /// ProcSwing: in a steady walk / run (and walk <-> run fades) the free boot's HEIGHT is ground + ankle rest + SwingLift x a
+        /// smooth bump over the clip's own swing window (zero height and slope at lift-off and touch-down, the same for both feet);
+        /// horizontal = the clip goal as before; eased in / out over LandTime.</summary>
+
         public static bool ProcSwing = true; public static float SwingLift = 0.13f;   // m at model scale 1 (x lossyScale)
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                               
-        public static readonly System.Collections.Generic.HashSet<string> ProcSwingSkip = new System.Collections.Generic.HashSet<string> { "electrobot", "sniper", "tough" };                                                                                                                               
+
+        /// <summary>
+        /// and get no phase lock (PhaseStance), e.g. a v3 type whose step phase fails the EditMode phase gate (OpenZLegPhaseGate,
+        /// </summary>
+        public static readonly System.Collections.Generic.HashSet<string> ProcSwingSkip = new System.Collections.Generic.HashSet<string> { "electrobot", "sniper", "tough" };
         float procW; string swingGait; readonly float[] liftNow = new float[2];
         /// <summary>GroundFlat: a boot whose ankle goal is on the ground (within FlatBand) is levelled like a planted one (toe at its
         /// bind floor, LateUpdate): no toe-up / toe-down boot standing or sliding on the ground while no lock holds it.</summary>
@@ -114,9 +114,9 @@ namespace OpenZ
         /// the Animator's linear blend to smoothstep on the foot goals (arrives / leaves at rest). Uses the robot's own stand pose,
         /// captured on every steady standing frame. Turn on only if the gate still shows an any-frame jerk > 8 cm at a walk <-> idle fade.</summary>
         public static bool RetimeFades = false; readonly Vector3[] standLocal = new Vector3[2]; readonly bool[] standOk = new bool[2];
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                         
+
+        /// <summary>GaitFadeStep (on): during a walk <-> run <-> strafe cross-fade the boots keep stepping (landW stays 0) instead of
+        /// height jerk > 5 cm at a gait-to-gait fade (trace_why: trans 1 between two gait states); false = the pre-v2 landing.</summary>
         public static bool GaitFadeStep = true;
         /// <summary>Swing window per foot = from the clip's stance end to its stance start (the LegFix curve windows in PhaseStance's
         /// notes): smooth bump, 0 outside. The v3 tough / sniper / electrobot walks and runs are retargeted from the Blender 'walking'
@@ -167,33 +167,33 @@ namespace OpenZ
         public readonly int[] LiftFrame = { -1, -1 }; public readonly float[] LiftedTo = new float[2];
         /// <summary>Largest hip-to-goal distance of a free (unplanted) leg as a share of its length (pelvis drop keeps the knee bent).</summary>
         public static float KeepBend = 0.95f;
-                                                                                                                                                               
+        /// <summary></summary>
         public static bool ClampFreeReach = false;
         /// <summary>Cross-fade easing of the body-space foot goals (see OnAnimatorIK).</summary>
-        public static bool StopHold = false; public static float StopLowBand = 0.06f;                                                               
+        public static bool StopHold = false; public static float StopLowBand = 0.06f;
         public static bool EaseBlends = false; public static float BlendEase = 0.07f, BlendTail = 0.3f;   // EaseBlends 08:20: a smoothed goal lagged a moving target for good (walk jerk 5-10 cm); replaced by the stop hold
         readonly Vector3[] easeLocal = new Vector3[2], easeVel = new Vector3[2], rawLast = new Vector3[2]; readonly bool[] easing = new bool[2]; float blendUntil = -1f;
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                                 
+        /// <summary>
+        /// drawn ahead by that frame's root step (2-4.5 cm with the frame time: a shimmer, and the legs gate's walking pops). The pin now
+        /// sits one predicted root step back (drawn root velocity x this frame's dt), so it lands on its spot once the root has moved.</summary>
         public static bool RootLead = false; Vector3 rootVel, rootPrev; bool rootPrevOk; readonly float[] baseOff = new float[2];
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                
+        /// <summary>
+        /// a planted boot takes the avatar's idle foot rotation (flat, captured from standing robots) turned to the clip's heading.
+        /// (A per-frame toe-height feedback was tried first: it lagged the clip's heel-toe roll and popped 13-15 cm.)</summary>
         public static bool FlattenFeet = true;
         /// <summary>Per avatar: each foot goal's rotation relative to the robot root while standing idle (flat boots, legs gate OK).</summary>
         static readonly System.Collections.Generic.Dictionary<Avatar, Quaternion[]> idleFoot = new System.Collections.Generic.Dictionary<Avatar, Quaternion[]>();
         float idleSeen;
-                                                                                                                                     
-                                                                                                                                 
+        /// <summary>Per avatar: slow pitch trim of each planted boot (deg, about the robot's x axis; + lifts the toe), learned while
+        /// </summary>
         static readonly System.Collections.Generic.Dictionary<Avatar, float[]> footTrim = new System.Collections.Generic.Dictionary<Avatar, float[]>();
-                                                                                                                                            
-                                                                                                                                         
+        /// <summary>
+        /// right -3 deg (3.2 -> ~2.3). Learning (TrimRate) is off: its bind estimate disagreed with the gate's on some robots.</summary>
         public static float DefaultTrimL = -8f, DefaultTrimR = -3f;
         public static float TrimRate = 0f, TrimMax = 25f;
         float toeBind = float.NaN;
-                                                                                                                                    
-                                                                                                                                          
+        /// <summary>
+        /// motion vs the root speed and anim.speed. Skate = foot speed along the motion (0 when the stride matches the ground).</summary>
         public static double ProbeFoot, ProbeRoot, ProbeAnim; public static int ProbeN; public static string ProbeState = "walking";
         readonly Vector3[] probeLast = new Vector3[2]; Vector3 probeRoot; bool probeOk;
         /// <summary>Frames with a planted (locked) foot and releases because the clip ran away (LegJitterGate / checks).</summary>
@@ -226,11 +226,10 @@ namespace OpenZ
         {
             if (layer != 0 || !anim) return;
             if (OzHeroLegs.Drives(view)) { Release(); return; }   // hero legs (item 209): Hips + legs written by OzHeroLegs after the Animator, no IK on them
-            if (OzFarUnits.UnseenBodyOf(view)) { Release(); return; }   // 1.6 kit perf16_far_units round 3: nobody can see this robot (View/OzFarUnits.cs)
             if (OzMassLod.SkipLegIk(view)) { Release(); return; }   // 1.3 mass battles: the option on, more than 70 units AND slow frames, this robot small on the screen: the feet follow the clip (View/OzMassLod.cs)
             if (On && view && !view.Dying && anim.isHuman && view.AnticPosesLegs && !BS01Stance.LegsPosed(view) && AnticLegs) { PosedLegs(); return; }   // task_owner_1930: the sunbed
             // boarding crews are clones without a UnitView (BoardingView.CloneView): they keep the plain clip pose, as before
-            if (!On || !view || view.Dying || !anim.isHuman || BS01Stance.LegsPosed(view) || view.AnticPosesLegs) { Release(); return; }                                                                         
+            if (!On || !view || view.Dying || !anim.isHuman || BS01Stance.LegsPosed(view) || view.AnticPosesLegs) { Release(); return; }   // robot_models_v2 review: kneel / prone legs = the clip's own foot IK
             posedOn = false;                                                                              // task_owner_1930: the normal pass again (PosedLegs kept its state current)
             float dt = Time.deltaTime;
             var bodyP = anim.bodyPosition; var bodyQ = anim.bodyRotation; var inv = Quaternion.Inverse(bodyQ);
@@ -250,7 +249,7 @@ namespace OpenZ
                 {
                     var rinv = Quaternion.Inverse(view.transform.rotation);
                     var rq = rinv * anim.GetIKRotation(AvatarIKGoal.RightFoot);
-                                                                                                                                            
+                    // left flat boot is the right one mirrored across the robot's centre plane (root x)
                     // left flat boot is the right one mirrored across the robot's centre plane (root x)
                     idleFoot[anim.avatar] = new[] { new Quaternion(rq.x, -rq.y, -rq.z, rq.w), rq };
                 }
@@ -283,7 +282,7 @@ namespace OpenZ
                     if (step.magnitude > maxStep) { lp = lastLocal[i] + step.normalized * maxStep; Guarded++; }
                     if (Quaternion.Angle(lastRot[i], lq) > maxTurn) { lq = Quaternion.RotateTowards(lastRot[i], lq, maxTurn); Guarded++; }
                 }
-                                                                                                                                         
+                // dead on the frame it ends (jerk 9 cm). Around cross-fades the body-space goal is followed critically damped, so the
                 // dead on the frame it ends (jerk 9 cm). Around cross-fades the body-space goal is followed critically damped, so the
                 // boot eases in and out of that glide (outside them the clip goal is used as is: velocity handed over continuously)
                 if (blendNow) blendUntil = Time.time + BlendTail;
@@ -303,7 +302,7 @@ namespace OpenZ
                 P[i] = bodyP + bodyQ * lp; Q[i] = bodyQ * lq;
                 P[i].y -= GoalDrop;
                 if (GroundAdapt && game)
-                {                                                                                                                        
+                {
                     // follows the ground under ITSELF relative to the ground under the robot's root (clamped, smooth: GroundY is continuous)
                     var root = view.transform.position;
                     float dy = StepY(P[i].x, P[i].z) - StepY(root.x, root.z);
@@ -371,17 +370,17 @@ namespace OpenZ
         }
 
         // ---------------------------------------------------------------------------------------------------- bundle_tail_legs_last
-                                                                                                                                              
-                                                                                                                              
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                      
-                                                        
+        /// <summary>
+        /// 0.00 s after a walk -> idle fade; 2-4 knee flips). The Animator's linear cross-fade moves the blended foot goal at
+        /// (idle - walk) / fade length and stops it dead on the frame the fade ends (it starts it the same way): a one-frame velocity step
+        /// of the free boot in the robot's frame, which is what the gate's jerk measures. FadeEase: at BOTH ends of a fade into or out of
+        /// a standing state (idle, bazooka_idle) the foot goal (robot frame) is handed over with a cubic Hermite offset over FadeEaseTime
+        /// (0.2 s, the row's 0.15-0.25 s): position AND velocity continuous, the offset gone after FadeEaseTime. It is not a global blend:
+        /// a planted boot (lock weight 1) is never offset, so nothing skates, and outside the hand-over the goal is the clip's as before.
+        /// FadeHint: while such a fade runs, and FadeEaseTime after it, each knee hint is held in the robot frame where it was when the
+        /// fade started (never less than KneeAhead / 2 in front of the hip-foot midpoint) and handed back with a smoothstep, so the knee
+        /// plane does not swing while hip and boot glide (the flips sat on those near-straight fade legs). StanceLock, the stance fix
+        /// and the gate limits are unchanged.</summary>
         public static bool FadeEase = true, FadeHint = true; public static float FadeEaseTime = 0.2f;
         readonly Vector3[] feOut = new Vector3[2], feOutV = new Vector3[2], feRaw = new Vector3[2], feO0 = new Vector3[2], feV0 = new Vector3[2];
         float feT = -1f, hintW; bool feWasFade, feOk;
@@ -407,7 +406,7 @@ namespace OpenZ
                 var raw = inv * (P[i] - rt.position);
                 var rawV = live ? (raw - feRaw[i]) / dt : Vector3.zero;
                 if (edge)
-                {                                                                                                                       
+                {
                     // output - raw held the boot still on the edge frame: a velocity step of its own, as big as the stop it replaces);
                     // once a fade INTO a standing state has ended the raw goal stands still (this frame's rawV is still the fade's last step)
                     feO0[i] = feOut[i] + feOutV[i] * dt - raw;
@@ -457,14 +456,14 @@ namespace OpenZ
                 for (int k = 0; k < 2; k++) { var h = k == 0 ? hipL : hipR; if (h && kneeB[k] && footBB[k]) legLen[k] = Vector3.Distance(h.position, kneeB[k].position) + Vector3.Distance(kneeB[k].position, footBB[k].position); }
             }
             var need = 0f; var gy = ikGy;   // 1.4 speed-up 2 (perf_garbage): kept per robot; both slots written in the first loop before any read
-                                                                                                                                          
+            // (locking in idle popped 10-17 cm on every idle <-> walk cross-fade)
             // (locking in idle popped 10-17 cm on every idle <-> walk cross-fade)
             var cs = anim.GetCurrentAnimatorStateInfo(0);
             bool gaitNow = !anim.IsInTransition(0) && (cs.IsName("walking") || cs.IsName("run_forward") || cs.IsName("run_backward") || cs.IsName("strafe_left") || cs.IsName("strafe_right"));
             string gaitName = !gaitNow ? null : cs.IsName("walking") ? "walking" : cs.IsName("run_forward") ? "run_forward" : cs.IsName("run_backward") ? "run_backward" : null;
             float phase = Mathf.Repeat(cs.normalizedTime, 1f); dbgPhase = phase;
             float sc = Mathf.Max(0.1f, view.transform.lossyScale.y) * HeroSize();                   // KH: a hero's leg distances x his size (View/RobotLegIK.Hero.cs); 1 for every other robot
-                                                                                                                                       
+
             // and stopped dead when it ended, jerk 9 cm): while a gait fades into idle and the robot stands, boots on the ground stay
             // planted; when the fade ends they let go and ease (smoothstep lock weight) into the idle pose
             bool stopping = StopHold && anim.IsInTransition(0) && anim.GetNextAnimatorStateInfo(0).IsName("idle") && rootVel.magnitude < 0.35f * sc;
@@ -480,7 +479,7 @@ namespace OpenZ
                 if (fresh) { locked[i] = false; lockW[i] = 0f; minH[i] = h; }
                 minH[i] = Mathf.Min(minH[i] + 0.04f * dt, h);                                              // the clip's recent lowest (slowly forgets)
                 // release as soon as the clip boot starts its swing (moving over the ground), not only once it is 8 cm up and fast:
-                                                                          
+                // release as soon as the clip boot starts its swing (moving over the ground), not only once it is 8 cm up and fast:
                 bool moving = clipLastOk && !fresh && cv.magnitude > ContactSpeed * 1.5f * sc;
                 bool contact = stopping ? (locked[i] || h < ankleRest[i] + StopLowBand * sc)
                              : (PhaseContact && gaitName != null) ? ((!skipType || FootLockV2) && LockPhase(gaitName, i, phase))   // legs_gate_v2: no phase lock for a ProcSwingSkip type; KL v2: every type, its own clip's window (View/RobotLegIK.FootLockV2.cs)
@@ -491,7 +490,7 @@ namespace OpenZ
                 if (locked[i] && ((!contact && Time.time - lockT[i] > MinLock) || (!stopping && flat.magnitude > ReleaseDistFor(sc)))) { if (contact) { ForcedReleases++; ForcedDist[i]++; } locked[i] = false; }
                 else if (!locked[i] && contact && lockW[i] < 0.05f && (gaitNow || stopping)) { locked[i] = true; lockT[i] = Time.time; lockPos[i] = new Vector3(P[i].x, gy[i] + ankleRest[i], P[i].z); }
                 if (locked[i]) lockPos[i].y = StepY(lockPos[i].x, lockPos[i].z) + ankleRest[i];   // a deck / slope under a planted boot
-                                                                                                                                             
+
                 // away in the frame it was made (190-306 forced releases per robot, right stance toe +9..+12 cm). A pin is now kept when the
                 // pelvis can drop far enough to reach it (the drop it needs goes into `need`); only a pin out of reach even with the full
                 // MaxPelvisDrop (or horizontally beyond the leg) is released. (The old test also subtracted last frame's drop twice.)
@@ -518,7 +517,7 @@ namespace OpenZ
                 lockW[i] = Mathf.MoveTowards(lockW[i], locked[i] ? 1f : 0f, dt / LockTime(locked[i], gaitName, cs));                 // KL: LockIn / LockOut (v2: at most a share of the gait's cycle)
                 if (locked[i]) { LockedFrames++; need = Mathf.Max(need, Mathf.Max(P[i].y - lockPos[i].y, reachNeed * Smooth(lockW[i]))); }
             }
-                                                                                                                                         
+            // for heel strike: knee +-3-5 cm either side of the hip-ankle line). Every leg, planted or not, keeps a bend: the pelvis drops
             // for heel strike: knee +-3-5 cm either side of the hip-ankle line). Every leg, planted or not, keeps a bend: the pelvis drops
             // what a free boot's goal (floored at its rest height) needs to stay within KeepBend of the leg's length.
             if (legLen != null)
@@ -544,8 +543,8 @@ namespace OpenZ
                           && (!inFade || (ForwardSwing(cs) && ForwardSwing(nextS)));
             procW = fresh ? (procOn ? 1f : 0f) : Mathf.MoveTowards(procW, procOn ? 1f : 0f, dt / LandTime);
             float scale = sc;
-                                                                                                                                        
-                                                                                                                                  
+            // started and stopped at full speed (walk jerk 4-6.7 cm on the swinging boot): a critically damped follow instead
+
             // started and stopped at full speed (walk jerk 4-6.7 cm on the swinging boot): a critically damped follow instead
             if (fresh) { pelvisDrop = Mathf.Clamp(need, 0f, MaxPelvisDrop * scale); pelvisVel = 0f; }
             else pelvisDrop = Mathf.SmoothDamp(pelvisDrop, Mathf.Clamp(need, 0f, MaxPelvisDrop * scale), ref pelvisVel, PelvisSmooth, PelvisSpeed * scale * 2f, dt);
@@ -564,7 +563,7 @@ namespace OpenZ
                 var pin = RootLead ? lockPos[i] - rootVel * dt : lockPos[i];
                 P[i] = Vector3.Lerp(swing, pin, Smooth(lockW[i]));
                 if (FootLockV2) V2Peel(i, ref P[i]);                                                       // KL v2: leaves / reaches its pin through the air
-                                                                                                                                         
+
                 // -> +8 cm): a free boot's goal is kept within KeepBend of the leg's length from the hip, so the knee never straightens
                 if (ClampFreeReach && legLen != null && legLen[i] > 0f && lockW[i] < 0.5f)
                 {
@@ -605,8 +604,8 @@ namespace OpenZ
 
         static float Smooth(float w) => w * w * (3f - 2f * w);
 
-                                                                                                                                         
-                                                                                                                
+        /// <summary>
+        /// same for the clip-only pose (lock weight 0) of walking robots. [foot*2 + (0 ankle, 1 toe)]</summary>
         public static readonly double[] PlantSum = new double[4]; public static readonly int[] PlantN = new int[2];
         /// <summary>Probe: summed distance of the planted ankle bone from its lock (IK reach error) and the frames over 3 cm, per foot.</summary>
         public static readonly double[] ReachSum = new double[2]; public static readonly int[] ReachOver = new int[2];
@@ -618,7 +617,6 @@ namespace OpenZ
         Transform[] pFoot, pToe;
         void LateUpdate()
         {
-            if (OzFarUnits.UnseenBodyOf(view)) { rootPrevOk = false; return; }   // 1.6 kit perf16_far_units round 3: rests while unseen; the root speed starts again on wake-up
             if (view)
             {
                 var rp = view.transform.position; float ldt = Time.deltaTime;
@@ -641,7 +639,7 @@ namespace OpenZ
                             .Append(',').Append(dbgV[i].ToString("0.00")).Append(',').Append(locked[i] ? 1 : 0).Append(',').Append(lockW[i].ToString("0.00"))
                             .Append(',').Append(av.magnitude.ToString("0.00")).Append(',').Append((t0.y - StepY(t0.x, t0.z)).ToString("0.000")).Append(',').Append(anim.GetCurrentAnimatorStateInfo(0).IsName("walking") ? "walk" : "other").Append(',').Append(dbgPhase.ToString("0.000")).Append(',').Append(view.transform.position.x.ToString("0.0000")).Append(',').Append(view.transform.position.z.ToString("0.0000")).Append(',').Append(Time.deltaTime.ToString("0.0000")).Append(',').Append(anim.GetCurrentAnimatorClipInfo(0).Length > 0 ? anim.GetCurrentAnimatorClipInfo(0)[0].clip.name : "-").Append('\n');
                 }
-                                                                                                                                    
+
             // (never-through-the-ground clamp), so the right toe went 3-6 cm into the ground (R stance -4..-6 cm on 4 robots).
             // Toe floor: after the IK pass, a toe below its bind height is lifted by turning the boot about its ankle.
             if (ToeFloor && pFoot[0] && pToe[0])
@@ -658,8 +656,8 @@ namespace OpenZ
                     float want = t.y < floor ? floor : Mathf.Lerp(t.y, floor, Mathf.Max(Smooth(lockW[i]), GroundFlat && StanceLock ? Smooth(groundW[i]) : 0f));   // legs_gate_v2 GroundFlat: grounded boots flat too
                     if (Mathf.Abs(t.y - want) < 0.002f) continue;
                     floor = want;
-                                                                                                                                        
-                                                                                                                     
+
+                    // the BS-01 ankle sits 32 cm up in the boot, so ankle->toe is mostly vertical: turn it (fixed length) until the toe
                     var d = t - f; float L = d.magnitude, yT = floor - f.y;
                     if (L < 1e-4f || yT <= -L) continue;
                     var hd = new Vector3(d.x, 0f, d.z); if (hd.sqrMagnitude < 1e-8f) hd = -view.transform.forward; hd.y = 0f; hd.Normalize();
@@ -703,17 +701,17 @@ namespace OpenZ
         public static float[] TrimOf(Avatar a) => a && footTrim.TryGetValue(a, out var t) ? t : null;
 
         // ---------------------------------------------------------------------------------------------------- task_owner_1930 sunbed
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                   
-                                                                                                                                           
+        /// <summary>
+        /// The sunbed antic released the legs to the plain clip pose (weights 0), so the BS-01's degenerate leg muscles (see the header:
+        /// a bent knee stored as a thigh twist) swung the knees through that twist as sunbed_up straightened them and as it cross-faded
+        /// to idle, and on the frame the antic ended the normal pass came back "fresh" (pelvis drop, landing and stance state reset,
+        /// weights 0 -> 1 in one frame). AnticLegs: while an antic poses the legs, the feet follow the clip's own foot goals (the pose is
+        /// the clip's) with the knees held in the plane of the boot's FORWARD (the robot's front in the boot's own frame, captured from
+        /// the standing boot as the antic starts; square to the hip-foot line, followed with a short ease), so a knee can never flip
+        /// (measured: the toe - ankle vector of the BS-01 boot is mostly "down" (ankle 32 cm up in the boot) and bent the knees backward
+        /// on the sit-down / stand-up; the boot forward keeps them forward, and up while lying); it eases in from the last normal output over
+        /// PosedEaseIn, and it keeps the normal pass's state (outputs, velocities, held knee hints, slew guard) up to date, so the
+        /// hand-back to idle is the normal stand-fade hand-over (FadeEase / FadeHint) and never a snap. False = the old release.</summary>
         public static bool AnticLegs = true; public static float PosedEaseIn = 0.25f, PosedDirFollow = 0.06f;
         bool posedOn, posedFromOk; float posedT, posedDrop0; readonly Vector3[] posedFrom = new Vector3[2], posedDir = new Vector3[2], bootFwdLocal = new Vector3[2];
         /// <summary>Checks: frames driven by the posed-legs pass.</summary>
@@ -735,7 +733,7 @@ namespace OpenZ
             if (enter)
             {
                 posedOn = true; posedT = 0f; posedFromOk = feOk && Time.frameCount - lastFrame <= 1;      // a normal frame just ran: ease in from its output
-                posedDrop0 = posedFromOk ? pelvisDrop : 0f;                                                                                                                                                    
+                posedDrop0 = posedFromOk ? pelvisDrop : 0f;
                 for (int i = 0; i < 2; i++)
                 {
                     posedFrom[i] = feOut[i]; posedDir[i] = fwd;

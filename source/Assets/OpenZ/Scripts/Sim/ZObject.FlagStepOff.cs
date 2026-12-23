@@ -2,41 +2,41 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                        
-                            
-                                                                                                                                              
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                               
-                                                                               
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                            
-                                                                
-                                                                                                                                              
-                                                                                                                      
-               
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                              
-                                                                              
-                                                                                                                                               
-                                                                                                                                            
-                                           
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                
-                                                                                                                             
-                  
+
+
+
+    /// <summary>
+    /// Zod: a vehicle that takes a flag (CheckFlagCaptures, the first enemy box that touches it) simply ends its order there and parks on top
+    /// of the flag for good. OpenZ (switch on): a VEHICLE (never a robot, a gun or the shuttle) of any team, the CPU's too, that captured a flag
+    /// and then stands still on it with no further order rolls ONCE a short way off it, to the nearest free spot right beside the flag:
+    /// <list type="bullet">
+    /// <item>when: FlagOffSettleTicks (0.5 s) after it came to rest, while it is still idle (no waypoint, no target), still overlaps the flag
+    /// and the flag is still its team's; at most FlagOffWaitTicks (15 s) after the capture (a long fight on the flag: it stays);</item>
+    /// <item>where: the vehicle box moved in one of 8 directions just far enough to clear the flag box by FlagOffGapPx (4 px), never more than
+    /// FlagOffMaxPx (40 px) per axis (about 1.6 tiles at most, mostly 18-26 px); cost = the squared move x a weight by the angle to its last
+    /// heading (ahead 2, within 45 degrees 3, sideways 5, back-sideways 8, straight back 12: it rolls on rather than turning round, no dance);
+    /// ties go by the fixed direction order E, SE, S, SW, W, NW, N, NE;</item>
+    /// <item>free: the box at the spot and half way there clear of the vehicle map grid (Zod's own WithinImpassable: water, rock, cliff, lava,
+    /// buildings, map edge), in the same vehicle region, and 2 px clear of every other object except bridges and loose map items (units of
+    /// both teams, guns, buildings, other flags, rocks, wrecks, props); every unit at least the pathing gate's spacing from the spot (and no
+    /// nearer half way than now), no unit's MOVE goal within it, the spot outside the lanes' keep-clear areas (review 9 Nov: the roll never
+    /// shoves a parked unit or parks in a bridge's way);</item>
+    /// <item>how: one MOVE of the pathing layer's own step-aside kind (ZPathing.RefStepAside: not player-given, no attack-move), so the path,
+    /// traffic and arrival rules are the same as every other make-way move; any new order replaces it at once.</item>
+    /// </list>
+    /// It stays (overlap is fine) when: no such free spot; or the capture came with any other order: queued waypoints after the flag, an
+    /// attack or any non-move order, a move to a point past the flag (more than FlagOffNearPx from its centre), a patrol, a hold position, a
+    /// group move (the same order given to another unit of its side in the same tick: one click on several units, a CPU squad order; or the
+    /// pathing layer gave it its own spot of a group order), or the player's (or a CPU's) explicit STOP while it still stands
+    /// where it was stopped; or any order (SEND_WAYPOINTS) after the capture.
+    /// Deterministic: integers only (pixels and the world's tick index), no random draw, the world's object order (FlagStepOffTick runs once a
+    /// tick right after CheckFlagCaptures); no float or double is read or computed here (the heading is the integer pixel vector of its own
+    /// last moves, not the view's facing).
+    /// Switch: ZWorld.FlagStepOffDeviation (View/ZGame.cs: on at every start, off in 'Zod exact'; headless default off; held off in the parity's
+    /// Zod rows and every counted check that does not set it itself). Off = Zod: nothing here runs (the order hook only notes the stop spot).
+    /// The flag never blocks movement in the rules (checked for this kit: no flag is SetImpassable, IsDestroyableImpass stays false; flags only
+    /// count as occupied for a shuttle's landing spot, the Unit editor's placement and the platform / exit-lane spot tests).
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV184: rest before the roll (0.5 s), the longest wait after the capture (15 s), the gap kept to the flag box, the longest move
@@ -129,7 +129,7 @@ namespace OpenZ.Sim
             if (HoldPosition || Patrolling) { flagOffId = -1; FlagStepOffStay("stays: hold / patrol"); return; }
             if (Math.Abs(CenterX - flagOffRx) + Math.Abs(CenterY - flagOffRy) >= 6)                     // its own last heading: the pixel vector of its last moves
             { flagOffHx = CenterX - flagOffRx; flagOffHy = CenterY - flagOffRy; flagOffRx = CenterX; flagOffRy = CenterY; }
-            if (Waypoints.Count > 0 || AttackObject != null) { flagOffIdle = -1; return; }                                                                                                                                                                                                                      
+            if (Waypoints.Count > 0 || AttackObject != null) { flagOffIdle = -1; return; }              // still finishing the capture drive, or fighting: wait (review 9 Nov: no IsMoving here, Zod's velocity hysteresis can leave it true on an idle unit for good: ZPathing.Moving; it is a double test too)
             if (flagOffIdle < 0) { flagOffIdle = now; return; }
             if (now - flagOffIdle < FlagOffSettleTicks) return;
             flagOffId = -1;                                                                                 // decided once
@@ -185,12 +185,12 @@ namespace OpenZ.Sim
         bool FlagOffBoxHits(int x, int y, int ox, int oy, int ow, int oh, int margin) =>
             x - margin < ox + ow && ox < x + WidthPix + margin && y - margin < oy + oh && oy < y + HeightPix + margin;
 
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                              
-                                                                                     
+        /// <summary>The vehicle box at (x, y): clear of the vehicle grid (as ProcessMove tests it), and 2 px clear of every other object but
+        /// the flag it leaves, bridges and loose map items; and (review 9 Nov) the pathing layer's own room kept: every other unit at least
+        /// the movement gate's spacing (ZPathing.MinSpacing + 1) from the spot (at the half way point: no nearer than it is now), no other
+        /// unit's MOVE goal within that spacing of the spot, and the spot outside every lane's keep-clear area (bridges, narrow passes). So
+        /// the roll never shoves a parked unit aside or ends held short on the flag (the probe without this: a parked heavy tank pushed 7 px,
+        /// one beside an APC 50 px, a mobile missile held short for 25 s).</summary>
         bool FlagStepOffFree(ZWorld w, ZObject f, int x, int y, bool end)
         {
             if (w.Path.WithinImpassable(x + 1, y + 1, WidthPix - 2, HeightPix - 2, out _, out _, false)) return false;

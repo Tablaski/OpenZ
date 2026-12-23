@@ -2,50 +2,48 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                   
-                                                                                                                               
-                                                                                                                                    
-                                                                                                                
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                          
-                                                                                                                                 
-                                                                                                    
-                                                                                                         
-                            
-                                                                                                                                     
-                                                                                                                 
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                               
-                                                                                                                                
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                    
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                                
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                           
-                                                                                                           
-                                                                                                                               
-                                                                                                                         
-                                                                      
-               
-                                                                                                                                  
-                                                                                                                                 
-                                                                            
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                                 
-                                                                                                                             
-                                                               
-                  
+
+
+    /// <summary>
+    /// <para>Zod: the driver of a light, medium or heavy tank is only a picture over the open lid (zvehicle.cpp:268-330); the lid
+    /// opens 4 times in 5 when the tank takes a new target that can hit drivers and closes 0 to 1.4 s after the tank lets go of it
+    /// (zvehicle.cpp:198-240, zobject.cpp:1574-1588). The APC fires its crew's weapon from inside and never shows anybody
+    /// (vapc.cpp:266-342). Release 1.0 of OpenZ: the tank driver aims and "fires" as a picture only (BoardingView), the lone APC
+    /// driver fires a grunt squad's rifle out of the side ports (DV15, ZWorld.CrewRifleMul).</para>
+    /// <para>DV87, three parts. Nothing here changes WHEN a tank driver comes up or goes back in.</para>
+    /// <list type="bullet">
+    /// <item><b>A. Tanks and the mech</b> (light / medium / heavy): while the lid is open and the crew is not resting (DV75) and not
+    /// a veteran crew (DV12: never shown), the driver fires the weapon of the robot type that drives the vehicle
+    /// (<see cref="DriverType"/>): that type's own row of the rule table: damage, hit chance, cycle, range, and for the Tough his
+    /// rocket (missile speed with DV52, splash, Zod's lead and scatter, the target dodges), for the Electrobot his bolt (no roll, the
+    /// stun of DV45). One robot's worth, as if he stood at the vehicle's centre on foot; no driver sniping from a hatch (like the
+    /// crane driver). The default driver, a grunt, fires the crane driver's rifle (DV31): the grunt's row with
+    /// <see cref="ZWorld.CrewRifleMul"/> x its damage. Target: the tank's own target when the driver's weapon reaches it with a
+    /// clear line (Zod's barrier test + DV23), else the enemy unit nearest to the vehicle in his range (looked for every 0.5 s);
+    /// units only, never buildings or map items. His first shot waits <see cref="ZWorld.CraneGunPopSeconds"/> after the lid opened
+    /// (the lid and his rise on screen); his weapon keeps its own cycle across lid closings.</item>
+    /// <item><b>B. Bridges and doors</b>: on a spot kit b1 protects (ZWorld.SnipeSafeSpot: a standing bridge and 88 px before each
+    /// end, the exit lane of a fort or factory) the lid of a tank stays shut and shuts when it is open (looked at every tick of
+    /// an open lid, after the tick's move and before the driver's shot: no driver ever fires from such a spot), a crew does not
+    /// rest there, and the APC driver does not come up. Zod's lid roll is drawn as before. The crane: with DV141 its driver stays
+    /// inside on such a spot too, in a ruin and while the crane works (Sim/ZObject.CraneSnipe.cs); elsewhere DV31 as it is.</item>
+    /// <item><b>C. Troop carrier</b>: an owned APC with its one driver and nobody else aboard fires as in 1.0 (its crew weapon, the
+    /// lone driver's with CrewRifleMul: for the default grunt exactly the crane driver's numbers; engage rules unchanged), but the
+    /// driver now comes up through the roof hatch to do it: he is up from the moment the APC has a target to fire at until
+    /// <see cref="ZWorld.CraneGunLinger"/> after the APC last had one, and the first shot of a fight waits
+    /// <see cref="ZWorld.CraneGunPopSeconds"/> for him. With passengers aboard, for a veteran crew and on a bridge / in a door
+    /// lane he stays inside and the APC fires out of its side ports as before. While he is up he can be shot out (DV143,
+    /// Sim/ZObject.ApcSnipe.cs; the APC is not on Zod's list).</item>
+    /// </list>
+    /// View: <see cref="ZEventType.DriverShot"/> per shot of a tank driver (BoardingView.DriverFire.cs draws his weapon and plays
+    /// its sound); a Tough driver's rocket is a normal missile with ZMissile.driver set (its blast is drawn as a bazooka's). The
+    /// APC driver's shots stay the APC's own Hitscan / MissileFired events.
+    /// Deterministic: sim time and the world's Zod rand() stream only (one hit roll per direct shot, Zod's two scatter draws per
+    /// rocket), no frame time, no view state. Switch: ZWorld.DriverFireDeviation (the game turns it on at every start, off in
+    /// 'Zod exact'; headless default off). A Play session leaves the switch on in the editor: the parity report (OpenZParity.Run
+    /// and CollectDeviations) turns it off for its own rows and puts it back, so every earlier row runs without it and draws
+    /// nothing extra; the DV87 row's probe turns it on itself.
+    /// </summary>
     public partial class ZObject
     {
         ZObject dfTarget; double dfNextScan, dfNextShot, dfLastShot = -100, dfUpSince = -1, dfUpSeen = -100, dfUpUntil = -1, dfSpotAt = -1; bool dfSpot;
@@ -60,8 +58,8 @@ namespace OpenZ.Sim
 
         /// <summary>DV87 part A: the driver of this light / medium / heavy tank is up in the open hatch and fires (the lid is Zod's
         /// own; a resting crew, a veteran crew and an empty vehicle never fire).</summary>
-        public bool DriverFireUp => ZWorld.DriverFireDeviation && Kind == ZKind.Vehicle && HasLid && HatchGunUpNow && !Destroyed &&
-                                    Owner != Team.Neutral && Drivers.Count > 0 && HatchGunRankOk;   // 1.6 kit rules16_driver_guns: a driver shown up fires (a veteran Mammoth / Bizon crew held up by DV211, a woken resting crew; Sim/ZObject.HatchGunAlways.cs)
+        public bool DriverFireUp => ZWorld.DriverFireDeviation && Kind == ZKind.Vehicle && HasLid && LidOpen && !Resting && !Destroyed &&
+                                    Owner != Team.Neutral && Drivers.Count > 0 && (!VeteranActive || VeteranLidRuled);
 
         /// <summary>DV87 part C: the lone driver of this APC is up in the roof hatch (a target now, or one within the last
         /// CraneGunLinger s). View only reads it.</summary>
@@ -80,12 +78,12 @@ namespace OpenZ.Sim
         public int DriverGunRadius { get { var u = DriverGunRow; return u == null ? 0 : u.attack_radius; } }
         ZUnitSettings DriverGunRow => World == null ? null : World.S.Unit(DriverGunType);
 
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                    
-                                                                                                                                
-                                                                                                               
-                                                                                                                        
+        // ------------------------------------------------------------------ part B: no driver comes up on a bridge / in a door lane
+        /// <summary>DV87 part B: this tank or APC stands on a spot where no driver comes up through a hatch: kit b1's own position
+        /// test (ZWorld.SnipeSafeSpot, with its switch). fresh = asked now: the lid roll, every tick of an open lid
+        /// (DriverFireStep), the APC driver in a fight (so only vehicles with somebody up pay for it). Without it the answer of
+        /// the last ZWorld.HatchSpotSeconds is used (the rest check of every crewed tank, which stands still).
+        /// The crane is not asked here: DV141 asks for it itself (Sim/ZObject.CraneSnipe.cs, CraneHatchHeld).</summary>
         internal bool HatchShutSpot(double time, bool fresh = false)
         {
             if (!ZWorld.DriverFireDeviation || World == null || Kind != ZKind.Vehicle || !(HasLid || IsApc)) return false;
@@ -101,10 +99,11 @@ namespace OpenZ.Sim
         /// move and the tank's own shot).</summary>
         void DriverFireStep(double time)
         {
+            if (BehaviorHoldFire()) return;
             if (Kind != ZKind.Vehicle) return;
             if (IsApc) { ApcDriverStep(time); return; }
             if (!HasLid) return;
-            if (LidOpen && HatchShutSpot(time, true)) HatchShutNow();                                                                                                                                                                                                       
+            if (LidOpen && HatchShutSpot(time, true)) HatchShutNow();                                // part B: an open lid shuts in the tick the tank rolls onto a bridge / into a door lane: asked every tick while it is open, after this tick's move and before his shot
             BigTankUpStep(time);                                                                       // 1.5 DV211 (kit bizon_mammoth_driver_up_r7): a Mammoth's / Bizon's lid held open while it fights and for 8 s after (Sim/ZObject.BigTankUp.cs)
             if (!DriverFireUp) { dfTarget = null; dfUpSince = -1; return; }
             if (dfUpSince < 0 || time - dfUpSeen > 0.1)                                              // he comes up (again): the lid and his rise first
@@ -116,7 +115,7 @@ namespace OpenZ.Sim
             var t = AttackObject;                                                                    // the tank's own target first
             if (!DriverFireValid(t, u.attack_radius))
             {
-                t = dfTarget;                                                                                                        
+                t = dfTarget;                                                                        // else the one he picked before
                 if (!DriverFireValid(t, u.attack_radius))
                 {
                     t = null;
@@ -126,14 +125,14 @@ namespace OpenZ.Sim
             dfTarget = t;
             if (t == null) return;
             dfNextShot = time + cycle; dfLastShot = time;
-            DriverShots++; if (ZWorld.DriverShotsFired < int.MaxValue) ZWorld.DriverShotsFired++; HatchGunAlwaysCount();   // 1.6 counters (Sim/ZObject.HatchGunAlways.cs)
+            DriverShots++; if (ZWorld.DriverShotsFired < int.MaxValue) ZWorld.DriverShotsFired++;
             if (type == "tough") { DriverRocket(time, t, u, damage); return; }
             if (type == ZElectro.Type) { DriverBolt(time, t, damage); return; }
             if (type == "pyro") GroundFireShot(t);                                                    // DV117: a hatch Pyro's shot lights the ground at its target, hit or miss (Sim/ZWorld.GroundFire.cs)
             if (CoverMiss(t, World.Rng.Roll(), ZWorld.HitChanceOf(type, u), type == "pyro")) { World.Emit(ZEventType.DriverShot, this, t, t.CenterX, t.CenterY, 0, 0, false); return; }   // miss (Zod's hit roll, zobject.cpp:2187; DV122: a kneeling / lying sniper is a smaller target, Sim/ZObject.ProneTarget.cs)
             DriverHits++;
             int hp0 = t.Health;
-            t.DamageHealth(damage); t.LastEnemyHit = time;
+            t.DamageHealth(damage, Id); t.LastEnemyHit = time;
             if (type == "pyro") t.LastFireHit = time;
             World.Emit(ZEventType.DriverShot, this, t, t.CenterX, t.CenterY, 0, 0, true);
             DriverHitBooked(t, hp0);
@@ -182,10 +181,10 @@ namespace OpenZ.Sim
             tx += World.Rng.Next(32) - 16; ty += World.Rng.Next(32) - 16;
             var m = new ZMissile { team = Owner, attackerId = Id, targetId = t.Id, damage = damage, radius = u.attack_damage_radius, x = tx, y = ty, driver = true };
             m.CalcExplodeTime(CenterX, CenterY, speed, time);
-            World.AddMissile(m);
+            World.AddMissile(m, u.attack_radius);
             DriverHits++;
             World.Emit(ZEventType.DriverShot, this, t, tx, ty, (float)(m.explodeTime - time), m.radius, true);
-            t.DodgeMissile(tx, ty, m.explodeTime - time);
+            World.AlertBehaviorThreat(t, m, ZThreatKind.Rocket);
         }
 
         /// <summary>The Electrobot's bolt from the hatch (DV45, ZObject.Electro.cs Bolt): his damage, no roll, a bolt that does not
@@ -193,7 +192,7 @@ namespace OpenZ.Sim
         void DriverBolt(double time, ZObject t, int damage)
         {
             int hp0 = t.Health;
-            t.DamageHealth(damage); t.LastEnemyHit = time; t.LastZapHit = time;
+            t.DamageHealth(damage, Id); t.LastEnemyHit = time; t.LastZapHit = time;
             bool killed = t.Destroyed, stunned = false;
             if (!killed && t.CanBeStunned()) stunned = t.ApplyStun(this);
             DriverHits++;
@@ -201,10 +200,10 @@ namespace OpenZ.Sim
             DriverHitBooked(t, hp0);
         }
 
-                                                                                                           
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                               
+        // ------------------------------------------------------------------ part C: the APC's lone driver
+        /// <summary>This APC has its one driver and nobody else aboard, he is not a veteran (never shown, DV12) and the APC does
+        /// not stand on a bridge / in a door lane: he comes up to fire. The position is asked now (only an APC with a lone driver
+        /// that has a target or has him up gets this far), so he is down in the tick the APC rolls onto such a spot.</summary>
         bool ApcDriverMayComeUp(double time) =>
             ZWorld.DriverFireDeviation && IsApc && !Destroyed && Owner != Team.Neutral && Drivers.Count == 1 && Passengers.Count == 0 && !VeteranActive && !HatchShutSpot(time, true);
 

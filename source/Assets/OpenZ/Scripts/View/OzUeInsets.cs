@@ -5,12 +5,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                          
-                  
+    /// <summary>
+    /// 1.2 item 6 (View/OzUnitEditor.cs; spec E214, 2.2): the canvas space covered by the editor's floating panels, per side. Each module
+    /// reports its own panels (P2 bottom: the dock or its rail; P3 right: the stats box or its rail; P4 top: the top bar), in canvas
+    /// units from that edge; a side's inset is the largest report on it. The free field is what is left: the camera keeps its centre
+    /// there (P2), the play bar centres on it (P2). While H hides the panels (OzUnitEditor.PanelsHidden) only the top bar's inset counts.
+    /// </summary>
     public static class OzUeInsets
     {
         static readonly Dictionary<string, float>[] bySide = { new Dictionary<string, float>(), new Dictionary<string, float>(), new Dictionary<string, float>(), new Dictionary<string, float>() };
@@ -81,9 +81,9 @@ namespace OpenZ
             Changed = null;
         }
 
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                                  
+        /// <summary>Counted check: the free field rect at the canvas sizes of spec 2.1 with the panels of spec section 1 scaled by the
+        /// anchor rules of 2.2 (top bar 40, stats box clamp(360, 0.22 CW, 470) + 2 x 12 on the right, the bottom band 130): inside the
+        /// canvas, never negative; its centre left of the canvas centre (the stats box covers the right side); with H only the top bar.</summary>
         internal static int SelfCheck(StringBuilder log)
         {
             int f = 0;

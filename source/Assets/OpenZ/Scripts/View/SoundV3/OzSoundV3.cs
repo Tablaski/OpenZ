@@ -4,17 +4,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                               
-                                                                                                                                       
-                                                                                                                                                 
-                                                                                                                                      
-                                                                                                                                      
-                                                                           
-                                                                                                                                       
-                  
+
+
+    /// <summary>
+    /// View only (no sim state): every hook here is called from a live view (FortGunView, UnitAim, GrenadeFx, CombatView, LegacyMatch,
+    /// voice limits, distant-battle rule, 1/sqrt(n) blast stacking) or AudioDirector's table events (3D world / 2D UI, cooldowns, max
+    /// voices, in-view culling, camera-height limits). Nothing is removed: new events and new takes are added to the pools, and every
+    /// CombatAudio bank picks without repeating its last takes (PickName).
+    /// </summary>
     public static partial class OzSoundV3
     {
         /// <summary>Master switch (harness A/B): false = every sound_v3 hook returns at once (the banks keep their added takes).</summary>
@@ -47,8 +44,8 @@ namespace OpenZ
         // ================================================================================================ no repeat (every CombatAudio bank)
         static readonly Dictionary<string, int[]> lastPicks = new Dictionary<string, int[]>();
         static readonly Dictionary<string, string[]> lastBank = new Dictionary<string, string[]>();
-                                                                                                                                           
-                                                                                                                                       
+        /// <summary>CombatAudio.PlayPitched: one of `names`, never one of the last picks of this key (the last 1 for 2-3 takes, the last 2
+        /// from 4 takes): no take twice in a row (the audit: every 2-4 clip bank repeated back-to-back 25-50 % of the time).</summary>
         public static string PickName(string key, string[] names)
         {
             int n = names.Length;
@@ -103,7 +100,7 @@ namespace OpenZ
         }
         static bool Chance(float p) => Random.value < p;
         static readonly Dictionary<string, float> onceStamp = new Dictionary<string, float>();
-                                                                                                                              
+        /// <summary>true the first time it is asked for this key and stamp (e.g. the main menu intro's start time).</summary>
         public static bool Once(string key, float stamp)
         {
             if (onceStamp.TryGetValue(key, out var s) && Mathf.Approximately(s, stamp)) return false;
@@ -116,7 +113,7 @@ namespace OpenZ
         /// throttle still merges a double report of the SAME blast; CombatAudio's 4 voices and 1/sqrt(n) stacking keep volleys clean.</summary>
         public static int BlastEmitter(ZEvent e) => (e.objId * 7919 + e.x * 31 + e.y) & 0x3fffffff;
 
-                                                                                                                                                 
+        /// <summary>LegacyMatch.MissileBlast: a rocket / shell bursting on a building also throws masonry (dst_debris_concrete, 40 %).</summary>
         public static void OnMissileBlast(ZEvent e, ZObject target, Vector3 at)
         {
             if (!Enabled || e.flag2 || target == null || target.Kind != ZKind.Building || target.IsBridge || !Chance(0.4f)) return;
@@ -134,9 +131,9 @@ namespace OpenZ
         // ================================================================================================ grenades
         /// <summary>GrenadeFx.Launch: the throw of this frame is held in the robot's hand (its whoosh plays at the release, GrenadeReleased).</summary>
         public static int HeldThrowFrame = -1;
-        public const float GainGrenadeThrow = LegacyMatch.GainDefault * 1.9f;                                                                              
-                                                                                                                                          
-                                                                                                        
+        public const float GainGrenadeThrow = LegacyMatch.GainDefault * 1.9f;   // audit: the throw sat ~5 dB under its own pin click (-39.9 vs -34.8 LUFS)
+        /// <summary>LegacyMatch.GrenadeSound (CombatView MissileFired): the throw whoosh, unless GrenadeFx holds this grenade in the hand
+        /// (then it plays at the release, 0.56 s later: it landed during the wind-up before).</summary>
         public static bool GrenadeThrowNow(Vector3 from, int emitter, CombatAudio au)
         {
             if (!Enabled) return false;
@@ -164,7 +161,7 @@ namespace OpenZ
         }
 
         // ================================================================================================ rockets / shells in flight
-        public const float GainMechRocket = LegacyMatch.GainDefault * 2f;                                                                                   
+        public const float GainMechRocket = LegacyMatch.GainDefault * 2f;
         /// <summary>CombatView.MissileFired / MechRockets.Fire: the projectile's flight sound travels with it (CombatAudio.PlayAlong, the
         /// SOUND-bundle method of the Tough's bazooka): mech + missile-cannon rockets (shooter-project rocket whooshes), light / heavy tank shells
         /// (the GUN's shell whoosh, low, only flights over 0.6 s).</summary>
@@ -224,7 +221,7 @@ namespace OpenZ
             missTokens -= 1f;
             AudioDirector.Fire(lava ? OzLava.SndPopSmall : s == FxSurface.Ground ? "imp_bullet_sand" : "imp_bullet_stone", at, -1, Random.Range(0.8f, 1f));
         }
-                                                                                                                                             
+        /// <summary>LegacyMatch.Shot: a round that hits a building also chips its masonry (imp_bullet_stone) when it lands (50 %).</summary>
         public static void ShotLanded(ZObject target, bool hit, Vector3 to, float flight)
         {
             if (OzHitFeedback.On) return;                                                                     // 1.5 kit hit_feedback_sounds_r8 (A31): a round on a building has its own dull hit now (imp_hit_building), not the miss's stone chip
@@ -242,9 +239,9 @@ namespace OpenZ
         }
 
         // ================================================================================================ debris raining down (FxManager.Breakup)
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                                           
+        /// <summary>FxManager.Breakup (fort turret crash, building / bridge deaths, nuke, harbour, rocks, heavy shells, lamps, props): the chunks
+        /// land 0.6-1.1 s after the blast (vy 2-5 m/s, g 9.81) in silence before. One landing per call, per 5 m cell every 0.4 s, on screen:
+        /// metal = dst_debris_metal (+ exp_debris_rain for big breakups), stone = dst_debris_concrete / dst_rock_chunks, wood = dst_debris_wood.</summary>
         public static void Debris(Vector3 at, string material, float width, int count)
         {
             if (!Enabled || !OnScreen(at, 0.2f)) return;
@@ -273,11 +270,11 @@ namespace OpenZ
                 default: return 1f;
             }
         }
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                          
-                                                                
+        /// <summary>UnitAim.SolveGun after the eased slew: every tank / gun / tower cannon / MLRS rack that swings onto its target sounds
+        /// like a turret: the servo start clunk (mech-servo, 1.2 s cooldown per unit) and the traverse loop (sd_turret_traverse_loop, pitch
+        /// per chassis, volume with the slew rate) while it turns over 30 deg/s, the "on target" tick when it settles on a target (30 %),
+        /// a quiet lock beep when a missile cannon / MLRS / howitzer acquires one (60 %). On screen, camera under 110 m, 3 loops at most,
+        /// Zod's idle 45 deg scan steps at half gain.</summary>
         public static void Slew(ZObject o, Transform at, float yawVel, float pitchVel, bool hasTarget, float aimErr, float tol)
         {
             if (!Enabled || o == null || !at || o.Kind == ZKind.Robot) return;
@@ -290,10 +287,10 @@ namespace OpenZ
             if (hasTarget && !s.hadTarget && visible && (o.Type == "missile_cannon" || o.Type == "missile_launcher" || o.Type == "howitzer") && Chance(0.6f) && now - s.lastLock > 3f)
             { s.lastLock = now; AudioDirector.Fire("wpn_target_lock", s.pos, o.Id); }
             bool moving = rate > (s.loop ? 12f : 30f) && visible;
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                        
+            // steps of every idle tank / jeep / gun each started the loop, cut it, started it again: a constant whirring "stuck loop".
+            // A turn onto a target keeps its loop; an idle scan step gets it at most every 6 s per turret, one at a time, 1.5 s apart.
+            // The loop also holds through the ease dips (stops after 0.15 s under the threshold) instead of stuttering.
+
             if (moving && !s.loop && !hasTarget)
             {
                 bool other = false; foreach (var k in slew) if (k.Value.loop && k.Value.scanning) { other = true; break; }
@@ -346,8 +343,8 @@ namespace OpenZ
 
         // ================================================================================================ fort main gun (FortGunView)
         sealed class FortState { public bool moving, elevating, heavyArmed = true; public float lastHeavy = -99f; public float movedAt, stillFor, lastStart, lastElev, lastTilt, prevTilt, prevK = 1f, lastLock, seen, rate; }
-                                                                                                                                           
-                                                                                                                                     
+        /// <summary>
+        /// turret really turns and reports, "STALE ..." when the loop runs without that reason; null = not a sound_v3 key.</summary>
         public static string LoopReason(string key)
         {
             if (key == null) return null;
@@ -364,11 +361,11 @@ namespace OpenZ
         /// which the next tilt is armed again, the minimum gap per fort (s); plays / tilt starts skipped (off screen, gap, same tilt).</summary>
         public static float FortTiltStart = 0.06f, FortTiltRearm = 0.03f, FortTiltHeavyGap = 9f;
         public static int FortTiltHeavyPlays, FortTiltHeavySkips;
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                          
-                                                                           
+        /// <summary>
+        /// A heavy start clunk + whine the moment the turret starts to turn, the heavy ring-gear loop while it turns
+        /// (from 3 deg/s: normal tracking included; volume and pitch with the rate, up to its 38 deg/s), a stop thud when it comes to rest,
+        /// a hydraulic elevation groan when the barrel lifts (elevation rate over 1.5 deg/s) and when the whole head tilts up for a shot.
+        /// Only while on screen (the loop fades out off screen).</summary>
         public static void FortGunMotion(ZObject fort, Transform yaw, float headingVel, float elevVel, float tilt01, float dt, bool hasTarget)
         {
             if (!Enabled || fort == null || !yaw) return;
@@ -377,7 +374,7 @@ namespace OpenZ
             var p = yaw.position; float now = Time.time, rate = Mathf.Abs(headingVel); s.seen = Time.unscaledTime; s.rate = rate;
             bool vis = OnScreen(p, 0.05f) && !fort.Destroyed;
             string key = "fortrav:" + fort.Id;
-                                                                                                                                          
+            // longer runs the ring-gear loop (it played about half of every 24 s scan cycle, with no gun visibly turning); the loop now
             // longer runs the ring-gear loop (it played about half of every 24 s scan cycle, with no gun visibly turning); the loop now
             // needs a real turn: 4 deg/s onto a target, 9 deg/s without one (above the scan's peak).
             if (vis && rate > (s.moving ? (hasTarget ? 3f : 8f) : (hasTarget ? 4f : 9f)))
@@ -423,7 +420,7 @@ namespace OpenZ
         {
             if (!Enabled || fort == null) return;
             if (!forts.TryGetValue(fort.Id, out var s)) forts[fort.Id] = s = new FortState { lastStart = -9f, lastElev = -9f, lastTilt = -9f };
-                                                                                                                                          
+            // which is ~0.998 when a 30 s reload reaches 0.999 (it moves ~0.001 per frame), so the clank never played; and with a target
             // which is ~0.998 when a 30 s reload reaches 0.999 (it moves ~0.001 per frame), so the clank never played; and with a target
             // in range the sim fires on the very tick the reload completes (k drops from ~0.998 to 0), so 0.999 is never seen at all.
             // The breech locks at 98.5 % (~0.45 s before the shot in a siege; the ring reads full), once per reload.
@@ -451,7 +448,7 @@ namespace OpenZ
                     AudioDirector.Fire("rob_dive_land_sand", v.transform.position, id, .52f);
             });
         }
-
+        /// it gets up (lie end). Camera under 110 m (the table events carry the limits).</summary>
         public static void Reacted(UnitView v, int kind, float delay, float flyEnd, float lieEnd)
         {
             if (!Enabled || !v || v.Obj == null || kind < 2) return;
@@ -523,11 +520,11 @@ namespace OpenZ
 
         // ================================================================================================ buildings
         static float accentNext = 8f, radarNext;
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                
-                                                                                                                                     
-                                                       
+        /// <summary>
+        /// The construction accents (press, air tool,
+        /// hoist chains) no longer come every 6-12 s from every producing factory for the whole game. A factory gets ONE accent
+        /// inside a short window after something happened there (production start / switch, a unit rolling out: FactoryReason), then
+        /// it is quiet until the next event.</summary>
         static readonly Dictionary<int, float> accentWindow = new Dictionary<int, float>();
         public static float AccentWindowSeconds = 7f;
         public static int AccentPlays, AccentSkipped;
@@ -566,7 +563,7 @@ namespace OpenZ
                 ZObject best = null; float bd = float.MaxValue; var c = Camera.main ? Camera.main.transform.position : Vector3.zero;
                 foreach (var o in game.World.Objects)
                 {
-                    if (o.Kind != ZKind.Building || o.Type != "radar" || o.Destroyed || o.Owner == game.player || o.Owner == Team.Neutral) continue;
+                    if (o.Kind != ZKind.Building || o.Type != "radar" || o.Destroyed || game.World.AreAllied(o.Owner, game.player) || o.Owner == Team.Neutral) continue;
                     var p = game.CenterWorld(o); if (!OnScreen(p, 0.05f)) continue;
                     float d = (p - c).sqrMagnitude; if (d < bd) { bd = d; best = o; }
                 }
@@ -580,18 +577,18 @@ namespace OpenZ
         public static void VentPuff(Vector3 at, ZObject b)
         {
             if (!Enabled || !Chance(0.25f) || CamHeight() > 80f || !OnScreen(at)) return;
-                                                                                                                                             
-                                                                                                                                                   
+            // 0.35-0.7 s per producing factory, two alternating takes = tick, tock). Now rare: one per factory every 9-15 s, one map-wide per 5 s.
+
             float now = Time.time; int id = b != null ? b.Id : -1;
-            if (ventNextAll - now > 6f) ventNextAll = 0f;                                                                                         
+            if (ventNextAll - now > 6f) ventNextAll = 0f;                                             // a stale time from an earlier Play session
             if (now < ventNextAll || (ventNext.TryGetValue(id, out var nx) && now < nx && nx - now < 16f)) return;
             ventNext[id] = now + Random.Range(9f, 15f); ventNextAll = now + 5f;
             AudioDirector.Fire("bld_factory_vent", at, id, Random.Range(0.7f, 1f)); VentPlays++;
         }
         static readonly Dictionary<int, float> ventNext = new Dictionary<int, float>(); static float ventNextAll;
-        public static int VentPlays;                                        
-                                                                                                                                              
-                                                                                             
+        public static int VentPlays;
+        /// <summary>RulesView.Rebuild: the bridge pieces rise out of the rubble / water (a rising whoosh every other piece at its start time,
+        /// a drip for pieces that start under water level) over the rebuild sound.</summary>
         public static void BridgeRebuild(Vector3 c, float span, List<(Vector3 from, float t0)> pieces, float waterY)
         {
             if (!Enabled) return;
@@ -638,23 +635,23 @@ namespace OpenZ
             readyAt = Time.unscaledTime; AudioDirector.UI("ui_unit_ready");
         }
         static float lockUiAt = -10f, hoverTickAt = -10f, hoverTickedAt = -10f; static object lastHover, hoverTicked;
-                                                                                                                                             
-                                                                                                                                                       
+        /// <summary>OpenZCursors: the cursor becomes attack / enter / grab / repair over a target (a soft lock blip, only on a state change,
+        /// 0.25 s throttle) or "nono" (a muted buzz, quieter than ui_error); hovering a new world object with nothing to order ticks softly.</summary>
         public static void CursorChanged(string prev, string cur, object hover)
         {
             if (!Enabled) return;
             float now = Time.unscaledTime;
             if (cur != prev)
             {
-                if ((cur == "attack" || cur == "enter" || cur == "grab" || cur == "repair") && now - lockUiAt > 0.25f) { lockUiAt = now; AudioDirector.UI("ui_target_lock", cur == "attack" ? 1f : 0.8f, cur == "attack" ? 1f : 1.1f); lastHover = hover; return; }
-                if (cur == "nono" && now - lockUiAt > 0.25f) { lockUiAt = now; AudioDirector.UI("ui_target_nono"); lastHover = hover; return; }
+                if ((cur == "attack" || cur == "enter" || cur == "grab" || cur == "repair") && now - lockUiAt > 0.25f) { lockUiAt = now; AudioDirector.HoverUI("ui_target_lock", cur == "attack" ? 1f : 0.8f, cur == "attack" ? 1f : 1.1f); lastHover = hover; return; }
+                if (cur == "nono" && now - lockUiAt > 0.25f) { lockUiAt = now; AudioDirector.HoverUI("ui_target_nono"); lastHover = hover; return; }
             }
             if (hover != null && !ReferenceEquals(hover, lastHover) && (cur == "arrow" || cur == "move"))
             {   // bundle_bugs_visual (23): a flickering hover (cursor on a unit's edge: A, none, A ...) ticked every 0.15 s; now once per new
                 // object, 0.4 s apart at most, the same object again only after 2 s away from it
-                if (hoverTickAt > now) hoverTickAt = hoverTickedAt = -10f;                                                                      
+                if (hoverTickAt > now) hoverTickAt = hoverTickedAt = -10f;                                 // times from an earlier Play session
                 bool again = ReferenceEquals(hover, hoverTicked) && now - hoverTickedAt < 2f;
-                if (!again && now - hoverTickAt > 0.4f) { hoverTickAt = now; AudioDirector.UI("ui_world_hover"); }
+                if (!again && now - hoverTickAt > 0.4f) { hoverTickAt = now; AudioDirector.HoverUI("ui_world_hover"); }
                 hoverTicked = hover;
             }
             if (hover != null && ReferenceEquals(hover, hoverTicked)) hoverTickedAt = now;
@@ -702,7 +699,8 @@ namespace OpenZ
             if (!Enabled || bus == null) return;
             if (bus == "SFX") AudioDirector.PreviewBus("ui_preview_sfx");
             else if (bus == "Voice" || bus == "Announcer") AudioDirector.PreviewBus("ui_preview_voice");
-            else if (bus == "Robots") AudioDirector.PreviewBus("vo_select_generic");                    // task_audio_settings_split: an Alan line on the robots' bus
+            else if (bus == "Robots") AudioDirector.PreviewBus("vo_select_generic");
+            else if (bus == OzUiVolume.Bus) AudioDirector.UI("ui_click");
         }
     }
 }

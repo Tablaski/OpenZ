@@ -1,14 +1,14 @@
-                                                                                                                                
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                                
-                                                                                                                              
-                                                                                                                               
-                                                                                                                            
-                                                                                                                              
-                                                                                                                            
-                                                                                                                            
-                
+// The gun placement zone (OzGunZone): a soft deep-green tint over the ground where a gun may stand, the gun cells (one cell per
+// real gun spot of 2 x 2 tiles, OzGunCells) a shade lighter than the darker olive channels between them, with thin faint borders
+// whose corners are cut at 45 degrees with rounded joins, a faint "+" where the gun's centre goes, a barely visible "+" where
+// cells meet, a thin zone outline and L-shaped corner brackets (a second, inner L on the corner cell's own corner), thin frames
+// round objects in the zone. The area's edge (tint and outline) is the area's tiles seen through a small smooth box: straight
+// edges stay where they are, a one-tile stair becomes a soft eased step. Next to a static object (a tree, rock, hut, building,
+// gun: the objects the placement rule tests) the outline and the brackets fade out, so they never run over trunks or roots.
+// Everything is drawn per pixel from the zone's tile data (three small point textures) on a mesh laid on the drawn ground, so
+// every line lies exactly on the ground: on slopes, hills and in craters. Line widths stay the same on screen at every zoom
+// (pixels at 1080 lines, scaled with the screen); sizes along the ground are metres. Alpha blended, no depth write, a small
+// depth offset.
 Shader "OpenZ/GunZoneTiles"
 {
     Properties
@@ -50,14 +50,14 @@ Shader "OpenZ/GunZoneTiles"
             #pragma target 3.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-                                                                        
-                                                                                                                                  
-                                                                                                         
-                                                                                                                                   
-                                              
-                                                                                                                 
-                                                                                                                                    
-                                                                           
+            // _Cells, one texel per zone tile (i east, j south), bytes:
+            //   r: 1 area (a gun may cover it), 2 in a cell, 4 east half of its cell, 8 south half, 16 hole (an object inside the
+            //      area), 32 ground that may carry the outline (plain ground or road, not water or rock)
+            //   g, b, a: the eight neighbours (1 N, 2 S, 4 W, 8 E, 16 NW, 32 NE, 64 SW, 128 SE): g in the area, b a hole, a ground
+            //      that may carry the outline
+            // _Corners, one texel per tile corner (the north-west corner of tile (i, j)): r 1 = a joint "+" here
+            // _Objects, one texel per zone tile: r 1 = an object the placement rule tests stands on this tile, g = the same for the
+            //      eight neighbours (bits as above; also outside the zone)
             TEXTURE2D(_Cells);
             TEXTURE2D(_Corners);
             TEXTURE2D(_Objects);
@@ -83,14 +83,14 @@ Shader "OpenZ/GunZoneTiles"
             // a line of half width h px seen at d px from its centre (box filtered)
             float Cover(float d, float h) { return saturate(h + 0.5 - d); }
 
-                                                                                                                                     
+            // pixels from p (relative to a "+" centre) to the two strokes of a "+" with arms of length arm: x horizontal, y vertical
             float2 PlusPx2(float2 p, float arm, float2 k)
             {
                 float2 q = abs(p);
                 return float2(length(float2(max(q.x - arm, 0.0), q.y) * k), length(float2(q.x, max(q.y - arm, 0.0)) * k));
             }
 
-                                                                                                            
+            // opacity of a "+" of two strokes, each of opacity a: where they cross, the mark reads brighter
             float PlusA(float2 dpx, float h, float a)
             {
                 return 1.0 - (1.0 - Cover(dpx.x, h) * a) * (1.0 - Cover(dpx.y, h) * a);
@@ -212,8 +212,8 @@ Shader "OpenZ/GunZoneTiles"
                 float holePx = abs(fA.x - BoxF(0.05, h).x) / gApx;
                 float frame = (bh && area && !cell) ? Cover(holePx, 0.5 * _Width2.z * ps) : 0.0;
 
-                                                                                                                                      
-                                           
+                // ---- the cell: its thin border (straight sides, corners cut at 45 degrees with rounded joins) and the "+" where the
+                //      gun's centre stands
                 float2 cl = float2((d.r & 4u) != 0u ? 2.0 : 0.0, (d.r & 8u) != 0u ? 2.0 : 0.0) + f - 2.0;
                 float2 sg = float2(cl.x >= 0.0 ? 1.0 : -1.0, cl.y >= 0.0 ? 1.0 : -1.0);
                 float3 cs = CornerSd((2.0 - _Geo.x) - abs(cl), 0.0, _Geo.y, _Geo3.y);  // + outside the cell's border
@@ -222,7 +222,7 @@ Shader "OpenZ/GunZoneTiles"
                 float border = cell ? Cover(borderPx, 0.5 * _Width.x * ps) : 0.0;
                 float plus = cell ? PlusA(PlusPx2(cl, _Geo.z, k), 0.5 * _Width.y * ps, _Alpha1.z) : 0.0;
 
-                                                                                                           
+                // ---- joints: the faint "+" at a tile corner where cells meet and a gun may stand centred
                 float2 kc = round(tl);
                 int2 ci = clamp((int2)kc, int2(0, 0), int2(zw, zh));
                 uint cf = (uint)(LOAD_TEXTURE2D(_Corners, ci).r * 255.0 + 0.5);

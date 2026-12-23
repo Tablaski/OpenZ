@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using OpenZ.Sim;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -6,29 +7,47 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                         
-                                                                                                                            
-                                             
-                                                                                                                          
-                                                                                                                           
-                                                                                                                            
-                                                                                             
-                                                                                                                          
-                                                                                                                
-                                                                                                                    
-                                                                                                                          
-                                                                                                                               
-                                                                                                                              
-                                                                                                                             
-                                                                                                                            
-                  
+    /// <summary>
+    /// Z's production window (gwproduction.cpp) for an own fort, robot factory or vehicle factory, in the kit's machined
+    /// frame (guide 9.6, Production/prod_frame: header band, amber tab, rivets, baked current-unit well, progress track and
+    /// queue slots; height 326 + 98 x rows).
+    /// Opens like Zod: left-click the building when no own unit is under the pointer (zplayer.cpp:3327-3331), or from the
+    /// factory list, a stored-cannon plate or a "gun manufactured" message; any left press on the map outside it closes it
+    /// (zplayer.cpp:3313-3324); it lives next to its building in map space (gwproduction.cpp:417-445) with a leader line to
+    /// it, clamped inside the view and clear of the HUD clusters. Only one window at a time.
+    /// Shows the building's Zod build list for its tech level (ZBuildLists.For), one row per class like Zod's full picker
+    /// (gwproduction_fus.cpp), the unit in production with its progress bar and time left straight from the Sim
+    /// (ZObject.ProductionProgress / ProductionTimeLeft, i.e. Zod's T = base x (1 - 0.5 flags) x (1 + 1.25 damage),
+    /// zbuilding.cpp:633-667, with the three factors spelled out), and the queue with Zod's rules (zbuilding.cpp:115-189,
+    /// 477-506): new entries go to the FRONT (built next), the last entry repeats forever, max 5, click an entry to remove it.
+    /// Click a unit tile = produce it now (Zod's Cancel, pick, OK in one click: STOP_BUILDING then START_BUILDING, so the new
+    /// unit becomes the repeating one); right-click or Shift+click = ADD_BUILDING_QUEUE. STOP = Zod's Cancel while building.
+    /// PLACE = stored cannon placement (PlayerInput.BeginPlaceCannon). SET RALLY / CLEAR = rally points (OpenZRallyPoints).
+    /// </summary>
     [DefaultExecutionOrder(10)]
     public partial class OpenZProductionWindow : MonoBehaviour
     {
         [Tooltip("Zod: the window sits next to its building in map space; off = docked at the left of the screen")] public bool anchorToBuilding = true;
 
         public ZObject Building { get; private set; }
+        internal string GhostHoveredTile => tiles.Find(tile => tile.btn == hud.HotButton)?.unit;
+        internal bool GhostTilePressed => hud.HotButton?.Pressed == true;
+        // Optional one-based GhostFrame IDs. Older frames send zero and only identify unit tiles.
+        readonly List<HudButton> ghostControls = new List<HudButton>();
+        internal int GhostProductionControl => IsOpen && hud.HotButton != null ? ghostControls.IndexOf(hud.HotButton) + 1 : 0;
+        internal bool GhostWindowRight => win && win.pivot.x > .5f;
+        internal Vector2 GhostWindowTopLeft
+        {
+            get
+            {
+                if (!win || Building == null) return Vector2.zero;
+                var pos = win.anchoredPosition;
+                if (GhostWindowRight) pos.x -= win.sizeDelta.x * curScale;
+                var size = hud.CanvasSize;
+                return new Vector2(Mathf.Clamp01(pos.x / Mathf.Max(1, size.x)), Mathf.Clamp01(pos.y / Mathf.Max(1, size.y)));
+            }
+        }
+        HudButton ghostHotTile;
         public bool IsOpen => Building != null;
         public RectTransform WindowRect => win;
 
@@ -81,11 +100,11 @@ namespace OpenZ
             // header: glyph, title, tech pips, HP, state chip, close
             glyph = Hud.Icon(body, "Glyph", "factory", OzLayout.ProdGlyphX, OzLayout.ProdGlyphY, OzLayout.ProdGlyphSize, OzUi.Ink2);
             title = Hud.Label(body, "Title", "", OzLayout.ProdTitleSize, OzUi.Ink, 0.04f).At(OzLayout.ProdTitleX, OzLayout.ProdTitleY, OzH.L, false, 250);
-                                                                                                                                     
+            // clear gap, sized like the HP text (11 u tall text -> 10 x 8 u segments, 13 u apart), HP after them
             // clear gap, sized like the HP text (11 u tall text -> 10 x 8 u segments, 13 u apart), HP after them
             var techLbl = Hud.Label(body, "Tech", "TECH", 11, OzUi.Muted, 0.2f, OzStyle.Plain).At(OzLayout.ProdTechX, OzLayout.ProdTechY);
             float techW = techLbl.preferredWidth; if (techW < 1f) techW = 4 * 11f * 0.72f;
-                                                                                                                                        
+
             // only for a fort (TECH VII, task_electrobot_tech7)
             techNum = Hud.Label(body, "TechNum", "I", 11, OzUi.Amber, 0.1f, OzStyle.Plain).At(OzLayout.ProdTechX + techW + 6f, OzLayout.ProdTechY, OzH.L, false, 30);
             float pip0 = OzLayout.ProdTechX + techW + 6f + 29f;
@@ -138,7 +157,7 @@ namespace OpenZ
                 chips.Add(new Chip { btn = b, icon = ic, tag = tg });
             }
             repeatGlyph = Hud.Icon(queueRoot, "Repeat", "repeat", OzLayout.ProdRepeatX, OzLayout.ProdRepeatDY, 24, OzUi.Muted);
-                                                                                                                                     
+
             bRepeat = HudButton.Make(queueRoot, "RepeatToggle", "REPEAT", new Vector2(OzLayout.ProdRepeatBtnW, OzLayout.ProdActionH), HudButtonKind.Small, 12, 0.14f, HudButtonStyle.Normal);
             bRepeat.Rt.Place(new OzRect(OzLayout.ProdRepeatBtnX, OzLayout.ProdQueueSlotY + (OzLayout.ProdQueueSize - OzLayout.ProdActionH) * 0.5f, OzLayout.ProdRepeatBtnW, OzLayout.ProdActionH));
             bRepeat.Priority = 10;
@@ -155,37 +174,45 @@ namespace OpenZ
             }
             bStop = Btn("Stop", "STOP", "STOP|Stop production and clear the queue (Zod: Cancel).|", HudButtonStyle.Danger);
             bPlace = Btn("Place", "PLACE", "PLACE|Place the stored cannon: then click a free 2x2 spot inside this zone.|" + OzBindings.Cap(OzAction.PlaceCannon), HudButtonStyle.Normal);
-            bRally = Btn("Rally", "SET RALLY", "SET RALLY|Click the map or minimap (Shift+clicks = a route, Esc cancels). Zod way: nothing selected, right-click the map.|" + OzBindings.Cap(OzAction.RepairVehicles), HudButtonStyle.Normal);   // K327: its key, the repair key while a build menu is open (View/OzRallyKey.cs)
+            bRally = Btn("Rally", "SET RALLY", "SET RALLY|Use this button, then left-click the map or minimap. While the production menu is open, right-click the map or minimap to set the rally directly. Hold Shift to chain points.|" + OzBindings.Cap(OzAction.RepairVehicles), HudButtonStyle.Normal);   // K327: its key, the repair key while a build menu is open (View/OzRallyKey.cs)
             bClear = Btn("ClearRally", "CLEAR", "CLEAR RALLY|Remove the rally points: new units stop at the door.|", HudButtonStyle.Normal);
-            bStop.OnClick = c => { if (Building != null && W.StopBuilding(hud.Player, Building)) { OzFactoryReminder.ProductionSet(Building); OzSfx.Ui("ui_production_cancel"); AudioDirector.Announce("ann_manufacturing_cancelled"); hud.Toast("PRODUCTION STOPPED", HudStyle.Muted); } };                   
+            bStop.OnClick = _ => StopProduction(true);
             bPlace.OnClick = c => { var b = Building; if (b != null && b.StoredCannons.Count > 0) { hud.input.BeginPlaceCannon(b); hud.Toast($"PLACE THE {UnitInfo.Name(b.StoredCannons[0])}: CLICK A SPOT IN THE ZONE", HudStyle.Amber, 3f); Close(); } };
-                                                                                                                                        
+            // keeps its building, OpenZRallyPoints.armedFor)
             // keeps its building, OpenZRallyPoints.armedFor)
             bRally.OnClick = c => { if (hud.Rally.Armed) hud.Rally.Disarm(); else { hud.Rally.Arm(); if (hud.Rally.Armed) Close(true); } };
             bClear.OnClick = c => hud.Rally.Clear(Building);
             DressButtons();   // k252 (UI/OpenZProductionWindow.Buttons.cs, UI/OzReadyGuns.cs): bigger close X; STOP, CLEAR, wide green SET RALLY; PLACE moves into the CANNONS row
             RepeatSwitchBuild();   // 1.4 queue REPEAT switch (UI/OpenZProductionWindow.RepeatQueue.cs): the caption REPEAT and the tiles OFF / LAST / ALL at the end of the QUEUE row, the clear-rally X
-            AudioDirector.manualProductionAnnounce = true;                                                                                                       
+            ghostControls.AddRange(new[] { bClose, bStop, bPlace, bRally, bClear, bRepeat });
+            ghostControls.AddRange(rsTiles);
+            foreach (var slot in chips) ghostControls.Add(slot.btn);
+            AudioDirector.manualProductionAnnounce = true;
             win.gameObject.SetActive(false);
         }
 
         // ------------------------------------------------------------------ open / close
-                                                                                                                                    
-                                                                   
+        /// <summary>Checks (b30): times a build menu was opened since the game started, by whatever route (a click on the building,
+        /// the factory list, a cannon plate, a message).</summary>
         public static int Opens;
         public void Open(ZObject b)
         {
-            if (W == null || W.FactoryOrdersClosed || b == null || !b.IsProducer || b.Owner != hud.Player || b.Destroyed) return;             // bfort/brobot/bvehicle MakeGuiWindow: no window for a destroyed building
+            if (hud.IsGhostViewer || b == null || !b.IsProducer || b.Owner != hud.Player || b.Destroyed) return;
             Opens++;
             hud.FactoryOpened01(b);
             if (Building != b && hud.Rally) hud.Rally.Disarm();
+            OpenView(b);
+            OpenZHud.UiClickSound();
+        }
+
+        void OpenView(ZObject b)
+        {
             bool was = Building != null;
             Building = b; builtId = -1; nextText = 0f; closing = null;
             win.gameObject.SetActive(true); win.SetAsLastSibling();
             if (!was) openAt = OzMotion.Now;
             progShown = (float)b.ProductionProgress; lastProg = progShown; lastCurUnit = b.CurUnit;
             Refresh(); Position(was ? 1f : 0f);
-            OpenZHud.UiClickSound();
         }
 
         internal void EndMatch()
@@ -223,11 +250,17 @@ namespace OpenZ
         void Update()
         {
             if (hud == null || W == null) return;
-            if (W.FactoryOrdersClosed) { EndMatch(); return; }
+            if (hud.IsGhostViewer)
+            {
+                RefreshGhostView();
+                return;
+            }
             var m = Mouse.current; var kb = Keyboard.current; if (m == null) return;
             var b = Building;
+            var menus = Multiplayer.DuelRuntime.I ? Multiplayer.DuelRuntime.I.Menus : null;
+            bool chatOpen = menus && menus.MatchChatOpen;
             if (b != null && (b.Owner != hud.Player || W.Get(b.Id) == null)) { Close(); b = null; }            // captured or gone (gwproduction.cpp:106-111)
-            if (b != null && kb != null && kb.escapeKey.wasPressedThisFrame && !hud.Rally.Armed && hud.input.Placing == null && !hud.Modal) { Close(); b = null; }
+            if (!chatOpen && b != null && kb != null && kb.escapeKey.wasPressedThisFrame && !hud.Rally.Armed && hud.input.Placing == null && !hud.Modal) { Close(); b = null; }
             // Zod (zplayer.cpp:3313-3331, zplayer_events.cpp:229-232) opens the window on the PRESS on an own fort / factory with no
             // own unit under the pointer and keeps the selection, so a box-select that began on a building opened the menu instead
             // of the box. b30: the window opens when that press is let go as a CLICK: still on the same building, the pointer
@@ -235,11 +268,16 @@ namespace OpenZ
             // PlayerInput as a box by OpenZHud.Update, which also closes an open window). The selection is kept as before
             // (OpenZHud holds that press back from PlayerInput). Any other press on the map closes the window (and PlayerInput
             // deselects / starts a box as usual).
-            if (m.leftButton.wasPressedThisFrame && !hud.Modal && b != null && hud.PressCapture == OpenZHud.Capture.None && hud.input.Placing == null) { Close(); b = null; }
+            if (!chatOpen && m.leftButton.wasPressedThisFrame && !hud.Modal && b != null && hud.PressCapture == OpenZHud.Capture.None &&
+                hud.input.Placing == null && !(menus && menus.MatchChatOwnsPointer(m.position.ReadValue()))) { Close(); b = null; }
             if (m.leftButton.wasReleasedThisFrame && !hud.Modal && hud.PressCapture == OpenZHud.Capture.Building && hud.PressBuilding != null)
             {
-                Vector2 up = OzUePressAt.EndAt(m.position.ReadValue()); float slop = OpenZHud.BuildingClickSlopPx;
-                if ((up - hud.PressPos).sqrMagnitude <= slop * slop && ProducerUnder(up) == hud.PressBuilding) { OzSelect16.PlainClick(hud, kb); if (hud.PressBuilding != b) Open(hud.PressBuilding); }   // 1.6 kit select16_building: without Shift only the building (View/OzSelect16.cs)
+                Vector2 up = m.position.ReadValue(); float slop = OpenZHud.BuildingClickSlopPx;
+                if ((up - hud.PressPos).sqrMagnitude <= slop * slop && ProducerUnder(up) == hud.PressBuilding)
+                {
+                    if (kb == null || !kb.shiftKey.isPressed) hud.input.Selection.Clear();
+                    if (hud.PressBuilding != b) Open(hud.PressBuilding);
+                }
             }
             if (Building == null)
             {
@@ -253,6 +291,102 @@ namespace OpenZ
             }
             Refresh();
             Position(OzEase.OutCubic(OzMotion.T(openAt, OzMotion.Dur(OzMotion.Short))));
+            if (kb == null || !OzBuildKeys.Modifier(kb) || !BuildKeysAvailable) return;
+            if (BuildKeyPressed(kb, OzBuildKeys.Stop)) { StopProduction(false); return; }
+            if (BuildKeyPressed(kb, OzBuildKeys.Clear)) { StopProduction(true); return; }
+            foreach (var tile in tiles)
+            {
+                Key key = OzBuildKeys.Get(tile.unit);
+                if (key == Key.None || !kb[key].wasPressedThisFrame) continue;
+                if (!W.DuelDefersOrders)
+                {
+                    if (Building.Building && Building.CurUnit == tile.unit) Queue(tile.unit);
+                    else Produce(tile.unit);
+                }
+                else if (W.BuildShortcut(hud.Player, Building, tile.unit))
+                {
+                    OzFactoryReminder.ProductionSet(Building);
+                    OzSfx.Ui("ui_production_pick");
+                }
+                break;
+            }
+        }
+
+        void RefreshGhostView()
+        {
+            var view = hud.GhostView;
+            var factory = view != null && view.Factory >= 0 ? W.Get(view.Factory) : null;
+            if (factory != null && (!factory.IsProducer || factory.Destroyed || factory.Owner != (Team)(view.Seat + 1))) factory = null;
+            if (factory != Building)
+            {
+                ClearGhostHighlight();
+                if (factory == null) Close();
+                else OpenView(factory);
+            }
+            if (factory == null)
+            {
+                if (closing != null)
+                {
+                    float k = OzMotion.T(closeAt, OzMotion.Dur(0.1f, true));
+                    cg.alpha = 1f - k;
+                    if (k >= 1f) { closing = null; win.gameObject.SetActive(false); }
+                }
+                return;
+            }
+            Refresh();
+            Position(1f);
+            HudButton hot = null;
+            if (view.ProductionControl > 0 && view.ProductionControl <= ghostControls.Count)
+                hot = ghostControls[view.ProductionControl - 1];
+            else if (!string.IsNullOrEmpty(view.ProductionTile))
+                foreach (var tile in tiles)
+                    if (tile.unit == view.ProductionTile) { hot = tile.btn; break; }
+            if (hot != ghostHotTile)
+            {
+                ClearGhostHighlight();
+                ghostHotTile = hot;
+            }
+            if (hot != null && (!hot.Hovered || hot.Pressed != view.TilePressed))
+            {
+                hot.Hovered = true;
+                hot.Pressed = view.TilePressed;
+                hot.Refresh();
+            }
+        }
+
+        void ClearGhostHighlight()
+        {
+            if (ghostHotTile == null) return;
+            ghostHotTile.Hovered = ghostHotTile.Pressed = false;
+            ghostHotTile.Refresh();
+            ghostHotTile = null;
+        }
+
+        bool BuildKeysAvailable => Building != null && Building.Owner == hud.Player && !Building.Destroyed &&
+            !W.GameOver && !hud.Modal && !OzConfirm.Blocks && !CaptureKit.DemoRun && !OzUnitEditor.I &&
+            !OzFpsView.On && !OzBehaviorOptions.CapturesInput && !OpenZ.Multiplayer.DuelRuntime.CapturesInput;
+
+        internal bool UsesBuildKey(Key key) => BuildKeysAvailable && key != Key.None &&
+            (OzBuildKeys.Actions.Any(action => OzBuildKeys.Get(action) == key) ||
+             tiles.Exists(tile => OzBuildKeys.Get(tile.unit) == key));
+
+        static bool BuildKeyPressed(Keyboard keyboard, string action)
+        {
+            var key = OzBuildKeys.Get(action);
+            return key != Key.None && keyboard[key].wasPressedThisFrame;
+        }
+
+        internal bool CanRestartHovered(HudButton button) => BuildKeysAvailable && tiles.Exists(tile => tile.btn == button);
+
+        void StopProduction(bool clearQueue)
+        {
+            var building = Building;
+            if (building == null || (!building.Building && (!clearQueue || building.Queue.Count == 0)) ||
+                !W.StopBuilding(hud.Player, building, clearQueue)) return;
+            OzFactoryReminder.ProductionSet(building);
+            OzSfx.Ui("ui_production_cancel");
+            AudioDirector.Announce("ann_manufacturing_cancelled");
+            hud.Toast("PRODUCTION STOPPED", HudStyle.Muted);
         }
 
         // ------------------------------------------------------------------ content
@@ -265,7 +399,7 @@ namespace OpenZ
             tiles.Clear();
             foreach (var l in classLabels) if (l != null) Destroy(l.gameObject);
             classLabels.Clear();
-            var b = Building; var list = ZBuildLists.For(b);
+            var b = Building; var list = b.World.ProductionUnits(b);
             // one row per class (Zod's full picker), up to 7 tiles per row; a longer class wraps onto the next row
             var perClass = new List<string>[3] { new List<string>(), new List<string>(), new List<string>() };
             foreach (var u in list) perClass[ClassOf(u)].Add(u);
@@ -306,32 +440,53 @@ namespace OpenZ
             btn.Icon = icon; btn.Priority = 10;
             OzUnitPopup.Note(btn, u, col, row);                                              // the unit card of this portrait (OzUnitPopup)
             if (ZWorld.FifoQueueDeviation)
-            {                                                                                                     
-                btn.OnClick = cl => { var bb = Building; if (bb != null && bb.Building) Queue(u); else Produce(u); };
+            {
+                btn.OnClick = cl =>
+                {
+                    if (RestartOnLongClick(cl)) Produce(u, true);
+                    else if (Building != null && Building.Building) Queue(u);
+                    else Produce(u);
+                };
                 btn.OnRightClick = cl => RemoveLast(u);
             }
             else
             {
-                btn.OnClick = cl => { if (cl.shift) Queue(u); else Produce(u); };
+                btn.OnClick = cl =>
+                {
+                    if (RestartOnLongClick(cl)) Produce(u, true);
+                    else if (cl.shift) Queue(u);
+                    else Produce(u);
+                };
                 btn.OnRightClick = cl => Queue(u);
             }
             return new Tile { unit = u, btn = btn, icon = icon, name = name, time = time, badge = badge, badgeBg = bb };
         }
 
-        void Produce(string unit)
+        static bool RestartOnLongClick(HudClick click) =>
+            click.longPress && OzBindings.KeyOf(OzAction.RestartProduction) == OzBindings.LongLeftClick;
+
+        public void RestartHovered(HudButton button)
+        {
+            if (!CanRestartHovered(button)) return;
+            foreach (var tile in tiles)
+                if (tile.btn == button) { Produce(tile.unit, true); return; }
+        }
+
+        void Produce(string unit, bool restart = false)
         {
             var b = Building; if (b == null) return;
             // gwproduction.cpp:478-503: OK is hidden in PLACE and only closes the window in PAUSED (destroyed / 70 units)
             var st = State(b, out _);
             if (st == "PLACE") { OzSfx.Ui("ui_error"); hud.Toast("PLACE THE STORED CANNON FIRST", HudStyle.Amber); return; }
             if (st == "PAUSED") { if (!b.Destroyed) AudioDirector.Announce("ann_production_paused"); hud.Toast(b.Destroyed ? "BUILDING DESTROYED: PRODUCTION PAUSED" : "UNIT LIMIT (70): PRODUCTION PAUSED", HudStyle.Danger); return; }
-            if (b.Building && b.CurUnit == unit) { OzSfx.Ui("ui_production_pick"); hud.Toast($"{UnitInfo.Name(unit)} IS ALREADY IN PRODUCTION", HudStyle.Muted); return; }
-            if (b.Building) W.StopBuilding(hud.Player, b);                                                 // Zod: Cancel ...
-            bool started = W.StartBuilding(hud.Player, b, unit);                                                           
+            if (!restart && b.Building && b.CurUnit == unit) { OzSfx.Ui("ui_production_pick"); hud.Toast($"{UnitInfo.Name(unit)} IS ALREADY IN PRODUCTION", HudStyle.Muted); return; }
+            if (!restart && b.Building) W.StopBuilding(hud.Player, b);
+            bool started = restart ? W.RestartBuilding(hud.Player, b, unit) : W.StartBuilding(hud.Player, b, unit);
             if (started) OzFactoryReminder.ProductionSet(b);   // factory reminder (k247, UI/OzFactoryReminder.cs): he set this factory's production himself
             if (started) { OzSfx.Ui("ui_production_ok"); AudioDirector.Announce("ann_starting_manufacture"); } else OzSfx.Ui("ui_error");
             if (started)                                                                                   // ... pick, OK
-                hud.Toast($"PRODUCING {UnitInfo.Name(unit)} · {UnitInfo.Mmss(b.BFinal - b.BInit)}", HudStyle.Amber);
+                hud.Toast(W.DuelDefersOrders ? $"PRODUCTION ORDER · {UnitInfo.Name(unit)}"
+                    : $"PRODUCING {UnitInfo.Name(unit)} · {UnitInfo.Mmss(b.BFinal - b.BInit)}", HudStyle.Amber);
         }
 
         void Queue(string unit)
@@ -339,7 +494,7 @@ namespace OpenZ
             var b = Building; if (b == null) return;
             if (b.Building && b.Queue.Count >= ZObject.MAX_QUEUE_ITEMS) { hud.Toast("QUEUE FULL (5)", HudStyle.Danger); return; }
             bool idle = !b.Building;
-            bool queued = W.AddBuildingQueue(hud.Player, b, unit);                                                        
+            bool queued = W.AddBuildingQueue(hud.Player, b, unit);
             if (queued) OzFactoryReminder.ProductionSet(b);   // factory reminder (k247, UI/OzFactoryReminder.cs): he set this factory's production himself
             if (!queued) OzSfx.Ui("ui_error");
             else if (idle) { OzSfx.Ui("ui_production_ok"); AudioDirector.Announce("ann_starting_manufacture"); }
@@ -371,12 +526,12 @@ namespace OpenZ
         {
             var b = Building; if (b == null || i >= b.Queue.Count) return;
             var u = b.Queue[i];
-            if (W.CancelBuildingQueue(hud.Player, b, i, u)) { OzFactoryReminder.ProductionSet(b); OzSfx.Ui("ui_queue_remove"); hud.Toast($"{UnitInfo.Name(u)} REMOVED FROM THE QUEUE", HudStyle.Muted); }                   
+            if (W.CancelBuildingQueue(hud.Player, b, i, u)) { OzFactoryReminder.ProductionSet(b); OzSfx.Ui("ui_queue_remove"); hud.Toast($"{UnitInfo.Name(u)} REMOVED FROM THE QUEUE", HudStyle.Muted); }
         }
 
-                                                                                                                                   
-                                                                                                                         
-                                    
+        /// <summary>Zod's window state in Zod's order (zbuilding.cpp:77-83 GetBuildState, then gwproduction.cpp:383-387 SetState):
+        /// PAUSED at the 70-unit cap, else BUILDING / SELECT; stored cannons turn it into PLACE; a destroyed building is
+        /// always PAUSED.</summary>
         string State(ZObject b, out Color c)
         {
             string s = W.UnitLimitReached(b.Owner) ? "PAUSED" : b.Building ? "BUILDING" : "SELECT";
@@ -386,8 +541,8 @@ namespace OpenZ
             return s;
         }
 
-                                                                                                                            
-                                                                
+        /// <summary>State chips (guide 4.3): BUILDING green, SELECT olive + amber, PAUSED hazard ink + signal, PLACE signal
+        /// (blinking 300 ms like Zod's state labels).</summary>
         void ChipLook(string st)
         {
             bool blink = !OzMotion.Reduced && OzMotion.Blink(OzMotion.BlinkSlow);
@@ -436,7 +591,8 @@ namespace OpenZ
 
             // current unit (or the hovered tile's estimate while idle)
             string hover = null;
-            foreach (var t in tiles) if (t.btn == hud.HotButton) hover = t.unit;
+            if (hud.IsGhostViewer) hover = hud.GhostView?.ProductionTile;
+            else foreach (var t in tiles) if (t.btn == hud.HotButton) hover = t.unit;
             bool building = b.Building && b.CurUnit != null;
             string shown = building ? b.CurUnit : hover ?? (tiles.Count > 0 ? tiles[0].unit : null);
             float prog = building ? (float)b.ProductionProgress : 0f;
@@ -571,30 +727,31 @@ namespace OpenZ
         static void SetB(HudButton b, bool on) { if (b.Interactable != on) { b.Interactable = on; b.Refresh(); } }
 
         // ------------------------------------------------------------------ placement (map space, clamped to the view and clear of the HUD)
-                                                                                                                                       
-                                                                                                          
+        /// <summary>
+        /// drawn at this scale (layout, hit boxes and the placement clamp use the scaled size).</summary>
         public const float ProdScale = 1.1f;                                                   // on top of the HUD scale (1.35 at 1600p)
         float curScale = ProdScale;
 
         Vector2? pinned; ZObject pinnedFor; Vector2 pinnedCs; bool pinnedRight;
-                                                                                                                                           
+        /// <summary></summary>
         public static int PinCount { get; private set; }
         public Vector2 ProofWindowPos => win ? win.anchoredPosition : Vector2.zero;
 
         void Position(float openK)
         {
             var cs = hud.CanvasSize;
-                                                                                                                                 
+            // (2560x1600 check: 1.35 HUD x 1.3 window ran the queue row and the buttons off the screen)
             // (2560x1600 check: 1.35 HUD x 1.3 window ran the queue row and the buttons off the screen)
             curScale = Mathf.Min(ProdScale, (cs.y - OzLayout.ProdTopLimit - OzLayout.M) / Mathf.Max(1f, win.sizeDelta.y));
             var size = win.sizeDelta * curScale;
             Vector2 topLeft = new Vector2(OzLayout.M, cs.y * 0.5f + size.y * 0.5f);
             Vector2? anchor = null;
-                                                                                                                                               
-                                                                                                                                           
-                                                                                              
+
+            // The window is placed beside the building ONCE (open / another building / a canvas resize) and then holds that
+            // screen spot while the camera scrolls; only the leader line follows the building
             bool fresh = pinnedFor != Building || pinnedCs != cs || !pinned.HasValue;
-            if (anchorToBuilding)
+            var ghostView = hud.GhostView;
+            if (ghostView?.AnchorProduction ?? anchorToBuilding)
             {
                 var sr = hud.input.ScreenRect(Building);
                 if (sr.width > 0 && sr.height > 0 && sr.xMax > 0 && sr.xMin < Screen.width && sr.yMax > 0 && sr.yMin < Screen.height)
@@ -629,10 +786,16 @@ namespace OpenZ
                 minBottom = MinBottom(topLeft.x, topLeft.x + size.x);
             }
             topLeft.y = Mathf.Clamp(topLeft.y, Mathf.Min(top, minBottom + size.y), top);
+            if (ghostView != null)
+            {
+                topLeft.x = Mathf.Clamp(ghostView.ProductionX * cs.x, OzLayout.M, Mathf.Max(OzLayout.M, cs.x - OzLayout.M - size.x));
+                topLeft.y = Mathf.Clamp(ghostView.ProductionY * cs.y, size.y, cs.y);
+            }
             win.anchoredPosition = topLeft;
             // open: scale 0.96 -> 1 from the anchor side + alpha, 160 ms
             bool rightSide = anchor.HasValue && anchor.Value.x > topLeft.x + size.x * 0.5f;
-            if (fresh) pinnedRight = rightSide; else rightSide = pinnedRight;                                // (5): the scale-in side is fixed too
+            if (ghostView != null) rightSide = ghostView.ProductionRight;
+            else if (fresh) pinnedRight = rightSide; else rightSide = pinnedRight;                          // (5): the scale-in side is fixed too
             win.pivot = new Vector2(rightSide ? 1 : 0, 1);
             win.anchoredPosition = topLeft + new Vector2(rightSide ? size.x : 0, 0);
             win.localScale = Vector3.one * curScale * Mathf.Lerp(0.96f, 1f, openK);
@@ -654,8 +817,8 @@ namespace OpenZ
             leaderRoot.gameObject.SetActiveFast(lead && hud.hudVisible);
         }
 
-                                                                                                                               
-                                                                                                             
+        // bottom HUD clusters in canvas units from the bottom-left: (left, right, top edge); BR / BL rects keep their distance
+        // to the bottom (OzRect: canvas-level y from the 1080 reference), so the tops hold at every UI scale
         readonly Vector3[] zones = new Vector3[4]; int zoneCount;
         void Clusters(Vector2 cs)
         {

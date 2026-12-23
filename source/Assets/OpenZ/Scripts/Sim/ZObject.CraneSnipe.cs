@@ -2,43 +2,43 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                          
-                                                                                                                                          
-                                 
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                             
-                                                                                               
-                            
-                                                                                                                             
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                               
-                                                                                                                                     
-                                                                                                           
-                                                                                                                                    
-                                 
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                     
-                                                        
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                  
-                                        
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                               
-               
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                     
-                  
+    /// <summary>
+    /// OpenZ deviation DV141 "the crane's driver can be shot out while he is up in the cab hatch, and stays inside while the crane works"
+    /// (version 1.2, items 32-34; part of the driver-sniping deviation DC2). The crane's driver came up and fired, and no sniper, jeep or
+    /// squad could ever hit him.
+    /// <para>Zod: the crane has no weapon and its driver can never be hit (vcrane.cpp sets no can_be_sniped, zobject.cpp:77 leaves it
+    /// false; CanBeSniped zobject.cpp:4693-4696). OpenZ DV31 (ZObject.VehiclesNb.cs) brings him up through the cab hatch to fire a
+    /// squad's rifle at the units attacking the crane (CraneGunUp: from the moment he pops out until ZWorld.CraneGunLinger after his
+    /// last shot), but left him out of the sniping rule: every shot at him went to the 10000 HP hull.</para>
+    /// <para>DV141, with ZWorld.CraneSnipeDeviation and DC2 (ZWorld.SnipeDeviation) on:</para>
+    /// <list type="bullet">
+    /// <item>While the driver is up (CraneGunUp) and the crane does not work, the crane is a vehicle whose driver can be hit
+    /// (ZObject.CanBeSniped), like a tank with its lid open: Zod's list of who can snipe (grunt, psycho, sniper, pyro, laser, jeep,
+    /// gatling), Zod's hit roll and snipe roll with each attacker's own chance (zobject.cpp:2187-2199) and every OpenZ factor on that
+    /// roll (DV27 from behind, DV12 a veteran crew, DV121), the driver's own health as the pool (1081 HP for a grunt). With the driver
+    /// inside, or resting in the hatch (DV75: his rest ends with the first hit), the crane cannot be sniped, as before.</item>
+    /// <item>One driver hit on the crane removes at least <see cref="ZWorld.CraneDriverHitFloor"/> HP (the jeep's open-seat floor of
+    /// DC2, ZWorld.DriverHitFloor; a sniper's hit x ZWorld.SniperDriverFactor as on every vehicle).</item>
+    /// <item>The emptied crane is a sniped vehicle like every other (zserver.cpp:1808-1874): neutral, stopped, its orders gone, any
+    /// team can drive it.</item>
+    /// <item>While the crane works (<see cref="CraneWorking"/>: a crane job has begun and has not ended: the rebuild of a destroyed
+    /// bridge, radar, repair station or factory, the DV61 mend of a damaged standing building) its driver does not come up to fire,
+    /// drops back in at once when he is up as the job begins, and the crane cannot be sniped: no crane is ever emptied in the middle
+    /// of a job, and the job goes on under fire.</item>
+    /// <item>On a spot where DV82 (ZWorld.SnipeSafe.cs, with its own switch) turns every driver hit into a hull hit (a standing bridge
+    /// and 88 px before each end, the exit lane of a fort or factory) the crane's driver stays inside and does not fire, and drops
+    /// back in at once when the crane rolls onto one: the tanks' lids do the same there (DV87 part B), so no driver who cannot be
+    /// hit is ever shown firing.</item>
+    /// <item>The same while the crane is in a ruin (CraneInRuin: a destroyed bridge, its deck and 88 px before each end as DV82 has it
+    /// for a standing one; the box of a destroyed radar, repair station or factory) without working there: on its way in or out of
+    /// a job, or with its job dropped there; one emptied there would stand where no robot can reach it.</item>
+    /// </list>
+    /// Unchanged: when the driver comes up outside a job, whom he fires at and his rifle (DV31), the crane's orders and jobs, its hull,
+    /// everything for every other vehicle. Deterministic: sim state and sim time only, no draw of its own (Zod's snipe roll is drawn
+    /// for a hit on the crane while he is up, as for any vehicle whose driver can be hit), no frame time, no view state. Switch:
+    /// ZWorld.CraneSnipeDeviation (the game turns it on at every start, off in 'Zod exact'; headless default off; held off in the
+    /// parity report's Deviations block and in every counted check unless the check sets it itself).
+    /// </summary>
     public partial class ZObject
     {
         double csSpotAt = -1; bool csSpot;
@@ -54,10 +54,10 @@ namespace OpenZ.Sim
         public bool CraneWorking => Kind == ZKind.Vehicle && Type == "crane" && Waypoints.Count > 0 && Waypoints[0].mode == WpMode.CraneRepair &&
                                     Waypoints[0].Equals(lastWp) && (cur.stage == Stage.EnterBuilding || cur.stage == Stage.ExitBuilding);
 
-                                                                                                                                           
-                                                                                                                                    
-                                                                                                                                        
-                                                            
+        /// <summary>DV141, CraneGunStep after the rifle is known: true = the driver stays inside (no target, no shot) and is down at once:
+        /// while the crane works (asked every tick), and on a spot where DV82 turns driver hits into hull hits or in a ruin a crane
+        /// rebuilds (CraneInRuin). The position is asked every ZWorld.HatchSpotSeconds while the driver has a target, is up or is about
+        /// to look for one; otherwise not at all.</summary>
         bool CraneHatchHeld(double time)
         {
             if (!ZWorld.CraneSnipeDeviation || !ZWorld.SnipeDeviation || World == null) return false;
@@ -74,10 +74,10 @@ namespace OpenZ.Sim
             return true;
         }
 
-                                                                                                                                            
-                                                                                                                           
-                                                                                                                                     
-                                                                                           
+        /// <summary>DV141: the crane's box reaches into a ruin a crane can rebuild (ZObject.GetCraneCenter: bridges, radar, repair station,
+        /// factories; ProcessCraneRepairWP drives the crane into it): a destroyed bridge's own width, on the deck or up to
+        /// ZWorld.SnipeSafeBridgeReach px before either end along its axis (DV82's area, which ZWorld.SnipeSafeSpot asks of standing
+        /// bridges only), or the box of any other destroyed one. Positions only.</summary>
         bool CraneInRuin()
         {
             int x0 = LocX, y0 = LocY, x1 = LocX + WidthPix, y1 = LocY + HeightPix, reach = ZWorld.SnipeSafeBridgeReach;

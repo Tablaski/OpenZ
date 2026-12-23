@@ -5,27 +5,27 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                    
-                            
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                               
-                                                                                                                                       
-                                                                                         
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                                     
-               
-                                                                                                                                          
-                                                                                                               
-                  
+    /// <summary>
+    /// DV146 (version 1.2), the view of the mech's hand gun (the rule: Sim/ZObject.MechHandGun.cs). Both models (v1, v2), one code. Every
+    /// sim shot (ZEventType.MechHandGun) arms the PSYCHO's machine gun on the mech's right hand, drawn with the Psycho's own parts:
+    /// <list type="bullet">
+    /// <item>bursts: WeaponsV2Logic.MgBurst (the Psycho's burst clock, 6 burst clips, one tracer on each round onset of the clip heard), the
+    /// Psycho's "mg" clips at WeaponsV2.GainMg (one per burst: the clip IS the burst's rounds), its tracer and sleeve, its muzzle flash
+    /// (hot core, cone, the brake's side flares, sparks every 2nd round, a strobing light every 3rd, smoke every 4th), its impacts
+    /// (hitsparks on the robot, dust / chips / ground sound on a miss) and its kill timing (BlastWave);</item>
+    /// <item>the rounds leave the gun's muzzle: the node HandGunMuzzle (k86b puts it on the new v2 gun arm, under MechGunRecoil), else
+    /// MechMuzzle (both models have it), read every frame after the arm is posed;</item>
+    /// <item>SHELL CASINGS: one brass casing per round out of the ejection port (HandGunCasingEject, else a point on MechGunRecoil's outer
+    /// side), on the game's pooled casing channel (wv2_casing: lit brass, gravity, bounce, as the Psycho's and the gatling's), with the
+    /// game's casing tinkle (AudioDirector wpn_casings) on the first round of every burst and on 30 % of the others (as the Psycho's);</item>
+    /// <item>the ARM: after UnitAim (which turns the upper body and the shoulder onto the rocket target) the gun (MechGunElbow) turns toward
+    /// the hand gun's robot inside the sim's forward arc (<see cref="ZWorld.HandGunOutDeg"/> outward, <see cref="ZWorld.HandGunInDeg"/>
+    /// inward, + <see cref="ArcSlackDeg"/> for the upper body's slew; pitch within <see cref="PitchMaxDeg"/>), eased in and back to rest;
+    /// a slight eased wobble while a burst runs (<see cref="WobbleYawDeg"/> / <see cref="WobblePitchDeg"/>) and a small slide back per round.</item>
+    /// </list>
+    /// View only: the sim decides every shot, its target and its hit; nothing here changes them. With the rule off ('Zod exact') no event
+    /// arrives and nothing is drawn. Switch: <see cref="Enabled"/> (off = the shots stay in the sim, undrawn).
+    /// </summary>
     [DefaultExecutionOrder(64)]   // after UnitAim (62) posed the upper body and the shoulder; before BoardingView (70) and MechWalk (79)
     public sealed partial class MechHandGunView : MonoBehaviour                                    // k112, item 158: + View/MechHandGunView.Reach.cs (each model's own reach)
     {
@@ -42,15 +42,15 @@ namespace OpenZ
         public const string MuzzleNode = "HandGunMuzzle", EjectNode = "HandGunCasingEject";
         const int Emitter = 1 << 28;
 
-                                                                                                                                           
-                                                                                                                                                                                        
-                                                                                                                                                     
+        /// <summary>Proof counters (since load): sim shots seen, bursts started, bursts with their MG clip played, rounds (tracers) drawn,
+        /// casings thrown, casing tinkles played, killing rounds drawn at once, shots whose target is no robot (must stay 0), frames the arm was held at an arc limit, shots seen whose
+        /// robot lay outside the drawn arm's reach (must stay 0), mechs bound, of those with their own HandGunMuzzle / HandGunCasingEject.</summary>
         public static int ShotsSeen, ShotsNotAtRobot, Bursts, BurstSounds, Rounds, Casings, Tinkles, KillRounds, ClampFrames, OutOfReach, Bound, OwnMuzzle, OwnEject, ReachHeld, ReachCut;   // k102: ReachHeld = sim shots not drawn while the arm could not reach the robot, ReachCut = bursts stopped for it
         /// <summary>k102: the switch: a sim shot at a robot the drawn arm cannot reach yet (the upper body still turning) is not drawn (off = drawn as before).</summary>
         public static bool ReachHold = true;
-                                                                                                 
+        /// <summary>Proof hook: every sim shot the view reads (the event, its target).</summary>
         public static event System.Action<ZEvent, ZObject> Seen;
-                                                                                                                              
+        /// <summary>Proof: the largest drawn arm turn seen (deg, + outward / - inward) and the largest pitch (deg).</summary>
         public static float YawMaxOut, YawMaxIn, PitchMaxSeen;
 
         sealed class Gun
@@ -349,7 +349,7 @@ namespace OpenZ
             }
         }
 
-                                                               
+        /// <summary>Proof: one line of the counters.</summary>
         public static string Stats =>
             $"[MechHandGunView] mechs bound {Bound} (own HandGunMuzzle {OwnMuzzle}, own HandGunCasingEject {OwnEject}); sim shots seen {ShotsSeen} (at no robot {ShotsNotAtRobot}); bursts {Bursts}, with their MG clip {BurstSounds}; " +
             $"rounds drawn {Rounds}, casings {Casings}, tinkles {Tinkles}, killing rounds {KillRounds}; arm turned up to {YawMaxOut:0.0} deg outward / {YawMaxIn:0.0} inward, pitch {PitchMaxSeen:0.0}; " +

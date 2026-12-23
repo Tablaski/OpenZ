@@ -4,33 +4,33 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                              
-                                                                                                                             
-                        
-                            
-                                                                                                                                
-                                                                                                                            
-                                                                                                                            
-                                                                                    
-                                                                                                                            
-                                                                                                                           
-                                                                                                                            
-                                                                                                                           
-                                                                                                                                
-                                                                                                                       
-                                                                                                                      
-                                                                                                                           
-                                                                                      
-                                                                                                                     
-                                                                                                       
-                                                                                                                            
-                                                                                                                         
-                                                                                                                     
-                      
-                                                                                                                                 
-               
-                  
+    /// <summary>
+    /// Level 16: the trees, palms and plants move in the level wind all the time (a quiet loop of leaves, as the desert palms
+    /// have), and in a rain spell they lean the way the wind goes and sway harder and faster. View only: the rules are never
+    /// read or written.
+    /// <list type="bullet">
+    /// <item>The plants are scenery drawn in numbers: every plant is its own object that shares its shape's mesh and materials.
+    /// The movement is computed in the vertex stage of OpenZ/TeamLit (OZFloraWind in Shaders/OpenZFloraWind.hlsl, called by
+    /// the colour, shadow and depth passes alike), from the object's own place, so nothing is computed per plant per frame,
+    /// a plant off screen costs nothing and the shadow moves with the plant.</item>
+    /// <item>This manager runs once on level 16 (on the ZGame object). At the start it finds every plant by the name of its
+    /// mesh (the plant kit's FL_ shapes; logs, rocks, mounds, lily pads and the joined flowers stand still by the table in
+    /// OzFloraWindMath), measures each shape once from its own points (crown pivot, crown radius, height: the preparation's
+    /// own measure), and puts the plant's renderer on a run-time copy of its material that carries those numbers (one copy
+    /// per material and shape, so equal plants are still drawn together). Per frame it sets a few globals, nothing else.</item>
+    /// <item>Far away each 32 m cell of plants is one joined mesh that cannot move. So the movement fades out with the
+    /// distance from the camera to the cell's middle and is zero before the far mesh takes over: nothing jumps at the
+    /// change. For that the cells' change-over is measured from the cell's middle and with one size per family (the middle
+    /// one of the sizes they had), so every cell changes at the same distance.</item>
+    /// <item>The wind is the flags' wind: direction from the level's air (_FogWind), strength and gust from FlagView
+    /// (_OZFlagWind). The rain wind (OzJungleAir.RainWindK) adds the lean and the faster tempo.</item>
+    /// <item>A plant that is tipped over later (felled) is put back on its own still material; <see cref="Still"/> does the
+    /// same at once for whoever fells it (OzTreeFall calls it before it cuts the tree: the stump and the falling top are
+    /// still things). A tree that can be felled stands in a holder inside its cell: the cell is looked for above the
+    /// holder.</item>
+    /// <item>Whatever sits on a plant (a bird, a monkey) asks <see cref="Moved"/> once a frame for where its seat is now.</item>
+    /// </list>
+    /// </summary>
     [DisallowMultipleComponent]
     public sealed class OzFloraWind : MonoBehaviour
     {
@@ -280,7 +280,7 @@ namespace OpenZ
         public void Rescan() { floraCount = zodCount = -1; Scan(); }
 
         int floraCount = -1, zodCount = -1;
-        readonly Dictionary<Mesh, string> plantMeshes = new Dictionary<Mesh, string>();                                                                
+        readonly Dictionary<Mesh, string> plantMeshes = new Dictionary<Mesh, string>();   // a mesh's name is asked for once (null = not a plant shape)
 
         void Hook(MeshFilter mf)
         {
@@ -405,8 +405,8 @@ namespace OpenZ
             return restPoint + new Vector3(dx, dy, dz);
         }
 
-                                                                                                                                 
-                                                                                                                                      
+        /// <summary>The plant in the wind whose foot stands nearest to the point (flat distance, at most `within` m), for a seat
+        /// that knows its place but not its tree: ask once, keep the renderer, hand it to <see cref="Moved"/>. Null = none.</summary>
         public MeshRenderer NearestPlant(Vector3 point, float within)
         {
             MeshRenderer best = null; float bd = within * within;

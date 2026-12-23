@@ -87,10 +87,10 @@ Shader "OpenZ/HeatDistort"
                     off = float2(VNoise(np + float2(0.0, t)) - 0.5, VNoise(np * 1.3 + float2(7.1, -t * 1.2)) - 0.5) * 2.0;
                 }
                 else if (_Mode > 1.5)
-                {                                                                                                                      
-                                                                                                                            
-                                                                                                                                       
-                                                                                                                                   
+                {
+                    // top): hot air rising, wavy mostly sideways, soft sides, fading in over the flames and out with height
+                    // noise octaves + thin rising ripples bent by the noise (more, smaller, smoother waves), softer sides and ends
+
                     float sx = abs(i.uv.x * 2.0 - 1.0);
                     mask = (1.0 - smoothstep(0.15, 1.0, sx)) * smoothstep(0.0, 0.28, i.uv.y) * (1.0 - smoothstep(0.35, 1.0, i.uv.y));
                     mask *= mask * (3.0 - 2.0 * mask);

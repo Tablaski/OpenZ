@@ -2,23 +2,23 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                               
-                                                                                                                   
-                                                                                                                              
-                                     
-                            
-                                                                                                                             
-                                                                                                                 
-                                                                                       
-                                                                                                                           
-                                                                                                                         
-                                                                                                                  
-                                                                                                                         
-                                                                                                   
-                                                                                                                      
-               
-                  
+    /// <summary>
+    /// The plan of one day's tropical rain on level 16, VIEW ONLY, beside the night plan of the city level (OzWeatherPlan.cs).
+    /// Pure C# (no UnityEngine), so the headless check runs exactly this code. Its own generator per match and day
+    /// (OzWeatherPlan.Rng, seeded from the match seed, the weather salt and the day number): never the game's own dice, never
+    /// the rules, no effect on play.
+    /// <list type="bullet">
+    /// <item>never on the first day: a level starts at sunrise (day clock 0.935), the roll is made when the clock passes the
+    /// </item>
+    /// <item>every day from the second: one roll, 50 %, at most one spell a day</item>
+    /// <item>the first drops fall between clock 0.97 and (0.22 minus the spell), so the whole spell lies in full daylight:
+    /// </item>
+    /// <item>90 to 150 s in all, 15 s fade in, 25 s fade out, a slow swell between 80 and 100 % in between</item>
+    /// <item>the wind turns and rises 8 s before the first drops and stays 15 s after the last; one direction per spell;
+    /// it turns the short way round while its speed rises (BlendWind), never through a calm</item>
+    /// <item>2 to 4 soft far rumbles, none in the first 15 s, at least 12 s apart; no flash, no light, no bolt</item>
+    /// </list>
+    /// </summary>
     public sealed class OzRainSpell
     {
         public struct Rumble
@@ -73,7 +73,7 @@ namespace OpenZ
             return p;
         }
 
-                                                                                                                                   
+        /// <summary>A spell right now (proofs): the same rules, a chosen length and, if wanted, a chosen wind direction.</summary>
         public static OzRainSpell Forced(ulong seed, float total, float azimuth = -1f)
         {
             var r = new OzWeatherPlan.Rng(seed);

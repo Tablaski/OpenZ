@@ -1,4 +1,4 @@
-                                                                                                                                       
+// OpenZ (GPL-3.0) - version 1.5 kit fps_feel: the sprint move of the private first-person view (View/OzFpsView.cs, View/OzFpsFeel.cs).
 using OpenZ.Sim;
 
 namespace OpenZ

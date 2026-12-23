@@ -5,15 +5,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                           
-                         
-                  
+    /// <summary>
+    /// 1.2 item 73 (View/OzUeMarks.cs): the GRENADES crate's marks, as the flag's: while the pointer is on a crate or it is picked, an INK
+    /// ring (the drop preview's 0.9 m) and its words in two lines, "GRENADE CRATE  20 grenades" over "Robots take it by walking over it";
+    /// with the Background option "Name labels on every unit" the other crates show "GRENADE CRATE" alone. The crate's own amber glow ring
+    /// stays the game's.
+    /// </summary>
     internal sealed partial class OzUeMarks
     {
-                                                                                                                                                       
+        /// <summary>Checks (the last frame): crate rings drawn, the word lines of the crate pointed at or picked (2 = both), its first line.</summary>
         internal static int CrateRings, CrateWords;
         internal static string LastCrateTop;
         public const string CrateName = "GRENADE CRATE", CrateHint = "Robots take it by walking over it";
@@ -38,7 +38,7 @@ namespace OpenZ
             }
         }
 
-                                                                               
+        /// <summary>"GRENADE CRATE  20 grenades" (cached per count).</summary>
         static string CrateText(int n)
         {
             if (!crateTexts.TryGetValue(n, out var s))

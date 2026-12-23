@@ -2,20 +2,20 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                           
-                                                                                                                     
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                                
-                                                                                                                                      
-                                                                                            
-                                                                                                                                       
-                                                                                                                                      
-                                        
-                  
+
+    /// <summary>
+    /// "modern RTS orders" (Z had none of these; Shift-queue, Ctrl+0-9, double-click and attack-move already exist):
+    ///  * PATROL: a looping attack-move between where the unit stood (A) and the clicked point (B). Each leg is Zod's own attack-move
+    ///    waypoint (MOVE with attackTo, zobject.cpp:3285-3339 CheckAttackTo: an enemy in agro range gets an ATTACK waypoint in front, the
+    ///    leg resumes after the fight); when a leg ends the next one is issued toward the other end, for ever, until any new order.
+    ///    Kept as a patrol record on the unit (not a new WpMode: WpMode mirrors zobject.h's modes and every Zod move path stays the same).
+    ///  * STOP: Zod's empty SEND_WAYPOINTS (the unit stops where it is; it still fights what comes into range).
+    ///  * HOLD POSITION: stop, and no automatic walking: passive engagement only fires at enemies already in range (no AGRO chase, no
+    ///    auto-grab of flags / vehicles / crates, no squad help call), until any new order.
+    /// Pure sim, deterministic (no random draw of its own, fixed object order; the leg is issued inside the unit's own tick), commands
+    /// through ZWorld like every player and CPU order (the bot may use them; multiplayer-ready). Off (PatrolDeviation) = the commands
+    /// are refused and nothing changes.
+    /// </summary>
     public partial class ZObject
     {
         bool patrolOn, patrolToB; int patrolAx, patrolAy, patrolBx, patrolBy;
@@ -53,6 +53,8 @@ namespace OpenZ.Sim
         /// <summary>PATROL from where the unit stands to (bx, by) and back, for ever (until any new order).</summary>
         public bool SendPatrol(Team team, ZObject o, int bx, int by)
         {
+            // OpenZ duel command: Patrol
+            if (DuelDefersOrders) return DuelSend(team, o, new DuelOrder { Kind = DuelOrderKind.Patrol, X = bx, Y = by });
             if (!PatrolDeviation || o == null || !o.CanMove) return false;
             int ax = o.CenterX, ay = o.CenterY;
             if (!SendWaypoints(team, o, new[] { ZWaypoint.Move(bx, by, true) })) return false;
@@ -67,6 +69,8 @@ namespace OpenZ.Sim
         /// <summary>HOLD POSITION: stop, then fire only at enemies in range (no chase, no auto-grab, no help call).</summary>
         public bool SendHold(Team team, ZObject o)
         {
+            // OpenZ duel command: Hold
+            if (DuelDefersOrders) return DuelSend(team, o, new DuelOrder { Kind = DuelOrderKind.Hold });
             if (!PatrolDeviation || !SendWaypoints(team, o, new List<ZWaypoint>())) return false;
             o.HoldPosition = true; foreach (var m in o.Minions) if (m != null) m.HoldPosition = true;
             return true;

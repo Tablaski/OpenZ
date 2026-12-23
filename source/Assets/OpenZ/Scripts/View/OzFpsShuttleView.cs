@@ -6,35 +6,35 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                         
-                            
-                                                                                                                                                  
-                                                                                                                      
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                                 
-                                                                                                                                         
-                                                        
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                       
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                 
-               
-                                                                                                                                            
-                                                                                                                          
-                  
+    /// <summary>
+    /// Version 1.5 kit fps_shuttle_badges, part 1: the first-person view on the shuttle.
+    /// <list type="bullet">
+    /// <item>Who: an own crewed shuttle (its pilot sits in the closed cockpit: Drivers.Count &gt; 0) may be looked out of. Before, OzFpsView.Sees
+    /// refused every shuttle (the quiet ui_disabled). <see cref="On"/> off = refused again, exactly as before.</item>
+    /// <item>The eye: slightly in front of the ship's nose, never in it. At each entry the ship's own drawn parts are measured in the ship
+    /// root's own space (each mesh's box through its matrix; opaque and alpha-tested parts only, no beam, halo or other see-through part, no
+    /// shadow-only part, nothing farther than <see cref="PartRadiusM"/> from the ship's middle): the nose points along the root's forward turned by
+    /// OzPlayableShuttle.noseYaw (the lit window and lamp strip side), its farthest box corner along it is the reach, and the eye sits
+    /// <see cref="NoseClearM"/> m past it on the nose's line, at the height and side of the model's own front marker (<see cref="FrontMarker"/>:
+    /// the front of the dome at the window's height; the reach is never nearer than that marker), else at the middle height of the front
+    /// <see cref="FrontBandM"/> m of the boxes. The eye
+    /// rides with the ship's drawn pose (its bank, pitch, bob and crash pose; OzPlayableShuttle poses it in Update 200, the view reads it in
+    /// LateUpdate 31900), and is not eased (the ship's pose is eased already; an eased eye would trail into the nose at speed). Never under the
+    /// ground (0.9 m over it, as the view keeps every eye). The look is the view's own mouse look; at the entry it looks along the nose.</item>
+    /// <item>Flying it: W A S D send the ship's own move order toward where the player looks, as an RTS click on the ground would: the ship takes
+    /// off (the ramp shut first), climbs, turns toward the point, cruises, and so on, by its own rules. The point is far enough ahead that the
+    /// ship never plans its stop while a key is held (its braking distance from top speed, ZWorld.ShuttleBrakeDistance, plus <see cref="LeadSec"/>
+    /// s of top speed), and the next order goes when the ship is within its braking distance plus <see cref="ReissueSec"/> s of it, or the look
+    /// turned more than OzFpsView.TurnDeg (the view's own turn rule). Letting go of the keys sends the ship's own STOP: it brakes and lands where
+    /// the braking ends (or hovers there when it cannot land, as for an RTS stop). A key during the descent: up again and on (its rules). Shift
+    /// changes nothing for the ship (its speed is its own). A left click means nothing: the ship has no weapon.</item>
+    /// <item>The ship's own model is held off in the view's pictures as every viewed unit's is (and OzShuttleCamFade dithers a ship this near the
+    /// camera away anyway): from the nose nothing of it is in the picture. Its sounds (spool-up, take-off, hover and jet loops, landing thump,
+    /// the strafe whoosh, the voices) are the ship's own, heard as the viewed unit's own (OzFpsView.Own).</item>
+    /// </list>
+    /// Hook lines in View/OzFpsView.cs (each false, or the old value, for every other unit): Sees, Begin (the first look), BuildGun (no gun
+    /// copy), Fire (no attack), EyePoint (the nose eye), PlaceCamera (not eased), Walk (the point ahead, the next order).
+    /// </summary>
     public static class OzFpsShuttleView
     {
         /// <summary>The shuttle may be looked out of (off: Alt+F on it is refused, as before this kit).</summary>
@@ -198,9 +198,9 @@ namespace OpenZ
         static readonly List<Bounds> boxes = new List<Bounds>();
         static readonly List<string> names = new List<string>();
 
-                                                                                                                                                   
-                                                                                                                                                    
-                                                                   
+        /// <summary>The ship's measured parts as boxes in its root's own space (each mesh's own box through its matrix; a skinned part's local box
+        /// through its root bone): drawn solid parts (<see cref="Part"/>) whose box middle is within PartRadiusM of the ship's middle and whose box
+        /// is no longer than PartMaxM. Returns how many.</summary>
         static int Boxes(Transform root, List<Bounds> into, List<string> named)
         {
             into.Clear(); named.Clear();

@@ -8,7 +8,7 @@
 //    Fist hand pose: the way the fingertips move when the hand closes).
 //  - LookAt: the head (and a share of the neck) turns toward a point, clamped; the head's forward is the HeadFront socket at rest.
 //  - Lean / Twist / ChestUp on the spine, Squash on the root (the sidekick's EVE-like body talk).
-                                                                                                                                       
+//  - Finger poses: the model's own hand-pose takes (EvilZod@Fist / GripShotgun / GripPump / HandsOpen) sampled once through a Playable
 //    graph and blended per hand.
 //  - Walk: the model's own Walk take through a Playable graph (loop by hand); the root is moved by the caller at WalkSpeed, measured from
 //    the take itself (how far a planted foot travels under the hips in half a cycle), so the feet do not slide.
@@ -176,14 +176,14 @@ namespace OpenZ
         public Vector3 PalmNormal(bool right) => (right ? HandR : HandL).TransformDirection(right ? palmLocalR : palmLocalL).normalized;
         public Vector3 HandPoint(bool right) => (right ? SocketR : SocketL) ? (right ? SocketR : SocketL).position : (right ? HandR : HandL).position;
 
-                                                                                                                                                  
-                                                                                                      
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                               
-                                                                   
+
+        // "wrist and fist looks twisted and no fingers ... hand completely twisted wrong and jitter")
+        // IkChain bends the elbow with a from-to rotation, so the forearm turned about whatever axis that gave (the elbow bent sideways off its
+        // hinge) and PalmTo then rolled the hand up to 180 deg on a forearm that did not roll: the candy-wrapper wrist, the fist seen edge-on as a
+        // lump. IkArmHinge bends the elbow ONLY about its own hinge (measured on the model's takes), aims the arm and swivels it about the
+        // shoulder-to-wrist line so the elbow points at the pole (the commander's fist IK, ZodStage.ApplyThrust): the hand keeps its rest
+        // turn on the forearm (a straight wrist; the fist and the fingers read as the take made them). TwistSpread shares a needed turn of the
+        // hand about the forearm between the forearm and the hand.
         Vector3 hingeLocalL, hingeLocalR; bool hingeOkL, hingeOkR; float swivelSignL = 1f, swivelSignR = 1f;
         public string HingeReport { get; private set; } = "not measured";
         public bool HasHinges => hingeOkL && hingeOkR;
@@ -272,8 +272,8 @@ namespace OpenZ
             lo.rotation = Quaternion.Slerp(f0, rUp * r1 * f0, w);
         }
 
-                                                                                                                                          
-                                                                                                     
+        /// <summary>The hand to `want` (world rotation), the turn about the forearm's axis shared: `forearmShare` of it rolls the forearm
+        /// (the hand rides along), the rest turns the hand on it (no candy-wrapper wrist).</summary>
         public void TwistSpread(bool right, Quaternion want, float forearmShare = 0.5f)
         {
             Transform lo = right ? ForeArmR : ForeArmL, hand = right ? HandR : HandL;

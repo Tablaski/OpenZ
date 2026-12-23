@@ -1,21 +1,21 @@
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                        
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                              
-                                                                                                                                      
-                                                                                                                           
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                         
+
+
+// OpenZ (GPL-3.0)
+// Most of the lines simply joined existing pools through the sound table (order acks, the refusal, the game
+// start, the nuke reaction, the help cries, vehicle enter / capture, fire out, the snipe, the victory cheers). Four moments had no
+// event yet; this file gives them one, view-only and RARE (every one gated by chance + a long gap + Alan idle + Rachel quiet):
+//   1. vo_vehicle_passenger: a squad of 2+ boards one of our vehicles: after the driver's own line a passenger complains ("Let me
+//      drive, huh?", "Please, please let me drive.", "Hey, you said it was my turn to drive."). Hooked in EnteredLines.
+//   2. vo_drive_scare: one of our crewed vehicles (2+ aboard, so there is a passenger) drives flat out on screen: "Slow down, slow
+//      down, slow down.", "Careful.", "Whoa, careful, careful!", "I can't look.", "Whoa!"; when a robot (any side) is just ahead of it
+//      also "Watch out, you're gonna hit that guy." / "Slow down, slow down. You're gonna hit that guy." (the "guy" lines only then).
+//   3. vo_loud_gun: our heavy tank or howitzer fires on screen: its crew grumbles "Great. Shame it's so goddamn noisy." 0.6 s later.
+//   4. vo_calm_chatter (radio, through RadioDiscipline like the help cries): a distress episode that called for help ended with the
+//      group alive and unhit for 12 s: "Hey, as long as we're out of danger, who cares? Enjoy!" or "Close one. Premium blend,
+//      please."; nobody of ours hit for 2 minutes and the music calm: "See, I told you this should be a nice little holiday for us.",
+//      "Quiet day. Anyone got a can of fuel?" or "Hey! Who drank my rocket fuel?" (at most twice a game, 8 minutes apart).
+// Every line goes through SayImpl: the speaking line is never cut (alan_main waits / drops, alan_alert speaks only into silence),
+// the event bags never repeat a take twice in a row. Off in bot matches, test mode and automated checks. Reads the sim, never writes it.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -28,7 +28,7 @@ namespace OpenZ
     public partial class AudioDirector
     {
         public static bool IconicEnabled = true;
-                                                                                                                                             
+        /// <summary>Proof switch (IconicLinesProof.ForceHooks): every hook fires at its first eligible moment (chance 1, no gaps).</summary>
         public static bool IconicForce;
         public static float PassengerChance = 0.35f, PassengerGap = 60f;
         public static float DriveScareChance = 0.35f, DriveScareGap = 75f, DriveScarePerVehicle = 180f, DriveScareRetry = 45f, DriveFastSeconds = 3f;
@@ -37,16 +37,16 @@ namespace OpenZ
         public static float HolidayQuiet = 120f, HolidayChance = 0.6f, HolidayGap = 480f, HolidayMinGameTime = 90f; public static int HolidayMax = 2;
         public const string LineOutOfDanger = "Hey, as long as we're out of danger, who cares? Enjoy!";
         public const string LineHoliday = "See, I told you this should be a nice little holiday for us.";
-                                                                                                                                         
+
         // pick from a small line bag (a line the table has, never the one this moment said last); the fuel jokes of the win and of the
         // crane's running gag need no code (they joined vo_victory_cheer / the victory crowd and vo_idle_x_crane through the table).
         public const string LineFuelQuietDay = "Quiet day. Anyone got a can of fuel?";
         public const string LineFuelWhoDrank = "Hey! Who drank my rocket fuel?";
         public const string LineFuelCloseOne = "Close one. Premium blend, please.";
-                                                                                                                                              
+        /// <summary>"out of danger" (the calm after a help call) and "holiday" (a long quiet stretch) line bags of vo_calm_chatter.</summary>
         public static readonly string[] ReliefLines = { LineOutOfDanger, LineFuelCloseOne };
         public static readonly string[] HolidayLines = { LineHoliday, LineFuelQuietDay, LineFuelWhoDrank };
-                                                                                                                                       
+        /// <summary>Hooks that asked for a line this session (the event's own Plays counter says whether it really started).</summary>
         public static int IconicPassengerAsks, IconicScareAsks, IconicLoudAsks, IconicReliefAsks, IconicHolidayAsks;
 
         ZGame iconicGame; float iconicNext, iconicHurtNext, iconicPassengerAt = -1000f, iconicScareAt = -1000f, iconicLoudAt = -1000f;
@@ -68,7 +68,7 @@ namespace OpenZ
         void IconicTick()
         {
             if (game != iconicGame)
-            {                                                                       
+            {   // a new level: fresh state (the static counters stay for the proof)
                 iconicGame = game; iconicLastHurt = Time.unscaledTime; iconicHolidays = 0; iconicHolidayAt = iconicReliefAt = -1000f;
                 iconicWatchId = iconicReliefId = -1; iconicFastSince.Clear(); iconicVehLast.Clear(); iconicHp.Clear();
             }
@@ -141,7 +141,7 @@ namespace OpenZ
                 if (!IconicRoll(DriveScareChance)) { iconicVehLast[v.Id] = now + DriveScareRetry; continue; }   // this moment passed
                 iconicVehLast[v.Id] = now + DriveScarePerVehicle; iconicScareAt = now;
                 IconicScareAsks++;
-                Say("vo_drive_scare", guy ? null : "!guy");                                                                                     
+                Say("vo_drive_scare", guy ? null : "!guy");                                          // "... hit that guy" only with a guy there
                 return;
             }
         }
@@ -217,8 +217,8 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                      
-                                                                                                                                             
+        /// <summary>A random line of the bag that vo_calm_chatter really has (a loaded take), never the one said last when another is
+        /// there; null = none loaded (then nothing is said: an unmatched "=line" filter would fall back to any take of the event).</summary>
         string IconicPickLine(string[] bag, string last)
         {
             var d = Def("vo_calm_chatter");
@@ -236,7 +236,7 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                   
+        /// <summary>Says a calm radio line; true = it started (then it counts as a radio line, no shut).</summary>
         bool IconicRadioLine(string filter, float now)
         {
             float before = lastLine.TryGetValue("vo_calm_chatter", out var lb) ? lb : -1f;
@@ -245,9 +245,9 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                           
-                                                                                                                                       
-                                                                                               
+        // ------------------------------------------------------------------ Play proof (IconicLinesProof)
+        /// <summary>Says every take of the package through its own event and line filter, one after another (never over another line),
+        /// and logs [IconicLines] OK / FAIL per take from the event's Plays counter.</summary>
         internal IEnumerator IconicProofRun(List<(string ev, string line)> takes, StringBuilder log, Action done)
         {
             foreach (var (ev, line) in takes)
@@ -255,7 +255,7 @@ namespace OpenZ
                 float t0 = Time.unscaledTime;
                 while ((AlanBusy || IconicRachel) && Time.unscaledTime - t0 < 8f) yield return null;
                 int before = Plays.TryGetValue(ev, out var n0) ? n0 : 0;
-                lastLine.Remove(ev);                                                                                          
+                lastLine.Remove(ev);                                                                 // the proof paces itself
                 Say(ev, "=" + line);
                 yield return null;
                 int after = Plays.TryGetValue(ev, out var n1) ? n1 : 0;
@@ -271,13 +271,13 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                    
-                                                                                                                                       
-                                                                                                                                
-                                                                                                                                          
-                                                                                     
-                  
+    /// <summary>
+    ///   IconicLinesProof.PlayAll()        every new take through its event (voice on, not in the end sequence); IconicLinesProof.Last
+    ///                                     holds the log when it is done ("[IconicLines] OK ..." per take, a FAIL = not played)
+    ///   IconicLinesProof.ForceHooks(true) the 4 new moments fire at their first eligible moment (chance 1, no gaps; also in bot matches)
+    ///   IconicLinesProof.Status()         the hooks' asks and the new events' plays
+    /// </summary>
+
     public static class IconicLinesProof
     {
         public static readonly string[] NewEvents = { "vo_vehicle_passenger", "vo_drive_scare", "vo_loud_gun", "vo_calm_chatter" };

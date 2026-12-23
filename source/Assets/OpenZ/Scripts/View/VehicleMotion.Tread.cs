@@ -3,20 +3,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                          
-                                             
-                  
+    /// <summary>
+    /// 1.2 items 143 / 146 (the heavy v2's tread did not move in the game): VehicleMotion has always written the tread scroll (_BaseMap_ST)
+    /// into the track renderer's WHOLE-renderer property block, but TeamPaint gives every renderer of a unit, the tracks too, its own property
+    /// block per material slot, and a slot's own block is the one its draw uses. So the belt texture never moved on screen, in the built game
+    /// and in the editor alike (the earlier proofs read the whole-renderer block back, never the picture). Now the belts whose material is
+    /// made to scroll (<see cref="ScrollMaterials"/>: the heavy v2's belt material) carry the scroll in each slot's own block too, keeping
+    /// TeamPaint's values there (as VehicleLights, OzShuttleSelfShadow and OzDeadTint write theirs). Every other vehicle is drawn as before:
+    /// their track faces sit in shared texture sheets that must not slide. Nothing here is editor-only: the same code runs in the built game.
+    /// Switch: <see cref="SlotScroll"/> (false = as before: no motion drawn). A check that runs in a built development player (and in the
+    /// editor's Play): View/OzTreadProbe.cs.
+    /// </summary>
     public partial class VehicleMotion
     {
-                                                                                                                                                                
+        /// <summary>true: the belts of <see cref="ScrollMaterials"/> roll on screen (the scroll in each material slot's own block); false: as before.</summary>
         public static bool SlotScroll = true;
         /// <summary>The belt materials whose texture is made to scroll (their own belt pictures, not a shared sheet). A new tracked model
         /// with its own belt material adds its name here.</summary>
@@ -33,7 +33,7 @@ namespace OpenZ
             if (n > 0) WriteSlots(r, st, n);
         }
 
-                                                                                                                                                    
+        /// <summary>True when one of the renderer's materials is a scrolling belt material (an instance's " (Instance)" name counts too).</summary>
         public static bool ScrollsBelt(Renderer r)
         {
             if (!r) return false;

@@ -1,26 +1,26 @@
 #if UNITY_EDITOR
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                    
-                                                                                                                                  
-                                                                                                                           
-                                                                     
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                        
-                                                                                                                                
-                                                                                                                                   
-                                                    
+// OpenZ (GPL-3.0) - epic flybys, round 4: the RTS distance of every frame, the far flock over the sun from frame 0, the arrival of the
+// lens over the battle, the stream's crocodile drawn swimming (croc_show) with its swim sound, the radar's zone and the laser robots'
+// DRAWN shots, each counted in the take log (editor only, nothing here runs in normal play and no rule is changed).
+//  - THE RTS RULE: a flyby never shows a unit "in the face": every captured frame, each living unit in the frame is measured (its
+//    drawn height over the frame's height at its depth); the take log gives the largest share per shot and the frames over
+//    RtsShareMax (a tenth of the frame height). REQUIRED: none over.
+//  - the arrival: the first frame with 60 % or more of the staged living units in the frame, against the first shot of the staged
+//    units (the game's fire events). REQUIRED for the sunrise flyby: the lens over the battle at most 1 s after the first shot.
+//  - croc_show (cues[]): x z = the place near the animal to borrow (the nearest crocodile of the level that is drawn, free and not
+//    hunting), via = the points it swims through (x, z pairs; end where it started: back home), kind = the take (default swim_past:
+//    head and back up, the V wake by the level's own rule). The level's crocodile view lends the DRAWN animal (the flyover's own
+//    hook, CrocodileView.Lend / LendPose / LendPoseMix / LendReturn): the rule's animal never moves, so the battle stays the same.
+//    It glides to a stop at home, turns to the rule's own heading and settles from the swim into the lurk (no jump at a hand-back):
+//    it stays lent until the take has ended (or until the rule needs it for a hunt). While it swims, it plays the swim sound every
+//    swimming crocodile plays (critter_croc_pass_ripple, the values of CrocodileView.PassLoop).
+//  - the laser robots: DRAWN shots (UnitView.LastFireAt moves with every shot the weapons view shows), the rolls behind them (the
+//    game's fire events), hits taken, the longest time each was hit without a drawn shot, and which way each drawn shot went seen
+//    from the lens: "seen firing" = within SeenFiringDeg of the direction to the lens (side-on or towards it: the gun, its flash and
+//    the bolt leaving it are on the lens's side; from behind, the body hides them and the bolts read as incoming fire).
+//    REQUIRED in the last camera shot: every laser with an enemy within reach (the game's own test: reach, walls, a clear line)
+//    draws a shot, none is hit for more than SilentHitMaxS without a drawn shot, and SeenFiringShareMin or more of the drawn shots
+//    with the shooter in the frame are seen firing.
 using System.Collections.Generic;
 using System.Text;
 using OpenZ.Sim;
@@ -41,8 +41,8 @@ namespace OpenZ
         /// <summary>REQUIRED in the last shot: no laser hit for longer than this without a drawn shot (a knock-down holds a shot up to
         /// about 1.5 s); this share or more of the drawn laser shots with the shooter in the frame seen firing, at least SeenFiringMinShots.</summary>
         public const float SilentHitMaxS = 1.5f, SeenFiringShareMin = 0.6f;
-                                                                                                                                    
-                                                                                                                                               
+        /// <summary>A laser counts as "an enemy within reach" in the last shot once an enemy stood within its reach (the game's own
+        /// test) for this many seconds in all (time to turn and fire: an enemy that steps into reach in the last moment is no miss).</summary>
         public const float ReachMinS = 1.5f;
         public const int SeenFiringMinShots = 5;
 
@@ -339,7 +339,7 @@ namespace OpenZ
             }
             int every = Mathf.Max(1, Mathf.RoundToInt(fps * 0.25f));
             if (win && curI % every == 0)
-            {                                                                                                                 
+            {   // where the laser squad is in the frame every 0.25 s of the last shot (strip_kf4.py crops its pictures there)
                 string at = "-";
                 if (nv > 0 && cam) { var vp = cam.WorldToViewportPoint(sum / nv); if (vp.z > 0.1f) at = vp.x.ToString("F2") + "," + vp.y.ToString("F2"); }
                 laserTrack.Append(laserTrackN++ == 0 ? "" : " ").Append(t.ToString("F2")).Append(":").Append(at);

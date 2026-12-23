@@ -1,31 +1,31 @@
-                                                                                                                                             
-                                                                                                                              
+
+// OpenZ (GPL-3.0)
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                                    
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                   
-              
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                     
-                                                                                                                                                       
-                                                                             
-                  
+
+    /// <summary>
+    /// 1.5 kit robot_pieces_ground_r10 (A35). The robot pop death (RobotPopDeath.DoPlay) throws copies of the robot's own rigid parts: the BS-01
+    /// type kit (grunt steel pot + pack, tough helmet + pauldron, sniper hat + cape, pyro tanks, psycho drum, hip plates), the gun, the heroes' and
+    /// the laser robot's rigid parts. Each copy took the mesh of the part as it is and was flown and put down by the part's PIVOT. The BS-01 kit
+    /// vertices where they are on the body; BS01_Type_Grunt.fbx: the helmet's vertices 2.16-2.40 m and the pack's 1.48-1.95 m above their own
+    /// pivot, x the model's scale): so the pivot is at the robot's FEET while the drawn helmet / pack is 2-3.5 m above it. The pivot fell, bounced
+    /// and rested on the ground (pos.y = GroundY + rad) and spun about that far point, and the drawn helmet and pack stayed up in the air. That is
+    /// the owner's frame. The same family as EvilZod's cape (U9h, OzEvilZodBurst.Cape) and the gun seats (A29: pieces measured by what they do not
+    /// draw).
+    /// <para>Now every piece of a robot's pop (its own rigid parts, its baked body parts, the made-up chunks) is a root at the MIDDLE of what it
+    /// draws with the mesh on a child put back by the mesh's own box centre (<see cref="Fit"/>): it flies, spins and lands about its middle; it
+    /// meets the ground with the real half height of its box as it is turned now (<see cref="FitHalfUp"/>, no corner in the ground, no gap);
+    /// when it comes to rest it tips onto the most level box face it can stand on (FitFace) in <see cref="OzRobotPieceRest.SettleS"/> s and lies on it (the face
+    /// touches what the mesh draws, so the lowest drawn point is on the ground, <see cref="OzRobotPieceRest.LiftM"/> over it); it follows the
+    /// ground if a crater is dug under it and falls again if the deck under it goes. Its life, glow / dead-colour fade, water and lava rules and the
+    /// pop out at its end are unchanged (PopOut scales it about its drawn bottom, as before). Chips (HC1, RobotPopDeath.Chips) keep their own rest
+    /// rule. The parts knocked off a LIVING vehicle (HC1 KnockOff) are not robots: unchanged.</para>
+    /// Switch <see cref="OzRobotPieceRest.On"/> (false = drawn and moved exactly as before: the mesh child stays at the root, nothing fitted; the pool
+    /// pieces always carry the child, so the switch can be flipped in Play).
+    /// </summary>
     public partial class RobotPopDeath
     {
         /// <summary>A pool piece with its mesh on a child (the child keeps the name, so every check that looks for an OZ_PopPiece renderer still finds it).</summary>
@@ -66,8 +66,8 @@ namespace OpenZ
                  + Mathf.Abs((q * Vector3.forward).y) * p.be.z * Mathf.Abs(s.z);
         }
 
-                                                                                                                                                           
-                                                                                                                        
+        /// <summary>The piece came to rest at pos (gy = the ground there): it will lie on the most level box face it can stand on (<see cref="FitFace"/>),
+        /// that face on the ground's slope (four samples, as a chip's), the lowest drawn point LiftM over it.</summary>
         void FitRest(Piece p, Vector3 pos, float gy, ZGame game)
         {
             const float d = 0.25f;
@@ -86,15 +86,15 @@ namespace OpenZ
             p.restQ = Quaternion.FromToRotation(a, n) * q;                                              // the smallest turn: that face down on the ground
             p.restN = n; p.restGy = gy;
             p.restP = new Vector3(pos.x, gy + h / Mathf.Max(0.5f, n.y) + OzRobotPieceRest.LiftM, pos.z);
-            FitRestSurface(p);                                                                                                                                                                            
+            FitRestSurface(p);
             p.settle = 0f; p.chk = R(0.2f, 0.4f);
             OzRobotPieceRest.Rested++;
         }
 
-                                                                                                                                                
-                                                                                                                                                         
-                                                                                                                                                  
-                                                                                                  
+        /// <summary>Independent review (16 Nov): the box face a landed piece lies on = the most level face (|d| = its axis against the ground's
+        /// normal) whose middle stays over that face's edge at the tilt it landed with (h sin^2 &lt;= (|d_i| e_i + |d_j| e_j) cos): a long piece (a gun,
+        /// an arm, a tank) that lands near end-on tips over onto its side instead of being stood upright on its end; none stands (an exact edge):
+        /// the most level face. 0 = x, 1 = y, 2 = z. e = the box's half sizes (scaled).</summary>
         static int FitFace(float dx, float dy, float dz, float ex, float ey, float ez)
         {
             int best = -1; float bd = -1f;
@@ -133,7 +133,7 @@ namespace OpenZ
         /// <summary>Play check (OzRobotPiecesCheck): one robot pop piece as the check sees it.</summary>
         public struct PieceInfo { public Transform t; public bool chip, fit, rest, wet, popping; public float age, life; }
 
-                                                                                                  
+        /// <summary>Play check: the pop pieces in use now (not the chips unless asked).</summary>
         public static int ListPieces(List<PieceInfo> into, bool chips = false)
         {
             into.Clear(); var me = inst; if (!me) return 0;
@@ -146,9 +146,9 @@ namespace OpenZ
         }
     }
 
-                                                                                                                          
-                                                                                                                          
-                                                         
+    /// <summary>1.5 kit robot_pieces_ground_r10 (A35): the switch, the numbers and the counters of the robot pieces' rest
+    /// (View/RobotPopDeath.PieceRest.cs), and EvilZod's burst pieces brought down onto the ground when they rest above it
+    /// (<see cref="Settle"/>, OzEvilZodBurst).</summary>
     public static class OzRobotPieceRest
     {
         /// <summary>false = exactly as before (pieces flown and put down by their pivot; EvilZod's pieces stop where they stop).</summary>

@@ -1,0 +1,13 @@
+# Preserve checksummed assets byte for byte across Git checkouts.
+superseded/Scenes/** -text
+superseded/Resources/** -text
+superseded/Sources~/** -text
+superseded/Resources/OpenZ/AiMaps/Videos/*.mp4.meta whitespace=-blank-at-eol
+
+# These scenes, grids and importers originally used CRLF in the game checkout.
+superseded/Scenes/SM0[27]_Converted.unity* text eol=crlf
+superseded/Scenes/SM1[678]_Converted.unity* text eol=crlf
+superseded/Resources/OpenZ/Maps/SM0[27]_grid.json* text eol=crlf
+superseded/Resources/OpenZ/Maps/SM1[678]_grid.json* text eol=crlf
+superseded/Resources/OpenZ/AiMaps/**/SM0[27]*.meta text eol=crlf
+superseded/Resources/OpenZ/AiMaps/**/SM1[678]*.meta text eol=crlf

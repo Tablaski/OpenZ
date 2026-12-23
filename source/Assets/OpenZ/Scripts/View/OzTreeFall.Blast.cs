@@ -1,24 +1,24 @@
-                                                                                                           
-                                                                                                                          
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                           
-                                                                                                                                 
-                                                                                                                                                                              
-                     
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                          
-                                     
-                                                                                                                                   
-                                                                                         
-                                                                                                                                 
-                                                                                    
-                                                                                                   
+
+// OpenZ (GPL-3.0) - Level 16, round 4: the fort's blast fells the trees round it as its wave reaches them.
+// When the blast's shockwave starts (OpenZFortShockwave.Fire: the strike on the fallen fort) and the game is already over
+// (OpenZEnding runs: the fort fell, the rules decide nothing any more), the trees of the level within BlastFellRadius of the blast
+// are felled VIEW ONLY: each falls when the wave's front reaches it (OpenZFortShockwave.TimeAt: the same front as the ring, the dust
+// wall and the shove), so they go down ring by ring outward, away from the blast, with the trees' own break, creak, crash and dust.
+// Every tree in the reach falls: the trees of the rules AND the level's other trees (the tall plants of the flora's tree cells,
+// BlastFellFlora, read at the level start; each gets its holder the moment its turn comes, as the trees of the rules got theirs at
+// the level start). In the wave every tree falls whole from its foot (no stump is cut: that is the cost of a felled tree). The felled
+// trees' cells keep their near objects from then on (the game is over: no far mesh is folded in the wave).
+// Paced: at most BlastFellPerFrame begin in one frame and at most BlastFellBudgetMs of work (the rest wait for the next frames);
+// BlastFellMost caps the total (0 = no cap, the nearest first when a cap is set). No rule is read or changed (a game that is still on never sees it: then nothing happens and
+// the log says why).
+// Never INTO the ending's set: a tree whose fall (from its foot, away from the blast, as long as it is tall plus its crown) would
+// come within its crown + BlastSceneClear metres of the lounger set, the endings' camera or the line between them stays up (it
+// would fall onto the loungers, across the shot or across the lens); a tree beside the set that falls away from it falls.
+// BlastLast says how many stayed up.
+// kept; BlastFrameStatus() gives frames, median, 95th share, longest, frames over 50 ms.
+// Switch: BlastFell (true = on). If the count shows a cost (median more than about 2 ms over the count without it, or new frames
+// over 50 ms), a total cap (BlastFellMost) is the setting that keeps it under that.
+// Play check: return OpenZ.OzTreeFall.BlastStatus();   return OpenZ.OzTreeFall.BlastFrameStatus();
 using System.Collections.Generic;
 using UnityEngine;
 

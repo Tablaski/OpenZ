@@ -1,10 +1,10 @@
-                                                                                                                                               
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                             
-                                                                                                                                            
-                                                                                                                            
-                           
+
+// OpenZ (GPL-3.0)
+//  - the low flight after the blasts (aftermath_run) enters ALREADY MOVING: OzDronePath.enterK / enterSeconds (ZodFlyover.L18Drone.cs Share);
+//  - a short rush of air at the cut into it, under the voice's duck like every stage sound (OzL18BriefingStage.cs, one row);
+//  - OzL18DroneEntry: the per-frame speed of each drone flight's first second, measured from the camera's own place frame to frame (and the
+//    path's own speed beside it), one console line per flight ("[L18 drone] entry ...") and Last / All for the Play checks.
+// View only (no Sim file).
 using System.Text;
 using UnityEngine;
 
@@ -18,7 +18,7 @@ namespace OpenZ
         public static float FpvRushTau = 3.0f, FpvRushGain = 0.8f, FpvRushPitch = 1.05f;
     }
 
-                                                                                                                                                            
+    /// <summary></summary>
     public static class OzL18DroneEntry
     {
         /// <summary>On / off, how many seconds of each flight are logged.</summary>

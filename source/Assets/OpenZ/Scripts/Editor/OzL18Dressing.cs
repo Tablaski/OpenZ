@@ -1,5 +1,5 @@
-                                                                                                         
-                                                                                                                                    
+
+// Assets/OpenZ/Models/L18/Ruins/L18_dressing_placement.json (made off Unity by the kit's tools/plan_dressing.py from the map data):
 //   * traffic lights: level 17's two models (Resources/OpenZ/DetailsV2/DV2_C01 / DV2_C02, the same prefabs, so the same lit state at night,
 //     the same light cycle and break-up); on level 18 they are VIEW ONLY props (no sim map item: ZDetailPropsData has no level 18 set, so
 //     DetailPropHub leaves them unbound, as the details were before DV67);
@@ -24,14 +24,14 @@ namespace OpenZ.EditorTools
         const string Ruins = "Assets/OpenZ/Models/L18/Ruins", RuinMats = "Assets/OpenZ/Materials/L18", Pref = "Assets/OpenZ/Prefabs";
         const string Dv2 = "Assets/OpenZ/Resources/OpenZ/DetailsV2", File_ = Ruins + "/L18_dressing_placement.json", RootName = "L18_Dressing";
 
-        [System.Serializable] public class Light { public string uid, prefab; public float x, y, z, yaw, scale; public int[] pole_tile; public string sign, mount; public float[] face; }                                                                                                                                                                              
+        [System.Serializable] public class Light { public string uid, prefab; public float x, y, z, yaw, scale; public int[] pole_tile; public string sign, mount; public float[] face; }   // kit traffic_lights_53: scale (0 = 1, owner addition 53); kit l18_street_r3: the street sign (its road's name; "pole_top" on level 18) and the way the lights face (x, z)
         [System.Serializable] public class Piece
         {
             public string id, piece, @base, what; public float x, y, z, unity_yaw_deg, scale, tilt_deg, tilt_heading_deg, sink_extra_m;
-                                                                                                                                                  
-                                                                                                                                                     
-                                                                                                                                            
-                                                                                                                                  
+            /// <summary>
+            /// on (x, z) and its foot put on the ground there; destructible = a view-only DetailProp (as level 18's traffic lights: no sim map item,
+            /// so nothing a unit could bump into and no rule change): explosives break it (hp, hit cylinder radius / height in metres), the
+            /// ruin model (an L18R_ piece, or empty = none) shows in its place, sunk / rolled / turned by these values.</summary>
             public bool removed, centre_on_bounds, destructible; public string ruin; public float hp, hit_r, hit_h, ruin_yaw_deg, ruin_roll_deg, ruin_sink_m;
         }
         [System.Serializable] public class Swap { public string name, keep, with_key; public float distance_tiles; }
@@ -68,8 +68,8 @@ namespace OpenZ.EditorTools
 
         static Material RuinMat(string name) => AssetDatabase.LoadAssetAtPath<Material>($"{RuinMats}/{name}.mat");
 
-                                                                                                                                         
-                                                                                              
+        /// <summary>One L18R ruin piece as OzL18Assets (menu 4) builds it: three meshes behind one LOD group (12 % / 3.5 % / 0.4 %), its
+        /// own M_L18R_* materials (made by menu 4, read here), static, no collider.</summary>
         static GameObject RuinPiece(string piece, Transform parent, ref int tris, StringBuilder sb)
         {
             var fbx = AssetDatabase.LoadAssetAtPath<GameObject>($"{Ruins}/{piece}.fbx");
@@ -135,7 +135,7 @@ namespace OpenZ.EditorTools
                 go.name = l.uid;
                 go.transform.SetPositionAndRotation(new Vector3(l.x, y, l.z), Quaternion.Euler(0, l.yaw, 0));
                 if (OzStreetR3.Apply(go, l.sign, l.mount, sb)) signs++;
-                go.transform.localScale = Vector3.one * (l.scale > 0f ? l.scale : 1f);                                                                                         
+                go.transform.localScale = Vector3.one * (l.scale > 0f ? l.scale : 1f);
                 nl++;
             }
             int removed = 0;
@@ -166,12 +166,12 @@ namespace OpenZ.EditorTools
                 go.name = l.uid;                                                                       // never a level 17 uid: nothing in the sim binds to it
                 go.transform.SetPositionAndRotation(new Vector3(l.x, y, l.z), Quaternion.Euler(0, l.yaw, 0));
                 OzStreetR3.Apply(go, l.sign, l.mount, sb);                                   // kit l18_street_r3 (R3.33 / R3.35): the light's street sign
-                go.transform.localScale = Vector3.one * (l.scale > 0f ? l.scale : 1f);                                                                                         
+                go.transform.localScale = Vector3.one * (l.scale > 0f ? l.scale : 1f);
                 nl++;
             }
             foreach (var it in doc.pieces ?? new Piece[0])
             {
-                if (it.removed) continue;                                                                                                                                                      
+                if (it.removed) continue;                                                              // kit l18_pieces_r6: owner addition 55 (part-maker pieces), kept in the file as history
                 float y = it.y;
                 if (it.@base == "ground") { float g = Ground(env, it.x, it.z); if (float.IsNaN(g)) noGround++; else y = g; }
                 var host = new GameObject($"{it.id}_{it.piece}").transform; host.SetParent(pcRoot, false);
@@ -191,8 +191,8 @@ namespace OpenZ.EditorTools
                 host.gameObject.isStatic = true; np++;
             }
             int removed = 0;
-            foreach (var c in root.GetComponentsInChildren<Collider>(true)) { Object.DestroyImmediate(c); removed++; }                                     
-                                                                                                                                               
+            foreach (var c in root.GetComponentsInChildren<Collider>(true)) { Object.DestroyImmediate(c); removed++; }   // view only: never a physics body
+            // sign swaps: the scene object keeps its name (the view binds the Zod map object by "<type>_<x>_<y>"), its model becomes the crate
             int sw = 0;
             foreach (var s in doc.sign_swaps ?? new Swap[0])
             {

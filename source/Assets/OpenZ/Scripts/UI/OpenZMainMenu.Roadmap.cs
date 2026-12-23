@@ -5,8 +5,8 @@ using UnityEngine.UI;
 namespace OpenZ
 {
     // ============================================================================================================================
-                                                                                                                                
-                                                                                                                                     
+    // ============================================================================================================================
+    // The main menu's ROADMAP screen, the item directly above CREDITS: the same panel as CREDITS (same place, plate, title row,
     // word for word (the 7 roadmap items as a bullet list). No personal names, no tool names. Wheel / arrows / PgUp PgDn scroll,
     // ESC closes (Keys() in OpenZMainMenu.cs). Hooks in OpenZMainMenu.cs: Side.Roadmap, AddItem, BuildMain -> BuildRoadmap,
     // OpenSide reset, SideRt / SideCg, SidePanels, wheel + Keys scroll, Update -> TickRoadmap.
@@ -115,7 +115,7 @@ namespace OpenZ
             rmTrack.gameObject.SetActiveFast(max > 0);
         }
 
-                                                                                                                 
+        /// <summary></summary>
         public void ProofOpenRoadmap() { if (side != Side.Roadmap) OpenSide(Side.Roadmap); }
         public string ProofRoadmap => rmContent && rmView ? $"content {rmContent.sizeDelta.y:0} u, view {rmView.rect.height:0} u, panel {(roadmapRt ? roadmapRt.rect.width : 0):0} u wide" : "not built";
     }

@@ -4,26 +4,26 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                   
-                            
-                                                                                                                                        
-                                                                                                                                     
-                                                    
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                      
-                                                                                                                                         
-                                                            
-                                                                                                                                       
-                                                                 
-               
-                                                                                                                                            
-                                                                                                                  
-                  
+
+
+    /// <summary>
+    /// One static entry point for the few lines patched into the live views:
+    /// <list type="bullet">
+    /// <item>CombatView.DrawShot: SkipShot (the sniper's aimed cadence), OwnsRecoil, Shot (grunt / psycho / laser / sniper are drawn by
+    /// WeaponsV2Runner at execution order 96, after WeaponHold (80) and BS01TypeKit (85) posed the weapon, so every round leaves the
+    /// real muzzle socket of the drawn gun).</item>
+    /// <item>CombatView.MissileFired: HoldMissile (only with deviation DV11 off = Zod exact: the Tough raises and settles before the first
+    /// rocket, which then flies the remaining time so it still lands on the sim's blast; with DV11 on, the default, the SIM gives the
+    /// first rocket from the carry 0.8 s of prepare, ZObject.ToughPrepare.cs, and the view is steady by then) and LaunchTough (rocket
+    /// from the tube's Muzzle socket, back-blast from its BackBlast socket, after WeaponHold).</item>
+    /// <item>WeaponHold: HoldAim / HoldKick (the Tough's carry / raise / ballistic aim / recoil climb and shove, the MG and rifle kicks,
+    /// the sniper's steady aim) via RobotWeaponPose.</item>
+    /// <item>UnitAim.BindRobot: Bs01TorsoAim (the BS-01 weapon's socket is called Muzzle, so the torso aim and the ballistic aim never
+    /// bound for grunt / psycho / sniper / tough / pyro).</item>
+    /// </list>
+    /// The sim is untouched except the listed deviation DV11 (Tough prepare time, parity report Deviations block, toggle oz_tough_prepare):
+    /// damage, range, hit chance, cooldowns are Zod's; everything else here only changes what is drawn and heard.
+    /// </summary>
     public static class WeaponsV2
     {
         /// <summary>Master switch (off = the pre-weapons_v2 look everywhere).</summary>
@@ -33,7 +33,7 @@ namespace OpenZ
         internal static bool replaying;
 
         // ------------------------------------------------------------------------------------------ audio (CombatAudio keys + banks)
-                                                                                                                                              
+
         public static readonly string[] BankMg = { "wv2_mg_1", "wv2_mg_2", "wv2_mg_3", "wv2_mg_4", "wv2_mg_5", "wv2_mg_6" };
         public static readonly string[] BankSniper = { "wv2_sniper_a", "wv2_sniper_b", "wv2_sniper_c" };
         public static readonly string[] BankSniperEcho = { "wv2_sniper_echo_a", "wv2_sniper_echo_b", "wv2_sniper_echo_c" };
@@ -43,16 +43,16 @@ namespace OpenZ
         public static readonly string[] BankBackblast = { "wv2_backblast_a", "wv2_backblast_b", "wv2_backblast_c" };
         public static readonly string[] BankServo = { "sd_robot_servo_a", "sd_robot_servo_b", "sd_robot_servo_c" };
         public static readonly string[] BankThud = { "sd_seat_thud_a", "sd_seat_thud_b" };
-                                                                                                                                                        
-                                                                                                                                                          
-                                                                                                                                                                                   
+
+        /// <summary>
+        /// </summary>
         public static readonly string[] BankRocket = { "rocket", "s3_rocket_b", "s3_rocket_c", "s3_rocket_d", "s3_rocket_e" };   // sound_v3: the same shooter-project bazooka rocket.mp3, pitch / tail / EQ
 
         // ------------------------------------------------------------------------------------------ no immediate repeats
         static readonly Dictionary<string[], int> lastPick = new Dictionary<string[], int>();
         static readonly Dictionary<string, string[]> single = new Dictionary<string, string[]>();
-                                                                                                                                      
-                                                                
+        /// <summary>One clip of the bank as a cached one-name array, never the one picked last time (CombatAudio then pitch-varies it
+        /// +-3.5 %).</summary>
         public static string[] Pick(string[] bank)
         {
             if (bank == null || bank.Length <= 1) return bank;
@@ -64,13 +64,13 @@ namespace OpenZ
             if (!single.TryGetValue(n, out var arr)) single[n] = arr = new[] { n };
             return arr;
         }
-                                                                                                                                                    
-                                                                                                
+        /// <summary>
+        /// hear the psycho apart from the grunt; the echo sits well under the crack).</summary>
         public const float GainMg = 0.62f, GainSniper = 0.8f, GainSniperEcho = 0.42f, GainLaserFire = 0.72f, GainLaserZap = 0.6f,
             GainBackblast = 0.55f, GainServo = 0.32f, GainThud = 0.4f;
-                                                                                                                                                
-                                                                                                                                           
-                                                                           
+
+        /// <summary>
+        /// that fix (it played x1 = 6 dB under the live tuning).</summary>
         public const float GainRocket = LegacyMatch.GainDefault * 2f;
 
         /// <summary>Integrated LUFS of every new clip (tools/clips.json, ffmpeg ebur128 looped x4 like CombatAudio.ClipLufs).</summary>
@@ -90,11 +90,11 @@ namespace OpenZ
             ["laser-hit-zap-1"] = -13.3f, ["laser-hit-zap-2"] = -11.4f, ["rocket-2"] = -8.3f, ["mech-rocket-2"] = -14.8f,
         };
 
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                   
+        /// <summary>
+        /// one bank still differed by up to 5.4 dB after it: the Tough bank played rocket at -10.0, rocket-2 at -12.2 and mech-rocket-2
+        /// at -15.4 LUFS effective, so every third rocket fell back under the x2 loudness fix; the sniper cracks spread 4.5 dB,
+        /// the zaps 4.9 dB, the back-blasts 3.3 dB. EvenGain = the extra gain that brings the picked take to the bank's reference
+        /// (refClip, else the mean of the bank), clamped to +-6 dB; 1 when a clip's loudness is unknown.</summary>
         public static float EvenGain(string[] pick, string[] bank, string refClip = null)
         {
             if (pick == null || pick.Length == 0 || bank == null || bank.Length < 2) return 1f;
@@ -143,10 +143,10 @@ namespace OpenZ
         // ------------------------------------------------------------------------------------------ hooks (CombatView)
         static bool Robot(ZObject a) => a != null && a.Kind == ZKind.Robot;
 
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                     
+        /// <summary>
+        /// cannon driver (e.flag2 = a snipe roll, the driver pool is empty now; ZWorld.UpdateObjectDriverHealth disengages every
+        /// attacker that same tick, so Zod's client fire clock often never fell due again and the snipe had no visible shot, and the
+        /// sniper's aimed cadence made that worse). CombatView.ArmFireClock (edit CV5), the sniper gate and the MG use it.</summary>
         public static bool KillRoll(ZEvent e, ZObject t) =>
             t != null && (t.Destroyed || (Enabled && e.flag && e.flag2 && t.Kind != ZKind.Robot && t.Drivers.Count == 0));
 

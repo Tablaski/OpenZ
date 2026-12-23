@@ -11,23 +11,23 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                     
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                                         
-                                                                        
-                                                                                                                                    
-                                                                                                                                         
-                                                                                         
-                                                                                                                       
-                                                                                                                              
-                                                                                          
-                                                                                                                                         
-                                                      
-                                                                                                          
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor's Play proof, View/OzUeProof.cs): the polish checks, at each picture size (1920 x 1080, 1366 x 768,
+    /// 2560 x 1600):
+    ///  1 the drop preview: the arm bar names the team the dock's switch shows; every part of every preview model is its team's
+    ///    see-through ghost (View/OzUeGhost.cs: no other paint, no per-object motion); in the picture the body and the head of each
+    ///    robot (the hull and the top part of a vehicle or gun) show the team's hue and the body is about as bright as the head (0.55 ..
+    ///    1.8 x its brightness; the weapon's colour is written too): in
+    ///    the drop_preview_x5 picture of the fight (the models no live unit lies over) and on a quiet field for red grunts x1, blue
+    ///    grunts x3, red grunts x5, a blue light tank, a red gatling and an empty (neutral, grey) light tank; at 1920 x 1080 also on the
+    ///    MEDIUM and LOW graphics presets, the body's colour within 24 of 255 of HIGH's;
+    ///  2 a plain click on the unit card's picture answers with the UI click, starts no drag, and the card stays open;
+    ///  3 the drop's words (their plates) touch neither the squad's range ring nor its metres label (in every preview above);
+    ///  4 no panel over another at every UI SCALE step (90 .. 160 %), a picture at 160 %;
+    ///  5 the hover_card picture taken while the card shows (the field paused, the pointer kept on the grunt), and the card found in its
+    ///    pixels (its HP bar's colour along the bar).
+    /// The UI scale and the graphics preset it changes are put back (Restore, also after a stop by hand).
+    /// </summary>
     public static partial class OzUeProof
     {
         static string lastShot;
@@ -130,7 +130,7 @@ namespace OpenZ
             OzQuality.Level = lvl0; yield return 1.0f;
         }
 
-                                                                           
+        /// <summary>The arm bar's team word as shown ("RED x5").</summary>
         static string ArmBarTeamWord()
         {
             var bar = Named("OzUe_ArmBar", false); if (!bar) return "(no arm bar)";

@@ -1,9 +1,9 @@
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                
+
+// OpenZ (GPL-3.0)
+// destructible). View only: no rule reads this file and it writes nothing into the rules. The sticks are the ice view's crossing marker poles
+// (OzL10IceView.MakeLamps: a thin dark pole, a reflector band and a lamp bulb, green / amber / red by the state of the crossing's ice). Before
+// Switch FewLow: 10 sticks, one per chosen crossing,
+// 1.30 m to the bulb top (OzL10IceView.Sticks.cs). They have no collider, are no obstacle and no unit, path or rule knows them.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -11,30 +11,30 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                
-                            
-                                                                                                                                                                                            
-                                                                                                                                                     
-                                                                                                                                                  
-                                                           
-                                                                                                                                   
-                               
-                                                                                                                             
-               
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                       
-                  
+    /// <summary>
+    /// The level 10 ice crossing marker sticks break the way the game's lamp posts break (NightLights: a moving vehicle whose hull front reaches
+    /// the post, or a blast within 1.2 + 2.4 x strength (FxManager.Exploded) / 1.0 + 1.8 x strength (OpenZFxPlayer.Exploded), knocks it over;
+    /// both read on the view side, as the level's pines read blasts and vehicles in OzL10Life):
+    /// <list type="bullet">
+    /// <item>the stick snaps at 18 to 27 % of its pole (0.2 to 0.3 m on the 1.1 m pole) over the snow: the stub stays; the upper part (a solid pole piece with its band and the bulb) falls
+    /// away from the vehicle or the blast about the snap (a rod's hinge fall, as the pines), bounces once and lies for the rest of the match;</item>
+    /// <item>its lamp goes dark in the same frame (the lit bulb is hidden, the falling bulb is unlit glass) and the ice view no longer colours it
+    /// or clicks for it (OzL10IceView.StickRetire);</item>
+    /// <item>sounds: the lamp posts' own events, smaller and higher: the bulb's glass at the snap (ngt_lamp_glass), the metal land
+    /// (ngt_lamp_land);</item>
+    /// <item>chips of the pole, the glass and snow (DetailKit.Bits, solid lozenges) and a little dust where it lands.</item>
+    /// </list>
+    /// Robots on foot do not knock them over (the lamp posts' rule). Switch <see cref="On"/> (read when level 10 starts; false = the sticks
+    /// exactly as before: nothing is created and nothing can break them). Switch <see cref="FewLow"/> (read by the ice view when level 10
+    /// starts): true = 10 sticks 1.30 m tall; false = the 28 poles of 2.2 m exactly. The two switches are independent.
+    /// </summary>
     public sealed class OzL10IceSticks : MonoBehaviour
     {
         public static bool On = true;
         /// <summary>Round 2: 10 sticks instead of 28, 1.30 m to the bulb top instead of 2.45 m (OzL10IceView.Sticks.cs). Read when level 10 starts.</summary>
         public static bool FewLow = true;
         public static OzL10IceSticks I { get; private set; }
-                                                                                                                           
+        /// <summary>Proof counters: sticks bound at the level start, broken (by a vehicle / by a blast), landed.</summary>
         public static int Bound, Broken, ByVehicle, ByBlast, Landed;
         public static string LastBreak = "";
         /// <summary>For the checks: every stick's tile (x,y, as the look hook's cam / spawn take them), set when level 10 starts.</summary>
@@ -58,7 +58,7 @@ namespace OpenZ
         readonly List<(Vector3 foot, Transform pole, Renderer bulb)> scan = new List<(Vector3, Transform, Renderer)>();
         OzL10IceView view; DetailKit.Bits bits; int upCount; float nextKnock; bool subscribed;
         int lastBlastFrame = -1; Vector3 lastBlastPos;
-                                                                                                                        
+        // held in static fields as well (handoff rule: the unused-asset sweep after a menu start must find a reference)
         static Mesh cylMesh, sphMesh; static Material deadMat;
 
         // ------------------------------------------------------------------ boot (as OzL10Life)
@@ -162,7 +162,7 @@ namespace OpenZ
             {
                 var o = objs[i];
                 if (o == null || o.Kind != ZKind.Vehicle || o.Destroyed || !o.IsMoving) continue;
-                if (o.ShuttleAirborne) continue;                                                                                                                                            
+                if (o.ShuttleAirborne) continue;                                                    // review 3 Dec: a shuttle flying over a stick does not knock it (on the ground it does)
                 var vel = new Vector3(o.Dx, 0f, -o.Dy) / 8f;                                        // m/s (pixel y points south)
                 var w = ZGame.PxToWorld(o.CenterX, o.CenterY) + vel * 0.12f;
                 float reach = (o.Type == "jeep" ? 1.5f : o.Type == "heavy" || OzBigTanks.Is(o.Type) || o.Type == "apc" || o.Type == "missile_launcher" ? 2.1f : 1.8f) + KnockRadius * 0.2f;
@@ -227,7 +227,7 @@ namespace OpenZ
                 if (s.bandW > 0f) { var b = Piece("Band", top, cylMesh, bandMat ? bandMat : poleMat); b.localPosition = new Vector3(0f, s.bandY - s.hs, 0f); b.localScale = new Vector3(s.bandW, s.bandH, s.bandW); }
                 var u = Piece("Bulb", top, sphMesh, deadMat ? deadMat : poleMat); u.localPosition = new Vector3(0f, s.bulbY - s.hs, 0f); u.localScale = Vector3.one * s.bulbD;
                 // where it comes to rest (80 to 115 degrees): the pole's far end or the bulb on the snow, whichever touches first
-                                                                                                                                           
+                // (review 3 Dec: the bulb stands 0.2 m past the pole's end and sank into the snow); over the lane the ice top is the floor
                 var g = ZGame.I; float relE = 0f, relB = 0f, dB = Mathf.Max(0.05f, s.bulbY - s.hs);
                 if (g) { float f0 = Floor(g, s.foot); relE = Floor(g, s.foot + s.away * s.len) - f0; relB = Floor(g, s.foot + s.away * dB) - f0; }
                 float cosT = Mathf.Max((relE + s.poleW * 0.6f - s.hs) / s.len, (relB + s.bulbD * 0.5f - s.hs) / dB);

@@ -3,26 +3,26 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                               
-                                                                                                                                 
-                                                                                                             
-                                                                                                     
-       
-                                                                                                             
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                           
-                                                                                                                                     
-                                           
-                  
+
+    /// <summary>
+    /// Factory reminder (k247): a robot or vehicle factory the player CAPTURES during play goes on building what the other side chose
+    /// for it (grunts, jeeps) and sends the new units to the other side's rally point. Until the player has set its production
+    /// himself AND its rally point, its production badge carries a soft amber ring and a small amber "!" chip that bounce gently
+    /// (OzProductionBadge.Reminder, OzFactoryReminder.View.cs), and a mouseover tip says what is still to do
+    /// (OpenZUnitOverlay.FactoryReminder.cs). A click on the factory opens its build menu as always.
+    ///
+    /// View only: this reads the Sim (teams, types) and hears the player's own production and rally commands
+    /// (OpenZProductionWindow, OpenZRallyPoints); it never writes the Sim. No engine calls in here, so the rules also run headless.
+    /// Rules: Watch sees every producer every frame; the first team seen on a factory is its starting team (starting buildings never
+    /// get a mark); a later change to the player's team marks it (the computer's captures never do); a change away from the player
+    /// drops the mark (taken back later = a new mark). Any production change by him since the capture (produce, queue, stop, repeat,
+    /// remove from the queue) counts as "production set"; any rally change by him (a point, a route, CLEAR) as "rally point set";
+    /// once both are done the mark is gone for good. Forts, radar and the repair station are never marked.
+    /// (UI/OzFactoryReminder.Captured.cs).
+    /// </summary>
     public static partial class OzFactoryReminder
     {
-                                                                                                                                                
+        /// <summary>On in the game (no Options row; a GAMEPLAY row "FACTORY REMINDERS" could switch it later). Off = no mark, no tip.</summary>
         public static bool Enabled = true;
         public const string TipBoth = "CLICK TO SET PRODUCTION & RALLY POINT", TipProduction = "CLICK TO SET PRODUCTION", TipRally = "CLICK TO SET RALLY POINT";
         /// <summary>Checks: marks given (captures by the player), marks finished (both set), production / rally changes heard on a mark.</summary>
@@ -56,7 +56,7 @@ namespace OpenZ
             if (was != b.Owner)
             {
                 seen[b.Id] = b.Owner;
-                if (b.Owner == player && player != Team.Neutral) { if (TakenOnDefault(b)) { marks[b.Id] = new Mark(); Marked++; } else { marks.Remove(b.Id); KeptChoice++; } }                                                                                                                                  
+                if (b.Owner == player && player != Team.Neutral) { if (TakenOnDefault(b)) { marks[b.Id] = new Mark(); Marked++; } else { marks.Remove(b.Id); KeptChoice++; } }
                 else marks.Remove(b.Id);                                                          // lost again (or taken by the computer)
             }
             return Active(b, player);

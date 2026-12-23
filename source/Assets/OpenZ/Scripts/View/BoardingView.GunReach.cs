@@ -3,27 +3,27 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                             
-                            
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                                
-                                                                                                                                 
-                                                                                      
-               
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                    
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                         
-                  
+
+
+    /// <summary>
+    /// His picture showed the SNIPER; to "the SNIPER leans in, both fists on the box (1 cm off it); seat, gun, others as now" he
+    /// wrote "this ok". The seated_gunner clip holds the sniper's fists in front of his chest, 29 cm short of the box's back plate, and his
+    /// boots stop a seat move at 4 cm. So for a robot type listed in <see cref="SeatReach"/> on that seat (the sniper on the seat key
+    /// "gun_v2": the field gun and the fort tower gun, the same seat drawn x 0.72), after the clip has posed him this frame:
+    /// <list type="bullet">
+    /// <item>his upper body (the Spine bone, about its own joint) turns <see cref="SeatReachPose.square"/> about the turret's up, the way
+    /// that brings his shoulders toward square to the box, then bends <see cref="SeatReachPose.lean"/> forward toward the box;</item>
+    /// <item>each arm, two bones, takes the wrist to <see cref="SeatReachPose.wristL"/> / <see cref="SeatReachPose.wristR"/> (CannonTurretYaw's
+    /// space: there the fist rests 1 cm off the box's back plate), the elbow bending toward <see cref="SeatReachPose.elbowL"/> /
+    /// <see cref="SeatReachPose.elbowR"/>; the hand keeps the clip's own turn.</item>
+    /// </list>
+    /// The targets are read from the turret every frame, so the pose holds while the turret turns, the barrel pitches (the box does not)
+    /// and the turret kicks; a driver-hit jolt moves him and his hands together. Hips, legs, the seat, his size, every other type and every
+    /// other seat: as before. View only (nothing under Scripts/Sim). The pose was measured offline with this exact maths on the game's own
+    /// It comes in after he has sat down (the boarding hop lands as before) and goes out as he gets up, over <see cref="ReachTime"/> of game
+    /// time, eased: no bone turns more than about 2.7 deg a frame at 60 fps (5.3 at 30). A gunner that appears seated (a manned gun of the
+    /// level) is in the pose at once. Off: <see cref="SeatsV2"/> false, or his row taken out of <see cref="SeatReach"/>.
+    /// </summary>
     public partial class BoardingView
     {
         /// <summary>A seated gunner's reach: degrees of the upper body's turn toward square and of its lean toward the box; each wrist's place
@@ -36,8 +36,8 @@ namespace OpenZ
             { this.lean = lean; this.square = square; this.wristL = wristL; this.wristR = wristR; this.elbowL = elbowL; this.elbowR = elbowR; }
         }
 
-                                                                                                                                               
-                                                                                                 
+        /// <summary>Seat key (<see cref="SeatKey"/>) -> robot type -> his reach. The sniper on the gun v2: lean 25, turn 20 (his shoulders sit
+        /// 17 deg off square in the clip), both fists 1.0 cm off the box's back plate.</summary>
         public static readonly Dictionary<string, Dictionary<string, SeatReachPose>> SeatReach = new Dictionary<string, Dictionary<string, SeatReachPose>>
         {
             ["gun_v2"] = new Dictionary<string, SeatReachPose>
@@ -84,8 +84,8 @@ namespace OpenZ
             return s;
         }
 
-                                                                                                                                        
-                                                                                                                
+        /// <summary>Hook, after the figure is placed and its clip asked for: PlaceSeated (seated: on the seat) and Place (a boarding or
+        /// leaving figure). Does nothing unless <see cref="SeatReach"/> lists this seat and his type.</summary>
         void GunReach(Rig r, GameObject go, Animator an, Transform hips, bool seated)
         {
             if (!SeatsV2 || r == null || r.mode != Mode.Cannon || r.standGunner || r.seatKey == null || !go || !r.gunnerSeat || !r.gunnerSeat.parent) return;

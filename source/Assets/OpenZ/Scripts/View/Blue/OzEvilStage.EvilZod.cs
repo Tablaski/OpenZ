@@ -1,19 +1,19 @@
-                                                                                                        
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                    
-                                                                                             
-                                                       
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                          
-                                                                                                                                     
-                                                                                                                 
-                                                                                                                                      
-                                                                         
+
+// OpenZ (GPL-3.0) - version 1.2, the blue side's cutscenes: General EvilZod on the stage (OzEvilStage).
+// Confident and strong like the commander: fists on the hips, the raised fist and its pump on "TAKE OVER THE WORLD", the arm thrown
+// out at the board on "THAT RED FORT", the fist at the lens on "PAINT IT BLUE", the shooing sweep on "NOW MOVE", the arms spread on
+// "WORLD DOMINATION", the lean down at the sidekick, the shrug, the two fists and the lean into the scream, the presentation of the
+// World-Domination-inator, the bow over the button stand and the fist slammed onto the dome.
+//  - a little BIGGER (EzScale), more menacing; he never walks (the LOSE walk to the rack, the grab and the walk-off are gone: on
+//    "Fine, I'll do it myself!" the cut finds him with the shotgun already in his hands; one small pump on the line, its sound);
+//  - NO SNAPS: every switch eases (the look point, the elbow poles, the palm turns and their weights, the finger poses cross-fade, the
+//    hands SmoothDamp with at least 0.14 s), the socket-offset contact targets move slowly (no feedback loop), the talk nods are small
+//    and spaced. Before (proof/redo/base_*_motion.csv): the head's forward tip jumped 250-380 m/s^2 on every look change (an instant
+//    retarget), the elbows flipped on every hand mode change (an instant pole), the fingers popped between fist and open.
+// Every pose is written from the rest pose each frame (OzPoseRig: world-space two-bone arms, head look, spine, the crouch), with the
+// model's own finger takes; his jaw plate slides on the live level of his words and his red eyes glow with them.
+// Hand targets are metres in his own frame (x = his right, y = up from his feet, z = forward), measured on the rig at height 2.30 and
+// scaled by k = his height / 2.30 (so the same numbers hold at EzScale).
 using UnityEngine;
 
 namespace OpenZ
@@ -32,7 +32,7 @@ namespace OpenZ
         enum HandMode { Side, Hip, FistUp, FistCam, PointBoard, PointSk, Shoo, Wide, Present, Shrug, FistUpBoth, WindUp, Press, Gun, Binoc, BinocLow, BinocSide, PatConsole, PointOut }
         enum LookMode { Cam, Sk, Board, Doors, Button, Away, Gun, Out }
 
-                                                                                                                                
+        /// <summary></summary>
         public static float EzScale = 1.08f, SkScale = 0.88f;
 
         Robot ez; bool ezOnStage = true;
@@ -192,7 +192,7 @@ namespace OpenZ
                 case "wind_up": SetHand(true, HandMode.WindUp); ezChestGoal = Mathf.Max(ezChestGoal, 5f); Servo(); break;
                 case "press": ezPressAt = clock; ezPressHit = false; ezPressFrom = ezRPos; SetHand(true, HandMode.Press); Sfx("OpenZ/Audio/Sfx/v3-ramp-whoosh", -10f, 1.55f, "fist_swing", sfxB); break;
                 case "gun_ready":
-                    {                                                                                                                         
+                    {
                         GunReady(ez.Rig); SetHands(HandMode.Gun, HandMode.Gun); ezHandsInit = false; ezLook = LookMode.Cam; ezLookInit = false;
                         ezLeanGoal = ezLean = 4f; ezTwistGoal = ezTwist = 10f; ezChestGoal = ezChest = 6f; ezLeanV = ezTwistV = ezChestV = 0f;
                         break;
@@ -291,8 +291,8 @@ namespace OpenZ
             if (ezFingRK < 1f) rig.Fingers(true, ezFingRPrev, 1f); rig.Fingers(true, ezFingR, ezFingRK);
             if (ezFingLK < 1f) rig.Fingers(false, ezFingLPrev, 1f); rig.Fingers(false, ezFingL, ezFingLK);
             if (snap)
-            {                                                                                                                                     
-                                                                                                                                              
+            {   // a scene start / a cut put the hands in a new mode: the socket offsets of the new pose are settled on this frame (three solves),
+                // so the hands do not slide in over the first 0.35 s after the cut (r3_lose_gun: the gun swung 0.3 s after the cut on "Fine")
                 for (int i = 0; i < 3; i++)
                 {
                     ezOffR = rig.HandPoint(true) - rig.HandR.position; ezOffL = rig.HandPoint(false) - rig.HandL.position;
@@ -303,8 +303,8 @@ namespace OpenZ
                     rig.Fingers(true, ezFingR, 1f); rig.Fingers(false, ezFingL, 1f);
                 }
             }
-                                                                                                                                        
-                                                                                         
+            // the hands' socket offsets after this frame's pose, followed slowly (the contact targets of the next frames put the fist /
+            // palm on the object, not the wrist, without a frame-to-frame feedback loop)
             if (dt > 0f) { float ko = 1f - Mathf.Exp(-dt / 0.35f); ezOffR = Vector3.Lerp(ezOffR, rig.HandPoint(true) - rig.HandR.position, ko); ezOffL = Vector3.Lerp(ezOffL, rig.HandPoint(false) - rig.HandL.position, ko); }
         }
 
@@ -356,7 +356,7 @@ namespace OpenZ
                     }
                 case HandMode.Shoo:
                     {   // the right hand flicks from the chest out toward the sidekick (his right, +x: the sidekick stands screen left of him) and
-                                                                                                                                            
+
                         float u = Mathf.Clamp01((clock - ezRAt) / 0.5f); u = u * u * (3f - 2f * u);
                         Vector3 a = Body(0.26f * k, 1.62f * k, 0.36f * k), b = Body(0.66f * k, 1.45f * k, 0.30f * k);
                         pole = rgt * 0.6f + Vector3.down * 0.7f; palm = rgt + Vector3.down * 0.3f; smooth = 0.14f;
@@ -404,7 +404,7 @@ namespace OpenZ
             }
             if (passportDesk) target = ClerkEyes;
             bool single = false;
-                                                                                                                                         
+
             // FaceCamCap deg away from the lens in his own shots (FaceCamCapWide in the wide / two-shots): the look is pulled toward the lens
             // by what is over (he looks at BS-01 / the board / the button with his eyes and part of his head, both red eyes stay in view)
             {

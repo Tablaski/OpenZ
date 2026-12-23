@@ -1,6 +1,6 @@
-                                                                                                                                                    
-                                                                                                                                                     
-                                                                                                                                        
+// OpenZ (GPL-3.0)
+// The rule is DV193 (Sim/ZBigTanks.Ground.cs: the rules' car wrecks); this is
+// the picture for the burning hulls the fights leave (the rules delete a destroyed vehicle at once, its hull is drawn only). View only.
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -8,15 +8,15 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                                                          
-                                                                                                                                                   
-                                                                                                                    
-                                                                                          
-                  
+    /// <summary>
+    /// A heavy tank (v1 / v2), a Mammoth or a Bizon that drives into a drawn vehicle wreck (a dead vehicle's hull, burning or burnt out, while it
+    /// is still drawn) shoves it: the hull is pushed out of the tank's way (along the tank's motion and out to the side it lies on) and turned a
+    /// little, eased (no jump), never into the ground; on the first contact sparks, a metal crash (dst_turret_crash, 4 takes) and a burst of the
+    /// existing armour chips from the contact point (OzRamImpactLook.Chips); while it grinds on, small sparks, a scrape or a clank (shuttle_skid_scrape /
+    /// dst_debris_metal, varied) and a few chips. Effects and sounds only on screen. A wreck still flying (its body not yet at rest) or sinking is
+    /// left alone. The rules' own car wrecks (DV193) are crushed by the rules and break as before (HarbourDetails).
+    /// Switch <see cref="On"/> (off = the tanks drive through the drawn hulls as before).
+    /// </summary>
     [DefaultExecutionOrder(75)]   // after UnitView (60): its death drawing has placed the wreck this frame
     public sealed class OzBigTankWreckShove : MonoBehaviour
     {
@@ -25,14 +25,14 @@ namespace OpenZ
         /// <summary>The most a wreck moves in one second (m), the turn per metre pushed (deg), the grind's beat (s).</summary>
         public static float MaxPushMs = 3.5f, TurnPerM = 9f, GrindEvery = 0.4f;
 
-                                                                                                     
+        /// <summary>Counted proof: shoves (frames), first contacts, grinds, metres pushed.</summary>
         public static int Shoves, Contacts, Grinds;
         public static float PushedM;
         public static string Last = "-";
 
         sealed class W { public UnitView v; public Vector3 off, lastPos; public float yawOff; public Quaternion lastRot; public bool wrote; public float grindAt; public int touchedBy = -1; public bool sided; public int sideBy = -1; public float sideSign = 1f; }   /* 1.5 N30 (kit rammed_wreck_rest_n30): + the side of the first contact */
         readonly Dictionary<int, Vector4> drawnAt = new Dictionary<int, Vector4>();   /* 1.5 N30: each big tank's drawn place on the last frame (x, y, z, frame) */
-                                                                                                                            
+        /// <summary>1.5 N30 proof: frames the "keeps the offset" pass wrote a wreck again (SteadyShove off only).</summary>
         public static int Reapplied;
         readonly Dictionary<int, W> wrecks = new Dictionary<int, W>();
         readonly List<UnitView> tanks = new List<UnitView>(), dead = new List<UnitView>();
@@ -50,21 +50,6 @@ namespace OpenZ
         void Awake() { if (I && I != this) { Destroy(gameObject); return; } I = this; }
         void OnDestroy() { if (I == this) I = null; }
 
-        int proveN;
-                                                                                                                                                    
-        void ProveSame()
-        {
-            int miss = 0, a = 0;
-            foreach (var v in FindObjectsByType<UnitView>(FindObjectsSortMode.None))
-            {
-                if (!v || !v.gameObject.activeInHierarchy || v.Obj == null) continue;
-                bool t = Crusher(v), d = !t && v.Dying && v.IsWreckNow && v.Obj.Kind == ZKind.Vehicle;
-                if (t) { a++; if (!tanks.Contains(v)) miss++; } else if (d) { a++; if (!dead.Contains(v)) miss++; }
-            }
-            miss += Mathf.Abs(tanks.Count + dead.Count - a);
-            OzGrowth.CountListCheck(miss);
-        }
-
         static bool Crusher(UnitView v) => v && v.Obj != null && !v.Dying && !v.Obj.Destroyed && v.Obj.Kind == ZKind.Vehicle && ZWorld.WreckCrusherType(v.Obj.Type) && ZWorld.BigTankWreckDeviation;
 
         void LateUpdate()
@@ -74,17 +59,6 @@ namespace OpenZ
             if ((scanT -= Time.unscaledDeltaTime) <= 0f)
             {   // the lists: every 0.25 s (views come and go slowly)
                 scanT = 0.25f; tanks.Clear(); dead.Clear();
-                if (OzGrowth.WreckListsOn)
-                {   // 1.6 kit perf16_growth WreckLists: ZGame's own table of views instead of an engine-wide search (it grew with every death); same tests
-                    foreach (var v in ZGame.I.Views.Values)
-                    {
-                        if (!v || !v.gameObject.activeInHierarchy || v.Obj == null) continue;
-                        if (Crusher(v)) tanks.Add(v);
-                        else if (v.Dying && v.IsWreckNow && v.Obj.Kind == ZKind.Vehicle) dead.Add(v);
-                    }
-                    if (OzGrowth.ProveLists && (++proveN % 20) == 0) ProveSame();
-                }
-                else
                 foreach (var v in FindObjectsByType<UnitView>(FindObjectsSortMode.None))
                 {
                     if (!v || !v.gameObject.activeInHierarchy || v.Obj == null) continue;
@@ -99,7 +73,7 @@ namespace OpenZ
                 var t = w.v.transform;
                 if ((t.position - w.lastPos).sqrMagnitude > 1e-8f || Quaternion.Angle(t.rotation, w.lastRot) > 0.01f)
                 {
-                    t.position += w.off; t.rotation = Quaternion.Euler(0f, w.yawOff, 0f) * t.rotation; Reapplied++;                                                     
+                    t.position += w.off; t.rotation = Quaternion.Euler(0f, w.yawOff, 0f) * t.rotation; Reapplied++;
                     w.lastPos = t.position; w.lastRot = t.rotation;
                 }
             }

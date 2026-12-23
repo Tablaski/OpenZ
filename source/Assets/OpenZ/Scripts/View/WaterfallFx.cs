@@ -3,14 +3,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                          
-                                                                                                                               
-                                                                                                                            
-                                                                                                                                
-                                                                                                                                
-                                                                                                                               
-                  
+
+    /// <summary>
+    /// details_v2 (L02 D01 waterfall, intact): the WATER_ ribbons scroll their streak texture along the flow (_BaseMap_ST
+    /// through a property block: WATER_Upper 1.6 m/s, WATER_Lower 3.5 m/s, WATER_Stream 0.9 m/s, WATER_Pond 0.25 m/s, a second
+    /// wobble so it never looks like a belt); white foam boils at FX_Foam (puffs + a ripple ring every ~0.7 s), mist drifts
+    /// ENE with the wind from FX_Mist, spray droplets jump at FX_Spray. The loop sound (dtl_waterfall_loop, 3D, min 6 max 55 m)
+    /// plays at SND_. Night-lit: the water and foam keep a moonlit sheen (emission x night) and a soft cool light at the plunge
+    /// </summary>
     public class WaterfallFx : MonoBehaviour
     {
         public float upperSpeed = 1.6f, lowerSpeed = 3.5f, streamSpeed = 0.9f, pondSpeed = 0.25f;
@@ -25,10 +25,10 @@ namespace OpenZ
         public float lightRange = 6f, lightIntensity = 0.6f;
         [Tooltip("Waterfall v3: water / foam albedo at full night (the modelled WF3 fall carries more foam than the v2 strip and read as a bright blue ribbon at night; 0.66 brings it back to the approved v2 night level). Used only while the WF3 set is installed")]
         public float nightAlbedo = 0.66f;
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                               
-                                                       
+        /// <summary>
+        /// v2 waterfall again. The v3-only behaviour below (inactive kit pieces skipped, smaller lip / break spray, night albedo dim)
+        /// applies only while a WF3 set is installed under this waterfall (OpenZ/Details v2/Waterfall v3 install), so v2 plays
+        /// exactly as before the final gate.</summary>
         bool wf3;
 
         sealed class Rib { public Renderer r; public float speed, v; public Color baseCol = Color.white, foamCol = Color.white; public bool cols; }

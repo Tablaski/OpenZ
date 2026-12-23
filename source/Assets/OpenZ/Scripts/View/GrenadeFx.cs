@@ -4,18 +4,18 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                          
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                           
-                                                                                                                               
-                                                                                                                             
-                                                                                                                         
-                                                                                                                                     
-                                                                                                                          
-                                                                                         
-                  
+
+
+
+    /// <summary>
+    /// Thrown grenades: a real little grenade, the grenade.glb of our earlier projects (olive body, lighter ribs, gunmetal fuse,
+    /// tan spoon and lever) when the fx import has copied it to Resources/OpenZ/FX/grenade, else a procedural twin of it (egg body,
+    /// band, cap, fuse, spoon lever: olive-grey body, dark band, gunmetal cap and lever). In flight it
+    /// spins rot.x += 7, rot.z += 3 rad/s, casts a shadow. Drawn with OpenZ/TeamLit (stylized, flat facets, no team colour),
+    /// a tiny flickering fuse spark (additive HDR, blooms) and a soft smoky trail (OpenZ/SoftTrail, alpha blended, never
+    /// white). The robot holds it through the wind-up and releases it at .56 s of the 1.2 s grenade_throw clip, then it flies the rest of the flight on the M12 ballistic arc
+    /// (g 9.8) and lands exactly when the sim explodes (flight = sim delay / gameSpeed).
+    /// </summary>
     [DefaultExecutionOrder(101)]
     public partial class GrenadeFx : MonoBehaviour
     {
@@ -72,7 +72,7 @@ namespace OpenZ
             bodyMat.SetFloat("_Stylize", 1); bodyMat.SetFloat("_FlatShade", 1); bodyMat.SetFloat("_Degrime", 0);
             bodyMat.SetFloat("_Smoothness", 0.4f); bodyMat.SetFloat("_Metallic", 0.15f); bodyMat.SetColor("_BaseColor", Color.white);
             sparkMat = new Material(fx) { name = "GrenadeFuse", enableInstancing = true, renderQueue = 3060 };
-            sparkMat.SetColor("_BaseColor", new Color(0, 0, 0, 1)); sparkMat.SetColor("_EmissionColor", Lin("#ffa63d", FuseGain));                                                                                                             
+            sparkMat.SetColor("_BaseColor", new Color(0, 0, 0, 1)); sparkMat.SetColor("_EmissionColor", Lin("#ffa63d", FuseGain));
             sparkMat.SetFloat("_Unlit", 1); sparkMat.SetFloat("_SoftEdge", 1); sparkMat.SetFloat("_Cull", 0);
             sparkMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); sparkMat.SetFloat("_DstBlend", (float)BlendMode.One); sparkMat.SetFloat("_ZWrite", 0);
             sparkMpb = new MaterialPropertyBlock(); for (int i = 0; i < ones.Length; i++) ones[i] = 1f;
@@ -167,7 +167,7 @@ namespace OpenZ
         void LateUpdate()
         {
             float dt = Time.deltaTime, now = Time.time;
-            LookTick();                                                                                                                                                                                                  
+            LookTick();                                                                                 // K350: the chosen grenade look (OzGrenadeLook.Variant 1 pineapple, 2 round band, 0 old), View/GrenadeFx.Look.cs
             int nb = 0, ns = 0;
             foreach (var g in pool)
             {
@@ -236,7 +236,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                             
+        /// <summary>Quad a-b-c-d; the winding is chosen so the face points away from the grenade's axis (outward).</summary>
         static void Quad(List<Vector3> v, List<Color32> c, List<int> t, Vector3 a, Vector3 b, Vector3 cc, Vector3 d, Color32 col)
         {
             int i = v.Count; v.Add(a); v.Add(b); v.Add(cc); v.Add(d); for (int k = 0; k < 4; k++) c.Add(col);
@@ -317,7 +317,7 @@ namespace OpenZ
             const int seg = 10;
             // egg body (grenade.glb Grenade_body: r .084 -> .058, h .15 at 1:1; here unit height), centred on its middle
             Lathe(v, c, t, new[] { (-0.50f, 0.0f), (-0.47f, 0.20f), (-0.40f, 0.33f), (-0.28f, 0.41f), (-0.12f, 0.44f), (0.05f, 0.43f), (0.20f, 0.38f), (0.30f, 0.29f), (0.36f, 0.21f) }, seg, olive, true, false);
-                                                             
+
             Lathe(v, c, t, new[] { (-0.13f, 0.455f), (0.03f, 0.452f) }, seg, band, false, false);
             Disc(v, c, t, 0.03f, 0.452f, seg, band, true); Disc(v, c, t, -0.13f, 0.455f, seg, band, false);
             // cap and fuse (grenade.glb Grenade_fuse)

@@ -3,16 +3,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                           
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                     
-                                                                                                                                         
-                                                                                                 
-                  
+
+
+    /// <summary>
+    /// with the grunt's 0.62 m radius two psychos side by side overlapped by ~0.6 m). StrideScale (hips / BS-01's 1.317 m) is kept for
+    /// WalkStrideHu x Animator.humanScale, and humanScale already carries the avatar's hips height, so UnitView must NOT multiply by it.
+    /// Both are measured from the skinned body's bind pose (mesh data, never the animated pose).
+    /// </summary>
     [DisallowMultipleComponent]
     public class RobotV3 : MonoBehaviour
     {
@@ -21,7 +18,7 @@ namespace OpenZ
         /// <summary>BS-01's hips height in its own model space (BS01_Robot.fbx bind pose, m): UnitView.WalkStrideMps belongs to it.</summary>
         public const float BS01HipsHeight = 1.317f;
         /// <summary>View radius = this x half the bind-pose body width (the grunt's 0.62 m is 0.98 x its 1.26 m / 2).</summary>
-        public static float RadiusPerHalfWidth = 1.1f;                                                                
+        public static float RadiusPerHalfWidth = 1.1f;
 
         struct Measure { public float halfWidth, hips; }
         static readonly Dictionary<Mesh, Measure> cache = new Dictionary<Mesh, Measure>();
@@ -69,19 +66,19 @@ namespace OpenZ
             return Mathf.Clamp(m.hips / BS01HipsHeight, 0.5f, 1.5f);
         }
 
-                                                                                                                                     
-                                                                                                                      
+        /// <summary>UnitView (los_clearance_v1 PushOut): the building clearance of a v3 robot in sim px (8 px = 1 m): 0.8 x its view
+        /// radius, capped at 6.5 px so a 16 px (one tile) passage stays walkable; 0 = the type's own value.</summary>
         public static double ClearancePx(UnitView v, float radius)
         {
             if (!v || !v.GetComponent<RobotV3>()) return 0.0;
             return System.Math.Min(6.5, radius * 0.8 * 8.0);
         }
 
-                                                                                                                                   
+        // RobotRagdoll's capsule radii fit the slim BS-01 (torso 0.24 / 0.26 m = the 75th percentile of its torso parts' distance from the
         // RobotRagdoll's capsule radii fit the slim BS-01 (torso 0.24 / 0.26 m = the 75th percentile of its torso parts' distance from the
         // spine). The v3 bodies measure about twice that (tough hips 0.50 / chest 0.48 m), so a dead v3 robot lay half inside the ground
-                                                                                                                            
-                                                                                                                                          
+        // the shoulder bones, which have no ragdoll body: a sphere at the upper-arm joint (0.9 x the pad's farthest point) carries them.
+
         // the shoulder bones, which have no ragdoll body: a sphere at the upper-arm joint (0.9 x the pad's farthest point) carries them.
         static readonly Dictionary<string, (float hips, float chest, float head, float upLeg, float leg, float arm, float foreArm, float pad)> RagdollOf =
             new Dictionary<string, (float, float, float, float, float, float, float, float)>
@@ -91,7 +88,7 @@ namespace OpenZ
             { "sniper", (0.35f, 0.38f, 0.28f, 0.12f, 0.12f, 0.10f, 0.08f, 0.23f) },
             { "pyro",   (0.48f, 0.53f, 0.24f, 0.16f, 0.17f, 0.10f, 0.11f, 0.33f) },
             { "laser",  (0.46f, 0.46f, 0.23f, 0.17f, 0.17f, 0.11f, 0.13f, 0.34f) },
-                                                                                                                                              
+
             { "electrobot", (0.44f, 0.47f, 0.28f, 0.22f, 0.20f, 0.14f, 0.16f, 0.30f) },
         };
 
@@ -121,9 +118,9 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                               
-                                                                                                                                        
-                                                                                                                                                     
+
+        /// <summary>electrobot_v1 (model track): the Electrobot's two tesla coils ride on CoilMast_L / CoilMast_R (children of Spine2, carried
+        /// Electrobot lying on his back rests on his coils instead of sinking them into the ground. Same layer / Freeze rules as the pads.</summary>
         static void AddCoils(GameObject robot, Dictionary<string, Rigidbody> bodies, float scale)
         {
             var mk = robot ? robot.GetComponent<RobotV3>() : null;

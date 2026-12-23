@@ -3,13 +3,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                                                         
-                                                                                                                                                                                                            
-                                                                                                                                                                                               
-                                                                                                                                                                        
-                                                                                                                             
-                  
+
+    /// <summary>
+    /// in the world, so it sways with his walk, kicks with his shot and streams out behind the power dash with no animation of its own. The mesh is in the prefab (menu OpenZ/V1.3/EvilZod/1 Build), so the
+    /// paint, the drop preview, boarding clones and the fall all carry it; a body the cloak cannot find bones on keeps the rest shape. Data: Resources/OpenZ/HeroSquad/Legs/evilzod_cape.json:
+    /// the rest shape in metres on the rig, in his chest's own frame (x his right, y up the spine, z his front), so nothing here depends on how the bones lie in Unity.
+    /// Order 83: after his upper body (81) and its effects (82). Nothing of the rules is read: no sim number, no sim random.
+    /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(83)]
     public sealed class OzEvilZodCape : MonoBehaviour
@@ -99,9 +99,9 @@ namespace OpenZ
 
         // ---------------------------------------------------------------------------- the cloth
         Bones bones; CapeJson d; MeshFilter filter; Renderer rend; Mesh mesh; bool ready, fresh = true;
-                                                                                                                                                  
-                                                                                                                                                     
-                                                                                                                               
+        /// <summary>
+        /// The Unit editor's drop preview (View/OzUePlace.cs MakeModel) jumps to the pointer every frame, so the cloth whipped about. A held
+        /// cloak keeps its rest shape on his body (no cloth steps); every EvilZod on the field keeps the full cloth.</summary>
         [NonSerialized] public bool Held;
         Vector3[] p, prev, restW, verts, normals, pinWas; float[] restDown, restSide; Vector3 lastO; int n;
 

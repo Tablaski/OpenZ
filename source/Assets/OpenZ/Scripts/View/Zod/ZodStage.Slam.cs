@@ -1,15 +1,15 @@
-                                                                                                                                  
-                                                                            
-                                                                                                                              
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                 
-                                                                                                                                 
-                                                                                                                             
-                                                                 
-                                                                                                                                    
-                                                                                                                 
-                                                                                                                                      
+// OpenZ (GPL-3.0)
+// The big red button.
+//  - Slam() (beat fx "slam", anchored SlamHit s before the last word): the transmission CUTS to an insert of a big red launch
+//    button on a small gunmetal console in front of Zod's belly (the cut hides in a signal burst, ZodBriefing), his right fist
+//    winds up, slams down onto the cap exactly SlamHit s later (the cap sinks, the red lamp flashes, the hand-held camera jolts,
+//    ZodBriefing plays the clunk and launches the strike), holds, lifts off, and the feed cuts back to his face.
+//  - The console is built on the first slam and placed from Zod's own arm: the cap sits at 93 % of the arm's reach down-forward-
+//    right of his shoulder, so the fist always lands on it (no clipping through the cap, no stretched arm), and it is hidden
+//    whenever no slam is on screen (no prop in the other lines).
+//  - The arm: the same two-bone IK as the v2 fist at the camera (elbow bends only around its own hinge, from-to rotations, straight
+//    wrist, LateUpdate after the Animator), aimed at the button with the elbow out to his right and a little up.
+// Knobs (inspector, ZodCameoStage): slamDuration, slamInsertFov, slamInsert (camera offset: forward / up / side), slamReach, slamDir.
 using UnityEngine;
 
 
@@ -27,7 +27,7 @@ namespace OpenZ
         [Tooltip("Direction shoulder -> cap in (forward, his right, up) weights")] public Vector3 slamDir = new Vector3(0.72f, 0.30f, -0.62f);
 
         /// <summary>task_zod_fist_insert_fix: rendering-layer bit of the red button lamp (prop mode: only the console parts carry it).</summary>
-        public const int ConsoleLightBit = 6;                                                                                                                               
+        public const int ConsoleLightBit = 6;                                                         // a defined, otherwise unused layer ("Light Layer 6"; only 0-7 exist)
         float slamAt = -10f, slamW; bool slamHitDone, buttonPlaced;
         /// <summary>task_endings_fix_v2 (1): raised once on the frame the fist meets the cap (ZodBriefing: the clunk, the thumps, the launch).</summary>
         public System.Action SlamContact;
@@ -191,14 +191,14 @@ namespace OpenZ
         }
 
         // ================================================================================================ task_nuke_zod_polish
-                                                                                                                                    
+        // fist was wrung against the forearm; (b) the wrist was aimed 9 cm over the cap centre, but this hand reaches 23 cm past
         // was the prefab's import pose (hand local 3/45/12 deg), 30 deg of twist away from the mesh's bind pose (359/15/20), so the
         // fist was wrung against the forearm; (b) the wrist was aimed 9 cm over the cap centre, but this hand reaches 23 cm past
         // the wrist: the knuckles sank through the cap and the console. Press v2: the fist points down onto the cap (wrist swing
         // capped at MaxSwing off the forearm), the palm turns to face him (the turn is a forearm roll, pronation, capped at MaxRoll;
         // the wrist itself keeps the bind twist), and the fist's LOWEST point (a 45-point hull of the hand mesh in the hand bone's
         // bind space) lands exactly ON the cap top, which travels CapTravel down under it and springs back when he lifts.
-                                                                                               
+
         public static bool PressV2 = true;
         /// <summary>Fist direction (down, toward the camera, to his right), the wrist swing limit, the palm target (back toward him,
         /// inward), an extra roll and the forearm roll limit (deg). Live knobs for the Play check.</summary>
@@ -210,13 +210,13 @@ namespace OpenZ
         static Quaternion handBind = Quaternion.Euler(358.9f, 14.8f, 19.7f); static bool handBindRead;
         // support points of the right hand mesh (1513 vertices weighted >= .5 to mixamorigRightHand, bind space, Zod_Cameo.fbx)
         static readonly Vector3[] FistHull = {new Vector3(0.020f,0.233f,0.034f),new Vector3(-0.016f,0.230f,0.054f),new Vector3(-0.027f,0.228f,-0.055f),new Vector3(0.022f,0.231f,0.047f),new Vector3(-0.105f,0.205f,-0.036f),new Vector3(0.000f,0.233f,-0.006f),new Vector3(-0.026f,0.221f,0.068f),new Vector3(-0.033f,0.222f,-0.062f),new Vector3(-0.118f,0.195f,-0.025f),new Vector3(-0.013f,0.187f,0.113f),new Vector3(0.073f,0.171f,0.004f),new Vector3(-0.053f,0.181f,0.101f),new Vector3(0.023f,0.165f,-0.081f),new Vector3(-0.034f,0.172f,0.119f),new Vector3(-0.106f,0.188f,-0.054f),new Vector3(0.071f,0.167f,0.037f),new Vector3(-0.105f,0.178f,0.033f),new Vector3(-0.122f,0.177f,-0.041f),new Vector3(0.083f,0.121f,0.001f),new Vector3(-0.041f,0.168f,0.118f),new Vector3(-0.095f,0.174f,-0.066f),new Vector3(0.078f,0.149f,0.031f),new Vector3(-0.108f,0.160f,0.033f),new Vector3(0.023f,0.128f,-0.084f),new Vector3(-0.112f,0.161f,-0.055f),new Vector3(0.083f,0.097f,-0.004f),new Vector3(-0.049f,0.162f,0.112f),new Vector3(-0.003f,-0.009f,-0.070f),new Vector3(0.049f,0.063f,0.072f),new Vector3(-0.122f,0.159f,-0.034f),new Vector3(0.038f,-0.004f,-0.056f),new Vector3(-0.091f,0.107f,-0.063f),new Vector3(0.069f,0.013f,0.024f),new Vector3(-0.090f,0.091f,0.029f),new Vector3(0.032f,-0.004f,-0.063f),new Vector3(0.037f,-0.008f,0.063f),new Vector3(-0.101f,0.106f,-0.043f),new Vector3(0.072f,0.019f,0.003f),new Vector3(-0.013f,0.008f,0.069f),new Vector3(0.046f,-0.011f,0.054f),new Vector3(-0.049f,0.021f,0.025f),new Vector3(0.027f,-0.013f,-0.059f),new Vector3(0.024f,0.001f,0.072f),new Vector3(-0.017f,-0.003f,-0.070f),new Vector3(-0.028f,0.011f,0.058f)};
-                                                                                                                                           
+
         // derived palm axis, and the table the running model uses (ZodStage.BuildModel sets it)
         static readonly Vector3[] FistHullV2 = {new Vector3(-0.018f,0.246f,-0.001f),new Vector3(0.056f,0.236f,0.026f),new Vector3(-0.031f,0.233f,-0.054f),new Vector3(0.084f,0.223f,0.005f),new Vector3(-0.058f,0.214f,-0.067f),new Vector3(0.007f,0.180f,0.105f),new Vector3(0.079f,0.207f,-0.062f),new Vector3(-0.073f,0.188f,0.050f),new Vector3(0.091f,0.216f,0.022f),new Vector3(0.109f,0.183f,-0.059f),new Vector3(-0.093f,0.172f,-0.035f),new Vector3(0.075f,0.165f,0.088f),new Vector3(0.038f,0.179f,-0.089f),new Vector3(-0.056f,0.188f,0.072f),new Vector3(0.131f,0.174f,-0.022f),new Vector3(-0.078f,0.168f,-0.063f),new Vector3(0.121f,0.165f,-0.053f),new Vector3(-0.093f,0.039f,0.023f),new Vector3(0.082f,0.164f,0.083f),new Vector3(-0.031f,0.192f,-0.084f),new Vector3(-0.064f,0.088f,0.076f),new Vector3(-0.073f,0.034f,-0.045f),new Vector3(0.036f,0.071f,0.094f),new Vector3(0.071f,0.174f,-0.078f),new Vector3(0.072f,0.037f,0.060f),new Vector3(-0.002f,0.043f,0.103f),new Vector3(0.111f,0.123f,-0.043f),new Vector3(-0.074f,0.046f,0.059f),new Vector3(0.070f,0.032f,0.014f),new Vector3(0.052f,0.037f,-0.028f),new Vector3(-0.059f,0.021f,0.013f)};
         public static Vector3 PalmAxisV2 = new Vector3(0.737f, -0.273f, 0.618f);
         static Vector3[] hullNow = FistHull;
         Vector3 PalmNow => ModelV2 ? PalmAxisV2 : PalmAxis;
-                                            
+        // proof readings (last press frame)
         float pGap, pSwing, pRoll, pWristTwist, pClear;
 
         /// <summary>Cap travel 0..1: pushed down in 0.05 s by the fist's contact, held, springs back (small overshoot) on the lift.</summary>
@@ -323,8 +323,8 @@ namespace OpenZ
             uArm.rotation = Quaternion.Slerp(u0, uS, w);
             fArm.rotation = Quaternion.Slerp(f0, fS, w);
             hand.rotation = Quaternion.Slerp(h0, fArm.rotation * wristLocal, w);
-                                                                                                                                    
-                                                                                                                      
+            // proof readings: contact gap (fist's lowest point - the cap top), wrist swing, forearm roll, wrist twist, clearance of
+            // the rest of the fist over the console top (min height of the hull points outside the cap's 6 cm radius)
             float low = float.PositiveInfinity, clear = float.PositiveInfinity;
             for (int i = 0; i < hullNow.Length; i++)
             {
@@ -337,7 +337,7 @@ namespace OpenZ
             pSwing = Vector3.Angle((hand.position - fArm.position).normalized, hand.rotation * Vector3.up);
         }
 
-                                                                                                                                         
+        /// <summary>Proof: the press state now (stage seconds since Slam, cap travel, contact gap in mm, wrist / roll angles).</summary>
         public string PressStatus()
         {
             float u = clock - slamAt;
@@ -348,7 +348,7 @@ namespace OpenZ
         public float PressU => clock - slamAt;
         public bool PressPlaced => buttonPlaced;
 
-                                                                                                                              
+        /// <summary>Proof: renders the transmission camera into a w x h frame (the feed RenderTexture is put back).</summary>
         public Texture2D CaptureFeed(int w, int h)
         {
             if (!cam) return null;
@@ -361,7 +361,7 @@ namespace OpenZ
             return tex;
         }
 
-                                                                                                                                                
+        /// <summary></summary>
         public void RenderFeedInto(RenderTexture rt)
         {
             if (!cam || !rt) return;

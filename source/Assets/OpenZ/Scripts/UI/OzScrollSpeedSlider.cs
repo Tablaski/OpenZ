@@ -27,7 +27,7 @@ namespace OpenZ
         /// <summary>Checks: drags on a bar since the start, the steps they made.</summary>
         public static int Drags, DragSteps;
 
-                                                                                                                                           
+        /// <summary>Build the slider in a menu's value row (row width rowW, its value text) and keep it showing the saved speed.</summary>
         public static OzScrollSpeedSlider Attach(HudButton row, OzText val, float rowW, Action<string> sound)
         {
             var s = row.Content.gameObject.AddComponent<OzScrollSpeedSlider>();

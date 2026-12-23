@@ -4,14 +4,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                    
-                  
+    /// <summary>
+    /// 1.2 item 71 (a player:
+    /// above OzLayout.TagCompactEnter m of camera height an ENEMY badge (CompactEnemy; an own one too with
+    /// CompactOwn) turned compact, the medallion only: its progress ring kept running while the plate with the time faded off. Now a badge
+    /// whose building is producing keeps its plate and its time at every camera height; the compact medallion is left for the badges
+    /// that have no time to show (IDLE, SELECT, PLACE with nothing building). TimeCheck: every badge state x both teams x own / enemy x
+    /// the compact switches x camera heights 35..200 m (up and back down, the hysteresis): a ring with a running build => its time.
+    /// </summary>
     public partial class OpenZUnitOverlay
     {
         /// <summary>The badge's compact form this frame (DrawBadges): the overview's compact view, the switch for its side, and never
@@ -22,10 +22,10 @@ namespace OpenZ
         /// <summary>The overview's compact view with its hysteresis (DrawBadges' rule).</summary>
         internal static bool CompactViewAt(bool was, float camH) => was ? camH >= OzLayout.TagCompactExit : camH >= OzLayout.TagCompactEnter;
 
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                  
-                                                                                                                            
+        /// <summary>The counted check (menu OpenZ/V1.2/Factory Time: 71, edit mode or Play): the badge's own view (OzBadgeState.Build,
+        /// as DrawBadges calls it) for each case, the camera swept 35 -> 200 -> 35 m in 1 m steps 0.05 s apart. pass / fail = frames
+        /// of a producing building whose ring shows: the time (or READY in the unit-ready moment) in the well. oldMiss = the same
+        /// frames under the former rule (compact whenever the view is), where the ring showed without its number.</summary>
         public static string TimeCheck(out int pass, out int fail, out int oldMiss)
         {
             pass = fail = oldMiss = 0;

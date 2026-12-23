@@ -3,15 +3,15 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                    
-                                                  
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor, View/OzUnitEditor.cs): the editor's toast, DESIGN_SPEC E180 (the HUD's own message plates are hidden
+    /// in the playground with the rest of the match HUD). Top centre, top = top bar + 66 u (106 at 1920; + 114 while the arm bar shows),
+    /// a small plate (GM900 97 % with a 1 u AMBER_LO edge, ALERT for a refusal), padding 10 16, 12 u caps tracking 0.12 AMBER_HI; one at a
+    /// time (a new one replaces the shown one), 2.6 s, in and out in 250 ms (12 u slide), unscaled time, the reduced-motion option
+    /// respected. Above every editor layer (Tips), never takes the mouse. Texts: spec 11.3; the caller plays the action's sound.
+    /// 1.2 item 109: a toast may carry a small part after its caps, as it is written (11 u INK_2, 12 u after them): the file's name
+    /// beside SAVED, the path beside PATH COPIED.
+    /// </summary>
     public static class OzUeToast
     {
         public const float Hold = 2.6f, Fade = 0.25f, Slide = 12f, PadX = 16f, H = 37f;
@@ -57,11 +57,11 @@ namespace OpenZ
             edge = Hud.Kit(rt, "Edge", "Panels/panel_sm_mask", new OzRect(0, 0, 10, 10), OzUi.AmberLo); edge.rectTransform.Fill();
             var body = Hud.Kit(rt, "Body", "Panels/panel_sm_mask", new OzRect(0, 0, 10, 10), OzUi.A(OzUi.GM900, 0.97f)); body.rectTransform.Fill(1, 1, 1, 1);
             label = Hud.Label(rt, "Text", "", 12, OzUi.AmberHi, 0.12f).FillParent(OzH.C, PadX, 0, PadX, 0);
-            OzUeDialogs.Literal(label);                                                                                                                                         
+            OzUeDialogs.Literal(label);                                                                     // a toast may name a file or quote its own words: shown as they are
             small = Hud.Label(rt, "Sub", "", SubSize, OzUi.Ink2, 0f, OzStyle.Plain);                       // its small part (a file's name, a path), as written
             OzUeDialogs.Literal(small); small.SetActive(false);
             rt.gameObject.SetActive(false);
-            if (pending && OzMotion.Now - shownAt < Hold + Fade) Paint();                                                                                
+            if (pending && OzMotion.Now - shownAt < Hold + Fade) Paint();                                    // a toast asked for before the UI was built
         }
 
         static void Paint()

@@ -24,18 +24,18 @@ namespace OpenZ
     public class RallyPoints : MonoBehaviour
     {
         public static RallyPoints I { get; private set; }
-                                                                                                
+        /// <summary>(building, its new rally list) after a successful SetRallyPoints.</summary>
         public static event System.Action<ZObject, IReadOnlyList<ZWaypoint>> RallySet;
         public event System.Action<ZObject> SelectedChanged;
 
         public PlayerInput input;
         public ZGame game;
         [Tooltip("flags of every own factory stay visible (Zod shows the rally line only for the open building)")] public bool showAllOwnFlags = true;
-        public Color dotColor = new Color(0.94f, 0.93f, 0.86f, 0.9f);
+        public Color dotColor = new Color32(126, 217, 87, 230);
         public float dotSpacing = 1.1f;
 
         public ZObject Selected { get; private set; }
-                                                                                                    
+        /// <summary>Shift-chained points not sent yet (Zod's building dev waypoint list).</summary>
         public readonly List<ZWaypoint> Pending = new List<ZWaypoint>();
 
         Vector2 pressPos; bool pressed, rightArmed;
@@ -86,7 +86,7 @@ namespace OpenZ
 
         bool Ready => game != null && game.World != null && input != null && !YieldToHud();
 
-                                                                                                                                  
+
         // the scene this component steps aside so a right-click never sets the rally twice and nothing is drawn twice.
         static System.Type hudRallyType; static bool hudTypeChecked; float nextHudCheck; bool hudPresent;
         bool YieldToHud()
@@ -111,7 +111,7 @@ namespace OpenZ
             o != null && o.Kind == ZKind.Building && o.IsProducer && !o.Destroyed && game != null && o.Owner == game.player && game.World.Get(o.Id) == o;
 
         // ------------------------------------------------------------------ selection API (HUD production window, factory list)
-                                                                                                                                  
+        /// <summary>Zod ObjectMakeGuiWindow (zplayer.cpp:3969-3994): own building only; clears the unsent rally points.</summary>
         public bool Select(ZObject b)
         {
             if (!IsOwnProducer(b)) return false;
@@ -264,7 +264,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                      
+        /// <summary>Four corner brackets on the ground around the building's Zod footprint.</summary>
         void DrawBrackets(ZObject b, float t)
         {
             var a = ZGame.PxToWorld(b.LocX, b.LocY); var c = ZGame.PxToWorld(b.LocX + b.WidthPix, b.LocY + b.HeightPix);

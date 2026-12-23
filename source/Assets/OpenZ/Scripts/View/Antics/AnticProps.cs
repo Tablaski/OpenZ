@@ -1,4 +1,4 @@
-                                                                                                                                            
+// OpenZ (GPL-3.0)
 // plays the phone or the rocket-fuel drink (AnticDirector.FlyoverAll.cs): a hundred and more phones and cans come and go in a few seconds.
 // Instead of an Instantiate and a Destroy for each, a holder that leaves the hand (its pop-out played as always) goes to a pool and the next
 // antic takes it from there: re-parented onto the socket, its renderers on, the phone's home screen back. A holder made for something that

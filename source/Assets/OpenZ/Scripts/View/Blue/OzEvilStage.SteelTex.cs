@@ -1,16 +1,16 @@
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                           
-                                                                                                                                   
-                                                                                                                                        
-                                                    
-                                                                                                                                          
-                                                                                                    
-                                                                                 
-                                                                                                              
+// OpenZ (GPL-3.0) - version 1.2, the evil HQ: the steel pictures of its military dressing (OzEvilStage), drawn in code once per session.
+// Each surface is one function of the place on its tile (metres): its colour, its height (for the bumps), how metallic and how smooth it
+// is. From it come three pictures: the colour (sRGB), the bumps (tangent-space normals from the height, linear) and the metal (R metallic,
+// A smoothness, linear), the same three maps the robots' own metal material reads. The tiles repeat seamlessly (the noise wraps with them).
+//  - DECK: 2.4 m square, four 1.2 m steel plates (the second row offset by half a plate), 8 mm seams with bevels, bolts round every plate,
+//    brushed and mottled steel, scuffs along the walking direction, worn bright edges, grime in the seams.
+//  - GRATING: a 0.4 m strip across, an angle frame at both sides with bolts, bearing bars along the strip, cross rods, dark slots.
+//  - WALL: 1.3 m square (one bay between the wall ribs), two 0.65 m riveted panels, batten straps over their seams, a pressed stiffener
+//    across each panel, grime streaks running down.
+//  - CONSOLE: its front, 1.8 x 0.9 m in three modules: toggle switches over blank plates; the scope's bezel, two gauges and push buttons;
+//    an access door with hinges, a handle, a vent and a key switch; a louvre band along the bottom.
+//  - HAZARD: 0.2 m square, worn diagonal black and yellow stripes (colour only).
+// Colours are kept dark and cool (the background stays darker and softer than the robots); no text, no logos.
 using UnityEngine;
 
 namespace OpenZ
@@ -58,8 +58,8 @@ namespace OpenZ
             return t;
         }
 
-                                                                                                                                                    
-                                                                                                                           
+        /// <summary>
+        /// <see cref="UploadMaps"/> / <see cref="UploadColour"/> make the pictures from them on the main thread.</summary>
         sealed class SteelPx { public string name; public int w, h, mw, mh, aniso; public bool wrapU, wrapV; public Color32[] col, nrm, mpx; }
 
         /// <summary>The three maps of one surface: the colour and the bumps at w x h, the metal at half that when `halfMetal`.</summary>
@@ -74,7 +74,7 @@ namespace OpenZ
             metal = SteelTex(p.name + "_metal", p.mw, p.mh, true, p.mpx, p.wrapU, p.wrapV, p.aniso)
         };
 
-                                                                                                                  
+        /// <summary></summary>
         static SteelPx PaintPx(string name, SurfFn f, float tileW, float tileH, int w, int h, bool halfMetal, bool wrapU, bool wrapV, int aniso)
         {
             var col = new Color32[w * h]; var hgt = new float[w * h]; var met = new float[w * h * 2];
@@ -114,7 +114,7 @@ namespace OpenZ
 
         static Texture2D PaintColour(string name, SurfFn f, float tileW, float tileH, int w, int h) => UploadColour(PaintColourPx(name, f, tileW, tileH, w, h));
 
-                                                                                                                           
+        /// <summary></summary>
         static SteelPx PaintColourPx(string name, SurfFn f, float tileW, float tileH, int w, int h)
         {
             var col = new Color32[w * h];

@@ -2,18 +2,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                     
-                                                                                                                                                    
-                                                                                                                                                       
-                                                                      
-                                                                                                                                                  
-                                                               
-                                                                                                                                                  
-                                                                                                                                                   
-                                                     
-                                                                           
-                  
+
+
+    /// <summary>
+    /// Options, GAME tab, under HEALTH BARS ON EVERY DAMAGED UNIT: RANGE RINGS ON SELECTED UNITS, a cycle row FADE / ALWAYS
+    /// (saved as oz_range_rings, default FADE = 0, live, both menus).
+    ///  * FADE (default): the rings of a new selection burst out of the units, hold and fade, exactly as before (View/AttackRangeRings.cs: 0.38 s
+    ///    burst, 1.5 s hold, 0.55 s fade, about 2.4 s in all).
+    ///  * ALWAYS: the rings of your selected units burst out as before and then stay at full size and strength while the units are selected; they
+    ///    fade in 0.2 s when the units leave the selection, as before (View/AttackRangeRings.KeepOption.cs). Switching back to FADE lets the rings
+    ///    still shown fade out in the normal 0.55 s.
+    /// Only the drawing changes, never the rules (no Sim file reads this).
+    /// </summary>
     public static class OzRangeRingsOption
     {
         public const string Label = "RANGE RINGS ON SELECTED UNITS", Pref = "oz_range_rings";

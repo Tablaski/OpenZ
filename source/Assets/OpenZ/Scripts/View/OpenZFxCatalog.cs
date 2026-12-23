@@ -2,17 +2,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                                                            
-                                                                                                         
-                                                                                                                                  
-                                                                                                                       
-                                                                                                                              
-                                                                                                                     
-                                                                                         
-                                                                                   
-                                                                                                                            
 
-                                                                                         
+
+
+    // =====================================================================================================================
+    //   M12 = the effects of our earlier projects (explosions, camera impact, blast ground light, terrain rings, scorch marks)
+    // Units: metres, seconds, m/s, linear HDR gains. LEG sizes were screen pixels of an orthographic 34 m-high view,
+    // converted to metres with LegPxToM. LEG milliseconds are converted to seconds here.
+    // OpenZFxPlayer reads only this file, so tuning never touches the player code.
+    // =====================================================================================================================
+
+    /// <summary>OpenZ/FxAdditive `_Shape` values (see OpenZFxAdditive.shader).</summary>
     public enum FxShape { Glow = 0, Streak = 1, Puff = 2, Fireball = 3, Band = 4, BandUV = 5, Gauss = 6, Scorch = 7, FlameMesh = 8, Tracer = 9, Swell = 10, Foam = 11 }
 
     /// <summary>Size over normalised lifetime t (multiplies the emitted size).</summary>
@@ -51,9 +51,9 @@ namespace OpenZ
         Shell,          // local shell s .85
         HeavyShell,     // local tank shell s 1.65
         Vehicle,        // destruction vehicle 1.7, LEG VEHICLE (large + hero)
-        Cannon,                                   
+        Cannon,         // destruction "other" 1.3
         Building,       // destruction explosive entity 2.15 + collapse camera 3.2
-        Rock,                                     
+        Rock,           // destruction "other" 1.3
         Barrel,         // destruction barrel 1.2
         Crate,          // destruction crate .65
         TurretPop,      // tank turret blown off (OpenZ UnitView.TossTurret)
@@ -65,7 +65,7 @@ namespace OpenZ
 
     public enum FxWeapon { Rifle, MachineGun, Sniper, Bolt, TankShell, HeavyShell, Cannon, Bazooka, Rocket, Mlrs, Grenade }
 
-                                                                                             
+    /// <summary>M12 per-particle rule "base + step * (j % mod)" (mod 0 = plain j).</summary>
     public struct FxLin
     {
         public float b, k; public int mod;
@@ -120,13 +120,13 @@ namespace OpenZ
         public Color color, altColor; public float alpha;
     }
 
-                                                                                                         
+    /// <summary></summary>
     public struct FxLightSpec { public Color color; public float intensityThree, range, life, decayPow, flicker, whiteHotTime, whiteHotGain; }
 
     /// <summary>LEG rocket / projectile look per kind (fx-system.ts:2269-2338) + M12 launch (combat-fx.js:99, projectile-presentation.js:38-41).</summary>
     public struct FxProjectileSpec
     {
-        public string mesh;                                                                        
+        public string mesh;               // combat_fx.glb mesh (FX_Rocket / FX_Shell) or "grenade"
         public float bodyScale; public Color bodyColor; public bool tracer;
         public float bodyThick;           // vehicles_nb_v1 NB6: x width across the shell's axis (0 / 1 = uniform bodyScale)
         public bool exhaust; public float exhaustScale;          // M12 continuous flame (x15), nuke 3.2
@@ -173,25 +173,25 @@ namespace OpenZ
         /// <summary>1.5 pass 5 try 2: the ring material's tint (darker, alpha x .6: soft grey smoke, not white puffs in the sun).</summary>
         public static Color RingTint = new Color(0.62f, 0.6f, 0.57f, 0.6f);
         public static Color RingSmoke => Color.Lerp(M12Smoke.color, MuzzleSmoke, RingTone);
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                                                
+        /// <summary>
+        /// blasts, OpenZHeavyShells howitzer / fort), the 3 launch puffs of every shot (LaunchFlash) and the rockets' in-flight smoke trail were
+        /// m12_smoke puffs in the pale #cec7b6 with the shared material's full small-puff rounding (_SmallFade 1): white beads along the shot line.
+        /// They now draw on their own channel m12_smoke_trail: m12_smoke's motion, sizes and life curves, softer light wrap and edge, the
+        /// flipbook lobes mostly kept (TrailSmallFade) and a smoke grey (TrailSmoke x TrailTint) = soft grey wisps. Every other m12_smoke user
+        /// (fires, wrecks, blasts, water, Zod) keeps the shared channel as it was. TrailChannel false = the old pale puffs (side-by-side proof only).</summary>
         public static float TrailSmallFade = 0.55f, TrailTone = 0.45f;
         public static Color TrailTint = new Color(0.62f, 0.6f, 0.57f, 0.6f);
         public static bool TrailChannel = true;
         public static Color TrailSmoke => Color.Lerp(M12Smoke.color, MuzzleSmoke, TrailTone);
         public static string TrailCh => TrailChannel ? "m12_smoke_trail" : "m12_smoke";
         public static Color TrailColor => TrailChannel ? TrailSmoke : M12Smoke.color;
-                                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                                    
-                                                                                  
+        /// <summary>1.5 pass 6b (gate A14, the owner: round pale cream balls at the heavy-shell hits beside the hulls): they were DustTrails' vehicle
+        /// wake puffs (OpenZ/TrackDust: one round unlit puff each, the ground colour paled toward cream) kicked up when a tank steps aside or
+        /// manoeuvres at the hits. The vehicle wake now draws on its own channel m12_dust_wake: m12_dust's lit smoke flipbook (sun + sky, soft
+        /// against the ground) with its size and fade curves (the same as DustTrails': 0.5 -> 2.3 x, fade from 22 % of the life), a softer wrap,
+        /// edge and self shadow, the flipbook's lobes kept (WakeSmallFade) and the ground's own dust colour (WakePale toward pale sand instead of
+        /// DustTrails' 0.14 toward cream) = low soft ground-coloured wisps. The robots' and the mech's footfall puffs stay DustTrails' (untouched).
+        /// WakeChannel false = the old puffs (side-by-side proof only).</summary>
         public static bool WakeChannel = true;
         public static float WakeSmallFade = 0.45f, WakePale = 0.06f, WakeAlphaK = 1f;
         public static Color WakeTint = new Color(1f, 1f, 1f, 1f);
@@ -207,7 +207,7 @@ namespace OpenZ
         public const float LegacyToM12 = 1.25f;
         /// <summary>Zod pixels per metre (ZGame.PxToWorld: x = px / 8).</summary>
         public const float PxPerMetre = 8f;
-                                                                                                                                         
+        /// <summary></summary>
         public const float HeavySoundRadiusM = 5.6f;
 
         // ---------------------------------------------------------------------------------------------- colours
@@ -240,10 +240,10 @@ namespace OpenZ
         // ---------------------------------------------------------------------------------------------- channels
         static readonly Color White = Color.white;
         static readonly Color HotCore = Rgb(1f, 0.94f, 0.72f);          // LEG core mix target (fx-system.ts:300)
-                                                                                                                              
-                                                                                                                              
-                                                                                                                        
-                                                                                                                                     
+        /// <summary>fx_look fire ramp, LINEAR scene values tuned through URP's ACES fit + OpenZ_PostFX (+.2 EV, sat +12), see
+        /// body (239,168,0) orange, rim (179,52,0) red, soot (60,52,44). Only core / hot pass the 1.25 bloom threshold.
+        /// </summary>
+
         public static readonly Color FireCore = new Color(3.2f, 1.6f, 0.32f), FireHot = new Color(2.2f, 0.86f, 0.10f),
             FireMid = new Color(1.45f, 0.42f, 0.03f), FireRim = new Color(0.55f, 0.075f, 0.012f), FireSoot = new Color(0.09f, 0.075f, 0.06f);
         /// <summary>fx_v2 fire ramp (linear HDR). URP's Bloom threshold is gamma: 1.25 = LINEAR 1.63 (PostProcessPass.cs:1346), knee
@@ -339,8 +339,8 @@ namespace OpenZ
                 sizeCurve = FxSizeCurve.Constant, alphaCurve = FxAlphaCurve.PopFade },
             new FxChannelDef { name = "m12_pop", shape = FxShape.Streak, capacity = 160, queue = 3044, opaqueness = 0f, tint = White,
                 intensity = 5f, coreColor = Hex("#abd9ff"), coreMix = 0.5f, squareness = 0.75f, stretch = true, lengthScale = 0.80f / 0.07f,
-                minWidth = 0.05f, sizeCurve = FxSizeCurve.Constant, alphaCurve = FxAlphaCurve.PopFade },                
-                                                                                                                                           
+                minWidth = 0.05f, sizeCurve = FxSizeCurve.Constant, alphaCurve = FxAlphaCurve.PopFade },   // #83c4ff x5
+            // rubble: gravity 9.81 until the floor, then "stops dead" (velocity.set(0,0,0), grounded): bounce 0, dampen 1
             new FxChannelDef { name = "m12_stone", mesh = true, meshName = "FX_RubbleStone", meshLit = true, meshColor = Hex("#6e5236"),   // fx_look: darker for the sand
                 capacity = 320, queue = 2000, gravity = 9.81f, collide = true, bounce = 0f, dampen = 1f,
                 sizeCurve = FxSizeCurve.RubbleShrink, alphaCurve = FxAlphaCurve.One },                      // M12 #e8d9b9 read as confetti on sand: OpenZ #9a7650
@@ -353,7 +353,7 @@ namespace OpenZ
                 intensity = 5f, coreColor = White, coreMix = 0.85f, squareness = 0.1f, stretch = true, lengthScale = 1.8f / 0.2f,
                 sizeCurve = FxSizeCurve.Constant, alphaCurve = FxAlphaCurve.One },
 
-                                                                                                                                 
+
             new FxChannelDef { name = "leg_spark", shape = FxShape.Glow, capacity = 900, queue = 3050, opaqueness = 0f, tint = White,
                 intensity = 4f, coreColor = Hex("#ffe08a"), coreMix = 0.6f, gravity = 11f, drag = 0.992f, collide = true, bounce = 0.18f, dampen = 0.35f,   // fx_look: warm core; fx_v2 x4 (was 3)
                 sizeCurve = FxSizeCurve.Lerp, sizeEnd = 1f / 9f, alphaCurve = FxAlphaCurve.LegSin },       // 5-13 px -> 1 px, g 11, bounce .18
@@ -376,7 +376,7 @@ namespace OpenZ
                 intensity = 1f, lit = 0.35f, wrap = 0.6f, edgeSoft = 0.6f, softFade = 0.8f, gravity = -0.12f, drag = 0.965f, sortByDistance = true,
                 noiseAmt = 0.28f, noiseScale = 1.9f, boil = 0.6f, spin = 0.5f, bump = 0.3f, selfShadow = 0.5f,              // fx_look: billows
                 sizeCurve = FxSizeCurve.Lerp, sizeEnd = 3.2f, alphaCurve = FxAlphaCurve.LegSin },          // LEG soft smoke (normal blend) 5 -> 17 px
-                                                                                                                                                   
+            // blasts, OpenZHeavyShells howitzer / fort) were 16-18 leg_smoke puffs in pale #cec7b6 (lit .35): at the RTS camera every one read as
             // blasts, OpenZHeavyShells howitzer / fort) were 16-18 leg_smoke puffs in pale #cec7b6 (lit .35): at the RTS camera every one read as
             // a round white ball for ~1.5 s. Now the lit smoke flipbook (m12_smoke's look: lit, self shadow, billows) on its own material with
             // the small-puff rounding mostly off (OpenZFxPlayer: _SmallFade RingSmallFade), so each puff keeps its flipbook lobes; the SAME
@@ -405,7 +405,7 @@ namespace OpenZ
             new FxChannelDef { name = "leg_tracer_sleeve", shape = FxShape.Streak, capacity = 400, queue = 3047, opaqueness = 0f, tint = White,
                 intensity = 1f, coreColor = White, coreMix = 0f, squareness = 0.3f, stretch = true, lengthScale = (1.35f * 1.08f) / (0.055f * 3.4f),
                 sizeCurve = FxSizeCurve.Constant, alphaCurve = FxAlphaCurve.One },                         // bloom sleeve 3.4x wide #ffad43 .17
-                                                                                                                                         
+
             //      brass casings, the sniper's crack tracer, zap / impact sparks, soft glows (laser muzzle + zap flash, sniper dot + glint)
             new FxChannelDef { name = "wv2_laser", shape = FxShape.Streak, capacity = 256, queue = 3049, opaqueness = 0f, tint = White,
                 intensity = 9f, coreColor = White, coreMix = 0.6f, squareness = 0.15f, stretch = true, lengthScale = 1.7f / 0.13f,
@@ -498,7 +498,7 @@ namespace OpenZ
         /// <summary>fx_look: the wreck-fire core (LEG r .85 x scale) drawn on blast_core at this fraction.</summary>
         public const float WreckCoreSizeMul = 0.65f;
         public static readonly FxGoldenLayer M12Sparks = new FxGoldenLayer
-        {                                                                                                                        
+        {
             channel = "m12_spark", count = 20, angleStep = 2.399f, radial = new FxLin(3f, 1f, 4), up = new FxLin(2f, 1f, 5),
             life = new FxLin(0.45f, 0.12f, 5), scale = new FxLin(0.55f), scaleTimesStrength = true, sizePerScale = 0.07f,
             color = Hex("#ff8f32"), alpha = 1f,
@@ -536,17 +536,17 @@ namespace OpenZ
         /// <summary>fx-system.ts spawnExplosion (1278-1390). vr = radius * (TNT 1.2 | VEHICLE 1.15 | large 1.08 | 1) * (hero 1.24),
         /// large = TNT || VEHICLE || radius >= 3.8, hero = TNT || VEHICLE || (large && !catapult && id % 4 == 0).</summary>
         public const float LegLargeRadius = 3.8f, LegVehicleMul = 1.15f, LegLargeMul = 1.08f, LegHeroMul = 1.24f;
-                                                                                                                                     
-                                                                                                                                                          
+        /// <summary>LEG radius for blasts that have no Zod radius (vehicle / building / rock deaths, legacy callers): 4 s, capped at
+        /// </summary>
         public const float LegFixedKindMaxRadius = 5f;
         static readonly Color LegHotGrenade = Hex("#ffd45a"), LegHotVehicle = Hex("#ff5a32"), LegHotTnt = Hex("#ff4226"), LegHotDefault = Hex("#ff8a37");
         public static Color LegHotColor(FxBlastKind k) =>
             k == FxBlastKind.Grenade ? LegHotGrenade : k == FxBlastKind.Vehicle ? LegHotVehicle : k == FxBlastKind.Building || k == FxBlastKind.Barrel ? LegHotTnt : LegHotDefault;
         // rings (RingGeometry(.82, 1, 28), additive, scale vr (.08 + .92 l), colour * (1 - l))
         public const float LegRingInner = 0.955f, LegRingSides = 28f, LegRingGain = 0.35f;   // fx_look: thin + faint (was .82 / 1.6)
-                                                                                                                                              
+        /// <summary>fx_look: the LEG echo ring only for TNT kinds (building, barrel, nuke); on vehicles it stacked on the M12 ring.</summary>
         public static bool LegEchoRingTntOnly = true;
-        public const float LegMainRingLife = 0.33f, LegMainRingLifeLarge = 0.47f, LegMainRingLifeHero = 0.55f;                                                  
+        public const float LegMainRingLife = 0.33f, LegMainRingLifeLarge = 0.47f, LegMainRingLifeHero = 0.55f;   // replaced by the M12 ring; kept for reference
         public const float LegOuterRingLife = 0.54f, LegOuterRingLifeTnt = 0.62f, LegOuterRingLifeHero = 0.68f;
         public const float LegOuterRingMul = 1.32f, LegOuterRingMulTnt = 1.46f, LegOuterRingMulHero = 1.55f;
         public static readonly Color LegOuterRingColor = Hex("#ff9a45"), LegOuterRingColorTnt = Hex("#ffc766");
@@ -584,7 +584,7 @@ namespace OpenZ
         public static readonly Color GroundLightBlastColorLinear = new Color(1f, 0.27f, 0.05f);
         /// <summary>fx_v2 explosion point light: LEG intensity x BlastLightGain, lifted BlastLightLift m above the blast so it pools
         /// on the ground and lights the units / walls around (at .6 m it only grazed the sand), range and life x the muls.</summary>
-        public const float BlastLightGain = 2.6f, BlastLightLift = 2.2f, BlastLightRangeMul = 2.6f, BlastLightLifeMul = 1.6f;                                                                                                           
+        public const float BlastLightGain = 2.6f, BlastLightLift = 2.2f, BlastLightRangeMul = 2.6f, BlastLightLifeMul = 1.6f;
         /// <summary>Ground light strength per shot (world.js:362; projectile-presentation.js:41).</summary>
         public const float GroundLightBullet = 0.38f, GroundLightBolt = 0.55f, GroundLightRocket = 0.8f, GroundLightBazooka = 0.7f,
             GroundLightTank = 1.0f, GroundLightMlrs = 1.4f, GroundLightPickup = 0.6f, GroundLightNuke = 5f, GroundLightBoltImpact = 0.32f;
@@ -606,45 +606,45 @@ namespace OpenZ
         public const float BurnLightThree = 8f, BurnLightRange = 10f;
 
         // ---------------------------------------------------------------------------------------------- camera shake (M12)
-                                                                                                                                     
-                                                                                                                            
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                                              
+        /// <summary>ignored under s .8 or off screen; amplitude = min(1.35 m, span / viewportH x (4 + 3 s)),
+        /// energy = min(1, energy + .64 s), exp(-5 dt), offset (sin 61.3 t, .62 sin (73.1 t + .7)) along camera right / up.
+        /// Large collapses 3.2, vehicle landing .65 + .7 force, vehicle into water .9, nuke 6 + rumble 4.</summary>
+        /// deaths 1.7 and larger only; shells, robots, rockets, zaps never shake), peak (4 + 3 s) px -> (1 + 1.5 s) px clamped to MaxPx 5
+        /// (was 14; ~0.16-0.23 m at the default 70 m height), rumble 2.4 -> 1.2 px per s; the global cooldown is OzShakeGate.
+
         public const float ShakeMinStrength = 1.6f, ShakeBasePx = 1f, ShakePxPerS = 1.8f, ShakeMaxWorld = 1.35f, ShakeEnergyPerS = 0.64f,
             ShakeDecay = 5f, ShakeFreqX = 61.3f, ShakeFreqY = 73.1f, ShakePhaseY = 0.7f, ShakeYRatio = 0.62f, ShakeRumblePerS = 1.2f;
-                                                                                                                                          
-                                                                                                                                                                  
+
+        /// <summary>Fort destruction: ONE subtle rumble (strength x RumblePerS px) that eases in over .15 s and out by Seconds.</summary>
         public const float ShakeFortRumble = 5.5f * 1.3f, ShakeFortRumbleSeconds = 2.6f + 0.8f;
-                                                                                                                                                
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                                
+        /// <summary>
+        /// The old fort rumble 3 x 1.2 = 3.6 px and the 5 px impact cap read as no shake at all
+        /// at 2560x1600. Now (1080 px reference): nuke rumble 9 x 1.2 = 10.8 px for ~1 s, eased out by 2.8 s; fort fall 6.6 px; impacts
+        /// (1 + 1.8 s) px capped at MaxPx 12: vehicle deaths 1.7 -> 4.1 px (small cap 4.5), buildings 2.15 -> 4.9, collapses 3.2 -> 6.8,
+        /// nuke 6 -> 11.8; shells / gunfire / robots never shake (MinStrength 1.6); OzShakeGate keeps on-screen + the 2.5 s cooldown.</summary>
         public const float ShakeNukeRumble = 9f * 1.3f, ShakeNukeRumbleSeconds = 2.8f + 0.8f;   // task_endings_fix_v2 (S1)
         public const float ShakeCollapse = 3.2f, ShakeNuke = 6f, ShakeWaterPlunge = 0.9f, ShakeTurretLand = 0.9f;
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                              
+        /// <summary>
+        /// cover this fraction of the screen height; peak clamped to MaxPx at a 1080 px reference height; repeated weaker hits within
+        /// MinInterval do not re-kick; more than BusyCount hits per second scale down by 1/sqrt(n).</summary>
         public const float ShakeMinScreenFraction = 0.05f, ShakeMaxPx = 12f, ShakeReferenceHeight = 1080f, ShakeMinInterval = 0.12f;
         public const int ShakeBusyCount = 3, ShakeMaxRumbles = 4;
-                                                                                                                                                       
-                                                                      
+        /// <summary>
+        /// SmallGap s, peak SmallMaxPx (1080 px reference).</summary>
         public const float ShakeBigS = 1.6f, ShakeSmallGap = 1.4f, ShakeSmallMaxPx = 4.5f;
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                            
-                                                                                                                                
-                                                                                                      
+        /// <summary>Event kicks (OpenZFxShake.Kick): a building or a bridge blowing up in view always kicks (short, clearly felt); an
+        /// MLRS salvo landing in view kicks now and then (a chance, small, behind the shared cooldown). Peaks in px at the 1080 px
+        /// reference with the camera at its default height or nearer (ShakeKickRefSpan m of ground across the view height);
+        /// further away they scale down with the distance, never under ShakeKickFarK. ShakeKickEdge: this part of the view size
+        /// outside the screen edge still counts as in view (a big building half on screen).</summary>
         public const float ShakeBuildingPx = 9f, ShakeBridgePx = 8f, ShakeMlrsPx = 6f, ShakeMlrsChance = 0.6f,
             ShakeKickRefSpan = 50f, ShakeKickFarK = 0.4f, ShakeKickEdge = 0.1f;
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                             
-                                                                                                                                     
-                                                                                                                                               
+        /// <summary>The heaviest weapons in view (a howitzer, the fort's big cannon): a small kick when the gun fires and a stronger
+        /// one where its shell lands (OpenZHeavyShells), the fort's cannon most. Event kicks as above: scaled by the distance, only in
+        /// view, behind the shared pause between kicks and the SCREEN SHAKE / CALM SCREEN switches. The landing kick also carries the
+        /// camera's own short jitter (OpenZHeavyShells.ShakeAt), which no longer depends on being let through a second time.
+        /// ShakeFortImpactPx stays over OzShakeGate.OverrideRatio x the fort shell blast's own kick (4.2 px, asked first in the same
+        /// frame) at every camera height at which that one plays (up to 80 m of ground across the view): 10.5 x 50 / 80 = 6.6 > 6.3.</summary>
         public const float ShakeHowitzerShotPx = 4f, ShakeFortShotPx = 5f, ShakeHowitzerImpactPx = 8f, ShakeFortImpactPx = 10.5f;
 
         // ---------------------------------------------------------------------------------------------- scorch (M12 + LEG)
@@ -657,21 +657,21 @@ namespace OpenZ
         public const float ScorchLifeImpact = 45f, ScorchLifeImpactRand = 20f, ScorchFadeImpact = 0.2f;
         public const float ScorchLifeLarge = 90f, ScorchLifeLargeRand = 40f, ScorchFadeLarge = 0.3f;
         public const float ScorchLifeContact = 18f, ScorchLifeContactRand = 8f;
-                                                                                                                                        
-                                                                                                       
+        /// <summary>Tread marks (trails): every .6 m, tank width .5 / car .32, length
+        /// 1.05, alpha .36, fade 3 -> 10 s, 768 slots, contact offsets +-1.15 (wide) / +-.8.</summary>
         public const float TrackStep = 0.6f, TrackWidthWide = 0.5f, TrackWidthCar = 0.32f, TrackLength = 1.05f, TrackAlpha = 0.36f,
             TrackFadeFrom = 3f, TrackLife = 10f, TrackOffsetWide = 1.15f, TrackOffsetCar = 0.8f, TrackLift = 0.03f;
         public const int TrackSlots = 768;
-                                                                                                                                  
-                                                                                                                             
-                                                                                                                                   
+        /// <summary>Mech feet: a step on every half stride, phase = floor(travel x 3.2 / pi)
+        /// (a step every ~.98 m), under the ankle MechAnkle_L / _R ((phase + 1) % 2), mark .8 wide x 1.05 long, dust .5. The
+        /// </summary>
         public const float MechStepPhase = 3.2f, MechStepWidth = 0.8f, MechStepLength = 1.05f, MechStepDust = 0.5f;
 
         // ---------------------------------------------------------------------------------------------- rockets / projectiles
         public static readonly Color ExhaustColor = Hex("#ffb13b");
         public const float ExhaustGain = 15f, ExhaustDistance = 0.35f, ExhaustBaseScale = 1.12f, ExhaustPulseA = 0.94f, ExhaustPulseB = 0.10f;
         public const float RocketSmokeEvery = 0.05f, RocketSmokeLife = 1.05f, RocketSmokeScale = 0.28f;
-        public const float RocketSmokeSpacing = 0.45f;                                                                                                       
+        public const float RocketSmokeSpacing = 0.45f;
         public static readonly Vector3 RocketSmokeVelocity = new Vector3(0.10f, 0.42f, 0.06f);
         public const float LegTrailEvery = 0.06f, LegTrailTail = 0.43f, LegHaloPulse = 0.06f;
         public static readonly Color LegTrailSmokeA = Hex("#454943"), LegTrailSmokeB = Hex("#68675d"), LegSparkleA = Hex("#ff612c"), LegSparkleB = Hex("#ffd05a");
@@ -798,9 +798,9 @@ namespace OpenZ
 
         // ---------------------------------------------------------------------------------------------- water
         public const float RippleLife = 1.35f, RippleScale = 0.75f, RippleLift = 0.09f;                     // combat-fx.js:102
-                                                                                                                                             
-                                                                                                                             
-                                                                                                                       
+        /// <summary>
+        /// </summary>
+
         public static Color RippleColorFor(string level) => (OzDesert.Is(level)) ? Hex("#a9b6c6") : OzCity.Is(level) ? Hex("#9c9c80") : level == "L16" ? Hex("#a59c7a") : Hex("#82b6b9");
         public static Color RippleEmissionFor(string level) => (OzDesert.Is(level)) ? Hex("#8fa3b8") : OzCity.Is(level) ? Hex("#86866a") : level == "L16" ? Hex("#5c573f") : Hex("#7bc1d0");
         public const float BlastWaterSplash = 1f;                                                          // blast centred on water: splash s

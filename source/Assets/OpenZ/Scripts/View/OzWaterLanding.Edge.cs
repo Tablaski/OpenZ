@@ -1,26 +1,26 @@
-                                                                                                                                               
-                                                            
+
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                               
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                              
-                                                                                                                                             
-                                                                                               
-                  
+    /// <summary>
+    /// 1.5 review R8: a piece moved by hand (the blown-off turret, robot parts, anything that calls <see cref="Enter"/>) that comes down at the
+    /// river's edge with its middle and its pivot over the bank but a good part of it over open water was taken as a dry landing: it lay at the
+    /// bank's height over the water, no splash, no water line round it. Now its footprint is looked at too
+    /// (<see cref="EdgeWater"/>: 8 points round the bottom of its box, 85 % out): 3 or more over open water (never lava) = it went in there.
+    /// The rule then does what it does for every piece in the water, from the middle of the wet points: the splash, the rings and the sound of
+    /// its size, the dip, the bob, resting partly under the surface (60 % of its height, on the bed where shallower), the soft water line and
+    /// the foam ring of the water shaders; and, as for any piece that lands too near a bank, it settles that much further out into the water
+    /// (up to 1.5 m). Off (<see cref="EdgeOn"/> false) = the dry landing as before. View only.
+    /// </summary>
     public sealed partial class OzWaterLanding
     {
-                                                                          
+        /// <summary>The switch (false = 1.5 before the review).</summary>
         public static bool EdgeOn = true;
         /// <summary>Points of the footprint that must be over open water.</summary>
         public static int EdgeWetMin = 3;
-                                                                                             
+        /// <summary>Counted proof: pieces taken into the water by their footprint.</summary>
         public static int EdgeEntries { get; private set; }
 
         static readonly Vector2[] edgePts = { new Vector2(-1f, -1f), new Vector2(1f, -1f), new Vector2(-1f, 1f), new Vector2(1f, 1f), new Vector2(0f, -1f), new Vector2(0f, 1f), new Vector2(-1f, 0f), new Vector2(1f, 0f) };

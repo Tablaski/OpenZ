@@ -1,31 +1,31 @@
-                                                                                                                                                            
-                                                                                                                                                            
-                                                                                                                   
-  
-                                                                                                                                                                      
-                                                                                                                                                                      
-  
-                                                                                                
-                                                                                                                                                                                                                                         
-                                                                                                            
-                                                                                                                                                                              
-                                                                                                                                                               
-                                                                                                                                                                             
-                                                                                                                                                               
-                                                                                                                                                                                  
-                                                                                                                                                                                 
-                                                                  
-                                                                                                                                                                                  
-                                                                                                                                                                                     
-                                                                                                                                                                                  
-                                                                                                                                                                          
-                                                                            
-                                                                                                                                                                                
-                                                                                 
-                                                                                                                                                       
-                                                                                       
-                                                                                                                          
-                                                                                                                                
+
+// OpenZ (GPL-3.0)
+// Look and sound only: nothing here writes sim state or uses the sim's random,
+// nothing lands where units walk, nothing hurts anyone. It exists only on a map with lava: OzLava.Lv4Boot adds it.
+//
+// Which: Resources/OpenZ/Lava/L07_eruptors.json (tools/make_eruptors.py, from the terrain lane's placing): the small brown cones in the lakes, volcano_4_z on the top
+// band, two spatter vents on Z's hot tiles. Each row finds its model under L07_Rim by name and place at boot; with no model (L07_Lab) it still erupts from its point.
+//
+// How one big eruption is built, layer by layer, at the 70 m game camera (about 20 px a metre):
+//   rumble    2.5 s: crater heat eases up (property block on _EmissionMapColor where the emission map has a crater, a soft halo in every mouth), smoke thickens and darkens, grit rolls off the rim, the lake bubbles x 3 round the cone
+//             (OzLava.PopBurst), low rumble. Nothing flashes, so the eye is led to the cone before it goes.
+//   burst     fireballs on the game's own heat-ramp fireball channel (m12_fire, as every blast: dark rim over the ground, additive heart) and one blast_core flash, so it has
+//             the same quality as the game's explosions; a ring of ash thrown off the rim; the crater light's peak; a short bloom push (Sustain, never Flash).
+//             surges, so the mouth burns with real flame shapes and not with round sprites. It reads by day because the shader has a body; it blooms at night.
+//   fountain  lava_fountain: comet streaks under true gravity: inner jet (thick, fast, fades at the top) and outer clots (thin, full arcs, fall back cooling yellow, orange, deep
+//             red, dark). Opaqueness 0.6, so a cooled clot still darkens what is behind it by day; streak length follows speed, so a clot is a round blob at the top of its arc.
+//             3-5 eased surges, never constant (OzVolcanoSurges).
+//   bombs     rocks on exact arcs, script stepped, DrawMeshInstanced (OpenZ/LavaBomb: dark crust, hot cracks by temperature, the one ramp), smoke trail at most 5 puffs a second.
+//             Landing spots: map lava tiles at least 4 m from every unit at launch, band tiles for the band volcano only. In lava: LV3's LavaHit. On the band: a chunk cools 6-10 s.
+//   ash       lava_ash: at most 40 puffs at once in 2 layers on the game's smoke flipbook (coarse billow look): a tight dark core and a paler outer sleeve, born orange-hot (heat
+//             glow while young = low in the column), lit by the crater light, drifting on a slow wind, ending at 18 m and under camera height - 15 m. It is also the dark
+//             backdrop that makes the clots read by day: it is drawn first.
+//   flow      OpenZ/VolcanoFlow, a second renderer per LOD over the same mesh, on only during an eruption: a bright front runs down the gullies by the Blender flow time map at
+//             about 1.5 m/s, then cools to a crust skin behind itself over 25 s.
+//   light     a Light from a pool of 2 (range 18-26 m, x 1.5 at night), following the surges, and _OZLavaFlash, because the lake takes no point light.
+//   tail      15-25 s: embers, falling ash motes, crater heat eases back, smoke thins.
+// A spit is the same machine at about a quarter, no ash column, a third of the way down the side, one or two small rocks.
+// CALM SCREEN: no bloom push, no core flash, slow light. LIGHTEST: half the particles, half the bombs. Paused: its clocks stop.
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -39,7 +39,7 @@ namespace OpenZ
         partial void Lv4Boot()
         {
             if (OzLavaFx.Off) return;
-            if (!OzVolcanic.IsCaldera(game.level)) gameObject.AddComponent<OzVolcano>().Boot(this, game, map);
+            if (OzVolcanic.Is(game.level) || map.aiMap) gameObject.AddComponent<OzVolcano>().Boot(this, game, map);
             gameObject.AddComponent<OzLavaPrewarm>();
         }
         partial void Lv4Tick(float dt, float t) { var v = OzVolcano.I; if (v) v.Tick(dt); }
@@ -123,10 +123,10 @@ namespace OpenZ
             SpitsStarted = BigsStarted = BombsLaunched = BombsOnLava = BombsOnRim = BombsBad = MostAtOnceBig = MostAtOnceSpit = BigsInView = ChunksMade = 0; FirstStartAt = -1f; HighestAsh = 0f;
             plan = new OzVolcanoPlan(lava.seed * 31 + 7);
             lite = OzLavaFx.Lite; calm = OzLavaFx.Calm;
-            var ta = Resources.Load<TextAsset>(ListRes);
-            if (!ta) { Debug.LogWarning("[OpenZ] volcano: " + ListRes + " missing, no eruptions"); enabled = false; return; }
-            var list = JsonUtility.FromJson<OzVolcanoList>(ta.text);
-            if (list == null || list.rows == null || list.rows.Length == 0) { enabled = false; return; }
+            var ta = map.aiMap ? null : Resources.Load<TextAsset>(ListRes);
+            if (!map.aiMap && !ta) { Debug.LogWarning("[OpenZ] volcano: " + ListRes + " missing, no eruptions"); enabled = false; return; }
+            var rows = map.aiMap ? ConvertedVents() : JsonUtility.FromJson<OzVolcanoList>(ta.text)?.rows;
+            if (rows == null || rows.Length == 0) { enabled = false; return; }
             if (fx) fx.EnsureVolcanoChannels();
             flowMat = Resources.Load<Material>(FlowRes); bombMat = Resources.Load<Material>(BombRes);
             volFlow = Resources.Load<Texture2D>(VolFlowRes); decorFlow = Resources.Load<Texture2D>(DecorFlowRes);
@@ -142,7 +142,7 @@ namespace OpenZ
             for (int i = 0; i < rocks.Length; i++) { rocks[i] = MakeRock(1907 + i * 13); drawB[i] = new MaterialPropertyBlock(); drawB[i].SetFloatArray(BombT, drawT[i]); }
             var rim = GameObject.Find("L07_Rim");
             int matched = 0;
-            foreach (var r in list.rows)
+            foreach (var r in rows)
             {
                 var s = new Site { row = r, index = sites.Count, sizeK = r.kind == 1 ? 1.15f : r.kind == 2 ? 0.7f : 1f, mouth = Mathf.Max(r.rad * 0.6f, 0.22f) };
                 s.fountKey = "vol_fount_" + s.index; s.ventKey = "vol_vent_" + s.index;
@@ -165,6 +165,21 @@ namespace OpenZ
             }
             windGoal = wind = new Vector2(0.7f, -0.3f);
             Debug.Log($"[OpenZ] volcano: {sites.Count} eruptors, {matched} on their models, flow {(flowMat && volFlow && decorFlow ? "on" : "OFF (run OpenZ/L07 Lava/LV4 Make volcano materials)")}, bombs {(bombMat ? "on" : "OFF")}, flame {(flameMat ? "on" : "OFF")}");
+        }
+
+        OzVolcanoRow[] ConvertedVents()
+        {
+            var rows = new List<OzVolcanoRow>(6);
+            for (int y = 1; y < map.height - 1 && rows.Count < 6; y++)
+            for (int x = 1; x < map.width - 1 && rows.Count < 6; x++)
+            {
+                if (map.LavaKind(x, y) != 2) continue;
+                float wx = x * 2 + 1, wz = -y * 2 - 1;
+                if (rows.Exists(r => (wx - r.x) * (wx - r.x) + (wz - r.z) * (wz - r.z) < 18 * 18)) continue;
+                rows.Add(new OzVolcanoRow { id = "vent_" + rows.Count, kind = 2, x = wx,
+                    y = lava.lavaY + .09f, z = wz, scale = 1, rad = .75f, run = .4f, smoke = true });
+            }
+            return rows.ToArray();
         }
 
         static Transform FindModel(GameObject rim, OzVolcanoRow r)
@@ -214,7 +229,7 @@ namespace OpenZ
             s.flow = made.ToArray();
         }
 
-                                                                                                                                                                                            
+        /// <summary>Tall licking flames in the crater mouth: the fort blaze's own column mesh (OzFortInferno.BuildColumns): world roots, one static mesh, the shader animates it.</summary>
         void BuildFlame(Site s)
         {
             if (!flameMat) return;
@@ -361,8 +376,8 @@ namespace OpenZ
             return sites[pick[8 + (int)(R() * nOff) % nOff]];
         }
 
-                                                                                                                                                                         
-                                                                                                                                                
+        /// <summary>For a flyby beat: 0 spit, 1 big. False when refused: no such volcano, it is busy, a run of that kind is on, or a vent asked for a big one.</summary>
+        /// <summary>The level 7 flyover: one big eruption on the north lake as its shot starts. No volcano object on any other level.</summary>
         public static void FlyoverBeat(string shot) { if (I && (shot == "lake_north" || shot == "the_world")) I.Trigger(1, 1); }
 
         public bool Trigger(int index, int kind)
@@ -572,7 +587,7 @@ namespace OpenZ
             if (r.dropAcc > 8f) r.dropAcc = 8f;
         }
 
-                                                                                                                                       
+        /// <summary>Stage 4: one rock goes up. Spots: see BuildLanding; each one again checked against every unit at launch.</summary>
         void Launch(Run r)
         {
             var s = r.s; int slot = -1;
@@ -722,7 +737,7 @@ namespace OpenZ
             s.smokeAcc += rate * dt * (lite ? 0.5f : 1f);
             if (s.smokeAcc < 1f) return;
             s.smokeAcc -= 1f;
-            float b = s.smokeBoost, g = Mathf.Lerp(0.55f, 0.1f, b), a = R() * 6.2832f, rr = s.mouth * R();                                                                                                    
+            float b = s.smokeBoost, g = Mathf.Lerp(0.55f, 0.1f, b), a = R() * 6.2832f, rr = s.mouth * R();         // idle: the thin pale thread of the owner's picture; darkens as it works up to an eruption
             var at = s.crater + new Vector3(Mathf.Cos(a) * rr, 0.25f, Mathf.Sin(a) * rr);
             var vel = new Vector3(wind.x * 0.8f + (R() - 0.5f) * 0.3f, 1.3f + 1.2f * b + 0.5f * R(), wind.y * 0.8f + (R() - 0.5f) * 0.3f);
             fx.VolcanoAsh(at, vel, 3.8f + 1.8f * R(), Mathf.Lerp(0.5f, 1f, b) * s.sizeK, new Color(g * 1.05f, g, g * 0.97f), Mathf.Lerp(0.2f, 0.62f, b));

@@ -1,6 +1,6 @@
-                                                                                                                                           
+// 1.2 item 6, View/OzUnitEditor.cs: the STATS box's panel of a picked flag or obstacle (DESIGN_SPEC E110-E112; owner 6c: a neutral flag to
 // test capturing, 6j: the holographic obstacle). Head as the inspector's (back, picture, FLAG / OBSTACLE, its kind, the live line: the
-                                                                                                                               
+// flag's owner and how often it was taken, the obstacle's HP and bar), REMOVE; then what it does in plain lines and four rows.
 using OpenZ.Sim;
 using UnityEngine;
 using UnityEngine.UI;
@@ -24,7 +24,7 @@ namespace OpenZ
         {
             "A robot or vehicle of another team that touches it takes it for its team.",
             "It can be taken back; it holds 1 s after a change.",
-            "Pick units, right-click the flag: they all run onto it.",                                                                                                              
+            "Pick units, right-click the flag: they all run onto it.",                             // the game's own flag order (ARCHITECTURE D5), not the prototype's "closest one"
         };
         static readonly string[] ObstacleWords =
         {
@@ -101,7 +101,7 @@ namespace OpenZ
             Refresh();
         }
 
-                                                                                                                    
+        /// <summary>The live parts (2.5 times a second): owner and takes of the flag, HP of the obstacle.</summary>
         public void Refresh()
         {
             if (!Shown || obj == null) return;

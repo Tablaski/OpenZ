@@ -6,18 +6,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                            
-                                                                                                                                    
-                                                                                                                            
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                      
-                                                                                                                                  
-               
-                                                                                                 
-                  
+
+
+    /// <summary>
+    /// <list type="bullet">
+    /// <item><c>OpenZ.OwnerClipHelpers.FeedFullscreen(true)</c>: the Zod transmission camera drawn full screen (4:3, black bars) at
+    /// 1440 x 1080 so the red-button press reads in a 1080p clip; logs the wall-clock time of the press for the cut.</item>
+    /// <item><c>OpenZ.OwnerClipHelpers.RunOver(tx, ty, 40f)</c>: three lanes along +x at tile (tx, ty): a red jeep into a blue grunt
+    /// squad, a red light tank into a second blue squad, a red jeep through a RED squad (nobody hurt). Nobody shoots (attack radius
+    /// 0, damage 0) so only the DV65 run-over shows; the CPU bot is paused for the staging and put back after.</item>
+    /// <item><c>OpenZ.OwnerClipHelpers.FindLane()</c>: a free open ground rectangle for RunOver near the RTS camera focus.</item>
+    /// </list>
+    /// </summary>
     [DefaultExecutionOrder(3000)]
     public sealed class OwnerClipHelpers : MonoBehaviour
     {
@@ -61,7 +61,7 @@ namespace OpenZ
 
         void OnDestroy() { if (rt) { rt.Release(); Destroy(rt); } }
 
-                                                                                                                            
+        // ------------------------------------------------------------------------------------------------ run-over staging
         /// <summary>A 22 x 15 tile rectangle of plain ground / road with no object in it, nearest to the RTS camera focus.</summary>
         public static string FindLane()
         {

@@ -3,25 +3,25 @@ using OpenZ.Sim;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                  
-                            
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                
-                                                                                                                         
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                       
-                                                               
-               
-                                                                                                                                                   
-                                                                                                                                             
-                                        
-                  
+    /// <summary>
+    /// How the shuttle breaks depends on what killed it (rule DV118, view only; the third round). Before, every kill used the same
+    /// mid-air burst; only the throw differed. Now (the killing hit's power, OzShuttleAim.Power):
+    /// <list type="bullet">
+    /// <item>rifle-class fire (power up to <see cref="SmallArmsPower"/>: rifles, machine guns, lasers, sniper, flame, tesla) with the pads
+    /// at least <see cref="FallMinFeet"/> m up: the ship loses its lift and drops WHOLE, tilting toward the side the rounds pushed (26
+    /// deg roll, 12 deg nose down, a slow turn), trailing dark smoke and fire from its hit side with the fire's crackle; the drop lasts
+    /// 1.0-1.5 s (a fall from the cruise height at a little over the real gravity); it breaks where it hits the ground (or the water, or a
+    /// roof): the ground blast of a dying vehicle, a low rolling break, the camera kick;</item>
+    /// <item>rockets, tank shells, grenades (the middle): the mid-air burst as before, with the dark cloud below;</item>
+    /// <item>a heavy shell (power from <see cref="HeavyPower"/>: the howitzer, the fort's gun): the burst, then <see cref="SecondBlastAt"/>
+    /// s later a second blast in the middle of the body's panels splits them apart: the panels thrown 2.6-3.6 m/s wider, the pods and
+    /// domes 1.8-2.6, the legs 0.5-1.2, everything spun 5-9 rad/s harder (the plain-number twin of the break: the body
+    /// panels' field about twice as wide as a burst's).</item>
+    /// </list>
+    /// An air break also leaves a dark grey cloud (<see cref="AirCloudSec"/> s) with an orange core for its first <see cref="AirCloudFireSec"/> s,
+    /// drifting with the ship's way and rising (never tan dust: OpenZFxPlayer's air-burst gate keeps the blast's own smoke dark too and lays
+    /// nothing on the ground under it).
+    /// </summary>
     public sealed partial class OzShuttleBreakup
     {
         // ------------------------------------------------------------------ numbers
@@ -42,14 +42,14 @@ namespace OpenZ
         public static float AirBurstM = 3f;
         public static Color AirBurstSmoke = new Color(0.21f, 0.20f, 0.19f, 1f);
 
-                                                                                                                
+        // ------------------------------------------------------------------ counts (the Play proof reads them)
         public static int Falls, DropBreaks, Splits, Bursts, SecondBlasts, AirClouds, CloudPuffs, FallSmoke, FallTimeouts, AirBurstsGated, GroundFxUnderAirShip, GroundBlastsUnderAirShip;
-                                                                                                                                          
-                                                                                                                                                       
+        /// <summary>The last drop: how long it fell (s), its largest tilt (deg), how high it started (m); the last break's kind ("burst",
+        /// "split", "drop", "ground"; "falling" while a drop runs), the last second blast (Time.time), where it broke (the ground under it).</summary>
         public static float LastFallSec = -1f, LastFallTilt, LastFallHeight, LastSecondBlastAt = -1f;
         public static string LastHow = "-";
         public static Vector3 LastBreakGround;
-                                                                                
+        /// <summary>A drop running now (the proof waits for its end).</summary>
         public static bool Falling => fallsNow > 0;
         static int fallsNow;
 
@@ -248,8 +248,8 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ OpenZFxPlayer's air-burst gate
-                                                                                                                                          
-                                      
+        /// <summary>OpenZFxPlayer.BlastInternal: this blast is up in the air (more than AirBurstM over the ground; a nuke or a building's
+        /// collapse never).</summary>
         public static bool IsAirBurst(Vector3 at, float groundY, FxBlastKind kind) => kind != FxBlastKind.Nuke && kind != FxBlastKind.Building && at.y - groundY > AirBurstM;
 
         /// <summary>OpenZFxPlayer.BlastInternal's count: a blast that still lays its ground light / rings under a flying shuttle (pads 2.5 m

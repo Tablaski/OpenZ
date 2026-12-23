@@ -3,28 +3,28 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                   
-                                                                                                                                            
-                                    
-                            
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                        
-                                                                                       
-                                                                                                                                   
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                
-               
-                  
+    /// <summary>
+    /// K419a (the route's Play faults, view only, rule DV118 untouched): two small changes to the selected shuttle's route drawing
+    /// (View/SelectionOverlay.ShuttleRoute.cs, and K410's legs through View/SelectionOverlay.ShuttleQueue.cs when that kit is in: both draw
+    /// their dots through DrawLeg).
+    /// <list type="bullet">
+    /// <item><b>Even dots on screen:</b> the dots were laid at equal screen ARC length along the curve. Where the curve has a corner or a
+    /// steep step on screen (a lift over a rock ridge, a building or a tree crown, a climb toward the camera), two dots either side of it
+    /// stood much closer than the rest (the Play proof: 12 of 57 legs over 25 %, the worst 41 %). Now each next dot is laid where the
+    /// straight screen distance from the last one reaches the step (<see cref="DrawLegEven"/>): every gap the same, whatever the curve.
+    /// The start, the end, the step, the first gap and the sizes are as before.</item>
+    /// <item><b>A calmer start:</b> the start under the ship's lowest point followed that point's offset from the root through one
+    /// exponential ease; now a critically damped one (<see cref="BellyEase"/>, the same time scale <see cref="BellyTauSec"/>): no jump on
+    /// a step: the largest per-frame change about a quarter less on a bank, under half on a sudden step (the twin, tools/twin_belly.py; the
+    /// Play proof's 0.051 m against 0.05). It lags up to about 0.3 m behind a fast bank: that part of the line is under the hull's plan
+    /// (the depth test hides it), and R1 / R4 measure against the eased point as before.</item>
+    /// </list>
+    /// </summary>
     public partial class SelectionOverlay
     {
         /// <summary>Switch (on): the even screen spacing.</summary>
         public static bool EvenDots = true;
-                                                                       
+        /// <summary>Proof: legs drawn with the even spacing.</summary>
         public static int EvenLegs;
 
         readonly Dictionary<int, float> bellyVel = new Dictionary<int, float>();

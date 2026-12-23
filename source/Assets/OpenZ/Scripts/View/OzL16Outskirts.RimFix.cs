@@ -1,35 +1,35 @@
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                 
-                                                                                                                                     
-                                                              
-                                                                                                    
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                    
-                                                       
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                    
-                        
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                   
-                         
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                    
-                                                      
-                                                                                                                                        
-                                                                                                                                 
-                                                                     
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                      
-                                                                          
+
+// OpenZ (GPL-3.0)
+// The rim ring (the first GroundMargin m outside the map, on the rim's own floor) kept the level's own ring jungle of simplified
+// ('_lite') trees, the biggest of them as wide as a factory, and round 5's groves beyond it the same simplified trees; at the widest
+// zoom all of them were drawn as round 5b's crown blobs. Now:
+//  - none of those trees is drawn any more, near or far (their crowns leave the cells' far meshes);
+//  - outside the map stand only copies of the map's own plants in their full model (the ones the player sees on the map near its
+//    edge: small canopy trees, palms, ferns, bushes, bananas; by the pools reeds and young palms), each with its own mesh, its own
+//    materials and its own size (only turned about the upright), every crown at most RimCap (0.35 of a factory's width) measured on
+//    its own points (the widest horizontal extent of the model as it stands: TrueWidth); never a '_lite' or far shape, never one of
+//    the big kinds (EmergentA, KapokA / B, ButtressA);
+//  - they are drawn as they are at every zoom: they stand outside their cell's levels (no far shape replaces them in the wide view);
+//  - in the ring as the map's own jungle at the same distance inside its edge (RimNew, placed off the engine on the rim floor; per cell
+//    the small plants first, then the trees and palms), in the groves one on each of round 5's own tree places with the map's small
+//    plants round them;
+//  - cost: no view the camera can reach at the wide zooms draws more plant triangles for the land outside the map than round 4 (each
+//    cell's limit, RimBudget, is what its plants outside the map cost round 4 at the widest zoom times the largest scale that keeps
+//    every such view so, measured off the engine), no cell more near triangles or objects than round 4's near; the first plant that
+//    does not fit ends the cell; in the wide overview each new plant is culled by its own mesh's box (the wind's widened one lower
+//    down: RimFixBoxes);
+//  - round 5e: the map's own edge plants on its cliff tops and rims (OzL16Outskirts.RimEdge.cs) are drawn as under-cap full models too;
+//  - round 5e: the start flyover's low look and the endings show the same: the ring's new plants (there every row of the map edge's own
+//    density: no cost rule holds a low shot), the edge plants' new look, none of the old ring trees; the groves (beyond the rim's floor:
+//    the low look has its own far land there) stand back as the land does. Everything a low shot shows is made in the level's first
+//    frame (RimEarly), so no plant changes in a shot;
+//  - round 5e's fixes (OzL16Outskirts.RimSeat.cs): the map's own small plants that stood in the air on its cliff tops are seated on the
+//    ground under them, the old rim trees of the cells round 4 switches off with the land are held off from the first frame, the
+//    groves' new plants stand a little into the land round the stem.
+// Switches (read when the level starts): RimFixOn (default true; false = round 5b as it was), RimThinOn, RimNewOn, RimBudgetOn (false:
+// every row of the full map-edge density, for the bench), RimLowFull (the low look's every ring row), RimEdgeOn (RimEdge.cs). Command
+// line (the exe bench): -oz-l16-trees r5e | r5efull | r5d (round 5e without the edge plants' new look) | r5dfull. Drawn only: no rule
+// reads any of it. Play check: return OpenZ.OzL16Outskirts.RimFixCheck();
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -81,7 +81,7 @@ namespace OpenZ
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetRimStatics()
-        {                                                                                              
+        {   // every Play session starts with round 5e on (the switches are read when the level starts)
             RimFixOn = RimThinOn = RimNewOn = RimBudgetOn = RimLowFull = true;
             RimNotDrawn = RimNewRing = RimNewLow = RimNewGroves = RimOverBudget = RimCellsFull = RimCellsApplied = RimCellsLeft = RimRefused = RimSourcesMeasured = RimBlastGiven = 0;
             RimSourceWidest = 0f; RimWhy = ""; RimFrom = "";
@@ -105,7 +105,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                            
+        /// <summary>A plant shape's kind: its mesh name without a copy's number ("_001"); a '_lite' shape is not one of RimKinds.</summary>
         static string RimBaseName(Mesh m)
         {
             if (!m) return ""; string n = m.name; int u = n.LastIndexOf('_');
@@ -173,10 +173,10 @@ namespace OpenZ
         /// <summary>FarLookCheck: with round 5d on no tree outside the map has a far crown (round 5b's own count is 0 then).</summary>
         static bool RimFarNone() => RimFixOn && RimThinOn && TreesOn && FarLookOn && RimCellsApplied > 0;
 
-                                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                        
-                                                                 
+        // ------------------------------------------------------------------ build, first part: the level's first frame (BuildSliced, right after ChooseCells)
+        /// <summary>What a low shot can show is made at once, before the first frame is drawn: the sources, the old ring trees not drawn,
+        /// the ring's new plants (the game's inside the cost, the rest for the low look), the edge plants' new look. Any failure undoes
+        /// all of it (round 5b as it is) and says why.</summary>
         void RimEarly()
         {
             RimNotDrawn = RimNewRing = RimNewLow = RimNewGroves = RimOverBudget = RimCellsFull = RimCellsApplied = RimCellsLeft = RimRefused = RimSourcesMeasured = RimBlastGiven = 0; RimSourceWidest = 0f; RimWhy = "";
@@ -323,10 +323,10 @@ namespace OpenZ
 
         void Refuse5d(string why) { RimRefused++; if (RimWhy.Length < 600) RimWhy += (RimWhy.Length > 0 ? "; " : "") + why; }
 
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                         
-                                                                    
+        /// <summary>The cells' far limits (RimBudget) are round 4's x 1.35: the edge plants' far runs leave the far meshes (RimEdgeOn) and
+        /// what they free goes to the plants outside the map. Without the edge swap those runs stay, and the limit is round 5d's x 1.25
+        /// (off the engine, tools/verify2_cost_exact.py: then every reachable wide view and its shadow casters stay at or under round 4;
+        /// at x 1.35 some shadow casters' views go over).</summary>
         const double RimBudgetNoEdge = 1.25 / 1.35;
 
         RimCell CellOf(Transform cell, Dictionary<Transform, Grove> slotOf)
@@ -504,9 +504,9 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------ show (with the land), and the low look
-                                                                                                                                         
-                                                                                                                                             
-                                                                          
+        /// <summary>BuildSliced, right after ApplyTrees: a cell whose new far mesh came (round 5b's job, without the crowns of the trees
+        /// that are not drawn) is changed (its old trees switched off); any other cell stays exactly as round 5b has it (its trees drawn, no
+        /// new plant). The edge plants likewise (RimEdgeApply).</summary>
         void RimFixApply()
         {
             if (!RimFixOn || !rimEarly) return;
@@ -568,13 +568,13 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                             
+        /// <summary>LateUpdate, every frame once the land is built: the new plants' drawing boxes. The wind widens a plant's box by its
+        /// sway room (OzFloraWind.boundsPad: 5 m round a tree or palm, 2.4 m round a small plant), so the engine draws a plant that far
+        /// outside the picture too. In the wide overview (OzL16DrawAhead's own switch: on above FarAbove + FarBand, off under FarAbove -
+        /// FarBand) every cell's middle stands farther from the camera than the wind's movement reaches (it ends about 110 m out), so no
+        /// plant outside the map moves there and each gets its own mesh's box back, as round 4's far meshes had theirs (off the engine,
+        /// tools/culling_boxes.py: with the wind's boxes 316 of the 8068 reachable wide views drew more plant triangles than round 4,
+        /// worst x1.27; on their own boxes none). Lower down the wind's boxes are given back. The edge plants' stand-ins likewise.</summary>
         void RimFixBoxes()
         {
             if ((RimCellsApplied == 0 && RimEdgeShown == 0) || !rts) return;
@@ -732,8 +732,8 @@ namespace OpenZ
             return $"plant triangles in view: far meshes {farN} ({farTris} tris) + round 5e's plants outside the map {newN} ({newTris} tris) + the edge plants' stand-ins {edgeN} ({edgeTris} tris), {draws} draws = {farTris + newTris + edgeTris} tris (without the stand-ins {farTris + newTris}) | camera {(o && o.rts ? o.rts.height : cam.transform.position.y):0} m";
         }
 
-                                                                                                                                       
-                                                                                                                                              
+        /// <summary>Play helper for the pictures: the camera over the owner's picture of the west rim (156 m, focus 49.1 / -209.3; the
+        /// side cut of the widest zoom stands back for it) or another place and height; height 0 gives the camera its limits again.</summary>
         public static string OwnerView(float height = 156f, float fx = 49.1f, float fz = -209.3f)
         {
             var o = I; var cam = o ? o.rts : null; if (!cam) return "no RTS camera";

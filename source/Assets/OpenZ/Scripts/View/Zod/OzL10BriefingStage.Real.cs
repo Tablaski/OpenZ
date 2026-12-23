@@ -1,32 +1,32 @@
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                            
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                   
-                                                                                                                                   
-                          
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                             
-                                                                                                                                   
+
+
+
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", red side, the redone shuttle briefing, ROUND 4 (30 Nov, kit l10_brief_redo):
+// THE GAME'S OWN SHUTTLE. The owner on round 3's film: "why side circle booster not glowing? i said 10 times and why you made fire come
+// from side like sausages ... we have fully working shuttle well done in game just use same effects and all properly, stop ruining and
+// trying reinvent what is done already". Switch RealShip (default on; look file key RealShip); off = round 3's stage ship exactly.
+//  - THE SHIP of the film is a real playable shuttle: a unit of the rules for the briefing's side made by the testing panel's own path
+//    (ZWorld.SpawnShuttle, else ZWorld.CreatePlayableShuttle, then OzPlayableShuttle.SpawnView and OzShuttleEmptyLook.Ensure), with its
+//    pilot, so every script and effect of a match's shuttle is attached and runs: OzPlayableShuttle (jets OzShuttleJets with the rear
+//    door kit's nozzles and throat glow, the downwash's ground dust, the shadow, the legs' suspension and fold, the searchlights at
+//    night), OzShuttleLights (engine mouths, lamps, band, neon), OzShuttleExhaust, the team paint. It is made as the film is staged and
+//    taken out of the rules again at the hand-back (ZWorld.RemoveNow, the checks' own way), so the match starts without it.
+//  - THE FILM ONLY MOVES IT: each frame, after the flight camera and before the ship's own effects, its root is put on the baked flight
+//    (OzPlayableShuttle.FilmPose) and its flight STATE is fed through the rules' own fields, which is what the game's effects read:
+//    ZObject.ShuttleState (Cruise in flight, Climb while the baked thrust is over 0.9: the jets' throttle 0.75 / 1.0; Descend from the
+//    boulder to the first leg down; Landed after it) and ZObject.ShuttleLift (1 in flight, down to 0 at the touchdown: the engine
+//    mouths' flight glow and pulse, the legs' fold). The rules do not tick in a briefing (the sim waits), so the unit never moves in the
+//    rules; its lights get a running clock (OzShuttleLights.FilmTick: the game clock + the film's seconds), else they would freeze.
+//  - TAKEN OUT of the film path while RealShip is on: the stage's own jets object, the round 2 flame shares (JetLook), the pods drawn
+//    by the stage after the boulder (IdleJets, the flame-out sparks), the engine-mouth gain and halos of round 3 (EngineGlow), the
+//    stage's own downwash puffs and the puffs over each penguin, the stage's leg rig and its two leg sounds. They stay in the code
+//    behind RealShip off.
+//  - SWITCHED OFF on the real unit (they would fight the film): its colliders (the stage's cans and stone chunks are real bodies), its
+//    two engine sound loops (the film's own mixed loop plays the same clip), and the game camera's hull fade (OzShuttleCamFade.On, put
+//    back at the hand-back: it dithers a shuttle away within 6 m of the lens). Its health bar and selection never show: nobody selects it.
+// tracks and prints into): the stage penguins leave footprints as they waddle and run (OzL10Trails.Foot), the ship's pads cut trenches
+// More chunks big and small (real bodies that roll to rest and stay), the
+// level's own snow clumps (DetailKit.Bits, as its pines and igloos throw them) and powder beside, below and behind the hull.
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -42,7 +42,7 @@ namespace OpenZ
         public static bool SnowMarks = true;
         /// <summary>A penguin's step (m), its prints' offset off its line (m); the pads' trench width (m) and its least piece (m).</summary>
         public static float PenStepM = 0.36f, PenPrintOff = 0.12f, PadTrenchM = 1.1f, PadStripMinM = 0.12f;
-                                                                                                            
+        /// <summary></summary>
         public static int RockBig = 5, RockSmall = 16, RockClumps = 70;
         /// <summary>The real ship's downwash dust is thinned out as it comes to the film's lens: gone at this distance in front of it, untouched from that (m).</summary>
         public static float LensGoneM = 1.5f, LensClearM = 8f;
@@ -87,9 +87,9 @@ namespace OpenZ
                 }
                 foreach (var c in v.GetComponentsInChildren<Collider>(true)) c.enabled = false;              // the cans and the stone chunks are real bodies thrown from inside its hull
                 real = v; realObj = s; realLights = v.GetComponent<OzShuttleLights>(); realClock = 0.0; realPoseFrame = -1;
-                                                                                                                                                    
-                                                                                                                                                  
-                                                                                                                                          
+                // the game camera's rule "never see into a shuttle" (OzShuttleCamFade: the hull is dithered away within 6 m of the lens) is for the
+                // game's own camera 35 m up; the film's lenses fly 6 to 12 m from the ship and stand under it at the pass: in the first two takes
+                // the hull was up to 79 % gone in the drone takes and wholly gone over the penguins. Off while the film's ship is staged.
                 if (!camFadeHeld) { camFadeWas = OzShuttleCamFade.On; camFadeHeld = true; }
                 OzShuttleCamFade.On = false;
                 // the stage ship steps aside (kept, switched off); its own jets object goes
@@ -125,7 +125,7 @@ namespace OpenZ
                     var pi = FindFirstObjectByType<PlayerInput>(); if (pi) pi.Selection.RemoveAll(x => x != null && x.Id == s.Id);
                     if (W != null && W.Get(s.Id) == s) W.RemoveNow(s);
                     if (game && game.Views.TryGetValue(s.Id, out var uv)) { game.Views.Remove(s.Id); if (uv && (!v || uv.gameObject != v.gameObject)) { uv.gameObject.SetActive(false); Destroy(uv.gameObject); } }
-                    var mf = MadeField; if (W != null && mf != null && realMade0 >= 0) mf.SetValue(W, realMade0);                                                                            
+                    var mf = MadeField; if (W != null && mf != null && realMade0 >= 0) mf.SetValue(W, realMade0);   // the rules' "a shuttle was made in this match" count as before the film
                 }
                 if (v) { v.gameObject.SetActive(false); Destroy(v.gameObject); }
                 Debug.Log("[OpenZ L10 briefing] round 4: the film's shuttle left the rules and the world" + (W != null ? $" (playable shuttle now {(W.PlayableShuttle != null ? "#" + W.PlayableShuttle.Id : "none")})" : ""));

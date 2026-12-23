@@ -5,12 +5,12 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                           
-                  
+
+    /// <summary>
+    /// into Assets/OpenZ/Resources/OpenZ/Craters (README_IMPORT.md of crater_patches_v1: scale 1, Read/Write ON, no mesh compression,
+    /// Optimize Mesh NOTHING and no welding so the polar vertex order stays, normals imported, no colliders, no materials; decals
+    /// sRGB except the 2x-multiply ones, alpha is transparency, mips, clamp, BC7). Menus: OpenZ > Craters.
+    /// </summary>
     public class OpenZCraterAssets : AssetPostprocessor
     {
         public const string Folder = "Assets/OpenZ/Resources/OpenZ/Craters";

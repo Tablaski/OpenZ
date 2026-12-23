@@ -1,18 +1,18 @@
-                                                                                                                                      
+
 // four blue scenes play on. Built the way the commander's studio is (ZodStage): a set far above the map on the ZodCameo layer, its own
 // camera, its own lights (stage rendering layer only) and its own grade, rendered either into a RenderTexture (the comms window: the
 // briefing, the nuke box, the menu card) or straight to the screen (the WIN / LOSE endings, full screen under the letterbox bars).
-                                                                                                                                       
+// four blue scenes play on. Built the way the commander's studio is (ZodStage): a set far above the map on the ZodCameo layer, its own
 //    blue banners with the poster's winged eagle-and-star, striped pennants; moving cloth, OzEvilStage.Banners.cs), the round wall
 //    emblem over a pair of sliding steel doors, a glowing tactical board with the level's map, a console with blinking lamps, the
 //    button stand (the nuke scene), and behind the doors the alcove with the World-Domination-inator:
-                                                                                                                                    
+//    emblem over a pair of sliding steel doors, a glowing tactical board with the level's map, a console with blinking lamps, the
 //  - The two robots: EvilZod (OzEvilStage.EvilZod.cs) and the sidekick BS-01 (OzEvilStage.Sidekick.cs), posed from their rest pose
 //    every frame (OzPoseRig), so every gesture is the same each time; the director hands the beats of the scene data (OzBlueScenes) to
 //    Beat() and the live voice level to Talk().
 //  - The camera: named framings resolved from where the robots stand (two-shots, singles, the doors, the bomb), cut or eased, a light
 //    hand-held sway, kicks on the big moments. Reduced motion keeps 15 % of the sway.
-                                                                                                                                         
+//    hand-held sway, kicks on the big moments. Reduced motion keeps 15 % of the sway.
 //    alcove spotlights, the alarm beacon (LOSE). Every visible action has its sound (Sfx: the game's own clips at the voice's level).
 using System;
 using System.Collections.Generic;
@@ -53,7 +53,7 @@ namespace OpenZ
 
         Camera cam; Volume vol; DepthOfField dof; Light key, fill, rim, consoleGlow, beacon; readonly List<Light> alcove = new List<Light>(), banners = new List<Light>();
         Transform doorL, doorR, bomb, bombCradle, beaconRoot, boardScreen; Material boardMat; readonly List<Material> lamps = new List<Material>();
-                                                                                                                            
+        /// <summary>The tactical board's centre (stage frame): EvilZod points and looks there on "THAT RED FORT".</summary>
         public static readonly Vector3 BoardPoint = new Vector3(2.35f, 2.05f, -3.2f);
         /// <summary>The LOSE klaxon's level under the voice gain (dB) and its duck while somebody talks (dB).</summary>
         public static float AlarmDb = -8f, AlarmDuckDb = 12f;
@@ -159,7 +159,7 @@ namespace OpenZ
             var rib = Lit(new Color32(52, 57, 64, 255), 0.45f, 0.7f);
             var dark = Lit(new Color32(16, 18, 21, 255), 0.4f, 0.4f);
             var hazard = Lit(new Color32(214, 170, 38, 255), 0.35f, 0.1f);
-            BuildDeck();                                                                                                                                                                    
+            BuildDeck();                                                                                 // owner item 178: the steel deck floor and its grating strip (OzEvilStage.Deck.cs)
             Box("WallL", new Vector3(3.65f, 2.6f, -3.4f), new Vector3(4.8f, 5.4f, 0.2f), steel);
             Box("WallR", new Vector3(-3.65f, 2.6f, -3.4f), new Vector3(4.8f, 5.4f, 0.2f), steel);
             Box("Lintel", new Vector3(0f, 4.15f, -3.4f), new Vector3(2.5f, 2.3f, 0.2f), steel);
@@ -185,7 +185,7 @@ namespace OpenZ
             Box("AlcoveL", new Vector3(1.55f, 2.6f, -4.65f), new Vector3(0.2f, 5.4f, 2.6f), steel);
             Box("AlcoveR", new Vector3(-1.55f, 2.6f, -4.65f), new Vector3(0.2f, 5.4f, 2.6f), steel);
             HazardBox("AlcoveLip", new Vector3(0f, 0.08f, -3.5f), new Vector3(2.5f, 0.16f, 0.3f));
-                                                                                                                                             
+            // owner item 107: the banners of his poster behind the robots in every framing, moving cloth (OzEvilStage.Banners.cs); the round
             // emblem (the poster's eagle-and-star) over the doors
             BuildBanners(rib, hazard);
             var emTex = Resources.Load<Texture2D>(SetFolder + "evil_emblem");
@@ -194,10 +194,10 @@ namespace OpenZ
             Box("BoardFrame", new Vector3(2.35f, 2.05f, -3.26f), new Vector3(1.5f, 1.3f, 0.07f), dark);
             boardMat = Glow(new Color32(6, 8, 12, 255), new Color(0.75f, 0.85f, 1f), 0.9f);
             boardScreen = Quad("BoardScreen", new Vector3(2.35f, 2.05f, -3.216f), new Vector2(1.36f, 1.16f), boardMat).transform;
-            BuildBoardHood();                                                                                                                                                                          
-            BuildConsole();                                                                                                                                                                       
-            BuildDressing();                                                                                                                                               
-            BuildBsBackdrop(rib, hazard);                                                                                                                                                                
+            BuildBoardHood();                                                                            // owner item 178: a steel hood with a dim warm strip over the board (OzEvilStage.Dressing.cs)
+            BuildConsole();                                                                              // owner item 178: the console as a military instrument cabinet (OzEvilStage.Dressing.cs)
+            BuildDressing();                                                                             // owner item 147: the wall behind BS-01 (OzEvilStage.Dressing.cs)
+            BuildBsBackdrop(rib, hazard);                                                               // owner item 178b: banners and the emblem where BS-01's camera looks (OzEvilStage.BsBackdrop.cs)
         }
 
         public void SetBoardLevel(string level)
@@ -230,7 +230,7 @@ namespace OpenZ
 
         void BuildLights()
         {
-            BuildCharacterLights();                                                                                                                                                  
+            BuildCharacterLights();
             consoleGlow = AddLight("ConsoleGlow", LightType.Point, new Vector3(2.35f, 1.3f, -2.5f), new Vector3(2.35f, 1.3f, -2.5f), new Color(0.35f, 0.55f, 1f), 2.6f, 3.2f);
             foreach (float x in new[] { -1.85f, -3.9f, 4.55f })
                 banners.Add(AddLight("BannerUp" + x, LightType.Spot, new Vector3(x, 0.2f, -2.5f), new Vector3(x, 3.4f, -3.3f), new Color(1f, 0.25f, 0.18f), 7f, 4.5f, 60f));
@@ -264,7 +264,7 @@ namespace OpenZ
             prof.Add<Tonemapping>(true).mode.Override(TonemappingMode.ACES);
             var bl = prof.Add<Bloom>(true); bl.threshold.Override(0.9f); bl.intensity.Override(0.9f); bl.scatter.Override(0.6f); bl.tint.Override(new Color(0.85f, 0.9f, 1f));
             var vg = prof.Add<Vignette>(true); vg.intensity.Override(0.32f); vg.smoothness.Override(0.45f); vg.color.Override(Color.black);
-            var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.Override(0.3f); ca.contrast.Override(12f); ca.saturation.Override(2f);                                                                          
+            var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.Override(0.3f); ca.contrast.Override(12f); ca.saturation.Override(2f);
             dof = prof.Add<DepthOfField>(true); dof.mode.Override(DepthOfFieldMode.Gaussian); dof.gaussianStart.Override(4f); dof.gaussianEnd.Override(9f); dof.gaussianMaxRadius.Override(0.8f); dof.highQualitySampling.Override(true);
             vol.sharedProfile = prof;
         }
@@ -336,7 +336,7 @@ namespace OpenZ
         /// <summary>The sidekick's mark behind the stand: the box's bottom centre is CarryBox.z ahead of him when he sets it down.</summary>
         public Vector3 SkStandMark { get { var p = StandBoxBottom - Quaternion.Euler(0f, SetYaw, 0f) * Vector3.forward * (CarryBox.z * SkHeight / 1.45f); p.y = 0f; return p; } }
 
-                                                                                                                                                
+        /// <summary>A scene begins: the robots at their marks, the props where the scene wants them, the camera on its first framing.</summary>
         public void BeginScene(OzBlueScene s, bool onScreen)
         {
             scene = s; fullScreen = onScreen; clock = 0f; Pressed = false;
@@ -349,7 +349,7 @@ namespace OpenZ
             PlaceStand(nuke);
             ResetBombLaunch();                                                                           // the World-Domination-inator back on its cradle
             ButtonOffstage();
-            GunHidden();                                                                                                                                         
+            GunHidden();                                                                                 // LOSE: in his hands from the cut on "Fine" (gun_ready)
             DisposeRunners();                                                                            // LOSE builds its fleeing lookalikes on its own beat
             SetWallBeacons(s != null && s.id == OzBlueScenes.Lose);                                      // the alarm beacons: LOSE only
             BeginL18Window(s);                                                                           // level 18: the main window, the binoculars, the two-button console (OzEvilStage.L18Window.cs)
@@ -376,7 +376,7 @@ namespace OpenZ
             switch (b.beat)
             {
                 case "doors_open":
-                                                                                                                                                 
+                    // part over DoorSeconds, eased in and out; the slide sounds start with the movement (TickSet), pitched down to its length
                     // part over DoorSeconds, eased in and out; the slide sounds start with the movement (TickSet), pitched down to its length
                     doorsOpen = true; doorAt = clock; doorSlideSound = false; doorStopSound = false;
                     Sfx("OpenZ/Audio/Sfx/sd_door_heavy_close_b", -12f, 0.7f, "doors_unlock");
@@ -419,7 +419,7 @@ namespace OpenZ
         void TickSet(float dt)
         {
             if (doorL && doorR)
-            {                                                                                                                                      
+            {
                 float goal = doorsOpen ? 1f : 0f, u = Mathf.Clamp01((clock - doorAt - DoorPause) / DoorSeconds), e = u * u * (3f - 2f * u);
                 doorK = doorsOpen ? e : Mathf.MoveTowards(doorK, goal, dt / 1.5f);
                 if (doorsOpen && !doorSlideSound && clock - doorAt >= DoorPause)
@@ -444,7 +444,7 @@ namespace OpenZ
                 if (alarmOn && beaconRoot) beaconRoot.localRotation = Quaternion.Euler(0f, clock * 150f, 0f);
                 if (rim) rim.color = alarmOn ? Color.Lerp(new Color(1f, 0.45f, 0.3f), new Color(1f, 0.15f, 0.1f), 0.5f + 0.5f * Mathf.Sin(clock * 5.2f)) : new Color(1f, 0.45f, 0.3f);
                 if (alarmOn && loopSrc && loopSrc.isPlaying && dt > 0f)
-                {                                                                                                                                  
+                {
                     bool talk = (ez != null && EzMouth > 0.04f) || SkMouth > 0.04f;
                     alarmDuck = Mathf.MoveTowards(alarmDuck, talk ? 1f : 0f, dt / (talk ? 0.12f : 0.6f));
                     loopSrc.volume = Mathf.Clamp01(VoiceGain * Mathf.Pow(10f, (AlarmDb - AlarmDuckDb * alarmDuck) / 20f));

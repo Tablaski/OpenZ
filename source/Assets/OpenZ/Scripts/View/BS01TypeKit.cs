@@ -6,19 +6,19 @@ namespace OpenZ
 {
     public enum BS01Type { Grunt, Psycho, Tough, Sniper, Pyro }
 
-                 
-                                                                                                                           
-                                                                                                                     
-                                                                                                                        
-                                                                                                                          
-                                                                                                                                  
-                                                                                                                 
-                                                                                                                              
-                                                                                                                           
-                                                                                                                               
-                                                                                                                             
-                                                                                                                         
-                  
+
+
+    /// <summary>
+    /// grunt steel pot + pack/bedroll, psycho ammo drum + brass feed belt + spikes, tough slab pauldron + bucket helmet
+    /// (x1.08), sniper boonie hat + ghillie cape + whip antenna (lean and tall), pyro twin yellow tanks + hose + goggles.
+    /// The kit FBX (BS01_Type_&lt;Type&gt;.fbx) holds one empty per humanoid bone (KitBone_&lt;HumanBodyBones&gt;) at that bone's
+    /// rest matrix, with the rigid kit meshes and sockets under it. Build() parents each anchor to the real bone
+    /// (Animator.GetBoneTransform, avatar name map as fallback) with the offset measured against the body's bind pose, so the
+    /// kit follows every clip, the aim layer, WeaponHold's IK and the ragdoll without skinning. Team accents use the atlas
+    /// alpha (TeamLit _TeamMode 3) and TeamPaint, like the body. At run time: "_Back_" parts (packs, drum, tanks, cape, radio)
+    /// are hidden while the robot sits in a jeep or cannon (seated_driver / seated_gunner), the feed belt / fuel hose cables
+    /// are rebuilt after WeaponHold, and the pyro's antenna smokes. OpenZBS01Types bakes this into the Z_bs01_* prefabs.
+    /// </summary>
     [DisallowMultipleComponent, DefaultExecutionOrder(85)]
     public class BS01TypeKit : MonoBehaviour
     {
@@ -57,7 +57,7 @@ namespace OpenZ
         };
 
         // weapon-local sockets (Unity weapon space: grip at the origin, barrel -Z, up +Y), measured on the weapon meshes
-                                                                                                                            
+        // (bs01_types/tools/kit_weapon_sockets.py): the psycho MG receiver's left side and the rear face of the flamer body
         public static readonly Vector3 FeedEndLocal = new Vector3(0.192f, 0.21f, -0.30f);
         public static readonly Vector3 HoseEndLocal = new Vector3(0f, 0.10f, 0.207f);
 
@@ -79,7 +79,7 @@ namespace OpenZ
         }
 
         // --------------------------------------------------------------------------------------------- build
-                                                                                                                                     
+        /// <summary>Adds (or rebuilds) the kit of this type on a BS-01 unit (Z_bs01_* prefab contents or a live instance).</summary>
         public static BS01TypeKit Attach(GameObject unit, BS01Type type, GameObject kitModel, Material mat)
         {
             var kit = unit.GetComponent<BS01TypeKit>();

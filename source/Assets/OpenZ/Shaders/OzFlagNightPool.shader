@@ -1,13 +1,13 @@
-                                                                                                                                  
-                                                                                                                             
-                                                                                                                                
-                                                                                                                               
-                                                                                                            
-                                                                                                                                 
-                                                                                                                          
-                                                                                                                     
-                                                                                                        
-                                                                                                                   
+// OpenZ/FlagNightPool: the neutral flag's pool of light at night (version 1.2, owner item 5b, idea 06; View/FlagView.Looks.cs): a
+// soft round spot of cool light on the ground round the pole that slowly breathes, drawn the way the street lamps' pools are
+// (OpenZ/NightPool): every scene pixel inside a box over the spot is rebuilt from the camera depth texture and lit, so the pool
+// lies on sand, roads, kerbs and craters and on the robots fighting at the flag; the light comes from above (faces turned away
+// keep _WallLight) and falls off with the height above the ground under the pole. No real light, no shadow.
+// One mesh for every zone flag, a box per flag; per vertex: COLOR = light colour (linear) + a = the flag's pool amount (faded by
+// the view on captures; 0 = its box collapses, no pixel runs), uv0 = (pole x, ground y under the pole, pole z, radius m),
+// uv1 = (phase seed in radians, band below m, band above m, 0); x the flags' night (_OZFlagLook.x, OzFlagLamp.hlsl).
+//   "PoolLight" (UniversalForward): Blend DstColor One -> dst * (1 + light): albedo-correct brightening
+//   "PoolGlow"  (SRPDefaultUnlit):  Blend One One      -> a faint added glow, so black ground still shows the pool
 Shader "OpenZ/FlagNightPool"
 {
     Properties

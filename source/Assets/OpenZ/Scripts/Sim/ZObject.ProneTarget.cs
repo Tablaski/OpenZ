@@ -5,38 +5,38 @@ namespace OpenZ.Sim
     /// <summary>DV122: a sniper's stance as the rules have it (the view draws it). Every other unit is always Stand.</summary>
     public enum ZStance { Stand = 0, Kneel = 1, Prone = 2 }
 
-                 
-                                                                                                                                    
-                                                                                                                
-                                                                                                                                           
-                                                                                                                 
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                       
-                                                                                                                                    
-                                                                                                                                      
-                                                                                            
-                                                                             
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                  
-                                                          
-                                                                                                                                           
-                                                                                                                                       
-                                                                             
-                                                                                                                                    
-                                                                                                                                             
-                      
-                  
+    /// <summary>
+    /// OpenZ deviation DV122 "a kneeling or lying sniper is a smaller target" (Zod has no stance: every robot is hit alike, one hit
+    /// roll against damage_chance, zobject.cpp:2187, and the same blast for every body, zserver.cpp:1043-1112).
+    /// <para>Before: the stance was the view's own choice (BS01Stance, RobotWeaponPose), so a sniper drawn lying flat was hit exactly as a
+    /// standing one. Now the stance is a RULE and the view only draws it, so what is seen is what is hit.</para>
+    /// <para>The stance rule (the view's rules of before, moved here unchanged; deterministic, no random draw): a sniper on foot (not the
+    /// fort's roof sniper: his sandbag nest has its own cover, DV41 / DV111) picks stand / kneel / prone once per FIGHT: at the first
+    /// target after <see cref="ZWorld.StanceFightGap"/> s without one, with the odds the view used (a target at 55 % of its range or more:
+    /// prone 35 %, kneel 43 %, stand 22 %; nearer: kneel 40 %, stand 60 %), from a fixed hash of its id and its fight count. It goes down
+    /// only after it has stood still with a target for <see cref="ZWorld.StanceDownStill"/> s, at most once a fight, and not within
+    /// <see cref="ZWorld.StanceMinUpTime"/> s of getting up; it gets up for a real walk only (the sim walks it on an order or a chase, or
+    /// it is moved <see cref="ZWorld.StanceRealWalkTime"/> s / <see cref="ZWorld.StanceRealWalkPx"/> px from where it went down), and a
+    /// sniper that got up for a walk fights on standing until the fight is over; it stays down until the fight is over
+    /// (<see cref="ZWorld.StanceFightGap"/> s without a target). Never down in water, while it would throw a grenade or while it is
+    /// knocked down. The cover counts once it IS down: <see cref="KneelDownSecs"/> / <see cref="ProneDownSecs"/> after it began to go
+    /// down (the length of the kneel / prone clip), at once no more when it gets up.</para>
+    /// <para>What the cover does (only a sniper's, only with the switch on):
+    /// direct fire (every gun with a hit roll: rifles, sniper rifles, the psycho's and the jeep's machine guns, lasers, the gatling, the
+    /// APC's crew guns, the crane's and the tanks' hatch drivers; not the flame of a pyro, which rolls along the ground) hits a kneeling
+    /// sniper with <see cref="ZWorld.KneelHitPct"/> % and a lying one with <see cref="ZWorld.ProneHitPct"/> % of its hit chance (the same
+    /// one roll, scaled); the Electrobot's zap (Zod: it always hits) hits it with the same shares, a miss strikes the ground just behind
+    /// him (own hashed roll, no draw of the world's random numbers; it recharges as after a bolt); a shell fired straight at him (light,
+    /// medium and heavy tank, the gun) that would reach him (not one that falls short of his body) lands on him with the same shares,
+    /// else it skims over him and bursts <see cref="ZWorld.ShellOverPx"/> px further on, behind him; every blast that reaches him
+    /// (grenades, shells, rockets, the howitzer, the fort
+    /// gun, a crate blast) takes <see cref="ZWorld.KneelBlastPct"/> % / <see cref="ZWorld.ProneBlastPct"/> % of its HP from him (less body
+    /// above the ground). A headshot keeps its 15 % of the hits: lying head-first towards the shooter the head is still what shows, so
+    /// fewer hits give fewer headshots and nothing more is taken off.</para>
+    /// Switch <see cref="ZWorld.ProneTargetDeviation"/>: View/ZGame.cs sets it at every start (off in 'Zod exact'); off in headless
+    /// worlds, in the parity report's Zod rows and in the counted checks unless they set it. Off: no stance, every roll and blast as before,
+    /// unit for unit.
+    /// </summary>
     public partial class ZObject
     {
         /// <summary>DV122 applies to this unit: a sniper on foot (not the fort's roof sniper), the switch on.</summary>
@@ -44,9 +44,9 @@ namespace OpenZ.Sim
 
         /// <summary>DV122: the stance it is in or going into (Stand for every other unit and with the switch off). The view draws it.</summary>
         public ZStance Stance { get; private set; }
-                                                                                 
+        /// <summary>DV122: the game time it took <see cref="Stance"/>.</summary>
         public double StanceSince { get; private set; } = -1;
-                                                                                                                                  
+        /// <summary>DV122: this fight's stance (picked at the first target of a fight) and the number of fights so far.</summary>
         public ZStance StancePick { get; private set; }
         public int StanceFights { get; private set; }
 
@@ -62,8 +62,8 @@ namespace OpenZ.Sim
         int psDownX, psDownY, psLastX = int.MinValue, psLastY;
         bool psWalked, psFixed;
 
-                                                                                                                                       
-                                                          
+        /// <summary>Counted checks and the Play stage only: this sniper keeps the given stance (already down: it covers at once) until
+        /// <see cref="ReleaseStanceForCheck"/>.</summary>
         public void HoldStanceForCheck(ZStance s) { psFixed = true; Stance = s; StanceSince = (World != null ? World.Time : 0) - 10; }
         /// <summary>Counted checks and the Play stage only: the rules decide its stance again.</summary>
         public void ReleaseStanceForCheck() { psFixed = false; }
@@ -209,8 +209,8 @@ namespace OpenZ.Sim
     {
         /// <summary>DV122 switch (see ZObject.ProneTarget.cs). View/ZGame.cs sets it at every start (off in 'Zod exact'); headless default off.</summary>
         public static bool ProneTargetDeviation = false;
-                                                                                                                                            
-                                                                                                                         
+        /// <summary>DV122: per cent of a gun's hit chance against a kneeling / lying sniper (also the share of zaps and of flat shells that
+        /// land on him). Chosen with the counted check (K305 kit, out/range_1000.txt): 18 % / 40 % fewer hits.</summary>
         public static int KneelHitPct = 82, ProneHitPct = 60;
         /// <summary>DV122: per cent of a blast's HP a kneeling / lying sniper takes (10 % / 25 % less body above the ground).</summary>
         public static int KneelBlastPct = 90, ProneBlastPct = 75;
@@ -261,10 +261,8 @@ namespace OpenZ.Sim
         {
             if (!ProneTargetDeviation && !stanceAny) return;
             bool any = false;
-            var set = PerfFastRules ? UnitObjects : Objects;
-            for (int i = 0; i < set.Count; i++)
+            foreach (var o in UnitObjects)
             {
-                var o = set[i];
                 if (o.Kind != ZKind.Robot || o.Type != "sniper") continue;
                 o.StanceStep(dt);
                 any |= o.Stance != ZStance.Stand;
@@ -274,18 +272,18 @@ namespace OpenZ.Sim
 
         /// <summary>DV122, ProcessMissileDamage: the HP a blast takes from o (a kneeling / lying sniper: KneelBlastPct / ProneBlastPct % of
         /// it, rounded); every other body and the switch off: unchanged.</summary>
-        internal int CoverBlast(ZObject o, int dmg)
+        internal int CoverBlast(ZObject o, int dmg, bool count = true)
         {
             if (!ProneTargetDeviation || dmg <= 0 || o == null) return dmg;
             var c = o.CoverStance;
             if (c == ZStance.Stand) return dmg;
             int k = (int)(((long)dmg * (c == ZStance.Prone ? ProneBlastPct : KneelBlastPct) + 50) / 100);
-            BlastsAtCover++; BlastHpSaved += dmg - k;
+            if (count) { BlastsAtCover++; BlastHpSaved += dmg - k; }
             return k;
         }
 
-                                                                                                                                          
-                                                                                                  
+        /// <summary>Turns DV122 off until it is disposed, then puts back what was there. The parity report holds one while it measures (a
+        /// Play session leaves the switch on); its own row turns the rule on by itself.</summary>
         public sealed class ProneTargetHold : IDisposable
         {
             readonly bool was;

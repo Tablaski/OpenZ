@@ -8,26 +8,26 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                           
-                                                  
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                           
-                                                                                                                                        
-                                                                                                              
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                
-                                                                                                                                            
-                                                                                                                                            
-                                                                 
-                                                                                                                                          
-                  
+    /// <summary>
+    /// K430b Play proof: no EXIT and no boarding offered while the shuttle is up in the air (UI/OzShuttleAirOffers.cs), on level 16 in Play
+    /// (menu OpenZ/V1.1/Shuttle: K430b Air Cursors Proof, Editor/OzShuttleAirCursorsMenu.cs). Counted PASS / FAIL lines and full-screen
+    /// pictures from the normal RTS camera at 70 m. Set-up: the CPU teams removed, morning (day clock 0.10, held), a red grunt squad of 4
+    /// boards the ship. The game's pointer, its right button and the EXIT key are queued input events inside the game only (no desktop
+    /// input); the cursor is the game's own (OpenZCursors.Current), read at the end of each frame with the rules' state of that frame, the
+    /// EXIT CREW button is the HUD's own. Stages:
+    ///  F a NORMAL landing, the ship selected, the pointer on it every frame: up in the air (the climb, the cruise, the landing turn, the
+    ///    descent) never the EXIT cursor, never the EXIT CREW button; the EXIT key pressed in the cruise: nothing given, the refusal blip;
+    ///    from the touchdown the EXIT cursor and the button; the right-click on the ship there: EXIT taken, the squad out;
+    ///  C a CRASH landing, the same: up in the air never; from the touchdown, while it is still crooked (K426), the EXIT cursor and the
+    ///    button; the EXIT key there: taken, the ramp shut while crooked, the squad out once it stands level;
+    ///  B the ship with its pilot only, the squad (out on the ground) selected, the pointer on the ship: up in the air never the ENTER
+    ///    cursor; the right-click on the ship in the cruise: no ENTER order (a move order for the squad, or nothing), nobody boards; from the
+    ///    touchdown the ENTER cursor; the right-click there: the ENTER order, the squad boards;
+    ///  G the test switch off for a moment in the cruise (the old offers): the EXIT cursor over the flying ship appears (as in the player's
+    ///    picture), back on: gone; R the right-click on the flying ship with the ship selected: no EXIT, a move order to the spot under the
+    ///    pointer (or the refusal blip where it can never land).
+    /// Output: <see cref="Folder"/> (the work tree's records, milestones/shuttle_air_cursors_k430b, found upward at run time). Test only.
+    /// </summary>
     public sealed class OzShuttleAirCursorsProof : MonoBehaviour
     {
         public static string Report = "idle";

@@ -3,37 +3,37 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                            
-                                                                                                                                                              
-                                                                                                             
-       
-                                                                                                                                                           
-                                                                                                                                                                 
-                                                                                                                                                           
-                                                                                                                                                                  
-                                            
-       
-                                                                                                                                                                
-                                                                                                                                                               
-                                                                                                       
-                                                                                                                                                           
-                                                                                        
-                                                                                                
-                                                                                                     
-                                                                                                                                                         
-                                                                                                                                                               
-                  
+    /// <summary>
+    /// 1.4 speed-up 1 (kit perf_ground_grid): GroundY reads a baked height grid instead of casting a physics ray on every call (about 500 call sites in the
+    /// view: every unit, effect, decal, ring, shot end and cloth point). Where the grid answers it gives the ray's answer within GridTol (0.5 mm); everywhere
+    /// else the ray answers exactly as before. View only: the rules never call GroundY, so no fight changes.
+    ///
+    /// Which cells answer (GroundGridCore.Bake, from the walk layer's own triangles: point samples miss posts and walls between them): one layer of ground
+    /// covering the cell exactly once on top, anything else wholly under it, the bilinear of the 4 corners within GridTol of it everywhere (exact), one group of
+    /// colliders. Groups: the terrain with its crater chunks is one (CraterField.GroundAdd treats them alike), every other walk collider (a bridge deck, a
+    /// platform deck) is its own (OzBridgeWobble.DipAt reads the deck). The crater dent while it eases in and the plank bridge's dip are added on top of the grid
+    /// exactly as the ray branch adds them.
+    ///
+    /// Lazy: a tile (16 x 16 cells, 2 m) is baked the first time GroundY asks inside it, at most GridBakeBudgetMs of the main thread a frame; past that the ray
+    /// answers. Every place that changes the walk surface at run time tells the grid, and the cells there answer by the ray at once; the tiles are baked again
+    /// only after a later frame and a physics step (a destroyed collider is gone, a moved one synced):
+    ///  - craters (View/CraterField.GroundGrid.cs): held from the spawn until the crater is gone, over its bowl and every chunk triangle its cut replaces;
+    ///  - bridges intact / damaged / destroyed / rebuilt (View/RulesView.cs SetBridge);
+    ///  - the Unit editor's platforms dropped, destroyed or removed (View/OzUePlatformView.cs);
+    ///  - the deformable ground made ready, at the start or when switched on in a match (all of it).
+    /// A collider the bake cannot read (not a mesh or an upright box, a convex or unreadable mesh, a mirrored transform) keeps the ray under its bounds.
+    /// Switch GroundGridOn (checks only; there is no Options row, the grid gives the ray's answer). Numbers: GridStats. Counted check: OpenZ/V1.4/Ground grid.
+    /// </summary>
     public partial class ZGame
     {
         /// <summary>Checks only (grid against ray in the same frame). On by default: where the grid answers it is the ray's answer within GridTol.</summary>
         public static bool GroundGridOn = true;
-                                                                                                                                                                          
-                                                                                       
+        /// <summary>Cell side (m), decided by measuring every level's terrain collider off Unity (the kit's proof/offline_B_exact_cells.txt): at 0.125 m the grid answers
+        /// 88-97 % of the cells on ground and road tiles, at 0.25 m 77-92 %.</summary>
         public const float GridCell = 0.125f;
         /// <summary>A cell answers by the grid only when the grid is within this of the ray everywhere in the cell (m).</summary>
         public const float GridTol = 0.0005f;
-                                                                                                                             
+        /// <summary>Main-thread time a frame may spend baking tiles (ms); past it GroundY casts its ray as before.</summary>
         public static float GridBakeBudgetMs = 1f;
         /// <summary>Counters for the check and the perf line.</summary>
         public static readonly GroundGridStats GridStats = new GroundGridStats();
@@ -201,7 +201,7 @@ namespace OpenZ
             readonly GridTile[] tiles;
             readonly List<GridBox> pending = new List<GridBox>();
             readonly Dictionary<object, GridBox> holds = new Dictionary<object, GridBox>();
-            readonly List<Collider> reps = new List<Collider> { null };                                                                                       
+            readonly List<Collider> reps = new List<Collider> { null };                              // group -> the collider GroundAdd / DipAt are asked with
             readonly Dictionary<Collider, byte> repOf = new Dictionary<Collider, byte>();
             readonly Dictionary<Collider, GridMesh> meshes = new Dictionary<Collider, GridMesh>();
             readonly GroundGridCore core = new GroundGridCore();
@@ -413,7 +413,7 @@ namespace OpenZ
                 pending.Add(new GridBox { all = true, frame = Time.frameCount, fixedTime = Time.fixedTime }); allPending = true;
             }
 
-                                                                                                                                          
+            /// <summary>Changes a later frame and a physics step old are settled: their tiles go, to be baked again when asked.</summary>
             void Due(int f)
             {
                 dueFrame = f; float ft = Time.fixedTime;
@@ -453,7 +453,7 @@ namespace OpenZ
         public int GroundGridPending => gridMap != null ? gridMap.Pending : -1;
         public int GroundGridHolds => gridMap != null ? gridMap.Held : -1;
 
-                                                                                                                          
+        /// <summary>Checks: the ray's own answer here (the grid not asked), in the same frame as a grid answer.</summary>
         public float GroundYRay(float x, float z)
         {
             bool on = GroundGridOn; GroundGridOn = false;

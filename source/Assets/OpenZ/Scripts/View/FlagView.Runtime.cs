@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                             
-                  
+
+    /// <summary>
+    /// the game runs. FlagView builds its flags once in Start from World.Flags, so a flag the Unit editor's playground drops later gets
+    /// the same view here (the pole, the waving cloth, the capture ring, the sweep and sounds of a capture, the 1.2 day / night looks)
+    /// and a removed flag loses it. The looks keep one shared mesh for every flag, so they are built again for the new list.
+    /// </summary>
     public partial class FlagView
     {
         /// <summary>A flag added to the world after the start gets its view (true = drawn; false = no FlagView in this scene).</summary>

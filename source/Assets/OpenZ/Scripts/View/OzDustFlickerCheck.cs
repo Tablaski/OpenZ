@@ -6,31 +6,31 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                     
-                                                                                                                                      
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                           
-                                                                          
-                            
-                                                                                                                                         
-                                     
-                                                                                                                                       
-                                                                                                                                            
-                               
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                    
-               
-                                                                                                                                           
-                                                                                                                   
-                                                                            
-                  
+
+    /// <summary>
+    /// Play check of the shuttle's ground dust flicker (view only, test only). On the level that is open: the CPU teams removed, the
+    /// normal RTS camera FIXED on the pad (never following the ship), game time stepped at exactly 60 frames a second while recording
+    /// (Time.captureFramerate; an in-editor capture, not a clip). For each of day / night x 70 m / 35 m one flight: 3 s of take-off frames
+    /// from the lift-off burst, and the landing 60 m on from the moment the pads come under 9 m until 1 s after the touchdown (at most 6 s).
+    /// K420 (the measure, round 2): every recorded frame is drawn TWICE by the game camera in the same moment, once with the dust and once
+    /// with the dust's renderer hidden (A and B: the same ship, jets, lamps, figures and ground; the screen's panels are not in it). Round 1
+    /// compared the take-off with a flight BACK from the other pad as B, and its dust area (what got lighter against the frame before the
+    /// jets lit) took in the ship's own lights, flames, searchlight pools and walking figures, which B had elsewhere: that, not the dust, was
+    /// most of its "dust flicker" (out/strip_dust_region.txt). Its 35 m lines found no dust area at all: the ship's screen box, grown by a
+    /// third and joined over its whole path, covered the whole 35 m crop.
+    /// <list type="bullet">
+    /// <item>The crop covers the same ground at every height (24 x 15 m: 960 x 600 px at 70 m, 1920 x 1200 at 35 m), read into 480 x 300
+    /// luma cells (box mean).</item>
+    /// <item>The ship is left out frame by frame: its SH_ parts' screen box grown by 15 %, of the frame and its two neighbours.</item>
+    /// <item>The dust area = the cells the dust changes by at least <see cref="DustMinStep"/> on average over the record (|A - B| after the
+    /// 5 x 5 box blur).</item>
+    /// <item>The FLICKER of a frame sequence = the mean over the area of |L(t) - (L(t-1) + L(t+1)) / 2| (L after the 5 x 5 box blur) and
+    /// its 99th percentile. The dust's own flicker = A's minus B's (same cells, same frames). PASS: at most <see cref="FlickerMax"/>
+    /// (mean) and <see cref="P99Max"/> (99 %). Also logged: the flicker of the dust's own picture D = A - B.</item>
+    /// </list>
+    /// Pictures: the game's frame 1.0 s after each lift-off (full screen + crop), the A strip of 6 frames, the B strip, and a heat picture
+    /// of where the dust's own flicker sits (A's second difference over B's, x16; the ship's cells black). Output:
+    /// </summary>
     public sealed class OzDustFlickerCheck : MonoBehaviour
     {
         /// <summary>PASS limits (luma of 255): the dust's own flicker (A - B), mean and 99th percentile; the dust area's least change.</summary>
@@ -95,7 +95,7 @@ namespace OpenZ
         IEnumerator WaitFor(System.Func<bool> c, float max) { float t = 0f; while (t < max && !c()) { t += Time.unscaledDeltaTime; yield return null; } }
         IEnumerator WaitReal(float sec) { float t0 = Time.unscaledTime; while (Time.unscaledTime - t0 < sec) yield return null; }
 
-                                                                                                              
+        // ------------------------------------------------------------------ places (as the K256e dust proof)
         static float SoftAt(int px, int py)
         {
             var tm = TrackMarks.I; if (!tm || tm.Surface == null) return 1f;

@@ -55,7 +55,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                 
+        /// <summary>Blender part names may carry a ".001" suffix (one kit scene): match the base name.</summary>
         public static string Base(string n) { int i = n.IndexOf('.'); return i < 0 ? n : n.Substring(0, i); }
 
         public static Transform Find(Transform root, string baseName)
@@ -114,7 +114,7 @@ namespace OpenZ
 
         public static void Cleanup() { foreach (var o in created) if (o) UnityEngine.Object.Destroy(o); created.Clear(); }
 
-                                                                                                                                              
+        /// <summary>A run-time asset (mesh copy, material) destroyed with the level's other detail assets in <see cref="Cleanup"/>.</summary>
         public static T Track<T>(T o) where T : UnityEngine.Object { if (o) created.Add(o); return o; }
 
         // ------------------------------------------------------------------ world
@@ -178,8 +178,8 @@ namespace OpenZ
             if (clips != null && clips.Length > 0 && CombatAudio.I) CombatAudio.I.Play(caKey, pos, vol, throttle, emitter, clips);
         }
 
-                                                                                                                              
-                                                                                                       
+        /// <summary>A bible event if it exists (e.g. the snake rattle "amb_l02_hut_critters"), else a clip from any Resources
+        /// path through the local 3D pool (ambience clips are not in CombatAudio's folders).</summary>
         public static void SoundRes(string id, string bibleFallback, Vector3 pos, float vol, float pitch, string resPath)
         {
             if (AudioEvent != null) { AudioEvent(id, pos, vol); return; }
@@ -219,11 +219,11 @@ namespace OpenZ
             }
         }
 
-                                                                                                                               
-                                                                                                                                  
-                                                                                                                                     
-                                                                                                                                               
-                                                                                                                      
+
+        // ------------------------------------------------------------------ small tumbling debris (own physics, no Rigidbody)
+        /// <summary>Loose parts of a broken fixture / wreck: thrown, spin, fall, bounce on the ground or sink in the water with a
+        /// splash, then (REVIEW-FIX, "bounce, tumble, settle, fade") ease flat over <see cref="SettleTime"/> s onto the face nearest
+        /// pop-out). Fixed pool; the renderer list is taken once per throw, nothing is allocated per frame.</summary>
         public sealed class Chunks
         {
             public const float SettleTime = 0.3f;

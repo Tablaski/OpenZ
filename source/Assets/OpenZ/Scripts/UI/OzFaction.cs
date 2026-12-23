@@ -2,25 +2,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                              
-                                                                            
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                      
-                                                                                       
-                                                                                                                                       
-                                                                                                                                        
-                                                                                       
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                    
-                                                                                                                                            
-                                              
-                  
+    /// <summary>
+    /// 1.2 owner items 77 / 78 / 78b / 81 / 88-90 (k75a): the FACTION screen before the level selection. UI/OpenZMainMenu.Faction.cs draws
+    /// it, View/OzFactionPosters.cs renders the two posters' real 3D characters. This class holds its words, the side choice and the screen's
+    /// pure motion rules (counted headless by Editor/OzV12FactionCheck.cs).
+    ///  * The choice IS the old PLAY AS BLUE box's own setting (<see cref="OzPlayBlue.Box"/>, PlayerPrefs oz_play_blue, saved at once):
+    ///    GENERAL ZOD = red (the default), GENERAL EVILZOD = blue. The player's own DEPLOY reads it exactly as before (OzPlayBlue.Arm), so
+    ///    the blue side plays every level in the same blue mode (the human blue from the blue fort, the CPU red). Not offered in 'Zod
+    ///    exact' (as the box: OzPlayBlue.Offered): there the EvilZod poster is locked.
+    ///  * Mood (item 90): a soft warm red glow round Zod's poster as the pointer goes toward it, a soft cool blue one round EvilZod's,
+    ///    none half way, eased (no jumps); the screen keeps its own dark backdrop (k75a2: far subtler than the first full-screen wash).
+    ///    With the keys, a gamepad's D-pad or a finger it follows the poster in focus.
+    ///  * The print's paper (k75a2): its light paper is aged a little and takes a share of the screen's colour behind the poster, so it no
+    ///    longer reads as flat bright white (OzPosterFigure's print mode); the 3D characters, the ink and the titles stay as they are.
+    ///  * Sway (items 88 / 89): each poster's camera orbits the poster's own pivot on a slow loop (+-4 deg yaw, +-1.5 deg pitch, 7.2 s, a
+    ///    sine: eased, forward and back, never a jump); with the pointer over a poster the camera follows the pointer (+-8 deg yaw, +-3 deg
+    ///    pitch), eased. The light models are complete for +-12 / +-5 deg; the screen never turns past +-8.5 / +-3.
+    ///  * The 2D layers slide with the camera for depth: the back plate most, the mid layer (the star, the skyline) less; the frame and the
+    ///    title band stay fixed to the print.
+    /// </summary>
     public static class OzFaction
     {
         public const int Red = 0, Blue = 1;
@@ -32,7 +32,7 @@ namespace OpenZ
         public const string TipWord = "TIP:", Speaker = "ZOD:";
         /// <summary>The small line under each poster while no tip shows.</summary>
         public static readonly string[] SideLine = { "RED FORT · THE CPU COMMANDS BLUE", "BLUE FORT · THE CPU COMMANDS RED" };
-                                                                                                                                 
+        /// <summary>Item 78b: Zod's voice on the pick (he says both), on his own voice bus: Resources/OpenZ/Zod/Voice.</summary>
         public static readonly string[] Voice = { "OpenZ/Zod/Voice/zod_pick_red", "OpenZ/Zod/Voice/zod_pick_blue" };
         /// <summary>Zod's level on the voice bus (dB), as his briefing and menu lines (ZodBriefing.voiceDb).</summary>
         public const float VoiceDb = -2f;
@@ -40,15 +40,15 @@ namespace OpenZ
         /// of that side opens; ENTER or a click goes on at once (the line plays on).</summary>
         public const float PickHoldMin = 0.9f, PickTail = 0.25f;
 
-                                                                                                                      
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                                 
-                                                                                          
+
+        // ---------------------------------------------------------------- 1.3 item 6: Zod's line only the first time
+        // The FIRST pick on
+        // this computer plays Zod's line and holds for it, as in 1.2; it is remembered (PlayerPrefs, so across restarts). From then on a
+        // pick plays the stamp, the plate shows Zod's words, and the level selection opens on the next frame: no voice, no hold.
+        /// <summary>The saved mark: Zod's pick line was heard on this computer.</summary>
         public const string HeardPref = "oz_faction_line_heard";
-                                                                                                                                         
-                                                                                                                         
+        /// <summary>
+        /// </summary>
         public static bool OncePerSide = false;
         static string HeardKey(int side) => OncePerSide ? HeardPref + (side == Blue ? "_blue" : "_red") : HeardPref;
         /// <summary>Zod's line for this side was heard before (the pick then goes straight on).</summary>
@@ -63,7 +63,7 @@ namespace OpenZ
         /// <summary>How long the screen holds after a pick: for Zod's line (its length + PickTail, at least PickHoldMin) when it plays,
         /// else 0 (the level selection on the next frame).</summary>
         public static float PickHold(bool line, float lineLen) => line ? Mathf.Max(PickHoldMin, lineLen + PickTail) : 0f;
-                                                                                                                         
+        /// <summary>Checks and proofs: the marks as they are now (-1 = not saved), so a run can put them back.</summary>
         public static int[] ProofHeardKeep()
         {
             string[] k = { HeardPref, HeardPref + "_red", HeardPref + "_blue" };
@@ -78,17 +78,17 @@ namespace OpenZ
             for (int i = 0; i < k.Length; i++) { if (v[i] < 0) PlayerPrefs.DeleteKey(k[i]); else PlayerPrefs.SetInt(k[i], v[i]); }
             PlayerPrefs.Save();
         }
-                                                                                                                  
+        /// <summary>Checks and proofs: a clean profile for the line (every mark cleared, nothing else).</summary>
         public static void ProofForgetLine()
         {
             PlayerPrefs.DeleteKey(HeardPref); PlayerPrefs.DeleteKey(HeardPref + "_red"); PlayerPrefs.DeleteKey(HeardPref + "_blue"); PlayerPrefs.Save();
         }
         public const string Eyebrow = "SELECT FACTION", Title = "CHOOSE YOUR GENERAL";
         public const string LockedChip = "NOT IN 'ZOD EXACT'", LockedLine = "THE BLUE SIDE IS OFF IN 'ZOD EXACT'";
-                                                                                                     
+        /// <summary>The level selection's tag line: the side picked on the faction screen.</summary>
         public static string SideName(bool blue) => General[blue ? Blue : Red];
 
-                                                                                                        
+        /// <summary>The side the faction screen shows as picked last (the box's saved state).</summary>
         public static int Chosen => OzPlayBlue.Box ? Blue : Red;
         public static string Tip(int side) => "<color=" + OzUi.Hex(OzUi.Amber) + ">" + TipWord + "</color> " + Joke[Side(side)];
         public static string Caption(int side) => "<color=" + OzUi.Hex(OzUi.Amber) + ">" + Speaker + "</color> " + Joke[Side(side)];
@@ -110,7 +110,7 @@ namespace OpenZ
             Debug.Log($"[OpenZ Menu] faction picked ({how}): {General[Side(side)]} / {Company[Side(side)]}: {(blue ? "BLUE (the blue fort; the CPU commands red)" : "RED (the red fort; the CPU commands blue)")} ({OzPlayBlue.Pref} {(blue ? 1 : 0)}, saved)");
         }
 
-                                                                                                                              
+        // ---------------------------------------------------------------- layout (reference units of the 1920 x 1080 canvas)
         public const float PosterTop = 196f, PosterH = 772f, PosterGap = 120f, TipGap = 16f, TipH = 34f;
         /// <summary>The posters' print: the layers' own aspect (1152 x 2048 = 9:16; the measured camera is 941:1672, 0.05 % apart).</summary>
         public const float PosterAspect = 9f / 16f;
@@ -118,8 +118,8 @@ namespace OpenZ
         public const float GeneralY = 0.878f, CompanyY = 0.937f, TitleW = 0.82f, GeneralSize = 34f, CompanySize = 14f;
         public static readonly Color32[] GeneralInk = { new Color32(168, 24, 28, 255), new Color32(24, 40, 104, 255) };
         public static readonly Color32[] CompanyInk = { new Color32(30, 44, 100, 255), new Color32(168, 28, 30, 255) };
-                                                                                                                                           
-                                        
+        /// <summary>The paper rim round the 3D characters (the print outline of the owner's posters): its width as a share of the render's
+        /// height (0 = none).</summary>
         public const float RimFrac = 0.0028f;
         /// <summary>The 1440 x 2560 grid the layers were designed on (their shifts and the grain tile are in its pixels).</summary>
         public const float GridW = 1440f, GridH = 2560f, GrainTile = 1024f;
@@ -128,11 +128,11 @@ namespace OpenZ
         /// <summary>The mood's colours: a warm red, and a cool blue a little toward cyan (over the warm dark backdrop it reads blue, not
         /// violet).</summary>
         public static readonly Color32 MoodRed = new Color32(255, 70, 38, 255), MoodBlue = new Color32(0, 170, 255, 255);
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                       
-                                                                  
+        /// <summary>Each at full mood (the UI blends in linear light, where a few per cent already show clearly on the dark backdrop): the
+        /// even wash under the posters, and no wash over them (the characters and the ink keep their colours; the paper takes the tint
+        /// through <see cref="PaperSee"/>); the soft round glow behind the poster the mood points at is <see cref="Glow"/>. The ease time
+        /// (s, a critically damped step: it starts gently and settles without overshoot); the dead zone round the middle (share of the
+        /// half distance between the posters' middles).</summary>
         public const float WashUnder = 0.004f, WashOver = 0f, MoodTime = 0.35f, MoodDead = 0.1f;
         /// <summary>The glow at its middle, per side (Zod's red, EvilZod's blue: about the same felt strength), and its size (canvas units:
         /// an ellipse centred on the poster the mood points at, behind it).</summary>
@@ -149,23 +149,23 @@ namespace OpenZ
             return s * s;
         }
 
-                                                                                                     
-                                                                                                                                                 
-                                                                                                                                               
-                                                                                                                                          
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                         
-                                                                                                                                           
-                                                                                 
+        // ---------------------------------------------------------------- the print's paper (k75a2)
+        /// <summary>The print's light paper (OzPosterFigure in its print mode, on the back plate, the mid layer, the frame border and the band):
+        /// a texel is paper by how light (sRGB luma from PaperLum.x to .y) and how colourless (chroma from PaperChroma.x to .y: none above) it
+        /// is, so the ink, the colours, the 3D characters and the titles are never paper. The paper is aged (PaperTone multiplies it) and
+        /// takes PaperSee of the screen's colour behind the poster (in linear light; on this dark backdrop it reads as about 17 % see-through,
+        /// k105: a touch more than the 0.22 before, the paper only). PaperSeeInk: the mid layer's white print (EvilZod's flags' white stars,
+        /// the army's highlights: print, not paper) keeps the earlier share. The stars, rays, frame lines, figures and titles take none.
+        /// PaperBack: the backdrop beside the posters as measured on the screen (the bed over the blurred flyby); the menu adds the mood's
+        /// wash and glow to it each frame (<see cref="PaperBehind"/>).</summary>
         public const float PaperSee = 0.30f, PaperSeeInk = 0.22f;
         public static readonly Color PaperTone = new Color(1f, 0.98f, 0.94f, 1f);
         public static readonly Vector2 PaperLum = new Vector2(0.55f, 0.80f), PaperChroma = new Vector2(0.10f, 0.28f);
         public static readonly Color32 PaperBack = new Color32(48, 33, 23, 255);
 
-                                                                                                                                            
-                                                                                                                                              
-                                                     
+        /// <summary>The screen's colour behind a poster (sRGB, for the material) at a mood: the backdrop, the even wash and the glow at the
+        /// poster's middle (glowAt: <see cref="GlowAt"/> of the poster's middle from the glow's; 1 on the poster the mood points at), blended
+        /// in linear light as the UI does.</summary>
         public static Color PaperBehind(float mood, float glowAt)
         {
             Color k = (mood < 0f ? (Color)MoodRed : (Color)MoodBlue).linear, c = ((Color)PaperBack).linear;
@@ -276,12 +276,12 @@ namespace OpenZ
         {
             new PosterCam { id = "zod", pos = new Vector3(-0.31953f, -0.03926f, -2.74171f), rot = new Quaternion(-0.038985f, 0.041495f, -0.000355f, 0.998378f),
                             pivot = new Vector3(-0.09246f, 0.17392f, -0.01991f), fov = 30.9428f, phase = 0f },
-                                                                                                                                              
+            // the measured fit (a -10.9 deg roll, from the owner's picture where the sidekick sits lower right); EvilUpright: the upright fit
             new PosterCam { id = "evil", pos = new Vector3(0.06118f, 0.08603f, -3.54923f), rot = new Quaternion(-0.006124f, -0.015409f, -0.095244f, 0.995316f),
                             pivot = new Vector3(-0.04348f, 0.13969f, -0.00419f), fov = 30.9428f, phase = 0.37f },
         };
-                                                                                                                                             
-                                                
+        /// <summary>The evil poster's upright camera (roll 0; the owner may pick it): the same lens, its pivot on its own central ray at the
+        /// measured pivot's distance.</summary>
         public static bool EvilUpright = false;
         static readonly Vector3 EvilUpPos = new Vector3(-0.16036f, 0.16131f, -3.58036f);
         static readonly Quaternion EvilUpRot = new Quaternion(0.005536f, 0.023059f, -0.000128f, 0.999719f);

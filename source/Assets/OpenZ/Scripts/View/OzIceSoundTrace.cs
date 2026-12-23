@@ -1,22 +1,22 @@
-                                                                                                                              
+// OpenZ (GPL-3.0)
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                
-                           
-                                                                                                                                           
-                                             
-                                                                                                                                         
-                                                                                                  
-                                                                                                                                            
-                                                                                 
-                                                          
-                  
+    /// <summary>
+    /// Version 1.6 test argument -oz-icesound: a one-line sound log of the level 10 ice, ford and sinking sounds, written to the player log
+    /// as lines that start with "[icesound]". Also on with the environment variable OZ_ICESOUND=1, or from code with Enable() (the editor's
+    /// Play). Off otherwise (nothing is created, nothing runs). It shows each step where such a
+    /// sound can go quiet:
+    ///  - the director's decision for every ice / ford / sinking event (PLAY, or DROP and why; fed from OzSoundLog.Add, which it sees even
+    ///    when the sound log itself is off);
+    ///  - every such clip that really plays: its source volume, priority, whether Unity made it virtual (muted for lack of real voices),
+    ///    distance to the listener, 3D blend and range, and how many sources play at that moment;
+    ///  - the whole chain once at the level start, again after the scene's unused-asset sweep, and at every sinking: sound table row, clips
+    ///    loaded and alive, bus gains, master volume, listener volume and pause.
+    /// View only; reads, never changes, what it looks at.
+    /// </summary>
     public static class OzIceSoundTrace
     {
         public const string Arg = "-oz-icesound", EnvVar = "OZ_ICESOUND";
@@ -45,8 +45,8 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                                         
-                                                                                                                                         
+        /// <summary>Turns the trace on from code (the editor's Play: call it after Play has started, before DEPLOY or during the level).
+        /// Creates the runner if there is none and prints the "trace on" line once. Returns a short state line for the caller.</summary>
         public static string Enable()
         {
             On = true;

@@ -2,22 +2,22 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                         
-                            
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                             
-                                                                                                                                 
-                            
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                         
-               
-                                                         
-                  
+    /// <summary>
+    /// Level 16: how loud the jungle's birds and monkeys are, and when they keep quiet. VIEW ONLY, nothing of the rules.
+    /// <list type="bullet">
+    /// <item>LOUDNESS. The parrots and monkeys of JungleFauna play through L16AnimalKit on the world bus, with no event table, no
+    /// mix trim and no duck under voices: a group's take-off squawk reached about -19 dB at the listener and a monkey's alarm call
+    /// -20 dB, over the briefing voice (-21) and the laser shot (-21). The critters of the other levels sit 10 dB under their table
+    /// level (mix trim "critter_*"). <see cref="Gain"/> gives the jungle's birds and monkeys the same 10 dB (LifeDb) and the
+    /// ambience bus's own duck (under voices and in a fight, as the jungle sound bed has it). The crocodiles and the snakes keep
+    /// their levels.</item>
+    /// <item>QUIET AT NIGHT AND IN RAIN. <see cref="Hushed"/>: night (the level's night grade over 0.6) or rain (the weather's rain
+    /// over 0.15); it lets go at under 0.45 and under 0.03 (no flicker at the edge). JungleFauna's parrots fly off and its monkeys
+    /// climb into the crowns while it holds, and come back after it; their calls are not played. The bird calls of the sound bed
+    /// (AudioDirector) stop too, and the day bed steps down by up to 6 dB under rain (<see cref="DayBedShare"/>).</item>
+    /// </list>
+    /// Statics, so Play can tune them without a rebuild.
+    /// </summary>
     public static class OzJungleLife
     {
         /// <summary>Level of the jungle's birds and monkeys against what JungleFauna asks for (dB).</summary>
@@ -28,7 +28,7 @@ namespace OpenZ
         public static float DayBedRainShare = 0.25f;
 
         static bool hushed; static int frame = -1;
-                                                                                                          
+        /// <summary>Proof: how often the jungle went quiet / came back since the level started.</summary>
         public static int HushStarts, HushEnds;
 
         /// <summary>Is the event one of the jungle's birds or monkeys (not a crocodile, not a snake)?</summary>

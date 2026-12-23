@@ -4,20 +4,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                            
-                                                                                                                 
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                           
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                           
-                                                                                   
-               
-                                                                                                                                     
-                  
+    /// <summary>
+    /// The MAMMOTH RAM's look and sound (1.5 DV182, the rule: Sim/ZObject.MammothRam.cs). CombatView hands it the sim's MammothRam events:
+    /// <list type="bullet">
+    /// <item>START (flag off): the boost: the Mammoth's engine revs up (veh_mammoth_ram_rev at its hull).</item>
+    /// <item>IMPACT (flag on): at the spikes the metal crunch + scrape (veh_mammoth_ram), a spark fountain and metal sparks, a short camera
+    /// shake (RtsCamera.Shake through OzShakeGate: on screen, the global pause between kicks), the Mammoth's ram line (vo_ram_x_mammoth: "Flatten
+    /// them!" / "Pound them hard!" / "Unstoppable!", the player's own Mammoth only, on Alan's main channel, which never talks over another
+    /// line); and the rammed vehicle's FLIP (<see cref="OzRamFlip"/>): lifted on the spikes, it tumbles over away from the Mammoth with gravity,
+    /// its corners meeting the ground, a bounce and a rock onto its roof, upside down when the rules destroy it (ZObject.RamFlipTicks later).
+    /// Then the normal vehicle death plays from that pose (UnitView.Die: the turret toss, the explosion, scorch, fire, and here always the
+    /// break into its wreck pieces at once, UnitView.Deaths.cs BeginWreck).</item>
+    /// </list>
+    /// While it flips, UnitView does not place the hull (<see cref="Holds"/>): the flip owns its transform until the death is drawn.
+    /// </summary>
     public static class OzMammothRamView
     {
         static readonly HashSet<ZObject> rammed = new HashSet<ZObject>();
@@ -30,9 +30,9 @@ namespace OpenZ
         public static int Starts, Impacts, Flips, Landings, Lines, Shakes, Released, WreckBreaks;
 
         /// <summary>UnitView.Update / LateUpdate: this vehicle's hull is placed by its flip now (the rules hold it until its death).</summary>
-        public static bool Holds(ZObject o) => (o != null && flips.Count > 0 && flips.TryGetValue(o, out var f) && f && f.Holding) || OzRamPush.Holds(o) || OzRamLever.Holds(o);                                                                                                                               
+        public static bool Holds(ZObject o) => (o != null && flips.Count > 0 && flips.TryGetValue(o, out var f) && f && f.Holding) || OzRamPush.Holds(o) || OzRamLever.Holds(o);   // 1.5 DV188 (kit ram_polish): also while pushed (View/OzRamPush.cs); 1.5 rework 14i: while turned over (View/OzRamLever.cs)
 
-                                                                                                                                                       
+        /// <summary>UnitView.Deaths.cs BeginWreck: this vehicle was rammed (it breaks into its pieces at once, no second flip, no cook-off).</summary>
         public static bool Rammed(ZObject o) => o != null && rammed.Count > 0 && rammed.Contains(o);
 
         /// <summary>BeginWreck's hook (counted for the Play check).</summary>
@@ -59,7 +59,7 @@ namespace OpenZ
             Impacts++;
             if (!game.Views.TryGetValue(target.Id, out var tv) || !tv) return;
             if (flips.TryGetValue(target, out var old) && old) return;
-            if (ZWorld.RamPolishDeviation && OzRamLever.On) { OzRamLever.Begin(game, target, tv, mammoth, dir); Flips++; return; }                                                                                                                       
+            if (ZWorld.RamPolishDeviation && OzRamLever.On) { OzRamLever.Begin(game, target, tv, mammoth, dir); Flips++; return; }   // 1.5 rework 14i: the Mammoth's wedge turns it over its far track, then it falls onto its roof (View/OzRamLever.cs)
             if (ZWorld.RamPolishDeviation) { float fw = OpenZFxPlayer.RealFlight(ZObject.RamFlipTicks * (float)ZConst.TICK, game.gameSpeed); OzRamPush.Begin(game, target, tv, mammoth, dir, OzRamBarrels.FlipWait(mammoth, fw)); return; }   // 1.5 DV188 (kit ram_polish): hold until the drawn contact, push, then the flip (View/OzRamPush.cs)
             // Legacy instant flip has no contact solver.
             var hit = ZGame.PxToWorld(e.x, e.y);
@@ -182,7 +182,7 @@ namespace OpenZ
                     contacts++;
                     vel.y = hitSpeed > 1.2f ? hitSpeed * 0.22f : 0f;                     // a small bounce, then it lies
                     vel.x *= 0.45f; vel.z *= 0.45f;
-                    if (!landedSound)                                                                                                                                                                                                                                 
+                    if (!landedSound)                                                         // Unity pass 9 Nov: the turning box touches the floor while still rising, so the first counted contact is slow: the crash plays at the first landing whatever its speed
                     {
                         landedSound = true;
                         AudioDirector.Fire("dst_turret_crash", c, obj.Id, Mathf.Lerp(0.75f, 1.15f, Mathf.InverseLerp(0.2f, 2.5f, hitSpeed)), 0.8f);   // the hull crashes down on its roof

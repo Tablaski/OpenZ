@@ -1,25 +1,25 @@
-                                                                                                                                           
-                                                                                                                   
-                                                                                                                                          
-                                                                           
-                                                                                                                                       
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                      
-                                                                                                  
-                                                                                                                                       
-                                                                                                                               
-                                                                                                                                          
-                                                                                  
-                                                                                                                                        
-                                                        
-                                                                                                                                          
-                                                                               
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                              
+// OpenZ (GPL-3.0)
+// THE ALIVE LAYER UNDER A LEVEL-START FLYOVER, and what it answers.
+// The first pass (AnticDirector.FlyoverAll.cs) drives every standing robot into the phone or the rocket-fuel drink. Measured on the bones
+// every frame (OzBlueFlyoverProof.Checks3.cs) two things were still wrong:
+//  * on the drive's first frame only the squad leaders began: every squad member was refused by a busy rule of the held simulation and
+//    came 1-3 s later, in the very shot the camera opens on (the drive's own "everyone covered" could not see it: a refused robot costs no
+//    budget, and the restart gap is only measured on a robot that restarts). Under the hold the simulation does not tick, so an order, a
+//    sim velocity, a drawn step (the view's own spacing nudge), a selection or an enemy standing in the distance is no reason to keep a
+//    robot out of its antic: UnitView.AnticBusyReason stands those rules down while the drive runs (dead, hit, knocked, a throw, a grab, a
+//    stance, the fort defender and an ending still count); the drive counts every refusal by its reason and notes every robot's first
+//    start (FlyoverRefusedBy, FlyoverLatestFirstStart, FlyoverLateStarts; the proof prints them);
+//  * nearly every robot kept one pose for about a second at some point of the flight (the antic clips hold still where a listener or a
+//    drinker would; a robot the drive could not start stands in the calm idle, a one-pixel motion at the flyover's distances).
+// This layer runs after every other bone writer (execution order 96: after UnitView 60, RobotLegIK 70, WeaponHold 80 and the gestures 95)
+// on every antic-capable robot whose body is drawn while the drive owns the hold:
+//  * in an antic: a small living motion on top of the clip, the head turning a few degrees and the chest breathing, slow, each robot on
+//    its own phase, so no pose is held frame for frame;
+//  * without one (refused: a stance, a hit, the hero squad's grace): a visible look-around, the head sweeping some twenty degrees and the
+//    torso shifting its weight from side to side, so the robot is never still.
+// World-space deltas on the head, the upper chest and the spine, applied only while the robot's skin is visible (a culled Animator writes
+// no bones, and a delta there would add up frame after frame); the weight eases in at the hold and out in the drive's ending, before the
+// hand-back, so the player gets control with the clips' own poses. View only. Play check: AnticDirector.FlyoverAliveStatus().
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -34,7 +34,7 @@ namespace OpenZ
         public static float AliveHeadDeg = 3f, AliveHeadNodDeg = 1.5f, AliveChestDeg = 1f, AliveLookDeg = 22f, AliveLookNodDeg = 3f, AliveShiftDeg = 2.5f;
         /// <summary>The weight's ease in (s) at the hold and ease out (s) in the drive's ending.</summary>
         public static float AliveEaseIn = 0.4f, AliveEaseOut = 0.3f;
-                                                                                                                                                            
+        /// <summary>Counts (the Play proof): frames the layer wrote, robots a frame (max), robots without an antic a frame (max), the weight now.</summary>
         public static int AliveFrames, AliveRobotsMax, AliveFallbackMax;
         public static float AliveWeight;
 
@@ -114,7 +114,7 @@ namespace OpenZ
             int id = v.Obj.Id;
             if (bones.TryGetValue(id, out var b)) return b;
             var an = v.GetComponentInChildren<Animator>();
-            if (!an || !an.isHuman || !an.isInitialized) return null;                                                                    
+            if (!an || !an.isHuman || !an.isInitialized) return null;                                 // not kept: asked again next frame
             b = new Bones { head = an.GetBoneTransform(HumanBodyBones.Head), spine = an.GetBoneTransform(HumanBodyBones.Spine), skin = v.GetComponentInChildren<SkinnedMeshRenderer>() };
             b.chest = an.GetBoneTransform(HumanBodyBones.UpperChest); if (!b.chest) b.chest = an.GetBoneTransform(HumanBodyBones.Chest);
             b.seed = ((id * 0.6180339f) % 1f) * 6.2831853f;

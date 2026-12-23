@@ -4,7 +4,7 @@ using static UnityEngine.Mathf;
 
 namespace OpenZ
 {
-                                                                                 
+
     internal sealed class OzHabitat
     {
         public Vector3[][] ParrotRoutes=JungleFaunaData.ParrotRoutes;

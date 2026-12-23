@@ -80,12 +80,12 @@ namespace OpenZ
             return steps;
         }
 
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                       
-                                               
+        /// <summary>Counted check (menu 2 in edit mode, the Play proof): the walk at the pixel scale (screen px per canvas u) of the canvas
+        /// sizes of spec 2.1 (1920 x 1080; 1366 x 768 and 1536 x 730 with the 0.85 floor; 1600 x 900; 2560 x 1440; 2560 x 1600) and of
+        /// UI SCALE 160 % on 1366 x 768, 90 % and 135 % on 1920 x 1080, with the marks' dash patterns (6 / 5, 4 / 3, 3 / 3, 3 / 4, 5 / 4 u)
+        /// over rings of 24 .. 256 segments and 8 .. 4000 px: every part within its step bound, the drawn length the pattern's share of
+        /// the ring (within one dash and the left-out bits), the place always inside one period. One line per pixel scale (8); returns
+        /// the number of FAIL lines.</summary>
         public static int SelfCheck(StringBuilder log)
         {
             if (log == null) log = new StringBuilder();

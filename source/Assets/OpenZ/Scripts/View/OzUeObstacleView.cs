@@ -6,16 +6,16 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                       
-                  
+
+    /// <summary>
+    /// obstacle of the playground (the rules: Sim/ZWorld.Playground.cs PlaceObstacle, the harbour-wreck rule). A box of the obstacle's sim
+    /// footprint (3 x 3 tiles = 6 x 6 m) and 3 m tall, drawn by Shaders/OzUeHolo.shader in four parts: a faint light pool on the floor,
+    /// the dark body, the faces turned away (faint), the faces turned to the camera (lit top, front gradient, 1 m grid, neon edges with one
+    /// soft glow, corner dots, the slow scan line). A hit (its health went down) flashes the faces for 0.18 s; below 35 % it flickers (8 %
+    /// of the frames at 55 %); destroyed (CombatView asks OzUeHooks.ObstacleDied instead of its stone burst) its top outline rises 2.5 m,
+    /// grows 25 % and fades in 0.7 s with the game's electric fizzle. No collider: the camera's ground ray and the sim never see it
+    /// (the sim has its own impassable tiles). The scan and the flicker stop while the game is paused.
+    /// </summary>
     public sealed partial class OzUeObstacleView : MonoBehaviour                                         // 1.5 ue_boxes: + View/OzUeObstacleView.Box.cs
     {
         public ZObject Obj { get; private set; }
@@ -108,7 +108,7 @@ namespace OpenZ
         static float holoTime; static int frame = -1; static Color lastColor = new Color(-1f, 0f, 0f, 0f);
         static readonly Color HoloPale = new Color32(0xE6, 0xEF, 0xE9, 255);
 
-                                                                                                                              
+        /// <summary>The hologram colour now: the floor style's hi colour mixed 42 % toward #E6EFE9 (spec 3.2 HOLO).</summary>
         public static Color HoloColor => Color.Lerp(OzUeBackdrop.HiColor, HoloPale, 0.42f);
 
         public static OzUeObstacleView Of(ZObject o) => o != null && views.TryGetValue(o.Id, out var v) && v ? v : null;

@@ -14,39 +14,39 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                         
-                                                                                                                            
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                        
-                                                                                                                                     
-                                                                                                          
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                               
-                                                                       
-                                                                                                                            
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                        
-                                                                                                       
-                                                                                                                                                 
-                                                                                                                                                                                   
-                                      
-                                                                                                                                        
-                                                                                                                                  
-                  
+
+    /// <summary>
+    /// 1.2 item 6 (the unit editor, View/OzUnitEditor.cs): the Play proof of ARCHITECTURE 10.2 / DESIGN_SPEC section 12, started from the
+    /// MainMenu scene (menu OpenZ/V1.2/Unit Editor/3 Play Proof (pictures), Editor/OzUeProofMenu.cs). Real input events where a click is
+    /// the point (InputSystem.QueueStateEvent / QueueTextEvent, as OzCheatSpawner's self test), the modules' facades otherwise. Items:
+    ///  1 the main menu shows UNIT EDITOR right under PLAY (its row above the footer); a click loads the playground; MAIN MENU (with the
+    ///    confirm) returns. The statics are read here (after one visit) and again after the last visit: they must be equal.
+    ///  2 at 1920 x 1080: the screen map within 2 u of spec section 1 for E001, E010, E021, E030, E040, E050; the dock in every tab one
+    ///    row with the same rect. 3 at every picture size: no text under 11 u, none cut or spilling out of its box, no panel over another.
+    ///  4 the OpenZ column = the game's own rows (health, build time, squad); the inspector shows each of the 20 units.
+    ///  5 the set switch changes a live red and a live blue grunt's max HP and damage, OpenZ brings the exact numbers back; a Custom
+    ///    grunt Health typed through the number box (click, type, Enter) changes the grunts on the field.
+    ///  6 both teams by mouse: red picked + right-click a blue unit = attack; blue moves; a flag taken by red then blue, every change at
+    ///    least 1 s after the last; a grunt climbs into an empty light tank; Ctrl + right-click destroys an obstacle and its tiles open;
+    ///    and its release is the click (the picked squad moves there).
+    ///  7 SAMPLE FIGHT for 3 game minutes at x4: no CPU commander (World.Bots 0), no game end; one side alone: no game end.
+    ///  8 SAVE writes the file (FolderOverride = the proof's folder) with no window, the toast SAVED and the file's name; LOAD reads it back
+    ///    (values equal); LOAD with its toggle "Also load its units" builds the field again (counts equal); SHARE saves and shows its window;
+    ///    its DISCORD opens the game's Discord link (key discord, from unit_editor_share; the links' proof switch: logged, not handed to the
+    ///    browser) with the click sound and the window stays open; COPY FILE PATH copies the path, OPEN FOLDER is counted (not opened), Esc
+    ///    closes it and the folder holds nothing new; the IL of the editor's code calls no network API.
+    ///  9 every visible control of the panels clicked once: each answers with a sound (the sound log).
+    /// 10 pictures at 1920 x 1080, 1366 x 768 and 2560 x 1600 (list, inspector, the picked unit, balance, table, card, help, the 10 backgrounds,
+    ///    share, share with OPEN DISCORD hovered (its tooltip), LOAD picker, paused, neutral, flag captured, obstacle hit and destroyed, turned camera, drop preview x5 with every
+    ///    model counted, hover card),
+    ///    0 console errors in the whole run, the statics restored. tools/p4_review_page.py puts each picture beside its prototype shot.
+    /// The player's editor settings (set in use, Custom values, team, count, speed, sound, floor style and options) are put back.
+    /// </summary>
     public static partial class OzUeProof
     {
         const string Tag = "[OpenZ UnitEditor proof]";
         public static string Report = "not run";
-                                                                                                                                                   
+        /// <summary>Where checks.txt and the pictures go; empty = the kit's proof folder (k6_unit_editor/proof of the newest 1.2 stage).</summary>
         public static string Folder;
         public static bool Running => runner;
         static OzUeProofRunner runner;
@@ -69,7 +69,7 @@ namespace OpenZ
         // the player's editor settings, put back at the end
         static UeSet set0; static object custom0; static Team team0; static int count0; static float speed0; static bool sound0, lines0, labels0, motion0, kept; static int style0; static string tab0;
 
-                                                                                
+        /// <summary>Starts the proof (Play mode, the MainMenu scene).</summary>
         public static void Begin()
         {
             if (runner) { Debug.LogWarning(Tag + " a run is still going"); return; }
@@ -118,7 +118,7 @@ namespace OpenZ
 
         static void Info(string what) { lines.Append("INFO  ").AppendLine(what); }
 
-                                                                                                            
+        /// <summary>Stops a run by hand (menu 3b): the report says so, the settings are put back.</summary>
         public static void Abort()
         {
             if (!runner) { Debug.Log(Tag + " no run is going"); return; }
@@ -185,7 +185,7 @@ namespace OpenZ
             int fn = 1; while (Directory.Exists(System.IO.Path.Combine(dir, "files_" + fn))) fn++;
             filesDir = System.IO.Path.Combine(dir, "files_" + fn);
             Directory.CreateDirectory(filesDir);
-            OzUeFiles.FolderOverride = filesDir;                                                                                                                                 
+            OzUeFiles.FolderOverride = filesDir;                                                              // every SAVE / LOAD / SHARE of the run stays in the proof's folder
             var sc = new StringBuilder(); int scFails = -1;
             try { scFails = OzUnitEditor.SelfCheck(sc); } catch (Exception e) { sc.AppendLine("SelfCheck threw " + e.Message); }
             try { File.WriteAllText(System.IO.Path.Combine(dir, "selfcheck.txt"), sc.ToString()); } catch (Exception) { }
@@ -206,7 +206,7 @@ namespace OpenZ
             yield return 1.0f;
             Audit();
             yield return PictureSet();
-            yield return SetSize(2560, 1600);                                                                                                             
+            yield return SetSize(2560, 1600);                                                             // the owner's 16:10 screen (canvas 1728 x 1080)
             size = OzProofWords.Screen1610;
             yield return 1.0f;
             Audit();
@@ -262,7 +262,7 @@ namespace OpenZ
                                                                                  + (shell.Ask.Unsaved ? " / " + OzUePlan.SaveAndGo : "") + ")");
             OzUeLeave.ProofHold = false;
             string folder0 = OzUeFiles.FolderOverride;
-            if (string.IsNullOrEmpty(folder0)) OzUeFiles.FolderOverride = PlainLeaveFolder();                                                                                                                      
+            if (string.IsNullOrEmpty(folder0)) OzUeFiles.FolderOverride = PlainLeaveFolder();                // Enter = the main button (SAVE & LEAVE with changes not saved): its file stays in the proof's folder
             yield return Tap(Key.Enter);
             if (shell && shell.Ask != null && shell.Ask.LeaveOpen) { shell.Ask.ProofEnter(); Info("the leave question took the proof's answer (the Enter key did not arrive)"); }
             yield return WaitFor(() => !OzUnitEditor.Active && UnityEngine.Object.FindFirstObjectByType<OpenZMainMenu>() != null, 30f);
@@ -280,9 +280,9 @@ namespace OpenZ
             Check(delivered, "the proof's input events reach the game (else: click into the Game view once and run it again)");
         }
 
-                                                                                                                     
-                                                                                                                                                 
-                                                                                                                       
+        // ================================================================== 2 / 3 the screen map and the rect audit
+        /// <summary>1.5 ue_bar_r2 (tracker A13): the E040 rect the screen map wants at 1920 x 1080: the laid dock's own width when it leaves the
+        /// zoom control its place beside it, centred, y 996, 72 u high (else the old sum, which then fails).</summary>
         static Rect DockSpec(OzUeBottomLayout.Dock d, float platCells)
         {
             float w = d != null && d.plate.w <= 1920f - 2f * OzUeBottomLayout.Gap + 0.5f && d.tile >= OzUeBottomLayout.TileMin ? d.plate.w : 1219f + platCells;   // 1.5 kit ue_bottom_left_r10 (A36): no zoom beside it: the laid width inside the canvas
@@ -364,7 +364,7 @@ namespace OpenZ
             int n = 0, good = 0; var sb = new StringBuilder();
             foreach (var id in Concat(OzUePlayground.Robots, OzUePlayground.Vehicles, OzUePlayground.Guns))
             {
-                var u = W.S.Unit(id); if (u == null) { sb.Append(' ').Append(id).Append(": no row;"); continue; }
+                var u = W.S.Unit(OzUePlayground.GameUnitType(id)); if (u == null) { sb.Append(' ').Append(id).Append(": no row;"); continue; }
                 n++;
                 var hp = OzUeSets.Cell(id, UeStat.Health, UeSet.OpenZ); var bt = OzUeSets.Cell(id, UeStat.Build, UeSet.OpenZ); var sq = OzUeSets.Cell(id, UeStat.Squad, UeSet.OpenZ);
                 bool robot = Array.IndexOf(OzUePlayground.Robots, id) >= 0;
@@ -484,8 +484,8 @@ namespace OpenZ
                 Check(changes.Count < 2 || minGap >= 0.99, "6 the flag changed owner " + changes.Count + " times, never sooner than 1 s after the last change (shortest " + (changes.Count < 2 ? "-" : minGap.ToString("0.00", CultureInfo.InvariantCulture) + " s") + ")");
             }
 
-                                                                                                                                        
-                                                                                                                    
+            // c2: a GRENADES crate dropped from the dock's extra, picked up by a red grunt squad walking over it (the game's rule): the
+            // crate goes with its pop and pickup sound, the squad's grenades go up, the field counts no crate after
             OzUePlayground.ClearField(); OzUePick.Unpick(); yield return 2;
             red = Leader(OzUePlayground.Drop("grunt", Team.Red, f + new Vector3(-8, 0, 0), 1));
             var crate = Leader(OzUePlayground.Drop(OzUePlayground.Grenades, Team.Neutral, f + new Vector3(4, 0, 0), 1));
@@ -647,7 +647,7 @@ namespace OpenZ
             string nowUnits = OzUeJson.Write(OzUeJson.Get(OzUeSets.CustomToTree(), "units"), false);
             Check(OzUeFiles.Loads == loads + 1 && !shell.Dialogs.Open && nowUnits == savedUnits && OzUeSets.InUse == UeSet.Custom,
                   "8 LOAD reads the file back: the Custom values equal the saved ones, the playground uses Custom");
-                                                                                                                   
+            // LOAD with its units (1.2 item 109: the toggle "Also load its units" instead of a second LOAD button)
             var f = Focus();
             OzUePlayground.ClearField(); yield return 2;
             OzUePlayground.Drop("grunt", Team.Red, f + new Vector3(-10, 0, 0), 1); OzUePlayground.Drop("light", Team.Blue, f + new Vector3(10, 0, 0), 1);
@@ -676,7 +676,7 @@ namespace OpenZ
             Check(shell.Dialogs.ShareOpen && OzUeDialogs.ShareOpens == shares + 1 && OzUeToast.Last == OzUePlan.SavedToast, "8 a real click on SHARE saves (the toast \"" + OzUeToast.Last + "  " + OzUeToast.LastSub
                   + "\") and shows the SHARE window");
             yield return Shot("share");
-                                                                                                                                 
+            // DISCORD (1.2 item 30): a real click; the links' proof switch logs the address instead of handing it to the browser
             bool noOpen0 = OzLinks.ProofNoOpen; OzLinks.ProofNoOpen = true;
             int opened0 = OzLinks.Opened, snd0 = OzSoundLog.Count; float tDiscord = Time.unscaledTime;
             yield return Click(Centre(shell.Dialogs.discord.Rt)); yield return 3;
@@ -687,8 +687,8 @@ namespace OpenZ
                   && OzLinks.LastOpened == discordUrl && shell.Dialogs.ShareOpen && discordSound,
                   "8 a real click on DISCORD opens the game's Discord link (key " + OzLinks.LastKey + ", from " + OzLinks.LastFrom + ", " + OzLinks.Site(OzLinks.Discord)
                   + "; proof: logged, not handed to the browser) with the click sound (" + discordSound + "); the window stays open (" + shell.Dialogs.ShareOpen + ")");
-                                                                                                                                             
-                                    
+            // COPY FILE PATH and OPEN FOLDER (the proof's switch: counted, not handed to the file browser), then Esc closes it; the player's
+            // clipboard is put back
             string clip0 = GUIUtility.systemCopyBuffer; int copies = OzUeDialogs.Copies, folders = OzUeDialogs.FolderOpens; bool noFolder0 = OzUeDialogs.ProofNoFolder;
             OzUeDialogs.ProofNoFolder = true;
             yield return Click(Centre(shell.Dialogs.copy.Rt)); yield return 3;
@@ -1046,7 +1046,7 @@ namespace OpenZ
             return RectTransformUtility.WorldToScreenPoint(null, (c[0] + c[2]) * 0.5f);
         }
 
-                                                                                                 
+        /// <summary>A rect in canvas units, top-left origin (as the spec writes them).</summary>
         static Rect CanvasRect(RectTransform rt)
         {
             var hud = OzUnitEditor.I ? OzUnitEditor.I.Hud : null; if (!hud || !rt) return default;
@@ -1099,7 +1099,7 @@ namespace OpenZ
             return null;
         }
 
-                                                                                                                                      
+        /// <summary>The inspector's Custom number box in the row of `stat`: the number text under the column head "Custom".</summary>
         static RectTransform CustomBox(string stat)
         {
             var panels = OzUnitEditor.Layer(UeLayer.Panels); if (!panels) return null;
@@ -1288,8 +1288,8 @@ namespace OpenZ
         static string NodePath(Transform t, Transform root) { var sb = new StringBuilder(t.name); for (var x = t.parent; x && x != root; x = x.parent) sb.Insert(0, x.name + "/"); return sb.ToString(); }
     }
 
-                                                                                                                                     
-                                                                                                            
+    /// <summary>Steps the proof once a frame and survives the scene loads (DontDestroyOnLoad). A step yields null / an int (frames),
+    /// a float (seconds of real time: the game may be paused) or another IEnumerator (run first).</summary>
     internal sealed class OzUeProofRunner : MonoBehaviour
     {
         readonly Stack<IEnumerator> stack = new Stack<IEnumerator>();
@@ -1306,7 +1306,7 @@ namespace OpenZ
             var top = stack.Peek(); bool more;
             try { more = top.MoveNext(); }
             catch (Exception e) { Debug.LogException(e); stopped = true; stack.Clear(); OzUeProof.Crashed(e); return; }
-            if (stopped) return;                                                                                                                                   
+            if (stopped) return;                                                                           // the step finished the proof (Finish stops the runner)
             if (!more) { stack.Pop(); return; }
             var c = top.Current;
             if (c is IEnumerator child) stack.Push(child);

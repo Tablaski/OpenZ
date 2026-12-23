@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 namespace OpenZ
 {
     // ------------------------------------------------------------------------------------------------ data (JSON)
-                                                                                                                                 
+    // ------------------------------------------------------------------------------------------------ data (JSON)
     // meshes of the Z_* prefabs (prefab root frame: +y up; vehicles front = -z, buildings door = +z).
 
     [Serializable]
@@ -26,29 +26,29 @@ namespace OpenZ
 
     [Serializable] public class UBFile { public int version; public string note; public UBType[] types; }
 
-                 
-                                                                                                                             
-                                                                                                                               
-                                                                                                                   
-                            
-                                                                                                                              
-                                                                                                                                
-                                                                                                                               
-                                                                                                                           
-                                                                                                                                 
-                                                                                                                              
-                                                                  
-                                                                                                                            
-                                                                                                                  
-                                                                                                                            
-                                                                                                            
-                                                                                                                        
-                                                                                                                       
-                                                                                                                       
-                                               
-               
-                                                                                                                                         
-                  
+    /// <summary>
+    /// View side only; the Sim is never touched.
+    /// <list type="bullet">
+    /// <item><b>Elements</b> (unit_blinkers.json, 125 of them on 16 types, measured on the meshes 3 cm proud of the surface):
+    /// team <b>beacons</b> (short double-phase flashes, A / B alternate), <b>antenna / mast tips</b> (slow team flash), rows of
+    /// three <b>status LEDs</b> (status colour: green = fine, pulsing while a factory produces / the repair bay works, amber =
+    /// badly damaged, fast red = engaging (units) or just hit (buildings); + an amber data LED flickering; + a steady team
+    /// power LED), thin team <b>neon strips</b> on hull / wall panels, and warm <b>window glows</b> (buildings, cab windshields)
+    /// that switch on one by one at dusk. They ADD to the lights VehicleLights, FactoryView, BuildingAnimView and NightLights
+    /// already draw (checked apart by the measuring tool).</item>
+    /// <item><b>Look</b>: HDR in linear space for bloom (NightGrade lowers the bloom threshold at night): soft and small by
+    /// day (beacons ~30 %, LEDs ~40 %, neon ~12 %, windows off), full at night (NightGrade.NightK). Team colour =
+    /// VehicleLights.TeamGlow (warm red / royal blue); empty vehicles and cannons (neutral) and neutral buildings are dark;
+    /// destroyed = off. Every unit has its own blink phase and period (desynced, never in lockstep).</item>
+    /// <item><b>Cost</b>: no Light components. One additive draw (OpenZ/UnitBlinkers) per mount node per unit, the mesh
+    /// shared by every unit of a type; channels in a MaterialPropertyBlock updated only when they change; off channels
+    /// collapse their quads in the vertex shader. No renderer is added inside a unit (TeamPaint, BoardingView, PopOut,
+    /// BuildingBreaker never see them).</item>
+    /// </list>
+    /// </summary>
+
+
+
     [DefaultExecutionOrder(31980)]   // after UnitView (60) placed the units, with VehicleLights (80)
     public class UnitBlinkers : MonoBehaviour
     {
@@ -65,7 +65,7 @@ namespace OpenZ
         public bool debugKeys = true;
 
         public int RigCount => rigs.Count;
-                                                                                                                                        
+        /// <summary></summary>
         public static float FullShare = 0.34f;
         public int FullUnits { get { int n = 0; foreach (var r in rigs) if (!r.IsBuilding && r.Full) n++; return n; } }
         public int UnitRigs { get { int n = 0; foreach (var r in rigs) if (!r.IsBuilding) n++; return n; } }
@@ -166,7 +166,9 @@ namespace OpenZ
                 if (!v || v.Obj == null || rigOf.ContainsKey(v)) continue;
                 var k = v.Obj.Kind;
                 if (!((k == ZKind.Vehicle && vehicles) || (k == ZKind.Cannon && cannons))) continue;
-                if (!specs.TryGetValue(OzV2Units.LightsKey(v, specs.ContainsKey), out var spec))                                                              
+                // Heavy 1996 has its own lamps and no mounts for the stock Heavy's neon strips or blinkers.
+                if (v.TryGetComponent<OzHeavy1996Model>(out var heavy1996) && heavy1996.enabled) continue;
+                if (!specs.TryGetValue(OzV2Units.LightsKey(v, specs.ContainsKey), out var spec))   // 1.2 v2 units: a v2 view takes its own entry ("light@v2")
                 {
                     if (unknown.Add(v.Obj.Type)) Debug.LogWarning($"[OpenZ] UnitBlinkers: no blinkers for '{v.Obj.Type}' (unit_blinkers.json)");
                     rigOf[v] = null; continue;
@@ -182,7 +184,7 @@ namespace OpenZ
             var nodes = new Dictionary<string, Transform>();
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (!nodes.ContainsKey(t.name)) nodes[t.name] = t;
             var groups = new Dictionary<Transform, List<UBElement>>();
-                                                                                                                                            
+            // vehicles / cannons (seeded per object) carry the full set; the rest keep only their team neon strips (team readability)
             // vehicles / cannons (seeded per object) carry the full set; the rest keep only their team neon strips (team readability)
             r.Full = Hash(r.Obj.Id * 131 + 17) < FullShare;
             foreach (var e in r.Spec.elements)
@@ -198,8 +200,8 @@ namespace OpenZ
                 if (!groups.TryGetValue(m, out var l)) groups[m] = l = new List<UBElement>();
                 l.Add(e); r.Elements++;
             }
-                                                                          
-                                                                         
+
+
             bool heavyV2 = r.Spec.type == OzHeavyTank.Type && nodes.ContainsKey(OzHeavyTank.FrameNode);
             foreach (var kv in groups)
             {
@@ -312,9 +314,9 @@ namespace OpenZ
                     case "neon":
                         if (v2Panel && (e.id == "neon_L" || e.id == "neon_R"))
                         {
-                                                                              
-                                                                              
-                                                                                
+
+
+
                             float side = e.id == "neon_L" ? 1f : -1f;
                             pos = new Vector3(side * 1.995f, 1f, -1.215f);
                             nrm = new Vector3(side, 0f, 0f);

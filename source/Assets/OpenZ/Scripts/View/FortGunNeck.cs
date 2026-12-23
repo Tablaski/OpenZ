@@ -3,22 +3,22 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                                                                                                                                                                    
-                                                                                                                                                              
-                                                                                                                                                    
-                            
-                                                                                                                                                             
-                                                                                                                                                                 
-                                                                  
-                                                                                                                                                         
-                                        
-                                                               
-               
-                                                                                                                                         
+    /// <summary>The fort cannon's hydraulic neck: a curved armoured trunk on the turntable with two steel lines, two heavy telescopic rams (a polished stage with a
+    /// dark gland, a polished rod) standing in deck collars and driving the head through cups on its underside, and a frame on the head's underside round the
+    /// trunk's pass. Modelled (Resources/OpenZ/FortGunNeck/OZ_FortGunNeck.fbx, FortGunYaw mesh space), shared by every fort, shown at every camera.
+    /// <list type="bullet">
+    /// <item>The trunk is curved about the head's hinge line, so it slides through the frame on the head at every tilt (the frame never moves on it).</item>
+    /// <item>Each ram's base pin sits under the ring on the chord of its top pivot's path; the two sections take half the stroke each. Every part keeps scale 1:
+    /// only positions and turns change, nothing stretches.</item>
+    /// <item>The trunk and the collars wear the gun's own material and atlas (paint A / B, team colour, wreck paint follow); the rams the steel and dark
+    /// materials of FortGunView.</item>
+    /// <item>No model: an error in the log and no neck.</item>
+    /// </list>
+    /// Clearances over the whole tilt are checked off the engine by the kit's tools/clear.py on the exported model. View only.</summary>
     public sealed class FortGunNeck
     {
         public const string Prefix = "FortGunNeck_", ModelPath = "OpenZ/FortGunNeck/OZ_FortGunNeck";
-                                                                                                              
+        // ---- design, FortGunYaw mesh space (the kit's tools/neck2.py and neck3_model.py, number for number)
         public const float RX = 0.125f, PY = 0.078f, PZ = 0.070f;          // ram top pivot (head space), rams at x +-RX
         public const float BY = -0.069088f, BZ = 0.126132f;                // ram base pin under the ring (yaw space)
         public const float L0 = 0.157434f, G0 = 0.128f, LS = 0.125f, LR = 0.142f;   // pin to pin at rest, base pin to the gland top at rest, stage, rod
@@ -35,7 +35,7 @@ namespace OpenZ
         public Transform Stage(int i) => stage[i];
         public Transform Rod(int i) => rod[i];
         public int Renderers { get; private set; }
-                                                                                                                                                    
+        /// <summary>Largest pin-to-pin length reached and the smallest rod-in-stage overlap (mesh units): the Play check of "no stretch".</summary>
         public float MaxLength { get; private set; }
         public float MinOverlap { get; private set; } = 1f;
 
@@ -62,7 +62,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                                                              
+        /// <summary>Builds the neck under `yaw` (and the head's collar under `head`). gunR = the yaw's own renderer (the gun's material and paint).</summary>
         public static FortGunNeck Build(Transform yaw, Transform head, MeshRenderer gunR, Material steel, Material dark)
         {
             if (!yaw || !head || !gunR || !steel || !dark || !Load()) return null;
@@ -130,7 +130,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                                    
+        /// <summary>The ram top pivot (yaw space) the design gives for a head tilt in degrees (nose up about the hinge line): the Play check's reference.</summary>
         public static Vector3 PivotAtTilt(float sx, float deg)
         {
             float a = deg * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a);

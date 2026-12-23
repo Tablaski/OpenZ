@@ -4,24 +4,24 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                          
-                                           
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                           
-                                                                                
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                                                                         
-                                                         
-                  
+    /// <summary>
+    /// K421: the roof-shot rule of K394 (OzK394RoofShots: a fort roof man's drawn round leaves his muzzle and goes over his fort's real
+    /// parapet only where it must; his own fort is no block for it in FortGunView.TopAt) now knows the fort's ROOF DEFENDER by who he is,
+    /// not only by how high his muzzle is.
+    /// <para>The fault: K394 told a roof round by its start alone: a muzzle in the deck band (fort-local 5.8-9.0 m). The band's top came
+    /// from a muzzle modelled 1.0 m (kneeling) / 1.4 m (standing) over his soles; the drawn sniper (full grunt size, the long rifle) holds it
+    /// 2.2-2.6 m over his soles at the flying ship (8.6-8.97 m in the fort on Levels 16 and 17, 3 cm under the band's top) and higher still
+    /// standing or aiming steeply up (9.65 m on Level 17, between a nest and a front deck spot, the ship over the gate). The deck is flat for him
+    /// (soles 6.37 m on the deck frame, 6.42 m on a hatch's lift plate, the same fort model on every level), so the band missed that round
+    /// and the old bend (the fort's 8.76 m block + 0.3 m) applied to it.</para>
+    /// <para>The fix (view only): when the band does not hold a muzzle, <see cref="Defender"/> asks whether the round starts at the drawn
+    /// muzzle (WeaponsV2Runner.DrawnMuzzle, within <see cref="MatchM"/>) of a live fort roof defender (ZObject.IsFortDefender: his fort's
+    /// FortDefenderMan and any man of that fort), whatever his type (the sniper, DV111; the grunt with that rule off) and however high he
+    /// holds it (inside a box round his fort's deck up to <see cref="BoxMaxY"/>). Tower guns and the fort's big gun are never roof men:
+    /// a start at least as close to one of their muzzles (the tower guns' UnitView.MuzzlePos, the big gun's FortGunMuzzle) as to his is
+    /// theirs (every drawer starts its round AT its own muzzle), so they keep the old test whatever their height. Hooks: OzK394RoofShots.RoofFort (after the band) and FortGunView.TopAt
+    /// (<see cref="OwnFort"/>, after OnRoofDeck).</para>
+    /// </summary>
     public static class OzK421RoofDefenders
     {
         /// <summary>The kit's switch (off = K394's band alone, as before).</summary>

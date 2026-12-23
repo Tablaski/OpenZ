@@ -3,17 +3,17 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                                                    
-                                                                                                                                  
-                  
+    /// <summary>
+    /// 1.5 kit big_tanks_wreck_finer: a Mammoth's or a Bizon's break rattles. Its many small pieces add small metal debris sounds over the first
+    /// <see cref="Span"/> s of the break (the game's own dst_debris_metal clips, quieter and a little higher than the big clank, each at a piece
+    /// that is flying), then one wreck creak. Staggered by the unit's id (the same break sounds the same), on top of each piece's own first-contact
+    /// clanks (WreckPieces, at most 5 a piece). Made by <see cref="OzBigTankWreck.Rattle"/>; removes itself when done. View only.
+    /// </summary>
     public sealed class OzBigTankWreckRattle : MonoBehaviour
     {
         /// <summary>Seconds over which the small sounds are spread.</summary>
         public static float Span = 1.9f;
-                                                                    
+        /// <summary>Proof: small debris sounds asked for.</summary>
         public static int Fired;
         readonly List<Transform> pieces = new List<Transform>();
         float[] at, vol, pitch;

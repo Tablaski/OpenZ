@@ -4,13 +4,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                                
-                                                                              
-                  
+    /// <summary>
+    /// 1.5 ue_structure_destruction: a flag on a ramp platform that collapses comes DOWN with the deck instead of appearing on the floor in the
+    /// same frame. PlatformGone (FlagView.Deck.cs) still rebuilds it on the floor (pole, cloth, ring, looks, wave: the rules' place is the
+    /// floor at once); here its drawn root starts where it stood on the deck, holds while the deck gives (<see cref="DeckFallDelay"/>), falls
+    /// under gravity, lands on the floor with a small bounce, a dust puff and a metal knock, upright. The ring lies on the floor from the start
+    /// (where the flag will stand). Every level: nothing (no platform there).
+    /// </summary>
     public partial class FlagView
     {
         public static float DeckFallDelay = 0.2f;

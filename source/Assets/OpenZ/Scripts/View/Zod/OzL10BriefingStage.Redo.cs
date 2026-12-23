@@ -1,48 +1,48 @@
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                  
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                                     
-                                              
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                             
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                     
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                    
-                                    
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                    
-                                                                                                                                    
-                                                                                                                             
-                                                                                                                                
-                                                                                                                                 
-                                                                                                                                        
-                                                                                        
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                               
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                       
-                                                                                                                                         
-                                                                                                                                         
-                                                                                         
-                                                                                                                                          
-                                                                                          
-                                                                                                      
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", red side: the stage of the REDONE shuttle briefing (kit l10_brief_redo; the switch
+// and the baked flight: OzL10Redo.cs). This part of OzL10BriefingStage runs only while OzL10Redo.On; with it off the stage's old ticks
+// run as they did (kit l10_briefings). Everything is still a pure function of the clock but the one-shot effects.
+//  - THE SHIP is posed from the baked flight (OzL10Briefing.ShuttlePose asks OzL10Redo). Its LEGS are the game's own: the playable
+//    shuttle's suspension and fold rigs fitted on the stage ship (OzPlayableShuttle.StageRig): folded flat under the belly in every
+//    flying shot; on the boulder they drop the game's rough way (0.4 s, its whine and clunk); each leg then strokes as the baked crash
+//    loaded it; the right front leg, the one that met the boulder, gives way and the wreck rests crooked. A ship whose rig cannot be
+//    fitted falls back to the old stage legs.
+//  - ITS JETS are the game's own (OzShuttleJets), driven by the baked thrust: burning in every flying shot (full on the yank and low
+//    over the penguins), out on the boulder, then a flickering idle that dies down under "Landing sixty percent successful." and
+//    Brad's line (three coughs), the engine glow's pulse with it, the flight loop's pitch and level with it.
+//  - EVENTS, each with its sound: gust 1 (1.90), the two cans past the lens, gust 2 on "control", the yank on "Pull up!" (roar, a
+//    can off the hull), the wall crest (scrape, snow off the blocks), the pass low over the penguins (roar, their snow blown over
+//    them, they duck one after another as it comes over, two run, three honks), spindrift off the lake under the jets, the boulder
+//    (the old smash: stone, metal, snow, cans, chunks), legs out, the first leg down, the leg giving way, the belly's slam (snow as
+//    big as its speed, cans), the hop and the second, softer slam, the plough's snow wave while it slides (as big as speed x weight),
+//    the stop's hiss and steam, three creaks while it rocks to rest, the engine's dying coughs, the hatch on "ice!".
+//  - RUN-TIME FITS: the penguins' real height and the highest thing really under the route at The Wall (ray casts) are measured and
+//    given to OzL10Redo, so the belly passes about a penguin's height over the heads and 1 m over the blocks whatever the models are.
+// ROUND 2, 29 Nov (the lead's verdict on the first recorded take, kit README "Round 2, 29 Nov"): each behind its own static switch,
+// off = the first take's code path:
+//  - JetLook  (A1): the flame core and the halo of the stage ship's jets as shares of the game's values, per phase (flight / low),
+//    orange, flickering; set only for the length of this ship's own OzShuttleJets.Step, the game's numbers are back right after it.
+//  - JetsSplit (A3): from the boulder on each pod is drawn here from the game's own effects: the pod that met the boulder flames out
+//    (sparks, smoke, a cough), the other sputters through the landing and idles small and orange with three coughs.
+//  - Snow2    (A2): the landing's snow goes up on the far side of the hull, behind its tail and low ahead of the nose; on the lens'
+//    side only a low spray; every puff is gone before the cut to the slow orbit; the boulder's burst is smaller and shorter.
+//  - Furrow   (A2): the slide leaves a furrow in the level's own snow trail picture (OzL10Trails.Dent). It stays for the match.
+// Round 1's lines ran in the engine on 29 Nov (the first take); ROUND 2's lines are written by reading only until the next take.
+// ROUND 3, 29 Nov evening (the OWNER on the first take: "shuttle go slow but totally blurred makes no sense and why is it jittering ...
+// side glow missing from side arm thrusters"), switch Look3, off = round 2's code path:
+//  - THE BLUR AND THE STRIPES were the game's MOTION BLUR option (URP motion blur, camera and objects) on a ship that is no unit: every
+//    living unit is kept out of the object motion vectors (UnitLookMotionGate.KeepUnitCrisp) and the camera's own motion is kept out of
+//    them too (OpenZFxShake.KeepMotion), so the land stood sharp and the stage ship, flying 23 m/s, was smeared by its whole speed with
+//    the blur's dither pattern. Now the stage ship and the stage penguins write NO motion (ForceNoMotion): sharp at any speed. In the
+//    drone takes the lens' own motion is let into the blur (BgBlur): the ground streams, the ship stays sharp.
+//  - THE GAME'S REAR DOOR KIT on the stage ship (ShuttleRearDoor: the lift nozzles under the two side pods, their throat glow, the belly
+//    lamps), as a match's ship has it: the jets now burn out of the nozzles' mouths (without the kit they were drawn at a point inside
+//    the hull's flank: the white wedge out of the middle of the hull), with the match's thruster lights (4.5 at 11 m).
+//  - THE ENGINE MOUTHS at the ends of the side pods (OzShuttleLights' engine glow): the stage ship has no crew and the game clock stands
+//    still in a briefing, so they stood pale ("a hole"): now full power, a strong flickering glow in flight (EngineFlight), an idle glow
+//    after the landing (EngineIdle) on the side that still burns, each with a soft halo.
+//  - EVERY LOOK NUMBER is read at run time from a look file (OzL10Cut/l10_redo_look.json; in the editor the kit's look_live.json wins and
+//    is read again whenever it is saved): no recompile to tune glow, flame, blur or snow.
+//  - A play check: the ship's frame-to-frame jitter on the screen (pixels of a 1080 frame), per film.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -58,29 +58,29 @@ namespace OpenZ
         /// <summary>Redo tuning (Play): how far the belly should pass over the blocks of The Wall (m); the downwash's reach (root over the
         /// ground, m); the plough's puffs a second per (m/s x g); the idle engine loop's gain after the crash.</summary>
         public static float WallClear = 1.0f, WashBelow = 7f, PloughRate = 2.2f, IdleGain = 0.7f;
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                    
+        /// <summary>Redo play checks: the game's leg rig on the stage ship ("fold", "suspension only", "old stage legs"); the measured penguin
+        /// height (m), the wall's measured top over the ground under it (m; -1 = nothing found by the rays), the lowest root height over
+        /// the colony's ground seen at the pass (m) and the belly's clearance over the heads from it (m).</summary>
         public static string RedoLegs = "not built"; public static float PenTopSeen = -1f, WallTopSeen = -1f, PassRootSeen = -1f, PassClearSeen = -1f;
 
         bool builtRedo; OzPlayableShuttle stageRig; float washNext, ploughAcc, passMin = 99f; bool fitsAtStage;
 
-                                                                         
-                                                                                                                                               
-                                                                                                                                          
-                                                                               
+        // ---- round 2 (lead 29 Nov): tuning in Play, every one a static
+        /// <summary>A1 "the jet flame eats the ship". On = the stage ship's jets are drawn with shares of the game's own numbers, set ONLY for
+        /// the length of this ship's own OzShuttleJets.Step (put back before anything else runs: no other ship ever sees them). Off = the
+        /// first take (the game's lift jets as they are in a match).</summary>
         public static bool JetLook = true;
         /// <summary>Flight (pads 4 m up or more): the flame core and the halo as shares of the game's (CoreScale 4.0, HaloM 4.5 m). Low (the
         /// penguin pass, the lake, the run at the boulder: pads under 3 m): shares of the game's lift-off look (CoreScaleLow 5.5, HaloLowM 5.2 m).</summary>
-                                                                                                                                                
+
         public static float JetCoreFlight = 0.70f, JetHaloFlight = 0.80f, JetCoreLow = 0.50f, JetHaloLow = 0.70f;
         /// <summary>The halo's brightness (x the game's) and its colour; how far the cores hang under the mouths near the ground (m; the
         /// game's 0.6); the fire puffs and flame streaks (x the game's rates); the two thruster lights on hull and snow (x the game's);
         /// the core's flicker (share of its size; 0 with CALM SCREEN).</summary>
         public static float JetHaloGain = 0.90f, JetDropLow = 0.3f, JetFireK = 1.6f, JetLightK = 1.8f, JetFlicker = 0.16f;   // round 2: 0.65 / 0.2 / 1.3 / 1.0
         public static Color JetHaloColour = new Color(1f, 0.45f, 0.12f);
-                                                                                                                                            
-                                                                                              
+        /// <summary>A3 "the jets never stop". On = from the boulder on the pods are drawn by this stage, one each (see IdleJets). Off = the
+        /// first take (the game's jets object walks both pods to the baked thrust).</summary>
         public static bool JetsSplit = true;
         /// <summary>The burning pod after the boulder: the core's scale at throttle 1 (the game's flight core is 4), the halo's size at
         /// throttle 0 (m) and what throttle 1 adds (m), the thruster light, the fire puffs a second at throttle 1.</summary>
@@ -89,8 +89,8 @@ namespace OpenZ
         /// <summary>The pods' mouths in the ship's own frame (the game's numbers without the door kit: OzShuttleJets.Draw). +x is the pod that
         /// meets the boulder (the baked crash's POD_HIT), so it is the one that flames out.</summary>
         public static Vector3 JetDead = new Vector3(2.45f, 2.26f, -0.2f), JetLive = new Vector3(-2.45f, 2.26f, -0.2f);
-                                                                                                                                         
-                                                     
+        /// <summary>A2 "the crash is hidden". On = the landing's snow is thrown where the hull is not between it and the lens. Off = the
+        /// first take's bursts and plough.</summary>
         public static bool Snow2 = true;
         /// <summary>A snow puff's size on the lens' side and ahead of the nose (m, at 0.28 of its life: a puff ends 2.3 x as big), on the far
         /// side and behind the tail (m); every puff of the landing is gone this long before the cut to the slow orbit (s); the plough's
@@ -106,7 +106,7 @@ namespace OpenZ
 
         bool jetsCut, furrowOn; float idleAcc, furrowAcc, flashUntil = -99f; Vector3 furrowLast;
 
-                                                                         
+
         /// <summary>Round 3's parts (the door kit, the engine mouths, no motion blur on the ship, the look file). Off = round 2's code path.</summary>
         public static bool Look3 = true;
         /// <summary>The engine mouths at the ends of the two side pods (OzShuttleLights' engine glow, x its emission picture): in flight, idling
@@ -142,7 +142,7 @@ namespace OpenZ
         static float S01(float a, float b, float t) { float x = Mathf.InverseLerp(a, b, t); return x * x * (3f - 2f * x); }
 
         // ------------------------------------------------------------------------------------------------ build
-                                                                                                                                        
+        /// <summary>BuildFlightLook: the game's leg rigs on the stage ship. True = fitted (the old stage legs are not built).</summary>
         bool BuildRedoLegs(GameObject go)
         {
             stageRig = null; RedoLegs = "old stage legs";
@@ -343,7 +343,7 @@ namespace OpenZ
                 if (Snow2) { burstSizeK = RockBurstSize; burstLifeK = RockBurstLife; burstCountK = RockBurstCount; }   // round 2 (A2): the boulder's cloud hung 2.6 s and grew over the whole frame
                 try { Smash(p, q, v); } finally { burstSizeK = burstLifeK = burstCountK = 1f; }
                 if (JetsSplit && !realOn) JetFlameOut(v);                                                 // round 2 (A3): the pod that met the stone
-                try { RockExtras(p, q, v); } catch (Exception e) { Debug.LogException(e); }                                                                                    
+                try { RockExtras(p, q, v); } catch (Exception e) { Debug.LogException(e); }
             }
             if (Crossed(OzL10RedoData.Touch, forward))
             {
@@ -351,7 +351,7 @@ namespace OpenZ
                 Vector3 pad = p + q * new Vector3(2.2f, 0f, 1.0f); pad.y = Ground(pad) + 0.2f;
                 if (Snow2) { for (int i = 0; i < 5; i++) { Vector3 o = UnityEngine.Random.insideUnitSphere; o.y = 0f; Snow(pad + o * 0.3f, o.normalized * UnityEngine.Random.Range(2f, 4f) + Vector3.up * UnityEngine.Random.Range(0.6f, 1.2f), SnowNear * 0.75f, 0.5f, 0.5f); } }
                 else SnowBurst(pad, 12, 4f, 1.8f);
-                if (Furrow && !SnowMarks && OzL10Trails.Live) { OzL10Trails.I.Dent(pad, FurrowPad * 1.3f); FurrowDents++; }                                                                                                      
+                if (Furrow && !SnowMarks && OzL10Trails.Live) { OzL10Trails.I.Dent(pad, FurrowPad * 1.3f); FurrowDents++; }   // round 4: no round dents (the owner: restaurant plates): the pads' trenches instead (SlideStrips)
                 if (realOn) real.FilmTouchdown(1f);                                                       // round 4: the game's own touchdown: the jets cut, the downwash's burst and pressed ring
             }
             if (Crossed(OzL10RedoData.LegGives, forward))
@@ -436,7 +436,7 @@ namespace OpenZ
                 Puff(ex, Vector3.up * 1.6f - fwd * 0.8f, 2.0f, 2.2f, 0.55f, new Color(0.14f, 0.14f, 0.16f));
             }
             if (Crossed(OzL10Briefing.RampOpen, forward))
-            {                                                                     
+            {   // "ice!": the rear hatch bangs open in a puff of steam (as today)
                 World("l10_ramp_open", A + "Shuttle/shuttle_door_open", GainClank, 1f);
                 World("l10_ramp_clang", SF + "sd_door_heavy_close_a", GainClank, 0.95f, 0.6f);
                 Vector3 rear = p - fwd * OzL10Camera.ShipHalf + Vector3.up * 1.2f;
@@ -522,10 +522,10 @@ namespace OpenZ
         // ------------------------------------------------------------------------------------------------ round 3: the door kit, the engine mouths, blur, checks
         const System.Reflection.BindingFlags NP3 = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
 
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                            
+        /// <summary>BuildFlightLook: the game's rear door kit on the stage ship (the lift nozzles under the side pods, their throat glow, the
+        /// belly lamps), by the game's own ShuttleRearDoor.Build (private: called by reflection with an unbound UnitView, which is removed
+        /// again; the door's own LateUpdate returns at once without a rules unit; the same call ran in the editor on 29 Nov in the loading
+        /// pictures' tool). Null = not fitted (logged): the jets then burn out of the old points.</summary>
         ShuttleRearDoor BuildRedoDoor(GameObject go)
         {
             redoDoor = null; exDead = exLive = null; DoorKit = "off";
@@ -577,7 +577,7 @@ namespace OpenZ
             if (exDead && !hit) fx.DrawHalo(exDead.position, size, EngineHalo, k);
         }
 
-                                                                                                                                                   
+        /// <summary>The stage ship and the stage penguins write no motion vectors (parts fitted later too: asked again every 32 frames).</summary>
         void CrispStage()
         {
             // phase 2 (seen in the takes and the pictures): a renderer with no motion vectors gets the CAMERA's (as a thing standing in the world),
@@ -589,9 +589,9 @@ namespace OpenZ
             foreach (var pn in pens) if (pn.root) foreach (var r in pn.root.GetComponentsInChildren<Renderer>(true)) if (r.motionVectorGenerationMode != MotionVectorGenerationMode.ForceNoMotion) r.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
         }
 
-                                                                                                                                              
-                                                                                                                                           
-                                                          
+        /// <summary>In the takes of BgBlurShots the lens' own motion goes into the game's motion blur (the ground streams past a sharp ship):
+        /// the game's rule "the camera never causes blur" is lifted for those frames and put back after; not in the first two frames after
+        /// a cut (the lens' jump is no motion).</summary>
         void BlurTick()
         {
             string now = OzL10Camera.Now;
@@ -645,9 +645,9 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ round 3: the look file
-                                                                                                                                        
-                                                                                                                                
-                                                                                                                                             
+        /// <summary>Every look number of the redone stage as one flat JSON object (a key missing in the file keeps the code's number; a
+        /// switch is 1 / 0). Read from Resources/OpenZ/L10Cut/l10_redo_look.json when a staging starts; in the editor the kit's
+        /// look_live.json wins and is read again when it was saved (asked every 32 frames): tune by saving the file, no recompile.</summary>
         [Serializable]
         sealed class LookDoc
         {
@@ -805,7 +805,7 @@ namespace OpenZ
                 Vector3 rel = p.home - OzL10Briefing.Colony; rel.y = 0f;
                 float tOver = OzL10RedoData.Pass + Vector3.Dot(rel, dir) / vp, sideOf = Vector3.Dot(rel, across);   // the second it is over THIS penguin
                 float look0 = hear + p.delay; Vector3 pos = p.home;
-                                                                                                                                            
+                // look), the run's loop jumped from its last frame to its first twice a second and the runners stopped dead from full pace.
                 // look), the run's loop jumped from its last frame to its first twice a second and the runners stopped dead from full pace.
                 // Now every change of take is cross-faded over PenBlend s from the old take's pose at the change (a pure function of the
                 // clock: the second sample), the run's last frames ease into its first frame, and the run eases in and out.

@@ -25,7 +25,7 @@ namespace OpenZ
         const int Row = 128;
         static readonly Color32 Still = new Color32(128,128,0,255);
 
-                                                                             
+
         public static int SiteCount => live ? live.stems.Count : 0;
         public static Vector3 GetSite(int id) => live.stems[id].p;
         public static bool IsBank(int id) => live.stems[id].bank;

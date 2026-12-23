@@ -36,7 +36,7 @@ namespace OpenZ
 
         [Tooltip("Main menu background: alternate the approved general films at each loop end (else loop a general film)")]
         public bool alternateFlybys = true;
-                                                                                                                                   
+
         // hard cut (loop end and level select). The cut is taken this long before the clip ends, so the next clip's first frame
         // is decoded and the old clip never stops on screen (the 1 s / 0.6 s cross-fade fields are gone).
         const float LoopCutLead = 0.35f, HardCut = 0.01f;
@@ -52,18 +52,21 @@ namespace OpenZ
 
         // ------------------------------------------------------------------ state
         View view = View.Main; Side side = Side.None, sideClosing = Side.None;
-        int focusItem, focusCard;
+        int focusItem, focusCard, hoverCard = -1; const float HoverCardK = 0.3f; float[] cardPeekK;
         float introAt = -10f, viewAt = -10f, sideAt = -10f, selectK, selectFrom, selectTo;
         bool kbMode, openedWithSelect;
         OzLevelDef[] levels; OzLevelInfo[] infos; OzLevelPreview[] previews;
         int bgLevel = -1, bgFrom = -1; float bgFadeAt = -10f, bgFadeDur = 1f, bgShownAt; bool bgWaitFrame;
-        readonly float[] liveK = new float[OzLevelDef.All.Length], cardLiveK = new float[OzLevelDef.All.Length], lw = new float[OzLevelDef.All.Length];
+        float[] liveK, cardHoverK, cardLiveK, lw;
 
         // ------------------------------------------------------------------ UI
         Canvas canvas; CanvasScaler scaler; RectTransform root; float CW = 1920; int builtW, builtH;
         Image blackFade, backdrop, vignette, selectWash; RawImage gradLeft, gradBottom;
-        readonly RawImage[] bgPoster = new RawImage[OzLevelDef.All.Length], bgLive = new RawImage[OzLevelDef.All.Length], bgBlur = new RawImage[OzLevelDef.All.Length];
+        RawImage[] bgPoster, bgLive, bgBlur;
         RectTransform mainRoot, selectRoot, loadingRoot; CanvasGroup mainCg, selectCg, loadingCg;
+        internal bool IsLoadingSolo => view == View.Loading;
+        internal RectTransform PvPAnchor => view == View.Main && side == Side.None && sideClosing == Side.None ? pvpAnchor : null;
+        RectTransform pvpAnchor;
         Image logo; OzText eyebrow, footer, footer2; Image underline, rail; OzAnniversaryBadge badge30;
         RectTransform caption; CanvasGroup captionCg; OzText captionTitle, captionSub; (Image bg, Image edge, OzText text) captionChip; OzText testChipText;
         OzText versionLabel;   // task_menu_version_feedback
@@ -73,9 +76,13 @@ namespace OpenZ
         sealed class Item { public string label, hint; public Action act; public RectTransform hit; public Image wash; public OzText text, sub; public float k = -1f, wk, width32, shownK = -2f; }
         readonly List<Item> items = new List<Item>();
 
-        sealed class Card { public RectTransform rt; public RawImage live; }
-        readonly Card[] cards = new Card[OzLevelDef.All.Length];
-        HudButton backBtn, deployBtn, cpuNormal, cpuEasy, cpuMedium, cpuMayhem, optNormal, optEasy, optMedium, optMayhem, cpuAi2026, optAi2026 /* 1.6 kit ai16_2026 */, headRow; Image deployFocus, headKnob; OzText headState, headText, headHint, cpuHint, optCpuHint, objLine, errorLine;                                                                                      
+        sealed class Card
+        {
+            public RectTransform rt, imgRt, miniOverlay; public CanvasGroup cg; public RawImage poster, live, mini; public Image glow, frameN, frameH, desat, progTrack, progFill; public CanvasGroup previewChip;
+            public Texture2D aiOverview; public float x, y, w, imgH; public int index;
+        }
+        Card[] cards;
+        HudButton backBtn, deployBtn, cpuNormal, cpuEasy, cpuMedium, cpuMayhem, headRow; Image deployFocus, headKnob; OzText headState, headText, headHint, cpuHint, objLine, errorLine;   // K347: the HEAD START chip "L02 ONLY" (headChipText) went with the old deploy bar
         float errorUntil;
 
         // options (same keys and look as OpenZPauseMenu)
@@ -102,14 +109,18 @@ namespace OpenZ
             Time.timeScale = 1f;                                                                            // the pause menu may have left it at 0
             OzPlayBlue.Disarm("the main menu");                                                            // 1.2 item 11: back on the menu no level is played as blue (the box stays as it is)
             OzLevelStats.Disarm("the main menu");                                                          // 1.2 item 60: back on the menu no level plays Custom stats, every rule value a Custom level set is back (the choice stays as it is)
-            levels = OzLevelDef.All;
-            string last = PlayerPrefs.GetString(PrefLevel, "L01");
-#if UNITY_EDITOR
-            if (OzPlayBlue.PreviewSide.HasValue) { focusCard=ResumeIndex(levels,PreviewSavedId);openedWithSelect=false;return; }
-#endif
-            openedWithSelect = !OzSettings.BenchmarkLaunch && PlayerPrefs.GetInt(PrefOpenSelect, 0) == 1;
-            focusCard = ResumeIndex(levels,last);   // PrefOpenSelect controls the starting panel, never the saved planet.
-            if (openedWithSelect) { PlayerPrefs.DeleteKey(PrefOpenSelect); PlayerPrefs.Save(); }
+            string savedLevel = PlayerPrefs.GetString(PrefLevel, "L02");
+            string last = OzAiMapCatalog.RestoreSelection(savedLevel);
+            // Story missions use the official scene and keep their per-side victory records.
+            if (last == "SM18F" || last == "SM19F" || last == "SM20F") last = "L" + last.Substring(2, 2);
+            if (last != savedLevel) PlayerPrefs.SetString(PrefLevel, last);
+            openedWithSelect = PlayerPrefs.GetInt(PrefOpenSelect, 0) == 1;
+            var lastAiMap = openedWithSelect ? OzAiMapCatalog.Find(last) : null;
+            if (lastAiMap?.Solo == true) aiGroup = AiGroupOf(lastAiMap);
+            SetCampaignLevels(lastAiMap?.Solo == true);
+            focusCard = openedWithSelect ? Mathf.Max(0, Array.FindIndex(levels, l => l.Id == last)) : 0;   // a fresh menu opens the battlefield row at the left, on its first card; back from a level it stays on that level
+            if (openedWithSelect) PlayerPrefs.DeleteKey(PrefOpenSelect);
+            if (openedWithSelect || last != savedLevel) PlayerPrefs.Save();
         }
 
         void Start()
@@ -117,14 +128,13 @@ namespace OpenZ
             Cursor.visible = true; Cursor.lockState = CursorLockMode.None;
             OzKit.SetCursor("arrow");
             float t0 = Time.realtimeSinceStartup;
-            infos = new OzLevelInfo[levels.Length]; previews = new OzLevelPreview[levels.Length];
-            for (int i = 0; i < levels.Length; i++) { infos[i] = OzLevelInfo.Load(levels[i].Id); previews[i] = OzLevelPreview.Create(transform, levels[i].Id); }
+            InitializeCampaignPreviews();
             var cgo = new GameObject("OpenZ_MainMenu_UI", typeof(RectTransform)) { layer = 5 };
             cgo.transform.SetParent(transform, false);
             canvas = cgo.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = sortingOrder; canvas.pixelPerfect = true;
             scaler = cgo.AddComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(OzLayout.RefW, OzLayout.RefH); scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 1f; scaler.referencePixelsPerUnit = 100f;                                                                                                            
+            scaler.matchWidthOrHeight = 1f; scaler.referencePixelsPerUnit = 100f;                             // the front end stays at the reference layout (HUD SCALE is an in-game option)
             if (openedWithSelect) { view = View.Select; selectK = 1f; selectFrom = selectTo = 1f; }             // back from the last level's CONTINUE
             Build();
             introAt = viewAt = OzMotion.Now;
@@ -136,9 +146,7 @@ namespace OpenZ
 
         void OnDestroy()
         {
-            deck?.Release();
-            if (previews != null) foreach (var p in previews) p?.Release();
-            if (infos != null) foreach (var i in infos) if (i != null && i.Mini) Destroy(i.Mini);
+            ReleaseCampaignPreviews();
             PlayerPrefs.Save();
         }
 
@@ -167,7 +175,13 @@ namespace OpenZ
             mainRoot = Hud.Node("Main", root); mainRoot.Fill(); mainCg = mainRoot.gameObject.AddComponent<CanvasGroup>();
             selectRoot = Hud.Node("Select", root); selectRoot.Fill(); selectCg = selectRoot.gameObject.AddComponent<CanvasGroup>();
             BuildMain();
-            BuildSelect();
+            deck = null;
+            if (aiCampaign) BuildForkSelect();
+            else
+            {
+                BuildSelect();
+                BuildConvertedMapsButton(selectRoot);
+            }
             BuildFaction();                                                                                    // k75a: the faction screen (UI/OpenZMainMenu.Faction.cs)
             blackFade = Hud.Img(root, "FadeFromBlack", OzUi.GM950); blackFade.rectTransform.Fill();
             ApplyView();
@@ -266,45 +280,43 @@ namespace OpenZ
         {
             var p = mainRoot; float lx = OzMenuLayout.MenuX;
             eyebrow = Hud.Label(p, "Eyebrow", "A 3D REMAKE OF THE 1996 BITMAP BROTHERS CLASSIC", OzMenuLayout.EyebrowSize, OzUi.Amber, 0.26f).At(OzMenuLayout.EyebrowX, OzMenuLayout.EyebrowY, OzH.L, false, 700);
-            float lh = OzMenuLayout.LogoH - 2 * OzMenuLayout.LogoPad;
-            if (OzKit.GetSprite("Wordmarks/wm_openz") != null)
-            {
-                logo = Hud.Kit(p, "Logo", "Wordmarks/wm_openz", new OzRect(lx - OzMenuLayout.LogoPad, OzMenuLayout.LogoY - OzMenuLayout.LogoPad, OzMenuLayout.LogoW, OzMenuLayout.LogoH), null, Image.Type.Simple);
-                logo.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-                logo.rectTransform.anchoredPosition += new Vector2(OzMenuLayout.LogoW * 0.5f, -OzMenuLayout.LogoH * 0.5f);
-            }
-            else
-            {
-                logo = Hud.Img(p, "LogoAnchor", Color.clear); logo.enabled = false;                             // transform only: keeps the stamp animation path
-                logo.rectTransform.Place(new OzRect(lx, OzMenuLayout.LogoY, OzMenuLayout.LogoW - 2 * OzMenuLayout.LogoPad, lh));
-                logo.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-                logo.rectTransform.anchoredPosition += new Vector2((OzMenuLayout.LogoW - 2 * OzMenuLayout.LogoPad) * 0.5f, -lh * 0.5f);
-                Hud.Label(logo.transform, "LogoText", "OPENZ", 143, OzUi.Amber, -0.02f).At(0, 0, OzH.L, false, 600);
-            }
+            float lh = OzMenuLayout.LogoH;
+            var forkLogo = OzKit.GetSprite("Wordmarks/wm_openz_vk_menu");
+            logo = Hud.Img(p, "Logo", Color.white); logo.sprite = forkLogo; logo.preserveAspect = true; logo.enabled = forkLogo != null;
+            logo.rectTransform.Place(new OzRect(lx, OzMenuLayout.LogoY, OzMenuLayout.LogoW, lh));
+            logo.rectTransform.pivot = new Vector2(.5f, .5f);
+            logo.rectTransform.anchoredPosition += new Vector2(OzMenuLayout.LogoW * .5f, -lh * .5f);
+            if (!forkLogo) Hud.Label(logo.transform, "LogoText", "OpenZ-VK", 90, OzForkOptions.Brand, -.02f).At(0, 0, OzH.L, false, OzMenuLayout.LogoW);
             underline = Hud.Kit(p, "Underline", "Menu/logo_underline", new OzRect(lx, OzMenuLayout.LogoY + lh + OzMenuLayout.UnderlineGap, 80, 3), OzKit.GetSprite("Menu/logo_underline") != null ? (Color?)null : OzUi.Amber, Image.Type.Simple);
-                                                                           
-            badge30 = OzAnniversaryBadge.Build(p, lx, OzMenuLayout.LogoY + lh + OzMenuLayout.UnderlineGap + 16, 12f);
+            // Z turns 30 (1996-2026): the anniversary badge under the logo
+            float statusY = OzMenuLayout.LogoY + lh + OzMenuLayout.UnderlineGap + 16;
+            pvpAnchor = Hud.Node("PvP anchor", p);
+            pvpAnchor.TL(16, 16, 0, 0);
+            badge30 = OzAnniversaryBadge.Build(p, lx + 84, statusY, 12f);
 
-            AddItem("PLAY", "SELECT FACTION", () => GoFaction());                                              // k75a: the faction screen first (GENERAL ZOD or GENERAL EVILZOD), then the level selection
+            AddItem("PLAY SOLO", "SELECT FACTION", () => GoFaction());
+            AddItem("MULTIPLAYER", "PLAY WITH FRIEND AND/OR BOTS", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.ShowMultiplayerEntry());
+            AddItem("REPLAY GAMES", "WATCH RECORDED MATCHES", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.ShowReplayLibrary());
+            AddItem("MAP GENERATOR", "GENERATE, SAVE AND PLAY CUSTOM MAPS", () => OpenZ.Multiplayer.DuelRuntime.I.Menus.ShowPortfolio());
             AddItem("UNIT EDITOR", "PLAYGROUND · ALL UNITS · STATS", () => GoUnitEditor());              // 1.2 item 6: the unit editor's playground (UI/OpenZMainMenu.UnitEditor.cs, View/OzUnitEditor.cs)
             AddItem("OPTIONS", "AUDIO · SCROLL · HUD", () => ToggleSide(Side.Options));
             AddItem("CONTROLS", "THE ZOD KEY MAP", () => ToggleSide(Side.Controls));
-            AddItem("CHANGES & UPDATES", "WHAT'S NEW SINCE 1996", () => ToggleSide(Side.Changes));    // task_menu_changes_updates
-            AddItem("ROADMAP", "WHERE OPENZ IS HEADED", () => ToggleSide(Side.Roadmap));                                                      
+            AddItem("CHANGES & UPDATES", "OPENZ AND OPENZ-VK", () => ToggleSide(Side.Changes));
+            AddItem("ROADMAP", "WHERE OPENZ IS HEADED", () => ToggleSide(Side.Roadmap));
             AddItem("CREDITS", "TRIBUTE · ORIGINAL CONTENT", () => ToggleSide(Side.Credits));
-            AddItem(OzFeedback.Button, "IDEAS · BUGS · FEATURES  ↗", () => OzFeedback.Open("main menu"));                                                                              
-            AddItem("QUIT", "BACK TO THE DESKTOP", () => OzConfirm.Ask("QUIT OPENZ?", "BACK TO THE DESKTOP.", Quit, Sfx, canvas.sortingOrder + 50));   // bundle_missed_4 ZF27
+            AddItem(OzFeedback.Button, "IDEAS · BUGS · FEATURES  ↗", () => OzFeedback.Open("main menu"));
+            AddItem("QUIT", "BACK TO THE DESKTOP", () => OzConfirm.Ask("QUIT OPENZ-VK?", "BACK TO THE DESKTOP.", Quit, Sfx, canvas.sortingOrder + 50));
             rail = Hud.Img(p, "RailMarker", OzUi.Amber);
             rail.rectTransform.Place(new OzRect(OzMenuLayout.RailX * CW / OzLayout.RefW, OzMenuLayout.ItemY0 + OzMenuLayout.RailDY, OzMenuLayout.RailW, OzMenuLayout.RailH));
 
-                                                                                                                        
+
             footer2 = Hud.Label(p, "Footer2", "A FAITHFUL FAN TRIBUTE REMAKE OF Z BY THE BITMAP BROTHERS (1996), CELEBRATING ITS 30TH ANNIVERSARY", OzMenuLayout.FooterSize, OzUi.Muted, 0.16f, OzStyle.Plain)
                 .At(lx, OzMenuLayout.FooterY - 16, OzH.L, false, 1100);
-            footer = Hud.Label(p, "Footer", "OPENZ " + OzVersion.Number + " · OPEN SOURCE GPL-3.0 · FREE, NOT FOR SALE · RULES PORTED FROM THE ZOD ENGINE (GPLv3)", OzMenuLayout.FooterSize, OzUi.Muted, 0.16f, OzStyle.Plain)
-                .At(lx, OzMenuLayout.FooterY, OzH.L, false, 1100);                                                                              
-                                                                                                                                    
-                                                                                                    
-            versionLabel = Hud.Label(p, "Version", OzVersion.Label, OzMenuLayout.FooterSize, OzUi.Dim, 0.16f, OzStyle.Plain)
+            footer = Hud.Label(p, "Footer", "OpenZ-VK " + OzForkVersion.Number + " · BASED ON OPENZ " + OzVersion.Number + " · OPEN SOURCE GPL-3.0 · FREE, NOT FOR SALE · RULES PORTED FROM THE ZOD ENGINE (GPLv3)", OzMenuLayout.FooterSize, OzUi.Muted, 0.16f, OzStyle.Plain)
+                .At(lx, OzMenuLayout.FooterY, OzH.L, false, 1100);   // 1.4: the version from OzVersion.Number (1.3 still read "OPENZ 1.2" here)
+
+            // contrast, under the preview caption plate (which ends at y 1020), never over other UI
+            versionLabel = Hud.Label(p, "Version", "UPSTREAM " + OzVersion.Label, OzMenuLayout.FooterSize, OzUi.Dim, 0.16f, OzStyle.Plain)
                 .At(CW - OzMenuLayout.VersionRX, OzMenuLayout.VersionY, OzH.R, false, 220);
 
             // preview caption plate (bottom-right)
@@ -316,7 +328,7 @@ namespace OpenZ
             captionTitle = Hud.Label(caption, "Title", "", 13, OzUi.Ink, 0.14f).At(OzMenuLayout.CaptionTitleX, OzMenuLayout.CaptionTitleY, OzH.L, false, 290);
             captionSub = Hud.Label(caption, "Sub", "", 9, OzUi.Muted, 0.16f, OzStyle.Plain).At(OzMenuLayout.CaptionSubX, OzMenuLayout.CaptionSubY, OzH.L, false, 330);
 
-                                                                                                         
+            // warnings for the recording session: test mode / HUD off leave the level in a reduced state
             var warn = new List<string>();
             if (GameBoot.TestMode) warn.Add("TEST MODE ON");
             if (PlayerPrefs.GetInt("oz_hud", 1) == 0) warn.Add("HUD OFF");
@@ -353,7 +365,7 @@ namespace OpenZ
             it.sub.At(lx + 12 + it.width32 + OzMenuLayout.HintGap, y + OzMenuLayout.HintDY, OzH.L, false, 360);
             items.Add(it);
             int idx = i;
-            AddHot(it.hit, View.Main, () => { focusItem = idx; it.act(); }, h => { if (h && MouseMoved) { focusItem = idx; kbMode = false; } }, null, label == "PLAY" ? "ui_level_select" : "ui_click");
+            AddHot(it.hit, View.Main, () => { focusItem = idx; it.act(); }, h => { if (h && MouseMoved) { focusItem = idx; kbMode = false; } }, null, label == "PLAY SOLO" ? "ui_level_select" : "ui_click");
         }
 
         // ---------------------------------------------------------------- options (mirrors OpenZPauseMenu.BuildOptions: same plate, rows and PlayerPrefs)
@@ -362,55 +374,76 @@ namespace OpenZ
             optionsRt = SidePanel("Options", "Panels/options_panel", out optionsCg);
             var p = optionsRt; float x = OzLayout.OptX, w = OptW - 2 * OzLayout.OptX;
             Hud.Label(p, "Title", "OPTIONS", 16, OzUi.Ink, 0.16f).At(x, 15);
-            optSaved = Hud.Label(p, "Saved", "SAVED FOR EVERY MATCH", 9, OzUi.Muted, 0.14f, OzStyle.Plain).At(OptW - x, 596, OzH.R, true, 216);
-            var mp = OptMainPage(p);
-            Hud.Label(mp, "CpuLabel", "DIFFICULTY", 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, OzMenuLayout.CpuRowLabelY);
-            int nAi26 = OzAi2026.Offered ? 5 : 4, kAi26 = nAi26 - 4; float bw = (w - 4 * (nAi26 - 1)) / (float)nAi26;                                                                                                                                                                                                                                                                               
-            optEasy = SmallButton(mp, "OptEasy", "EASY", new OzRect(x, OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Easy), OzLayout.OptRowText);
-            optMedium = SmallButton(mp, "OptMedium", "MEDIUM", new OzRect(x + bw + 4, OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Medium), OzLayout.OptRowText);
-            if (kAi26 == 1) optAi2026 = SmallButton(mp, "OptAi2026", "2026 AI", new OzRect(x + 2 * (bw + 4), OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Ai2026), OzLayout.OptRowText);   // 1.6 kit ai16_2026 (DV214): before HARD
-            optNormal = SmallButton(mp, "OptHard", "HARD", new OzRect(x + (2 + kAi26) * (bw + 4), OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Hard), OzLayout.OptRowText);
-            optMayhem = SmallButton(mp, "OptMayhem", "MAYHEM", new OzRect(x + (3 + kAi26) * (bw + 4), OzMenuLayout.CpuRowY, bw, OzMenuLayout.CpuRowH), View.Main, Side.Options, () => SetDifficulty(GameDifficulty.Mayhem), OzLayout.OptRowText);                                       
-            optCpuHint = Hud.Label(mp, "CpuHint", "", 9, OzUi.Muted, 0.16f, OzStyle.Plain).At(x, OzMenuLayout.CpuRowHintY, OzH.L, false, w);
-                                                                                      
+            Hud.Label(p, "Saved", "SAVED FOR EVERY MATCH", 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(OptW - x, 18, OzH.R, false, 240);
+            var mp = OptMainPage(p);                                                                         // options tabs: MAIN's fixed controls sit on their own page under the tab strip
             AddSlider(mp, 0, 0, "MUSIC", "oz_vol_music", "Music");
             AddSlider(mp, 0, 1, "EFFECTS · BATTLE", "oz_vol_effects", "SFX");
             AddSlider(mp, 1, 0, "ANNOUNCER", "oz_vol_voice", "Announcer");
             AddSlider(mp, 1, 1, "ROBOT VOICES", "oz_vol_robots", "Robots");
-            if (OzUiVolume.On) AddSlider(mp, 2, 0, OzUiVolume.Label, OzUiVolume.Pref, OzUiVolume.Bus);     // 1.6 kit audio16_ui_volume (GitHub issue 14): INTERFACE, oz_vol_ui, default 100 %, live (DragSliders: OzAudio.Set(bus))
+            AddSlider(mp, 2, 0, OzUiVolume.Label, OzUiVolume.Pref, OzUiVolume.Bus);
+            int hoverLabelIndex = hots.Count;
+            hoverSounds = new OzHoverSounds(p, w, (button, select) =>
+            {
+                AddHot(button.Rt, View.Main, select, null, button, null, Side.Options);
+                optTips[button.Rt] = button.Tooltip;
+            }, Sfx);
+            toggles.Add(new Toggle { row = hoverSounds.Row, label = OzHoverSounds.Label, tab = OzSettingTips.TabMain });
+            hots.Insert(hoverLabelIndex, new Hot { rt = hoverSounds.Row.Rt, view = View.Main, side = Side.Options, sfx = "" });
+            optTips[hoverSounds.Row.Rt] = hoverSounds.Row.Tooltip;
+            int musicLabelIndex = hots.Count;
+            musicMode = new OzMusicMode(p, w, (button, select) =>
+            {
+                AddHot(button.Rt, View.Main, select, null, button, null, Side.Options);
+                optTips[button.Rt] = button.Tooltip;
+            }, Sfx);
+            toggles.Add(new Toggle { row = musicMode.Row, label = OzMusicMode.Label, tab = OzSettingTips.TabMain });
+            hots.Insert(musicLabelIndex, new Hot { rt = musicMode.Row.Rt, view = View.Main, side = Side.Options, sfx = "" });
+            optTips[musicMode.Row.Rt] = musicMode.Row.Tooltip;
             AddToggle(p, 0, "EDGE SCROLL", () => PlayerPrefs.GetInt("oz_edge_scroll", 1) == 1, v => PlayerPrefs.SetInt("oz_edge_scroll", v ? 1 : 0));
             AddToggle(p, 1, "HEALTH BARS ON EVERY DAMAGED UNIT", () => OpenZUnitOverlay.AlwaysBars, v => OpenZUnitOverlay.AlwaysBars = v);
             AddToggle(p, 2, "CAMERA SHAKE ON EXPLOSIONS", () => PlayerPrefs.GetInt("oz_shake", 1) == 1, v => PlayerPrefs.SetInt("oz_shake", v ? 1 : 0));
-            AddToggle(p, 3, OzSettingTips.CalmLabel, () => OzMotion.Reduced, v => OzMotion.Reduced = v);                                             
+            AddToggle(p, 3, OzSettingTips.CalmLabel, () => OzMotion.Reduced, v => OzMotion.Reduced = v);
             AddToggle(p, 4, "HUD SCALE", null, null, true);
             AddToggle(p, 5, OzNightRain.Label, () => OzWeather.Enabled, v => OzWeather.Enabled = v);   // NIGHT & RAIN (oz_weather, default on; off = always day, no rain: OzNightRain.cs)
             AddToggle(p, 6, "YOUR TEAM COLOUR · VISUAL ONLY", () => TeamColors.Swap, v => { TeamColors.Swap = v; if (objLine != null && levels != null) objLine.Set(TeamColors.Words(levels[focusCard].Objective)); Debug.Log($"[OpenZ Menu] team colour: {(v ? "BLUE" : "RED")} (view only, next level)"); });   // task_team_color_setting (oz_team_blue)
             toggles[toggles.Count - 1].names = new[] { "RED", "BLUE" };
-            AddToggle(p, 7, "HIT FLASH ON DAMAGED UNITS", () => OpenZDamageStates.HitFlash, v => OpenZDamageStates.HitFlash = v);   // bundle_main_G ZF1 (oz_hit_flash, default OFF since task_flyby_fixes)
-            AddToggle(p, 8, "MOTION BLUR · FAST DEBRIS AND SHELLS", () => UnitLookMotionGate.MotionBlurOn, v => UnitLookMotionGate.MotionBlurOn = v);   // task_mblur_sniper_rebuild (a): the motion blur option, default ON
-            AddToggle(p, 9, OzSettingTips.PathV3Label, () => OzSettingTips.PathV3, v => OzSettingTips.PathV3 = v);   // task_pathing_v3_owner_ab: oz_path_v3, default ON, the rollback switch
-            AddToggle(p, 10, OzSettingTips.MinimalLabel, () => OzSettingTips.MinimalUi, v => OzSettingTips.MinimalUi = v);   // task_minimal_ui: oz_minimal_ui, default OFF
-            AddCycle(p, toggles.Count, NightShadows.Label, () => NightShadows.Name, NightShadows.Step);   // task_night_light_shadows: oz_night_shadows, default NEARBY LIGHTS
-            AddToggle(p, toggles.Count, CraterField.Label, () => CraterField.Enabled, v => CraterField.Enabled = v);                                                                                                 
-            AddCycle(p, toggles.Count, OzQuality.Label, () => OzQuality.Name, OzQuality.Step);              // task_performance_pass: oz_gfx_quality HIGH / MEDIUM / LOW, default HIGH, live
+            AddToggle(p, 7, "HIT FLASH ON DAMAGED UNITS", () => OpenZDamageStates.HitFlash, v => OpenZDamageStates.HitFlash = v);
+            AddToggle(p, 8, "MOTION BLUR · FAST DEBRIS AND SHELLS", () => UnitLookMotionGate.MotionBlurOn, v => UnitLookMotionGate.MotionBlurOn = v);
+            AddToggle(p, 9, OzSettingTips.PathV3Label, () => OzSettingTips.PathV3, v => OzSettingTips.PathV3 = v);
+            AddToggle(p, 10, OzSettingTips.MinimalLabel, () => OzSettingTips.MinimalUi, v => OzSettingTips.MinimalUi = v);
+            AddCycle(p, toggles.Count, NightShadows.Label, () => NightShadows.Name, NightShadows.Step);
+            AddCycle(p, toggles.Count, OzForceBarOption.Label, () => OzForceBarOption.Name, OzForceBarOption.Step);
+            toggles[toggles.Count - 1].value.At(OptW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OptW - 2 * OzLayout.OptX - 130);
+            AddToggle(p, toggles.Count, CraterField.Label, () => CraterField.Enabled, v => CraterField.Enabled = v);
+            int labelHotIndex = hots.Count;
+            graphicsQuality = new OzGraphicsQualityButtons(p, OptW - 2 * OzLayout.OptX, (button, preset) =>
+            {
+                AddHot(button.Rt, View.Main, () =>
+                {
+                    OzQuality.Selection = preset;
+                    ShowOptTab(OzSettingTips.TabGraphics);
+                }, null, button, "ui_tab_switch", Side.Options);
+                optTips[button.Rt] = button.Tooltip;
+            });
+            toggles.Add(new Toggle { row = graphicsQuality.Row, label = OzQuality.Label, tab = OzSettingTips.TabGraphics });
+            // The row label shows the same tooltip. Register it below the four clickable children.
+            hots.Insert(labelHotIndex, new Hot { rt = graphicsQuality.Row.Rt, view = View.Main, side = Side.Options, sfx = "" });
+            optTips[graphicsQuality.Row.Rt] = OzQuality.Tip;
             AddCycle(p, toggles.Count, OzFpsCap.Label, () => OzFpsCap.Name, OzFpsCap.Step);                 // FRAME RATE LIMIT: 30 / 40 / 60 / UNLIMITED (VSYNC) (oz_fps_cap, default 60, saved and applied at once; 1.3 item 5)
-            toggles[toggles.Count - 1].value.At(OptW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW);                                                                            
+            toggles[toggles.Count - 1].value.At(OptW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW);   // 1.3 item 5: "UNLIMITED (VSYNC)" is wider than the 170 u of a cycle row
             AddCycle(p, toggles.Count, OzQuality.FpsLabel, () => OzQuality.FpsName, OzQuality.FpsStep);     // task_performance_pass: oz_fps_counter, default OFF; 1.3 item 25: OFF / ON / DETAILED
             AddToggle(p, toggles.Count, OzSmoothFrames.Label, () => OzSmoothFrames.On, v => OzSmoothFrames.On = v);   // v1.3 item 25: oz_smooth_frames, default OFF, live (View/OzWeakPcOptions.cs)
             AddCycle(p, toggles.Count, OzSunSteps.Label, () => OzSunSteps.Name, OzSunSteps.Step);         // v1.3 item 25: oz_sun_steps 4 (default) / 2, live
             AddCycle(p, toggles.Count, OzDesertStyle.Label, () => OzDesertStyle.Name, OzDesertStyle.Step);
             AddCycle(p, toggles.Count, OzRobotStyle.Label, () => OzRobotStyle.Name, OzRobotStyle.Step);
             AddCycle(p, toggles.Count, OzEndingDebris.Label, () => OzEndingDebris.Name, OzEndingDebris.Step);   // v1.3 item 25: oz_ending_debris FULL (default) / LIGHT, live
-            if (OzCapsHonest.HeatShown) AddToggle(p, toggles.Count, OzCapsHonest.HeatLabel, () => OzCapsHonest.HeatGuardOn, v => OzCapsHonest.HeatGuardOn = v);   // 1.6 kit perf16_options: HEAT GUARD 30 FPS (oz_heat_guard, default ON, saved, live; View/OzCapsHonest.cs)
-            if (OzPerfOptions.AaShown) AddCycle(p, toggles.Count, OzPerfOptions.AaLabel, () => OzPerfOptions.AaName, OzPerfOptions.StepAa);       // 1.6 kit perf16_options: ANTI-ALIASING FULL (default) / SMAA ONLY / MSAA ONLY (oz_anti_aliasing, live; View/OzPerfOptions.cs)
-            if (OzPerfOptions.MistShown) AddCycle(p, toggles.Count, OzPerfOptions.MistLabel, () => OzPerfOptions.MistName, OzPerfOptions.StepMist);   // 1.6 kit perf16_options: MIST DETAIL FULL (default) / LIGHT (oz_mist_detail, live)
             if (OzGfxApi.Available) AddCycle(p, toggles.Count, OzGfxApi.Label, () => OzGfxApi.Name, OzGfxApi.Step);   // v1.3 item 25: oz_gfx_api DX12 (default) / DX11, from the next start, Windows only
-            AddToggle(p, toggles.Count, MechWalk.Label, () => MechWalk.On, v => MechWalk.On = v);                                                                                                           
+            AddToggle(p, toggles.Count, MechWalk.Label, () => MechWalk.On, v => MechWalk.On = v);
             AddCycle(p, toggles.Count, OzTouch.Label, () => OzTouch.ModeName, OzTouch.StepMode);            // touch and gamepad: AUTO / TOUCH ON / OFF (oz_touch, live; OzTouch.cs)
             AddToggle(p, toggles.Count, OzStrikeGroups.Label, () => OzStrikeGroups.On, v => OzStrikeGroups.On = v);   // DV107 enemy strike groups: oz_strike_groups, default ON (ADVANCED tab, first row; OzStrikeGroups.cs)
             AddToggle(p, toggles.Count, OzLavaOption.Label, () => OzLavaOption.On, v => OzLavaOption.On = v);   // DV152 level 7 lava: oz_lava_burns, default ON, read at the next level start (OzLavaOption.cs)
             AddToggle(p, toggles.Count, OzHighGroundOption.Label, () => OzHighGroundOption.On, v => OzHighGroundOption.On = v);   // DV162 high ground shoots farther: oz_high_ground, default ON, read at the next level start (OzHighGroundOption.cs)
-            if (OzFogOfWarOption.InOptions)                                                                                                                                                                                         
+            if (OzFogOfWarOption.InOptions)
             {
             AddToggle(p, toggles.Count, OzFogOfWarOption.Label, () => OzFogOfWarOption.On, v => OzFogOfWarOption.On = v);   // 1.4 FOG OF WAR: oz_fog_of_war, default OFF, read at the next level start, view only (UI/OzFogOfWarOption.cs, View/OzFogOfWar.cs)
             AddCycle(p, toggles.Count, OzFogLookOption.Label, () => OzFogLookOption.Name, OzFogLookOption.Step);   // 1.4 FOG LOOK: oz_fog_look CLOUD SEA (default) / CLOUD BANKS / MIST LAYERS, live (UI/OzFogLookOption.cs)
@@ -420,7 +453,6 @@ namespace OpenZ
             AddCycle(p, toggles.Count, OzShuttleOrdersOption.Label, () => OzShuttleOrdersOption.Name, OzShuttleOrdersOption.Step);   // K256g SHUTTLE ORDERS: LANDABLE SPOTS ONLY (default) / ANYWHERE, oz_shuttle_orders, live (OzShuttleOrdersOption.cs); ADVANCED, under SHUTTLE
             toggles[toggles.Count - 1].value.At(OptW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW);   // its longest value is wider than the 170 u of a cycle row
             ExeOptions(p);                                                                                   // menu_exe_v1: MUSIC + FULLSCREEN rows, the centred modal
-            foreach (var b in new[] { optEasy, optMedium, optAi2026, optNormal, optMayhem }) if (b != null) optTips[b.Rt] = OzSettingTips.Difficulty;   // bundle_exe2_ui M2
             BuildOptTip();
         }
 
@@ -445,8 +477,8 @@ namespace OpenZ
 
         void AddSlider(RectTransform p, int row, int col, string label, string key, string bus)
         {
-            float x = 7f, y = 3f, w = RowW - 2 * x;
-            // A separate row lets this bus move between its audio group and global matches.
+            float full = OptW - 2 * OzLayout.OptX, w = (full - OzLayout.OptSliderGap) * 0.5f;
+            float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzUiVolume.SliderY(row) - MainOptionsVolumeOffset;
             int j = row * 2 + col;
             p = Hud.Node("Volume" + j, optionsRt);
             var s = new Slider { panel = p, title = label, key = key, bus = bus, v = PlayerPrefs.GetFloat(key, 1f), w = w };                // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
@@ -460,7 +492,8 @@ namespace OpenZ
             s.thumb = Hud.Kit(s.track, "Thumb", "Buttons/slider_thumb", new OzRect(0, -6, 14, 20), OzKit.Available ? (Color?)null : OzUi.Ink, Image.Type.Simple);
             var hot = Hud.Node("SliderHot" + j, p).Place(new OzRect(x - 4, y + 10, w + 8, 30));
             AddHot(hot, View.Main, null, null, null, null, Side.Options);
-            optTips[hot] = bus == "Music" ? OzSettingTips.Music : bus == "SFX" ? OzSettingTips.EffectsTip : bus == "Robots" ? OzSettingTips.Robots : bus == OzUiVolume.Bus ? OzUiVolume.Tip : OzSettingTips.Announcer;                                                                                                       
+            optTips[hot] = bus == "Music" ? OzSettingTips.Music : bus == "SFX" ? OzSettingTips.Effects
+                : bus == "Robots" ? OzSettingTips.Robots : bus == OzUiVolume.Bus ? OzUiVolume.Tip : OzSettingTips.Announcer;
             sliders.Add(s);
             ShowSlider(s);
         }
@@ -490,10 +523,12 @@ namespace OpenZ
             {
                 var track = Hud.Kit(t.row.Content, "Track", "Buttons/switch_track", new OzRect(w - 16 - 48, (OzLayout.OptToggleH - 18) * 0.5f, 48, 18), null);
                 if (!OzKit.Available) track.color = OzUi.GM950;
-                t.knob = Hud.Kit(t.row.Content, "Knob", "Buttons/switch_knob", new OzRect(0, (OzLayout.OptToggleH - 14) * 0.5f, 22, 14), OzUi.Amber, Image.Type.Simple);
-                t.state = Hud.Label(t.row.Content, "State", "", 9, OzUi.Amber, 0.2f, OzStyle.Plain).At(w - 16 - 48 - 8, OzLayout.OptToggleH * 0.5f, OzH.R, true, 40);
+                bool initial = get != null && get();
+                t.knob = Hud.Kit(t.row.Content, "Knob", "Buttons/switch_knob", new OzRect(w - 16 - 48 + (initial ? 24 : 2), (OzLayout.OptToggleH - 14) * 0.5f, 22, 14), initial ? (Color)OzUi.Amber : OzUi.GM500, Image.Type.Simple);
+                t.state = Hud.Label(t.row.Content, "State", initial ? "ON" : "OFF", 9, OzUi.Amber, 0.2f, OzStyle.Plain).At(w - 16 - 48 - 8, OzLayout.OptToggleH * 0.5f, OzH.R, true, 40);
                 AddHot(t.row.Rt, View.Main, () => { bool v = !t.get(); t.set(v); PlayerPrefs.Save(); Sfx(v ? "ui_toggle_on" : "ui_toggle_off"); }, null, t.row, null, Side.Options);   // menu_exe_v1: saved at once
             }
+            OzForkOptions.Highlight(t.row, label);
             toggles.Add(t);
         }
 
@@ -506,8 +541,9 @@ namespace OpenZ
             t.row.Rt.Place(new OzRect(x, y, w, OzLayout.OptToggleH));
             Hud.Label(t.row.Content, "Label", label, OzLayout.OptRowText, OzUi.Ink, 0.1f, OzStyle.Plain).At(16, OzLayout.OptToggleH * 0.5f, OzH.L, true, 300);
             var tip = OzSettingTips.For(label); if (tip != null) optTips[t.row.Rt] = tip;
-            t.value = Hud.Label(t.row.Content, "Value", "", OzLayout.OptRowText, OzUi.Ink2, 0.06f, OzStyle.Plain).At(w - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, 170);
+            t.value = Hud.Label(t.row.Content, "Value", "", OzLayout.OptRowText, OzUi.Ink2, 0.06f, OzStyle.Plain).At(w - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, label == OzForceBarOption.Label ? 224 : 170);
             AddHot(t.row.Rt, View.Main, () => step(Shift ? -1 : OzSettings.ArrowDir(t.value, lastMouse)), null, t.row, "ui_tab_switch", Side.Options);
+            OzForkOptions.Highlight(t.row, label);
             toggles.Add(t);
         }
 
@@ -520,11 +556,9 @@ namespace OpenZ
 
         void RefreshOptions()
         {
-            var d = OpenZDifficulty.Choice;                                                                                                                             
-            SetSelected(optNormal, d == GameDifficulty.Hard); SetSelected(optEasy, d == GameDifficulty.Easy); SetSelected(optMedium, d == GameDifficulty.Medium); SetSelected(optMayhem, d == GameDifficulty.Mayhem); SetSelected(optAi2026, d == GameDifficulty.Ai2026);   // 1.6 kit ai16_2026 (DV214)
-            optCpuHint.Set(OpenZDifficulty.Hint(d));
             foreach (var t in toggles)
             {
+                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzMusicMode.Label || t.label == OzTerritoryBorders.Label) continue;
                 if (t.label == OzSettings.ResLabel) { t.value.Set(OzText.Tab(OzSettings.ResolutionName)); continue; }   // 1.5 issue 8: the value alone, no arrows (the mouse button sets the way: OzSettings.ResolutionClick)
                 if (t.cycleName != null) { t.value.Set(OzText.Tab($"◀  {t.cycleName()}  ▶")); continue; }   // task_night_light_shadows
                 if (t.scale) { int pct = Mathf.RoundToInt(OzText.SavedScale * 100); t.value.Set(OzText.Tab($"◀  {pct}%  ▶")); continue; }
@@ -539,7 +573,7 @@ namespace OpenZ
 
         void SetDifficulty(GameDifficulty d)
         {
-            if (OpenZDifficulty.Choice == d) return;                                                                      
+            if (OpenZDifficulty.Choice == d) return;   // 1.4 MAYHEM: the choice (oz_difficulty, and oz_mayhem for MAYHEM)
             OpenZDifficulty.Choice = d;                                                                    // saves PlayerPrefs oz_difficulty; ZGame reads it at level start
             Debug.Log($"[OpenZ Menu] difficulty: {OpenZDifficulty.Label(d)}");
         }
@@ -592,9 +626,7 @@ namespace OpenZ
             };
         }
 
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                                            
+
         // services or personal names (owner 27 Sep 23:52). LICENSES.txt still ships with the game; the screen no longer links it.
         const string CreditsHead =
             "<align=center><size=66><b><cspace=0.06em><color=#F4F2EA>OPENZ</color></cspace></b></size>\n" +
@@ -644,7 +676,7 @@ namespace OpenZ
             "<size=30>\n</size><size=16><color=#C8CABF>No copyrighted material is used: every asset was made from scratch.\n" +
             "Free and open source (GPL-3.0), for non-commercial purposes only.</color></size>\n" +
             "<size=16>\n</size><size=15><color=#C8CABF><color=#F4F2EA><b>Z © Rebellion.</b></color> Originally created by The Bitmap Brothers (1996).\n" +
-            "OpenZ is an unofficial, free, non-commercial fan remake, not affiliated with or endorsed by Rebellion.</color></size></align>";                                               
+            "OpenZ is an unofficial, free, non-commercial fan remake, not affiliated with or endorsed by Rebellion.</color></size></align>";
 
         static string CreditsBullets(string[] items)
         {
@@ -701,7 +733,7 @@ namespace OpenZ
             y += CreditsBlock(CreditsImprovedIntro, y, 0, cw, "ImpIntro") + 12f;
             y += CreditsColumns(CreditsImprovedA, CreditsImprovedB, y, cw, "Imp") + 28f;
             CreditsRule(y, cw); y += 2f + 26f;
-            y += CreditsCommunity(y, cw) + 22f;                                                                                                                      
+            y += CreditsCommunity(y, cw) + 22f;
             CreditsRule(y, cw); y += 2f + 26f;
             y += CreditsBlock(CreditsFoot, y, 0, cw, "FootBlock") + 24f;
             creditsContent.sizeDelta = new Vector2(0, y);
@@ -781,8 +813,113 @@ namespace OpenZ
         }
 
         // ---------------------------------------------------------------- level select (guide 9.15)
-        // Campaign boards and navigation live in the Campaign, Chart and Operations partials.
-        bool previewAny(int i) => previews[i] != null && (previews[i].VideoOk || previews[i].Poster != null);
+        void BuildForkSelect()
+        {
+            var p = selectRoot;
+            Hud.Label(p, "Eyebrow", "SELECT OPERATION", 12, OzUi.Amber, 0.3f).At(OzMenuLayout.SelEyebrowX, OzMenuLayout.SelEyebrowY);
+            float titleSize = CW < 1600f && !aiCampaign ? 34f : OzMenuLayout.SelTitleSize;
+            var title = Hud.Label(p, "Title", aiCampaign ? "AI MAPS" : "CHOOSE YOUR BATTLEFIELD", titleSize, OzUi.Ink, -0.005f).At(OzMenuLayout.SelTitleX, OzMenuLayout.SelTitleY, OzH.L, false, 1100);
+            if (aiCampaign) OzAiMapBadge.Head(p, new OzRect(OzMenuLayout.SelTitleX + title.preferredWidth + 10, OzMenuLayout.SelTitleY - 7, 36, 36));
+            var br = OzMenuLayout.Back;
+            backBtn = HudButton.Make(p, "Back", "BACK", new Vector2(br.w, br.h), HudButtonKind.Large, 13, 0.16f, HudButtonStyle.Normal, true, OzH.L);
+            backBtn.Rt.Place(br);
+            Hud.Keycap(backBtn.Content, "Esc", "ESC", br.w - 10, (br.h - 14) * 0.5f);
+            AddHot(backBtn.Rt, View.Select, BackFromSelect, null, backBtn, "ui_menu_back");                    // k75a: back to the faction screen (the side is changed there)
+            Hud.Label(p, "Keys", "← →  OPERATION     ENTER  DEPLOY     C  CPU     H  HEAD START     " + OzKeyNames.Name(ShuttleKey) + "  SHUTTLE     " + UnitStatsKeyHint() + OzKeyNames.Name(HsKey) + "  HIGH SCORES     ESC  BACK", 9, OzUi.Muted, 0.2f, OzStyle.Plain)
+                .At(XR(OzMenuLayout.SelHintRX), OzMenuLayout.SelHintY, OzH.R, false, 1200);                // k75a: no B (PLAY AS BLUE) any more: the side is picked on the faction screen, ESC goes back there; 1.2 item 60: N (UNIT STATS) while that selector shows, the box 1200 u
+
+            int n = levels.Length;                                                                           // 1.3 item 30: the places come from OzLevelCarousel (UI/OzLevelCarousel.cs): up to three levels the 1.2 row, unchanged; more: today's cards in a carousel
+            var slots = OzLevelCarousel.Place(n, CW);
+            var cardParent = BuildCarousel(p, slots);                                                    // the carousel's window and strip (UI/OpenZMainMenu.Carousel.cs); off: the screen's root, as 1.2
+            for (int i = 0; i < n; i++) cards[i] = BuildCard(cardParent, i, slots[i].x, slots[i].y, slots[i].w, slots[i].ih);
+                                                                                    // 1.3 item 30: the < and > buttons and the page bars (off: nothing)
+            BuildDeployBar(p);
+            BuildCarouselControls(p);
+            BuildAiCategoryControls(p);
+            BuildConvertedMapsButton(p);
+            BuildSelectionWordmark(p);
+            BuildHighScores(p);                                                                              // the HIGH SCORES button and its popup, last: their pointer areas lie over the cards and the bar (OpenZMainMenu.HighScores.cs)
+        }
+
+        Card BuildCard(RectTransform p, int i, float x, float y, float w, float ih)
+        {
+            var d = levels[i]; var c = new Card { index = i, x = x, y = y, w = w, imgH = ih };
+            float h = ih + OzMenuLayout.CardMeta;
+            c.rt = Hud.Node("Card_" + d.Id, p).Place(new OzRect(x, y, w, h));
+            c.cg = c.rt.gameObject.AddComponent<CanvasGroup>();
+            float g = OzMenuLayout.CardGlow;
+            c.glow = Hud.Kit(c.rt, "Glow", "Select/card_glow", new OzRect(-g, -g, w + 2 * g, h + 2 * g), OzUi.A(OzUi.Amber, 0f), Image.Type.Sliced, false);
+            if (OzKit.GetSprite("Select/card_glow") == null) c.glow.enabled = false;
+            var sh = Hud.Kit(c.rt, "Shadow", "Select/card_mask", new OzRect(OzMenuLayout.CardShadowDX, OzMenuLayout.CardShadowDY, w, h), new Color(0, 0, 0, 0.47f));
+            if (OzKit.GetSprite("Select/card_mask") == null) sh.color = new Color(0, 0, 0, 0.47f);
+            // image: masked by the chamfered window of the frame
+            c.imgRt = Hud.Node("Image", c.rt).Place(new OzRect(0, 0, w, ih));
+            var mimg = c.imgRt.gameObject.AddComponent<Image>(); mimg.raycastTarget = false;
+            if (OzKit.GetSprite("Select/card_image_mask") != null) { OzKit.Apply(mimg, "Select/card_image_mask"); c.imgRt.gameObject.AddComponent<Mask>().showMaskGraphic = false; }
+            else { mimg.color = OzUi.GM900; c.imgRt.gameObject.AddComponent<RectMask2D>(); }
+            c.poster = Raw(c.imgRt, "Still"); c.poster.color = Color.white;
+            c.live = Raw(c.imgRt, "Video");
+            c.desat = Hud.Img(c.imgRt, "Desaturate", OzUi.A(new Color32(96, 98, 92, 255), 0.22f)); c.desat.rectTransform.Fill();
+            var fade = Hud.Kit(c.imgRt, "Fade", "Select/card_image_fade", new OzRect(0, ih - OzMenuLayout.CardFadeH, w, OzMenuLayout.CardFadeH), null, Image.Type.Simple);
+            if (OzKit.GetSprite("Select/card_image_fade") == null) fade.enabled = false;
+            if (!previewAny(i)) Hud.Label(c.imgRt, "NoPreview", "NO PREVIEW", 12, OzUi.Dim, 0.3f, OzStyle.Plain).At(w * 0.5f, ih * 0.5f, OzH.C, true, 300);
+            float pi = OzMenuLayout.CardProgInset;
+            c.progTrack = Hud.Img(c.rt, "ProgTrack", OzUi.A(OzUi.Ink, 40f / 255f)); c.progTrack.rectTransform.Place(new OzRect(pi, ih - 4, w - 2 * pi, OzMenuLayout.CardProgH));
+            c.progFill = Hud.Img(c.progTrack.rectTransform, "Fill", OzUi.Amber); c.progFill.type = Image.Type.Filled; c.progFill.fillMethod = Image.FillMethod.Horizontal; c.progFill.rectTransform.Fill();
+            c.progFill.sprite = OzKit.GetSprite("Bars/bar_fill_white");
+            // frame: normal + hover (amber outline and corner marks) cross-fade
+            c.frameN = Hud.Kit(c.rt, "FrameNormal", "Select/card_frame_normal", new OzRect(0, 0, w, h), null);
+            c.frameH = Hud.Kit(c.rt, "FrameHover", "Select/card_frame_hover", new OzRect(0, 0, w, h), OzUi.A(Color.white, 0f));
+            if (OzKit.GetSprite("Select/card_frame_normal") == null)
+            {
+                c.frameN.color = Color.clear;
+                var meta = Hud.Img(c.rt, "MetaFallback", OzUi.A(OzUi.GM800, 0.94f)); meta.rectTransform.Place(new OzRect(0, ih, w, OzMenuLayout.CardMeta)); meta.transform.SetSiblingIndex(c.frameN.transform.GetSiblingIndex());
+                c.frameH.color = Color.clear;
+            }
+            // overlays
+            Hud.Chip(c.rt, "LevelChip", OzMenuLayout.CardChip, (d.Number == "MP" || d.Number == "VK" ? d.Number : "L" + d.Number), OzUi.GM950, OzUi.Ink, 11, 0.2f, OzUi.A(OzUi.Khaki, 90f / 255f));
+            var pc = Hud.Chip(c.rt, "PreviewChip", OzMenuLayout.CardPreviewChip, "▶ PREVIEW", OzUi.Amber, OzUi.GM950, 10, 0.2f);
+            c.previewChip = pc.bg.transform.parent.gameObject.AddComponent<CanvasGroup>(); c.previewChip.alpha = 0f;
+            float mw = OzMenuLayout.CardMiniWell, mm = OzMenuLayout.CardMiniMargin, mi = OzMenuLayout.CardMiniInset;
+            if (infos[i].Mini != null)
+            {
+                c.miniOverlay = Hud.Node("Minimap overlay", c.rt).Place(new OzRect(0, 0, w, ih));
+                c.miniOverlay.gameObject.SetActive(!aiCampaign);
+                Hud.Kit(c.miniOverlay, "MiniWell", "Panels/well_6", new OzRect(w - mm - mw, 22, mw, mw), OzKit.Available ? (Color?)null : OzUi.GM950);
+                float side = mw - 2 * mi, tw = infos[i].Width, th = infos[i].Height, s = side / Mathf.Max(tw, th);
+                var mr = Hud.Node("Mini", c.miniOverlay).Place(new OzRect(w - mm - mw + mi + (side - tw * s) * 0.5f, 22 + mi + (side - th * s) * 0.5f, tw * s, th * s));
+                c.mini = mr.gameObject.AddComponent<RawImage>(); c.mini.texture = infos[i].Mini; c.mini.raycastTarget = false;
+                var ov = Hud.Kit(c.miniOverlay, "MiniGlass", "Minimap/mm_screen_overlay", new OzRect(w - mm - mw + mi, 22 + mi, side, side), null, Image.Type.Simple);
+                ov.enabled = OzKit.GetSprite("Minimap/mm_screen_overlay") != null;
+            }
+            if (aiCampaign)
+            {
+                c.aiOverview = infos[i].Mini ?? Resources.Load<Texture2D>("OpenZ/AiMaps/Previews/" + levels[i].Id);
+                OzAiMapBadge.Stamp(c.rt, w);
+            }
+            // meta bar
+            Hud.Label(c.rt, "Level", (d.Number == "MP" ? "ZOD ENGINE" : d.Number == "VK" ? "OPENZ-VK" : "LEVEL " + d.Number), 11, OzUi.Amber, 0.3f, OzStyle.Plain).At(OzMenuLayout.CardLevelX, ih + OzMenuLayout.CardLevelY);
+            var name = Hud.Label(c.rt, "Name", d.Name, w >= OzMenuLayout.CardNameFullW ? OzMenuLayout.CardNameSize : OzMenuLayout.CardNameSmall, OzUi.Ink, 0f).At(OzMenuLayout.CardNameX, ih + OzMenuLayout.CardNameY, OzH.L, false, w * 0.6f);
+            float nameRight = OzMenuLayout.CardNameX + name.preferredWidth + 24f;
+            Hud.Label(c.rt, "Mood", d.Mood, 11, OzUi.Ink2, 0.2f, OzStyle.Plain).At(w - OzMenuLayout.CardMoodRX - (aiCampaign ? 25 : 0), ih + OzMenuLayout.CardMoodY, OzH.R, false, 300);
+            if (aiCampaign) OzAiMapBadge.Head(c.rt, new OzRect(w - OzMenuLayout.CardMoodRX - 22, ih + OzMenuLayout.CardMoodY - 5, 22, 22));
+            float cx = w - OzMenuLayout.CardMoodRX; var chips = infos[i].Chips(d);
+            var made = new List<(RectTransform rt, float w)>();
+            for (int k = chips.Length - 1; k >= 0; k--)
+            {
+                var ch = Hud.Chip(c.rt, "Fact" + k, new OzRect(0, ih + OzMenuLayout.CardChipsY, 60, OzMenuLayout.CardChipH), chips[k], OzUi.GM950, OzUi.Ink2, 9, 0.18f, OzUi.A(OzUi.Khaki, 60f / 255f));
+                made.Insert(0, (ch.bg.transform.parent.GetComponent<RectTransform>(), ch.text.preferredWidth + 18f));
+            }
+            float total() { float t = 0; foreach (var m in made) t += m.w + OzMenuLayout.CardChipGap; return t - OzMenuLayout.CardChipGap; }
+            while (made.Count > 1 && cx - total() < nameRight) { Destroy(made[made.Count - 1].rt.gameObject); made.RemoveAt(made.Count - 1); }   // narrow card: drop the tile count first
+            for (int k = made.Count - 1; k >= 0; k--) { made[k].rt.Place(new OzRect(cx - made[k].w, ih + OzMenuLayout.CardChipsY, made[k].w, OzMenuLayout.CardChipH)); cx -= made[k].w + OzMenuLayout.CardChipGap; }
+            OzBestChip.Add(c.rt, d.Id, ih);                                                              // high scores: best score and rank at the chosen difficulty (OzBestChip.cs)
+            int idx = i;
+            AddHot(c.rt, View.Select, () => ClickCard(idx), hov => { if (hov) hoverCard = idx; else if (hoverCard == idx) hoverCard = -1; }, null, null);
+            return c;
+        }
+
+        bool previewAny(int i) => previews[i] != null && (previews[i].Poster != null || previews[i].VideoOk);
 
         string MapsLog()
         {
@@ -798,16 +935,15 @@ namespace OpenZ
             return from;
         }
 
-                                                                                                                                                
-                                                                                                                                                          
+        /// <summary>
+        /// in one row, DEPLOY (UI/OpenZMainMenu.DeployBar.cs; the SHUTTLE block: UI/OpenZMainMenu.ShuttleStart.cs). The parts keep their names.</summary>
         void BuildDeployBar(RectTransform p) => BuildDeployConsole(p);
 
         void RefreshDeployBar()
         {
-            var d = OpenZDifficulty.Level; var pick = OpenZDifficulty.Choice;                                                                                                                                                                 
-            SetSelected(cpuNormal, pick == GameDifficulty.Hard); SetSelected(cpuEasy, pick == GameDifficulty.Easy); SetSelected(cpuMedium, pick == GameDifficulty.Medium); SetSelected(cpuMayhem, pick == GameDifficulty.Mayhem); SetSelected(cpuAi2026, pick == GameDifficulty.Ai2026);   // 1.6 kit ai16_2026 (DV214)
-            cpuHint.Set(OzDeployBar.CpuHint(pick));                                                              // K347: the bar's own short hint (OpenZDifficulty.Hint stays the OPTIONS row's)
-            RefreshHeadStart(d);                                                                             // menu_exe_v1: its own switch on every difficulty, both maps
+            var d = OpenZDifficulty.Level;
+            RefreshAiDifficulty(cpuGeneration, cpuHint, cpuModern, cpuEasy, cpuMedium, cpuNormal, cpuMayhem);
+            RefreshHeadStart();
             RefreshDeployConsole(d);                                                                         // K347: the deploy bar: the card, the SHUTTLE slot (level 16; locked on HARD), the slide, the tooltips
             if (shownDeployCard != focusCard) { shownDeployCard = focusCard; FitDeployLabel("DEPLOY · " + levels[focusCard].Name); objLine.Set(TeamColors.Words(levels[focusCard].Objective)); }
             if (deployFocus.enabled) deployFocus.color = OzUi.A(Color.white, kbMode && view == View.Select ? 0.55f + 0.45f * Mathf.Sin(OzMotion.Now * 4f) * (OzMotion.Reduced ? 0f : 1f) : 0f);
@@ -851,7 +987,7 @@ namespace OpenZ
         int shownDeployCard = -1;
         void ToggleHeadStart()
         {
-            if (OpenZDifficulty.Choice == GameDifficulty.Mayhem) { Sfx("ui_disabled"); return; }                                                                                                                        
+            if (OpenZDifficulty.HeadStartLocked(OpenZDifficulty.Choice, OzAiSoloChoice.Level)) { Sfx("ui_disabled"); return; }
             bool on = !OpenZDifficulty.HeadStartToggle;                                                      // menu_exe_v1: its own switch (every difficulty, both maps)
             OpenZDifficulty.HeadStartToggle = on;                                                            // saved at once
             Sfx(on ? "ui_toggle_on" : "ui_toggle_off");
@@ -865,7 +1001,7 @@ namespace OpenZ
             CloseSide();
             view = View.Select; viewAt = OzMotion.Now; selectFrom = selectK; selectTo = 1f;
             selectRoot.gameObject.SetActive(true);
-            FocusCard(ReturnToStop(), true);
+            FocusCard(aiCampaign ? focusCard : ReturnToStop(), true);
             ArmWelcome();
         }
 
@@ -875,11 +1011,13 @@ namespace OpenZ
             view = View.Main; viewAt = OzMotion.Now; selectFrom = selectK; selectTo = 0f;
             mainRoot.gameObject.SetActive(true);
             Sfx("ui_menu_back");
-            LeaveMissionPreview(!CanAlternate);
+            if (bgLevel >= 0 && (!InMenuFlybys(bgLevel) || previews[bgLevel].OnCardClip))
+                SwitchBg(MenuFlybyOr(NextFlyby(bgLevel)), 0, !CanAlternate, HardCut);
+            if (bgLevel >= 0 && previews[bgLevel].VideoOk) previews[bgLevel].Player.isLooping = !CanAlternate;
             bgShownAt = OzMotion.Now;
         }
 
-                                                                                                                  
+
         // Never hold the outgoing card over the home menu while its new reel prepares.
         // On back-to-back Esc, stop both the current and previous selection decoder.
         void LeaveMissionPreview(bool loop)
@@ -900,7 +1038,7 @@ namespace OpenZ
             foreach (var reel in previews) reel?.SilentCards(false);
             if (bgLevel >= 0 && previews[bgLevel].VideoOk) previews[bgLevel].Player.isLooping = loop;
         }
-
+        /// <summary>Show the current view at once (first build and rebuilds after a resolution change).</summary>
         void ApplyView()
         {
             mainRoot.gameObject.SetActive(view == View.Main); selectRoot.gameObject.SetActive(view == View.Select);
@@ -920,8 +1058,8 @@ namespace OpenZ
             var rt = SideRt(s); if (rt) { rt.gameObject.SetActive(true); rt.SetAsLastSibling(); }
             if (s == Side.Options)
             {
-                if (!instant) ResetOptionSearch();
-                ListenOptions(Keyboard.current);
+
+
             }
             if (s == Side.Credits) { creditsScroll = creditsScrollTarget = 0f; }
             if (s == Side.Changes) { cuScroll = cuTarget = 0f; cuDrag = 0; }                                 // task_menu_changes_updates
@@ -933,7 +1071,7 @@ namespace OpenZ
         void CloseSide()
         {
             if (side == Side.None) return;
-            if (side == Side.Options) { EndVolumeDrag(); ListenOptions(null); }
+            buildKeyOptions?.Cancel();
             sideClosing = side; side = Side.None; sideAt = OzMotion.Now; dragging = null;
             Sfx("ui_panel_close");
             PlayerPrefs.Save();
@@ -945,10 +1083,11 @@ namespace OpenZ
         void FocusCard(int i, bool force, bool silent = false)
         {
             i = Mathf.Clamp(i, 0, levels.Length - 1);
-            if (view == View.Select && deck != null) i=deck.Reveal(i,force);
+            if (aiCampaign) CarouselReveal(i);
+            else if (view == View.Select && deck != null) i=deck.Reveal(i,force);
             if (i == focusCard && !force) return;
             bool changed = i != focusCard; focusCard = i;
-            if (changed && !silent) Sfx("ui_hover");                                                                                                                                         
+            if (changed && !silent) Sfx("ui_hover");
             int reel = i;
             if (view == View.Select && (bgLevel != reel || force)) SwitchBg(reel, OzLevelPreview.PosterTime, true, HardCut, bgLevel == reel);   // task_flyby_fixes: hard cut
         }
@@ -965,24 +1104,34 @@ namespace OpenZ
         // ================================================================== background flybys
         bool CanAlternate { get { if (!alternateFlybys) return false; int have = 0; for (int i = 0; i < previews.Length; i++) if (previewAny(i) && InMenuFlybys(i)) have++; return have > 1; } }
         /// <summary>The level whose flyby opens the main menu: the desert (L02) while both levels alternate, else the last played level.</summary>
-        int FirstFlyby { get { int d = Array.FindIndex(levels, l => l.Id == "L02"); return WinterFirst(InMenuFlybys(d) && CanAlternate ? d : MenuFlybyOr(focusCard)); } }                                                                                                                              
+        int FirstFlyby { get { int d = Array.FindIndex(levels, l => l.Id == "L02"); return WinterFirst(d >= 0 && CanAlternate ? d : MenuFlybyOr(focusCard)); } }
         bool bgRotateFrom;                                                                                 // the running cross-fade is a loop-end alternation
 
         /// <summary>Show level `to` in the background: start its clip at `t` and cross-fade from the current one.</summary>
         void SwitchBg(int to, double t, bool loop, float fade, bool keepPlaying = false)
         {
-            bool selecting=view==View.Select;
-            if(!selecting && !InMenuFlybys(to))to=MenuFlybyOr(to);
-            foreach (var reel in previews) reel?.SilentCards(selecting);
-            // These cuts lead with a dash, convoy or approach. Keep the
-            // opening action, even when arriving via a saved mission.
-            if (previews[to].ChooseOrder(selecting,OzPlayBlue.BoxOn)) t=0;
-            if (to == bgLevel && keepPlaying && previews[to].Holds(selecting)) { if (previews[to].VideoOk) previews[to].Player.isLooping = loop; return; }
+            if (aiCampaign && view == View.Select)
+            {
+                if (bgLevel >= 0 && bgLevel != to)
+                {
+                    previews[bgLevel].Pause();
+                    aiPreviewVisible[bgLevel] = false;
+                }
+                bgLevel = to;
+                bgFrom = -1;
+                bgWaitFrame = false;
+                bgRotateFrom = false;
+                bgShownAt = OzMotion.Now;
+                if (!aiPreviewVisible[to]) previews[to].PlayFrom(-1, true);
+                aiPreviewVisible[to] = true;
+                return;
+            }
+            if (to == bgLevel && keepPlaying && previews[to].Holds(view == View.Select)) { if (previews[to].VideoOk) previews[to].Player.isLooping = loop; return; }
             if (to != bgLevel) { if (bgFrom >= 0 && bgFrom != to) { if (bgRotateFrom) previews[bgFrom].NextClip(); else previews[bgFrom].Pause(); } bgFrom = bgLevel; bgLevel = to; }   // 1.4: a cut still pending (a second switch within its wait for the first frame): the level it was leaving stops now, as that cut would have (TickBackground), never left decoding unseen
             bgRotateFrom = false;
             bgFadeDur = Mathf.Max(0.01f, OzMotion.Dur(fade, true));
             var p = previews[to];
-            p.ForCard(view == View.Select, t);   // kit menu16_winter_flybys: the card's own clip on the level select, never in the main menu (UI/OzLevelPreview.CardOnly.cs)
+            p.ForCard(view == View.Select, t);
             if (p.VideoOk) { p.PlayFrom(t, loop); bgWaitFrame = true; }
             else bgWaitFrame = false;
             bgFadeAt = OzMotion.Now; bgShownAt = OzMotion.Now;
@@ -1006,8 +1155,8 @@ namespace OpenZ
                 bgFrom = -1; bgRotateFrom = false;
             }
 
-            if (view == View.Main) MenuClipsBack();   // kit menu16_winter_flybys: a hidden level still holding its card-only clip takes its menu flyby back
             // main menu: at the loop end, cross-fade to the other level (the new clip starts at 0: seamless, no jump)
+            if (view == View.Main) MenuClipsBack();
             if (view == View.Main && CanAlternate && bgFrom < 0 && !bgWaitFrame)
             {
                 double left = cur.ShowingVideo ? cur.TimeLeft : stillHold - (OzMotion.Now - bgShownAt);
@@ -1093,17 +1242,12 @@ namespace OpenZ
         // ================================================================== per frame
         void Update()
         {
+            if (!OzResourcePackage.Compatible) return;
             if (!canvas) return;
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
             if ((Screen.width != builtW || Screen.height != builtH) && view != View.Loading) Build();
             if (view == View.Loading) { TickLoading(dt); TickBackground(dt); return; }
-#if UNITY_EDITOR
-            if (!OzPlayBlue.PreviewSide.HasValue)
-#endif
-            {
-                ListenOptions(view == View.Main && side == Side.Options ? Keyboard.current : null);
-                if (!OzConfirm.Blocks) { Poll(); Keys(); DragSliders(); }                                       // bundle_missed_4 ZF27: the confirm owns the input
-            }
+            if (!OzConfirm.Blocks && !OzBehaviorOptions.CapturesInput && !OzSoloAllowedUnits.CapturesInput && !OzSoloMapTech.CapturesInput) { Poll(); Keys(); DragSliders(); }
             TickBackground(dt);
             TickIntro();
             TickViews(dt);
@@ -1159,10 +1303,10 @@ namespace OpenZ
             }
             if (m.rightButton.wasPressedThisFrame && over != null && over.rclick != null) { if (!string.IsNullOrEmpty(over.sfx)) Sfx(over.sfx); over.rclick(); }   // 1.5 issue 8: a right click on a row that has one (RESOLUTION: one size smaller)
             float wheel = m.scroll.ReadValue().y;
-            if (side == Side.Options) OptionsMouse(m,mp,wheel);
+
             if (Mathf.Abs(wheel) > 0.01f && side == Side.Credits && view == View.Main) ScrollCredits(-Mathf.Sign(wheel) * 56f);
             if (Mathf.Abs(wheel) > 0.01f && side == Side.Roadmap && view == View.Main) ScrollRoadmap(-Mathf.Sign(wheel) * 56f);   // task_menu_roadmap
-            if (Mathf.Abs(wheel) > 0.01f && view == View.Select) deck.Wheel(wheel,mp);                 // 1.3 item 30: the wheel over the level row steps the carousel
+            if (Mathf.Abs(wheel) > 0.01f && view == View.Select) { if (aiCampaign) CarouselWheel(wheel, mp); else deck.Wheel(wheel,mp); }                 // 1.3 item 30: the wheel over the level row steps the carousel
         }
 
         void AddHot(RectTransform rt, View v, Action click, Action<bool> hover, HudButton btn, string sfx, Side s = Side.Any)
@@ -1170,6 +1314,7 @@ namespace OpenZ
 
         void Keys()
         {
+            if (OzForkOptions.CaptureChatBinding() || (side == Side.Controls && buildKeyOptions?.Capture() == true)) return;
             var kb = Keyboard.current; if (kb == null || OzControlsTable.Capturing) return;   // menu_exe_v1: a key being bound is no menu key
             bool up = kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame, down = kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame;
             bool left = kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame, right = kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame;
@@ -1179,7 +1324,7 @@ namespace OpenZ
             if (OzMotion.Now - introAt < 0.25f) return;
             if (view == View.Main)
             {
-                if (side == Side.Options) { OptionKeys(kb); return; }
+                if (side == Side.Options) { if (esc) CloseSide(); else if (left || right) StepOptTab(right ? 1 : -1); return; }
                 if (side == Side.Controls || side == Side.Changes) { if (esc) CloseSide(); return; }
                 if (side == Side.Credits && (up || down)) { ScrollCredits(up ? -56f : 56f); return; }
                 if (side == Side.Credits && (kb.pageUpKey.wasPressedThisFrame || kb.pageDownKey.wasPressedThisFrame)) { ScrollCredits(kb.pageUpKey.wasPressedThisFrame ? -400f : 400f); return; }
@@ -1193,10 +1338,11 @@ namespace OpenZ
             else if (view == View.Select)
             {
                 if (HighScoresKeys(kb, left, right, up, down, esc)) return;                              // the HIGH SCORES popup: its key opens it; open, it owns the keyboard (OpenZMainMenu.HighScores.cs)
-                deck.Keys(kb,left,right,up,down);
+                if (!aiCampaign) deck.Keys(kb,left,right,up,down);
+                else if (left || right) FocusCard(Mathf.Clamp(focusCard + (right ? 1 : -1), 0, levels.Length - 1), false);
                 if (enter) DeployByPlayer();                                                       // 1.2 item 11: the player's own DEPLOY (only it can arm PLAY AS BLUE; UI/OpenZMainMenu.PlayBlue.cs)
                 if (esc) BackFromSelect();                                                         // k75a: back to the faction screen (UI/OpenZMainMenu.Faction.cs)
-                if (kb.cKey.wasPressedThisFrame) DifficultyKey();                                                                                                                     
+                if (kb.cKey.wasPressedThisFrame) DifficultyKey();
                 if (kb.hKey.wasPressedThisFrame) ToggleHeadStart();
                 if (kb[ShuttleKey].wasPressedThisFrame && !kb.ctrlKey.isPressed && !kb.altKey.isPressed) ToggleShuttleStart(true);   // K347: the SHUTTLE box's key (ui_disabled where it is not offered)
                 if (kb[UnitStatsKey].wasPressedThisFrame && !kb.ctrlKey.isPressed && !kb.altKey.isPressed) SetUnitStats(!OzLevelStats.Box, true);   // 1.2 item 60: the UNIT STATS selector's key (ui_disabled where it is not shown; UI/OpenZMainMenu.UnitStats.cs)
@@ -1324,14 +1470,72 @@ namespace OpenZ
             }
         }
 
-        void TickCards(float dt) => deck.Tick(dt);
+        void TickCards(float dt)
+        {
+            float kIn = OzMotion.T(viewAt, OzMotion.Dur(0.26f, true), 0f);
+            if (!aiCampaign) { deck.Tick(dt); return; }
+            TickCarousel(dt);                                                                                // 1.3 item 30: the carousel's slide, arrows and page bars (UI/OpenZMainMenu.Carousel.cs)
+            for (int i = 0; i < cards.Length; i++)
+            {
+                if (aiCampaign) TickAiCardPreview(i);
+                var c = cards[i]; var p = previews[i];
+                bool on = i == focusCard;
+                // brightens its picture and draws a faint outline (peek), it never moves the selection
+                cardHoverK[i] = Mathf.MoveTowards(cardHoverK[i], on ? 1f : 0f, dt / Mathf.Max(0.001f, OzMotion.Dur(OzMotion.Medium)));
+                cardPeekK[i] = Mathf.MoveTowards(cardPeekK[i], !on && i == hoverCard && view == View.Select ? 1f : 0f, dt / Mathf.Max(0.001f, OzMotion.Dur(OzMotion.Short)));
+                float e = OzEase.OutCubic(cardHoverK[i]), pk = OzEase.OutCubic(cardPeekK[i]) * (1f - e);
+                // entrance: rise 24 u + fade, 80 ms stagger
+                float ke = OzEase.OutCubic(OzMotion.T(viewAt, OzMotion.Dur(0.26f, true), OzMotion.Reduced ? 0f : 0.1f + 0.08f * i));
+                float rise = view == View.Select ? (1f - ke) * 24f : 0f;
+                c.rt.anchoredPosition = new Vector2(c.x, -(c.y - OzMenuLayout.CardLift * e + rise));
+                c.cg.alpha = view == View.Select ? ke : 1f;
+                SetAlpha(c.glow, 0.8f * e);
+                SetAlpha(c.frameH, OzKit.GetSprite("Select/card_frame_hover") != null ? e + HoverCardK * pk : 0f);
+                c.previewChip.alpha = previewAny(i) ? e : 0f;                                             // a level without a picture or clip shows no PREVIEW chip
+                // image: poster at 72 % brightness, 55 % saturation (grey wash) until hovered; the clip fades in over it
+                bool showLive = p.ShowingVideo && (aiCampaign ? aiPreviewVisible[i] : on && bgLevel == i);
+                if (aiCampaign && c.miniOverlay) c.miniOverlay.gameObject.SetActive(showLive);
+                cardLiveK[i] = aiCampaign && !on ? 0f : Mathf.MoveTowards(cardLiveK[i], showLive ? 1f : 0f, dt / 0.3f);
+                Texture still = aiCampaign ? c.aiOverview : p.Poster != null ? p.Poster : (p.VideoOk && p.Player.frame >= 0 ? p.Frame : null);
+                float ca = (float)c.w / Mathf.Max(1f, c.imgH), br = Mathf.Lerp(0.72f, 1f, Mathf.Max(e, 0.55f * pk));
+                if (still != null)
+                {
+                    c.poster.texture = still;
+                    var cov = OzLevelPreview.Cover((float)still.width / Mathf.Max(1, still.height), ca);
+                    if (aiCampaign)
+                    {
+                        float aspect = (float)still.width / still.height;
+                        float width = Mathf.Min(c.w, c.imgH * aspect);
+                        float height = width / aspect;
+                        c.poster.rectTransform.Place(new OzRect((c.w - width) * 0.5f, (c.imgH - height) * 0.5f, width, height));
+                        cov = new Rect(0, 0, 1, 1);
+                    }
+                    c.poster.uvRect = !aiCampaign && on && !p.VideoOk ? OzLevelPreview.KenBurns(cov, OzMotion.Now, i * 2.3f) : cov;   // no clip: the still pans (animated preview fallback)
+                    c.poster.color = new Color(br, br, br, 1f);
+                    c.poster.enabled = true;
+                }
+                else c.poster.enabled = false;
+                if (p.VideoOk)
+                {
+                    c.live.texture = p.Frame; c.live.uvRect = OzLevelPreview.Cover((float)p.Frame.width / Mathf.Max(1, p.Frame.height), ca);
+                    c.live.color = new Color(1, 1, 1, cardLiveK[i]); c.live.enabled = cardLiveK[i] > 0.001f;
+                }
+                else c.live.enabled = false;
+                SetAlpha(c.desat, 0.22f * (1f - Mathf.Max(e, 0.55f * pk)));
+                bool prog = showLive;
+                c.progTrack.enabled = prog; c.progFill.enabled = prog;
+                if (prog) c.progFill.fillAmount = p.Progress;
+            }
+        }
 
         // ================================================================== deploy + loading (guide 9.16)
-        void Deploy()
+        OzLevelDef deployingOperation;
+        internal void DeployConvertedMap(OzLevelDef operation) => DeployOperation(operation);
+        void Deploy() => DeployOperation(levels[focusCard]);
+        void DeployOperation(OzLevelDef d)
         {
-            if (view != View.Select || hsOpen) return;
-            if (!deck.Can(focusCard)) { Sfx("ui_disabled"); return; }
-            var d = levels[focusCard];
+            if (view != View.Select) return;
+            deployingOperation = d;
             if (!Application.CanStreamedLevelBeLoaded(d.Scene))
             {
                 Sfx("ui_error");
@@ -1346,25 +1550,27 @@ namespace OpenZ
             PlayerPrefs.SetInt(OpenZDifficulty.Key, (int)OpenZDifficulty.Level);                              // menu_exe_v1: ZGame reads the key only when it exists (MEDIUM is a default now)
             OzPlayBlue.Arm(d.Id, pbByPlayer);                                                                 // 1.2 item 11: the PLAY AS BLUE box decides the side of this level (before the loading screen's words); only the player's own DEPLOY arms it
             OzLevelStats.Arm(d.Id, pbByPlayer);                                                               // 1.2 item 60: UNIT STATS CUSTOM plays this level with the Unit editor's Custom stats (the text kept as it is now); only the player's own DEPLOY arms it (View/OzLevelStats.cs)
-            Debug.Log($"[OpenZ Menu] DEPLOY {d.Id} ({d.Scene}): difficulty {OpenZDifficulty.Label(OpenZDifficulty.Choice)}, head start {(OpenZDifficulty.HeadStartFor(OpenZDifficulty.Choice) ? "ON (+" + OpenZDifficulty.HeadStartCount(d.Id) + " vehicles)" : OpenZDifficulty.HeadStartToggle ? "none on MAYHEM (the saved ON kept)" : "off")}");
+            var campaignChoice = OpenZDifficulty.SoloDifficulty(OpenZDifficulty.Choice, OzAiSoloChoice.Level);
+            Debug.Log($"[OpenZ Menu] DEPLOY {d.Id} ({d.Scene}): difficulty {OpenZDifficulty.Label(campaignChoice)}, head start {(OpenZDifficulty.HeadStartFor(campaignChoice) ? "ON (+" + OpenZDifficulty.HeadStartCount(d.Id) + " vehicles)" : OpenZDifficulty.HeadStartToggle ? "none on MAYHEM (the saved ON kept)" : "off")}");
             view = View.Loading; loadLevel = focusCard; viewAt = OzMotion.Now;
             if (hotOver?.btn != null) { hotOver.btn.Hovered = false; hotOver.btn.Refresh(); }
             OzGameRecorder.LevelLoading();
             BuildLoading(d);
+            OzLoadingMusic.PlayOn(loadingRoot.gameObject, throughFirstSceneFrame: true);
             for (int i = 0; i < previews.Length; i++) if (i != focusCard) previews[i].Pause();
             loadStartAt = OzMotion.Now; loadShown = 0f; BeginLoadBar(d.Id);                                // 1.5 loading_bar_real_r8
-            OzLevelWarm.Prepare(d.Id);                                                                                                                                                                                                      
+            OzLevelWarm.Prepare(d.Id);                                                                        // 6 Nov hang fix: the level's warm list is read BEFORE the held scene load (an async read after it never finished in the exe)
             loadOp = SceneManager.LoadSceneAsync(d.Scene, LoadSceneMode.Single);
             if (loadOp != null) loadOp.allowSceneActivation = false;
             else { Debug.LogWarning("[OpenZ Menu] async load refused: loading " + d.Scene + " directly"); SceneManager.LoadScene(d.Scene); }
         }
 
-                                                                                           
-                                                                                            
+        /// <summary>
+        /// The loading screen's own stills, Resources/OpenZ/Loading/&lt;id&gt;_loading_1..9 (L02: 1 sunrise canyon red fort,
         static Texture LoadingStill(string id)
         {
-                                                                              
-                                                                                    
+        /// 2 blue fort assault river, 3 canyon valley river overview; L17: 1 car park war machines dusk, 2 blue fortress howitzers rain,
+        /// 3 night canal lamps rain). One at random each time the level loads, never the one shown last time (PlayerPrefs) when there are
             if(id=="L01" || id=="L02" || id=="L03" || id=="L04")
             {
                 var hero=Resources.Load<Texture2D>($"OpenZ/Loading/{id}_loading_1");
@@ -1392,62 +1598,29 @@ namespace OpenZ
 
         void BuildLoading(OzLevelDef d)
         {
+            bool blueLoad = OzPlayBlue.Active && OzPlayBlue.ActiveLevel == d.Id;
             loadingRoot = Hud.Node("Loading", root); loadingRoot.Fill();
             loadingCg = loadingRoot.gameObject.AddComponent<CanvasGroup>(); loadingCg.alpha = 0f;
-            var bed = Hud.Img(loadingRoot, "Bed", OzUi.GM950); bed.rectTransform.Fill();
-            var p = previews[focusCard];
-            var img = Raw(loadingRoot, "Poster");
-            // Every mission has a Blue image. The older randomized loading
-            // pool is Red artwork, including on the four desert missions.
-            bool blueLoad=OzPlayBlue.Active && OzPlayBlue.ActiveLevel==d.Id;
-#if UNITY_EDITOR
-            if(OzPlayBlue.PreviewSide.HasValue)blueLoad=OzPlayBlue.PreviewSide.Value;
-#endif
-            Texture tex = blueLoad ? p.BluePoster :
-                p.HasMissionStill || d.Id=="L04" || d.Id=="L16" || d.Id=="L17" ||
-                d.Id=="L18" || d.Id=="L20" ? p.LandingPoster : LoadingStill(d.Id);
-            Debug.Log($"[OpenZ Menu] loading picture {d.Id} {(blueLoad ? "Blue" : "Red")} {tex?.name} {tex?.width}x{tex?.height}");
-            // The dark bed and briefing stay visible if Blue artwork is unavailable.
-            if (tex == null && !blueLoad) tex = p.Poster != null ? p.Poster : p.VideoOk ? p.Frame : null;
-            // Keep the sun and the crew's feet in frame even on super-wide displays.
-            bool temple = blueLoad && p.HasMissionStill && (d.Id == "L13" || d.Id == "L14");
-            float inset = d.Id == "L02" || (d.Id == "L01" && blueLoad) || temple
-                ? Mathf.Max(0f, (CW - 2.36f * OzLayout.RefH) * .5f) : 0f;
-            if (tex != null)
+            var zodArt = OzZodLoadingArt.Load(OzAiSoloChoice.Level == ZBotDifficulty.Zod);
+            var bed = Hud.Img(loadingRoot, "Bed", zodArt ? Color.black : (Color)OzUi.GM950); bed.rectTransform.Fill();
+            if (zodArt) OzZodLoadingArt.Add(loadingRoot, zodArt);
+            else
             {
-                img.texture = tex;
-                img.rectTransform.offsetMin = new Vector2(inset, 0);
-                img.rectTransform.offsetMax = new Vector2(-inset, 0);
-                img.uvRect = p.LoadingCrop(OzLevelPreview.Cover((float)tex.width / Mathf.Max(1, tex.height), (CW - 2 * inset) / OzLayout.RefH),blueLoad);
-                img.color = Color.white;
+                var p = previews[focusCard];
+                var img = Raw(loadingRoot, "Poster");
+                Texture tex = LoadingStill(d.Id);
+                if (d.Id == "L19" && tex == null) tex = OzLevelInfo.Load(d.Id).Mini;
+                if (tex == null) tex = p.Poster != null ? p.Poster : p.VideoOk ? p.Frame : null;
+                if (tex != null) { img.texture = tex; img.uvRect = OzLevelPreview.Cover((float)tex.width / Mathf.Max(1, tex.height), (float)Screen.width / Mathf.Max(1, Screen.height)); img.color = Color.white; }
+                var gl = Raw(loadingRoot, "ScrimLeft"); gl.texture = Gradient(true); gl.color = OzUi.A(new Color32(10, 13, 11, 255), 0.5f);
+                gl.rectTransform.anchorMax = new Vector2(Mathf.Min(1f, 1100f / CW), 1f);
+                var gb = Raw(loadingRoot, "ScrimBottom"); gb.texture = Gradient(false); gb.color = OzUi.A(new Color32(10, 13, 11, 255), 0.9f);
+                gb.rectTransform.anchorMax = new Vector2(1f, 0.54f);
+                var vg = Hud.Kit(loadingRoot, "Vignette", "Backdrops/bd_vignette", new OzRect(0, 0, 10, 10), null, Image.Type.Simple); vg.rectTransform.Fill();
+                vg.enabled = OzKit.GetSprite("Backdrops/bd_vignette") != null;
             }
-            var gl = Raw(loadingRoot, "ScrimLeft"); gl.texture = Gradient(true); gl.color = OzUi.A(new Color32(10, 13, 11, 255), (d.Id == "L06" || OzFrontier.Enabled(d.Id) && (OzFrontier.Polar(d.Id) || d.Id=="L10")) ? .69f : .5f);
-            gl.rectTransform.anchorMin = new Vector2(inset / CW, 0);
-            gl.rectTransform.anchorMax = new Vector2(Mathf.Min(1f, (1100f + inset) / CW), 1f);
-            var gb = Raw(loadingRoot, "ScrimBottom"); gb.texture = Gradient(false); gb.color = OzUi.A(new Color32(10, 13, 11, 255), 0.9f);
-            gb.rectTransform.anchorMax = new Vector2(1f, 0.54f);
-            if (blueLoad && d.Id=="L08" && p.HasMissionStill && CW>2520f)
-            {
-                // Preserve the full backing under the text through x1024. The
-                // squad sits on the lower edge when the window is very wide.
-                float u=Mathf.InverseLerp(2520f,3400f,CW)/320f;
-                gb.texture=FoundryScrim();
-                gb.uvRect=new Rect(-1024f*u,0f,CW*u,1f);
-            }
-            var vg = Hud.Kit(loadingRoot, "Vignette", "Backdrops/bd_vignette", new OzRect(0, 0, 10, 10), null, Image.Type.Simple); vg.rectTransform.Fill();
-            vg.enabled = OzKit.GetSprite("Backdrops/bd_vignette") != null;
-            float x = OzMenuLayout.LoadX + inset, w = OzMenuLayout.LoadW;
-            var stamp = OzAnniversaryBadge.Build(loadingRoot, x, OzMenuLayout.LoadTop - 46, 11f);
-            if (d.Id == "L06" || OzFrontier.Enabled(d.Id))
-            {
-                // A dark inset between the two brass rules keeps the line legible on sunlit chalk.
-                var backing = Hud.Img(stamp.transform, "BadgeInlay", new Color32(15, 17, 15, 160));
-                backing.raycastTarget = false;
-                backing.rectTransform.Fill();
-                backing.rectTransform.offsetMin = new Vector2(41, 1);
-                backing.rectTransform.offsetMax = new Vector2(0, -1);
-                backing.transform.SetAsFirstSibling();
-            }                         // Z turns 30
+            float x = OzMenuLayout.LoadX, w = OzMenuLayout.LoadW;
+            OzAnniversaryBadge.Build(loadingRoot, x, OzMenuLayout.LoadTop - 46, 11f);                         // Z turns 30
             Hud.Label(loadingRoot, "Eyebrow", "PREPARING OPERATION L" + d.Number, 12, OzUi.Amber, 0.24f).At(x, OzMenuLayout.LoadTop);
             var ms = OzKit.GetSprite(d.Wordmark);
             if (ms != null)
@@ -1457,7 +1630,8 @@ namespace OpenZ
             }
             else
             {
-                int size = p.HasMissionStill ? (d.Id == "L08" ? 77 : OzFrontier.Enabled(d.Id) ? Mathf.Clamp(882 / Mathf.Max(d.Name.Length,1),66,98) : 96) : d.Id == "L01" || OzDesert.IsNew(d.Id) ? 92 : 132;
+
+                int size = previews[focusCard].HasMissionStill ? (d.Id == "L08" ? 77 : OzFrontier.Enabled(d.Id) ? Mathf.Clamp(882 / Mathf.Max(d.Name.Length,1),66,98) : 96) : d.Id == "L01" || OzDesert.IsNew(d.Id) ? 92 : 132;
                 if (d.Id == "L02") size = Mathf.RoundToInt(size * Mathf.Clamp(CW / 1460f, .8f, 1f));
                 float commanderOffset=0;
                 if (d.Id == "L01" && blueLoad)
@@ -1493,7 +1667,7 @@ namespace OpenZ
             loadingCg.alpha = k; if (mainCg) mainCg.alpha = Mathf.Min(mainCg.alpha, 1f - k); if (selectCg) selectCg.alpha = Mathf.Min(selectCg.alpha, 1f - k);
             if (musicSrc) musicSrc.volume = MusicFallbackVolume * (1f - k);
             if (k >= 1f) foreach (var p in previews) p?.Pause();                                              // the loading screen shows the still: stop decoding
-            float warm = ueLoading ? 1f : OzLevelWarm.Step(levels[loadLevel].Id);                                 // 1.4: the level's own shader list warms on this screen (View/OzLevelWarm.cs); the Unit editor's loading as before
+            float warm = ueLoading ? 1f : OzLevelWarm.Step((deployingOperation ?? levels[loadLevel]).Id);                                 // 1.4: the level's own shader list warms on this screen (View/OzLevelWarm.cs); the Unit editor's loading as before
             LoadBarWarm = warm;                                                                              // 1.5 loading_bar_real_r8: the per-frame log's warm column
             if (LoadBarHonest) { TickLoadingHonest(dt, warm); return; }                                      // 1.5 loading_bar_real_r8: the bar below is the one before (LoadBarHonest off)
             float target = Mathf.Min(loadOp == null ? 1f : Mathf.Clamp01(loadOp.progress / 0.9f), warm);
@@ -1505,7 +1679,7 @@ namespace OpenZ
             loadStage.Set(loadShown < 0.48f ? "LOADING TERRAIN" : loadShown < 0.85f ? "DEPLOYING FORCES" : "BRIEFING COMMANDERS");
             OzSoundV3.LoadingStage(loadShown < 0.48f ? 0 : loadShown < 0.85f ? 1 : 2, loadShown, loadSfx ??= LoadSfx);   // sound_v3 (1.5 loading_bar_real_r8: the same sounds, recorded)
             loadTip.Set(Tips[loadShown < 0.48f ? 0 : loadShown < 0.85f ? 1 : 2]);
-            LoadBarShown = loadShown; LoadBarLabel = ueLoading ? UeStages[LoadStepOf(loadShown)] : LevelStages[LoadStepOf(loadShown)];                                  
+            LoadBarShown = loadShown; LoadBarLabel = ueLoading ? UeStages[LoadStepOf(loadShown)] : LevelStages[LoadStepOf(loadShown)];   // the per-frame log's "before"
             if (loadOp != null && loadShown >= 0.999f && loadOp.progress >= 0.9f && warm >= 1f && !loadOp.allowSceneActivation)   // 1.4: and the level's warm list done (or capped)
             {
                 foreach (var p in previews) p?.Pause();
@@ -1514,24 +1688,24 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                             
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                                
-                                                                                                                                                
-                                                                                                                                      
-                                                                                                                            
+
+
+        // ================================================================== 1.5 kit loading_bar_real_r8 (FAILS A24): the bar tells the truth
+        // Before: the bar showed the scene read (progress / 0.9) and the level's warm list, 0..100 % in about 1.2-1.5 s, and let the level in at
+        // 100 %. The level's first frame (the engine's scene activation and every Awake incl. ZGame.Awake, the sceneLoaded handlers, every
+        // Start, the start work ahead OzStartAhead / OzLevelPerfTune, the first picture) is ONE frame of 5.5-8.4 s on exe 14c, drawn over the
+        // loading screen's last picture: "BRIEFING COMMANDERS 100%", standing still (kit level_start_spread_r7 measured it).
+        // Now the scene read fills 0..45 %, the warm list 45..72 %, and the level is let in at LoadBarHold (78 %) once the bar has stood there
+        // with the last step's words for LoadBarSettleS (and at least two drawn frames): the long first frame stands on that picture, the next
+        // picture is the level's own. The bar never goes back and never shows 100 % before the level's first picture. Every wait as before
+        // (the scene read; the warm list, capped by OzLevelWarm.MaxSeconds) plus the settle; LoadBarReadyCapS lets the level in whatever the
+        // bar says. No branch for the editor. Nothing in the level changes (no Sim file, no scene, no level code): the same first picture,
+        // flyover and sim timing; the loading screen stays up the settle's 0.25 s longer. Per-frame log: View/OzLoadBarLog.cs (-oz-loadbar-log).
+        // Sounds: each step's tick when its words appear; the done sound on the let-in frame only (before: at 100 %, also the let-in frame).
+        // Once ready and past minLoadingTime the last stretch to the hold runs by real time at the old speed: a slow PC waits no longer for it.
+        // NOT fixed here: the long first frame itself is one engine frame, nothing is drawn inside it, so the screen still stands still on this
+        // picture for its length (6-10 s on exe 15d); a bar that moves through it needs the level start split (kit README section 6).
+        /// <summary>Off = the bar as in exe 14c (0..100 %, the level let in at 100 %): the Play check's "before".</summary>
         public static bool LoadBarHonest = true;
         /// <summary>The bar's value while the level is let in (its long first frame is drawn over this picture); used within 0.5..0.8.</summary>
         public static float LoadBarHold = 0.78f;
@@ -1544,7 +1718,7 @@ namespace OpenZ
         /// <summary>Once the scene and the warm list are ready and minLoadingTime passed: the rise to the hold, per real second (frames up to 0.25 s,
         /// not the menu's 0.1 s cap), the old bar's speed, so a slow loading screen adds no wait of its own.</summary>
         public static float LoadBarSpeedReady = 1.6f;
-                                                                                                                                                                    
+        /// <summary>The level goes in at most this long (s) after the scene and the warm list are ready and minLoadingTime passed, whatever the bar says.</summary>
         public static float LoadBarReadyCapS = 4f;
         /// <summary>The loading screens started (DEPLOY, UNIT EDITOR) and the bar on the newest one: the Play check and the per-frame log.</summary>
         public static int LoadBarRun { get; private set; }
@@ -1559,14 +1733,14 @@ namespace OpenZ
         public static int LoadBarTickFrame { get; private set; } = -1;
         public static int LoadBarDoneFrame { get; private set; } = -1;
         public static int LoadBarLetInFrame { get; private set; } = -1;
-                                                                                                                                                  
-                                                                                                                                           
+        /// <summary>
+        /// says plainly that a wait comes, in the tip's place (the step words stay). Step 2 (the start spread) is the real cure.</summary>
         public const string LoadHoldTip = "BUILDING THE BATTLEFIELD · A FEW SECONDS", LoadHoldTipUe = "BUILDING THE PLAYGROUND · A FEW SECONDS";
         /// <summary>The tip on the newest loading screen's picture (the per-frame log's HOLD rule).</summary>
         public static string LoadBarTip { get; private set; } = "";
-                                                                                                                                                  
-                                                                                                                                                    
-                                                                                                                
+        /// <summary>r8b: the menu's hidden flybys (not the one behind the loading picture, not the one fading) are released one per loading frame
+        /// once the loading picture covers the screen (the same OzLevelPreview.Release the menu's OnDestroy calls, earlier): their decoder stop and
+        /// RenderTextures leave the level's first frame. Off = as before (the Play check's "before").</summary>
         public static bool LoadBarReleaseHidden = true;
         /// <summary>Hidden flybys released on the newest loading screen before its let-in.</summary>
         public static int LoadBarPreviewsReleased { get; private set; }
@@ -1639,13 +1813,13 @@ namespace OpenZ
             loadFill.fillAmount = loadShown;
             loadPct.Set(OzText.Tab(Mathf.RoundToInt(loadShown * 100f) + "%"));
             loadStage.Set(LevelStages[step]);
-            bool waitWords = loadHoldAt >= 0f;                                                                                                                                          
+            bool waitWords = loadHoldAt >= 0f;
             loadTip.Set(waitWords ? LoadHoldTip : Tips[step]);
             LoadBarShown = loadShown; LoadBarLabel = ueLoading ? UeStages[step] : LevelStages[step];
             LoadBarTip = ueLoading ? (waitWords ? LoadHoldTipUe : UeTips[step]) : (waitWords ? LoadHoldTip : Tips[step]);
             bool held = loadOp != null && !loadOp.allowSceneActivation;
             bool settled = held && atHold && loadHoldFrames >= 2 && OzMotion.Now - loadHoldAt >= LoadBarSettleS;
-            bool capped = held && loadReadyAt >= 0f && OzMotion.Now - loadReadyAt >= LoadBarReadyCapS;                                                                   
+            bool capped = held && loadReadyAt >= 0f && OzMotion.Now - loadReadyAt >= LoadBarReadyCapS;      // a wait with a cap: the level goes in whatever the bar says
             bool letNow = !loadLetIn && (settled || capped);
             OzSoundV3.LoadingStage(step, (letNow || loadLetIn) ? 1f : loadShown, loadSfx ??= LoadSfx);       // sound_v3: each step's tick with its words; the done sound on the let-in frame only (as before)
             if (!letNow) return;
@@ -1666,7 +1840,7 @@ namespace OpenZ
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else
-            OzQuit.Request("main menu QUIT");                                                                                                                                                                 
+            OzQuit.Request("main menu QUIT");   // 1.5 kit player_reports_1111 P1: videos and sounds stopped, settings saved, "[OpenZ] quit: start", the quit watchdog, then Application.Quit (View/OzQuit.cs)
 #endif
         }
 
@@ -1715,10 +1889,12 @@ namespace OpenZ
             }
             if (clip == null) return;
             if (!sfxSrc) { sfxSrc = gameObject.AddComponent<AudioSource>(); sfxSrc.playOnAwake = false; sfxSrc.spatialBlend = 0f; sfxSrc.ignoreListenerPause = true; }
-            sfxSrc.PlayOneShot(clip, vol * OzUiVolume.MenuFallbackGain(OzAudio.EffectsLin(PlayerPrefs.GetFloat("oz_vol_effects", 1f))));   // 1.6 kit audio16_ui_volume: no director: INTERFACE (oz_vol_ui), was EFFECTS
+            float interfaceGain = OzAudio.InterfaceGain;
+            if (interfaceGain > 0.001f)
+                sfxSrc.PlayOneShot(clip, vol * interfaceGain * OzAudio.EffectsLin(PlayerPrefs.GetFloat("oz_vol_effects", 1f)));
         }
 
-        float MusicFallbackVolume => 0.35f * PlayerPrefs.GetFloat("oz_vol_music", 1f);
+        float MusicFallbackVolume => (OzLoadingMusic.ReplacingSoundtrack ? 0f : 0.35f) * PlayerPrefs.GetFloat("oz_vol_music", 1f);
 
         /// <summary>Menu music without the audio director: the M1 menu track from Resources when it is there.</summary>
         void StartMusicFallback()

@@ -90,7 +90,7 @@ namespace OpenZ.EditorTools
         [MenuItem(MusicMenu, true)]
         static bool ToggleMusicCheck() { Menu.SetChecked(MusicMenu, AudioDirector.MusicEnabled); return true; }
 
-                                                                                                                                                  
+        /// <summary></summary>
         [MenuItem("OpenZ/Audio/Write Sound Coverage Report")]
         static void WriteCoverage()
         {

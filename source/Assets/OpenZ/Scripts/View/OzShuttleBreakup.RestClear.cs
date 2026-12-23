@@ -3,30 +3,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                   
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                                              
-                  
+    /// <summary>
+    /// The shot-down shuttle's pieces lie ON each other at rest, never inside each other (rule DV118, view only; the plain part:
+    /// OzRestClearPlan). Pieces that start inside each other (the hull's cut panels, the legs under the body) ignore each other until
+    /// they are apart; one that is still inside a neighbour when it comes to rest is pushed out along the way out of it, and that way can
+    /// point into the ground, where the rest's settle on the ground then lifted it straight back into the neighbour. A light piece
+    /// pressed under a heavy one can also come to rest a few centimetres inside it. Now, once every piece of a wreck lies still (and again
+    /// after any piece settles anew), the piece on top of such a pair glides out of the one under it: up off it, or along the way out, or
+    /// sideways, whichever is the shortest move that clears the pair without pushing it into another piece, a rock, a trunk, the ground
+    /// or into the air (it stays lying on something). The keeper of the wreck runs it (its one-line hook in KeeperUpdate). Switch: <see cref="RestClearOn"/>.
+    /// </summary>
     public sealed partial class OzShuttleBreakup
     {
         /// <summary>Switch: the resting pieces are cleared out of each other (on).</summary>
         public static bool RestClearOn = true;
-                                                                                                                                                               
+        /// <summary>Proof: passes run, pieces moved, pairs that could not be cleared, the deepest pair seen before a pass (m), the longest move (m).</summary>
         public static int RestClearPasses, RestClearMoves, RestClearLeft; public static float RestClearWorstSeen, RestClearMostMove;
-                                                                                                       
+        /// <summary>Proof: the last pass's lines ("piece out of piece: how far, which way").</summary>
         public static readonly List<string> RestClearLog = new List<string>();
 
         int restClearSeen = -1, restClearPasses, restClearSteps; Heap restHeap; HashSet<long> restSkip; double restBefore;
         static float restBusyUntil = -1f;
         static Group restLogOwner;                                                                              // the wreck whose lines RestClearLog holds
 
-                                                                                          
+        /// <summary>This wreck is the last break's (the proof reads its lines).</summary>
         bool RestClearLast() { foreach (var q in LastPieces) if (q && q.grp == grp) return true; return false; }
 
         /// <summary>The keeper, once a frame: a pass once every piece of the wreck lies still and something settled since the last one;
@@ -65,11 +65,11 @@ namespace OpenZ
             RestClearWorstSeen = Mathf.Max(RestClearWorstSeen, (float)restBefore);
             if (left > 0) RestClearLeft += left;
             heap.Glide();
-            if (restLogOwner == grp && RestClearLast()) RestClearLog.AddRange(heap.Lines);                                                                          
+            if (restLogOwner == grp && RestClearLast()) RestClearLog.AddRange(heap.Lines);                     // the last break's wreck (the proof reads its lines)
             Debug.Log($"[OpenZ] shuttle wreck: {heap.Lines.Count} piece move(s) out of a neighbour at rest (the deepest pair {restBefore * 100f:F1} cm -> {after * 100f:F1} cm, {left} left){(heap.Lines.Count > 0 ? ": " + string.Join("; ", heap.Lines) : "")}");
         }
 
-                                                                                                                  
+        /// <summary>Proof: the last break's pieces are done settling (no piece gliding into its place).</summary>
         public static bool RestClearIdle() { if (Time.time < restBusyUntil) return false; foreach (var p in LastPieces) if (p && !p.retiring && p.snapT >= 0f) return false; return true; }
 
         /// <summary>Its lowest point over the ground (or the water) if it were moved by `d` (m), from its 48 lowest vertices.</summary>
@@ -116,8 +116,8 @@ namespace OpenZ
             return false;
         }
 
-                                                                                                                                               
-                                                                                     
+        /// <summary>Proof: rested pieces whose bottom is more than LyingOverM over the ground and that touch nothing under them (none should);
+        /// the highest bottom of any piece (m) and what holds that one up.</summary>
         public static int Unsupported(out string which, out float highBottom, out string highOn)
         {
             int n = 0; which = "-"; highBottom = 0f; highOn = "-";

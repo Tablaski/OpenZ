@@ -11,32 +11,32 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                        
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                          
-                   
-                                                                                                                                               
-                          
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                    
-                                                                                                                                            
-                                                                         
-                                                                                                                                             
-                                                                             
-                                                                                                                                            
-                         
-                                                                                                                                            
-                                                                                                                                          
-                                                                 
-                                                                                                                                                            
-                                                                                                                                      
-                  
+    /// <summary>
+    /// 1.2 item 6 (the Unit editor's Play proof, View/OzUeProof.cs): the checks of the test round's changes. At the first visit the loading
+    /// screen's picture; at 1920 x 1080 (after item 9):
+    ///  11 Esc with nothing open asks LEAVE THE UNIT EDITOR? and pauses the field, Esc again = STAY (the fight runs again at its speed; a
+    ///     paused field stays paused); Esc closes one thing at a time (the help card, the unit card, the TABLE, then the question); MAIN MENU
+    ///     asks the same: with a Custom change not saved its one line says so and it offers STAY | LEAVE, SAVE &amp; LEAVE (the main button,
+    ///     ENTER), no reset; LEAVE drops the change and goes at once, no second question; SAVE &amp; LEAVE writes the saved profile and the
+    ///     file; Enter = SAVE &amp; LEAVE; with nothing to save: no line, STAY | LEAVE, Enter = LEAVE goes at once (the proof holds every
+    ///     leave);
+    ///  13 the obstacle's, the flag's and an empty tank's words: none while the pointer is away (the hit obstacle's bar only), two lines while
+    ///     it is on them;
+    ///  14 SAMPLE FIGHT on free ground (never on units, the obstacle or the flag; spread on the grid), refused with its words at the most;
+    ///  15 the unit cap: red to the cap, the next drop refused in words with ui_error, the counts plate "300/300", the field's total, LOAD
+    ///     WITH UNITS of a file with more units stops at the cap and says how many were not placed;
+    ///  16 the stats a unit runs: its name label "... · CUSTOM" / "... · ZODENGINE" and the hover card "Custom stats: every LASER here runs
+    ///     them.", a unit the set does not list "OPENZ (NOT IN Z-WIKI)";
+    ///  17 RESET STATS left of SAVE: asks first (Esc cancels, nothing changes), then every Custom value is OpenZ's, the field uses OpenZ and
+    ///     the saved profile is gone; with nothing to reset it only says so;
+    ///  18 the STATS box's line on which stats are used follows the set; the SHARE window says OpenZ sends nothing; the help card names the
+    ///     level screen;
+    ///  19 a Custom value typed for the jeep while OpenZ is in use: the field switches to Custom, every jeep on the field (red, blue and an
+    ///     empty one) and one placed after take it at once, the toast says so; the squad size counts for squads placed after; the line by
+    ///     the Custom column and the hover card name every jeep.
+    /// At every picture size: the leave question in its two forms and the reset confirm, the obstacle's words, a unit's stats label, the line by the Custom
+    /// column (pictures). The player's settings are put back (Restore), the saved Custom profile as before the run (PlainPutProfile).
+    /// </summary>
     public static partial class OzUeProof
     {
         // ================================================================== the saved Custom profile before / after the run
@@ -448,7 +448,7 @@ namespace OpenZ
             if (laser != null)
             {
                 OzUeSets.Use(UeSet.Custom); OzUeMarks.LastUnitLabel = null;
-                OzUePick.Pick(new List<ZObject> { laser }, false); yield return Park(); yield return 4;                                                                                                             
+                OzUePick.Pick(new List<ZObject> { laser }, false); yield return Park(); yield return 4;        // the pointer away: the picked laser's own label shows (a hovered unit shows the hover card instead)
                 tag = OzUeMarks.LastUnitLabel;
                 yield return Shot("unit_label");
                 Move(UnitScreen(laser)); yield return 0.5f;
@@ -595,7 +595,7 @@ namespace OpenZ
         /// <summary>A button of a window's row (not the close box, a row of LOAD's list or its toggle).</summary>
         static bool PlainRowButton(RectTransform c) => c.name != "Close" && c.name != "WithUnits" && !c.name.StartsWith("Row", StringComparison.Ordinal);
 
-                                                                                                                               
+        /// <summary>The labels of a window's row buttons as shown, left to right: "STAY | LEAVE | SAVE &amp; LEAVE".</summary>
         static string PlainButtons(RectTransform plate)
         {
             if (!plate || !plate.gameObject.activeInHierarchy) return "";

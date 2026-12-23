@@ -1,5 +1,5 @@
-                                                                                                                                            
-                                                                                  
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit l10_route (Unity step U1): the level's card. Joins OzLevelDef.All in its
+// place by number, right after level 7 (menu order L02, L07, L10, L16, L17, L18).
 namespace OpenZ
 {
     /// <summary>Level 10's card. The facts and the card's small map are read from the level's own map (Resources/OpenZ/Maps/L10_grid);

@@ -35,8 +35,8 @@ namespace OpenZ
             spare = v * k; hasSpare = true; return u * k;
         }
 
-                                                                                                                                          
-                                                                                                         
+        /// <summary>One step of the clock. Returns what is due now (the big one first), None for most frames. A due start stays due until
+        /// <see cref="Started"/> or <see cref="Retry"/>. dt 0 (a paused game) stops the clock.</summary>
         public int Step(float dt, bool spitFree, bool bigFree)
         {
             if (dt <= 0f) return None;

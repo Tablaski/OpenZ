@@ -1,5 +1,5 @@
-                                                                                                                                       
-                                                                              
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit l10_u3 (Unity step U3): the trails in deep and packed snow, and the
+// level's look globals (snow on objects). View only: no rule reads this file.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -7,18 +7,18 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                       
-                                                     
-                                                                                                                                  
-                                                               
-                  
+    /// <summary>
+    /// Level 10's trail picture (effects spec section 8, TECHNIQUES section 4): one picture over the map (180 x 220 m; 3,351 x 4,096 on
+    /// HIGH = 5.4 cm a texel, half on MEDIUM, a quarter on LOW). TrackMarks hands over every track segment and footprint it already makes
+    /// (<see cref="Strip"/>, <see cref="Foot"/>); once a frame they are drawn as stamps into the picture with two blend passes (min for
+    /// the trench, max for packed snow and banks), one small mesh per stamp kind. The snow ground (Shaders/OzL10Snow.shader, map role)
+    /// reads the picture: trenches pushed into the dense ground mesh, slope, blue shade in the trench, packed bottoms, banks and clods.
+    /// Trails stay for the whole match (no fill: there is no snowfall on the level yet). While on, TrackMarks' dark ribbon prints are
+    /// not drawn on level 10 (they are the desert's look; the trench replaces them). Switch <see cref="On"/>; off = level 10 shows the
+    /// ribbon prints and flat snow as after step U2.
+    /// Also sets the level's look globals: _OzSnowAmount (snow on objects in TeamLit, Shaders/OzSnowCover.hlsl) 0.15 on level 10,
+    /// 0 everywhere else (switch <see cref="SnowOnObjects"/>).
+    /// </summary>
     [DefaultExecutionOrder(120)]
     public sealed class OzL10Trails : MonoBehaviour
     {
@@ -27,7 +27,7 @@ namespace OpenZ
         public static OzL10Trails I { get; private set; }
         public static bool Live => I && I.ok;
         public static bool HideRibbons => Live && !OzUeArctic.TrailsHidden;   // 1.6 kit ue16_arctic_backdrop_fix1: the Unit editor's Arctic floor with SNOW COVER OFF keeps the picture and shows the ribbons (TrailsHidden is false in every level)
-                                                                                            
+        /// <summary>Proof: stamps drawn (strip pieces, feet), frames with stamps.</summary>
         public static int Strips, Feet, Frames;
         public const string Res = "OpenZ/FX/Winter/Trails/";
 
@@ -45,7 +45,7 @@ namespace OpenZ
         public void Clear() { if (!ok) return; cleared = false; for (int k = 0; k < (int)K.Count; k++) { vs[k].Clear(); us[k].Clear(); } }
         enum K { Tread, Tyre, FootL, FootR, Mech, Dent, DentA, DentB, DentC, DentD, Count }   // 1.6 kit l10_u7u8: + Dent (blast dents, OzL10Life); kit snow16_plates: + four natural dents (OzSnowDents16)
         static readonly string[] Names = { "TankTread", "Tyre", "RobotFootL", "RobotFootR", "MechFoot", "Dent", "DentA", "DentB", "DentC", "DentD" };
-                                                                                                
+        // stamp cell sizes (m) and the trench / print the cell holds (manifest, spec section 8)
         const float TreadCell = 1.935f, TreadTrench = 0.60f, TreadTile = 6.452f, TyreCell = 1.29f, TyreTrench = 0.36f, TyreTile = 4.301f, FootCell = 1.075f, MechCell = 1.72f;
 
         static readonly int IdTrail = Shader.PropertyToID("_OzL10Trail"), IdRect = Shader.PropertyToID("_OzL10TrailRect"), IdTx = Shader.PropertyToID("_OzL10TrailTx"),
@@ -70,18 +70,25 @@ namespace OpenZ
 
         static void Attach()
         {
-            bool here = ZGame.I && OzWinter.Is(ZGame.I.level);
+            var game = ZGame.I;
+            bool here = OzWinter.View(game);
             Shader.SetGlobalFloat(IdSnow, here && SnowOnObjects ? SnowAmount : 0f);
             if (OzWinter.HasWeather && SnowOnObjects) { var e = Resources.Load<Texture2D>("OpenZ/FX/Winter/Snow/T_SnowCover_EdgeNoise"); if (e) OzL10TexKeeper.Bind(IdEdge, e);   /* 1.6 kit l10_tex_keeper: held (menu start sweep) */ }
             if (!here) { Shader.SetGlobalVector(IdTx, Vector4.zero); Shader.SetGlobalFloat(IdFordOn, 0f); return; }
-            BuildFords(); FrameL10();   // 1.6 kit ue16_arctic_backdrop: level 10's own rectangle, whatever the Unit editor left
+            if (game.ConvertedArcticIce != null)
+            {
+                var map = game.World.Map;
+                Frame(0, -map.height * 2f, map.width * 2f, map.height * 2f);
+                Shader.SetGlobalFloat(IdFordOn, 0f);
+            }
+            else { BuildFords(); FrameL10(); }
             if (!On || FindFirstObjectByType<OzL10Trails>()) return;
             new GameObject("OzL10Trails").AddComponent<OzL10Trails>();
         }
 
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                            
+        // ---- the ice crossings (layout\proposal_areas.json "fords", tile ends): the environment kit lays the map ground at the ice top on
+        // these lanes (the rules drive there), which hid the ice. Their water tiles go into a small picture (one texel a tile) that the snow
+        // ground reads to sink under the water sheet, so the crossing shows as ice (concept C5). Switch FordIce; off = the ground as in U2.
         public static bool FordIce = true;
         static readonly int IdFords = Shader.PropertyToID("_OzL10Fords"), IdFordOn = Shader.PropertyToID("_OzL10FordOn");
         static readonly int[] Fords = { 36, 10, 36, 17,  36, 26, 35, 33,  35, 38, 36, 48,  63, 31, 63, 47,  43, 60, 41, 74,  38, 76, 32, 80,  42, 90, 47, 90,  52, 79, 57, 79,  14, 81, 13, 90 };   // A1 A2 A3 B C1 C2 D1 D2 E
@@ -132,7 +139,9 @@ namespace OpenZ
                 meshes[k] = new Mesh { name = "L10Trail_" + Names[k], hideFlags = HideFlags.DontSave }; meshes[k].MarkDynamic();
             }
             int q = OzQuality.Level;
-            int h = q == 0 ? 4096 : q == 1 ? 2048 : 1024, w = Mathf.RoundToInt(h * W / D);
+            int limit = q == 0 ? 4096 : q == 1 ? 2048 : 1024;
+            float scale = limit / Mathf.Max(W, D);
+            int w = Mathf.Max(1, Mathf.RoundToInt(W * scale)), h = Mathf.Max(1, Mathf.RoundToInt(D * scale));
             rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear)
                 { name = "OzL10Trail", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false, autoGenerateMips = false, hideFlags = HideFlags.DontSave };
             rt.Create();
@@ -205,9 +214,9 @@ namespace OpenZ
             Quad(K.Dent, c - f * h - s * h, c - f * h + s * h, c + f * h + s * h, c + f * h - s * h, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f));
         }
 
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                                    
+        /// <summary>
+        /// ragged hollows (OzSnowDents16.Stamp), turned at random, its size and its stretch along / across varied per blast, mirrored
+        /// half the time: no two alike, and neighbours merge in the picture. Dent() above stays for the callers that want the round bowl.</summary>
         public void DentNatural(Vector3 c, float radius)
         {
             if (!ok) return;
@@ -219,7 +228,7 @@ namespace OpenZ
             Quad(K.DentA + v, c - f * hf - s * hs, c - f * hf + s * hs, c + f * hf + s * hs, c + f * hf - s * hs, new Vector2(u0, 0f), new Vector2(u1, 0f), new Vector2(u1, 1f), new Vector2(u0, 1f));
         }
 
-                                                                                                                                      
+        /// <summary>Kit snow16_plates: OzSnowDents16.Rebuild() made new stamp pictures (a knob changed in Play): take them.</summary>
         public void ReloadNaturalDents()
         {
             for (int v = 0; v < OzSnowDents16.Variants; v++) { th[(int)K.DentA + v] = OzSnowDents16.Stamp(v, false); tp[(int)K.DentA + v] = OzSnowDents16.Stamp(v, true); }
@@ -244,7 +253,7 @@ namespace OpenZ
                 m.SetVertices(v); m.SetUVs(0, us[k]);
                 idx.Clear(); for (int i = 0; i < v.Count; i += 4) { idx.Add(i); idx.Add(i + 1); idx.Add(i + 2); idx.Add(i); idx.Add(i + 2); idx.Add(i + 3); }
                 m.SetIndices(idx, MeshTopology.Triangles, 0, false);
-                m.bounds = new Bounds(new Vector3(90f, -110f, 0f), new Vector3(400f, 400f, 10f));
+                m.bounds = new Bounds(new Vector3(X0 + W * .5f, Z0 + D * .5f, 0), new Vector3(W + 4f, D + 4f, 10f));
                 mpb.Clear(); mpb.SetTexture(IdH, th[k]); mpb.SetTexture(IdP, tp[k]);
                 cmd.DrawMesh(m, Matrix4x4.identity, mat, 0, 0, mpb);
                 cmd.DrawMesh(m, Matrix4x4.identity, mat, 0, 1, mpb);

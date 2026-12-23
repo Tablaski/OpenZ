@@ -2,19 +2,19 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                             
-                                                                                   
-                            
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                           
-                                                                                                                               
-                                                                                                                       
-               
-                  
+    /// <summary>
+    /// A rough measure of how bright the picture is at a time of day (pure C#, no UnityEngine, so the check outside the engine runs this
+    /// very code). Built by DayNight.LookModel from its own day keys; OzDayOnlyClock uses it to spread the travel back to day (the option
+    /// NIGHT &amp; RAIN switched off at dusk or at night) evenly over its seconds, so the picture brightens over the whole travel instead of
+    /// in the short stretch of the clock where the night shade and the sun change.
+    /// <list type="bullet">
+    /// <item>Linear: the light on flat ground: the sun (or moon) colour x intensity x sin(elevation), plus the ambient (sky, horizon and
+    /// ground colours), with the city's morning lift, the night's moon / ambient scale and the night grade's exposure, as DayNight.Apply and
+    /// NightGrade.Apply set them. Colours are the keys' sRGB values blended as Apply blends them, then made linear.</item>
+    /// <item>Lightness: the cube root of Linear against noon (0 black, 1 noon), close to how the eye judges brightness.</item>
+    /// <item>Shade: the night shade (NightGrade.Night: the night grade's weight, the cool rim, the night fill).</item>
+    /// </list>
+    /// </summary>
     public sealed class OzDayLook
     {
         /// <summary>Numbers per key in the table: t, elevation, intensity, sun r g b, sky r g b, equator r g b, ground r g b.</summary>
@@ -29,9 +29,9 @@ namespace OpenZ
         readonly Func<float, float> night, liftK;
         readonly float noon;
 
-                                                                                                     
-                                                                                
-                                                                                              
+        /// <param name="table">The day keys, Row numbers each, in time order (sRGB colours).</param>
+        /// <param name="night">The night shade at t (NightGrade.Night).</param>
+        /// <param name="liftK">The morning lift's share at t (DayNight.MorningLiftK).</param>
         public OzDayLook(float[] table, Func<float, float> night, Func<float, float> liftK)
         {
             k = table ?? new float[0];

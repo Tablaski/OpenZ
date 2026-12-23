@@ -6,30 +6,30 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                           
-                                                                 
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                               
-                                                                
-                            
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                           
-                                                  
-                                                                                                                                                  
-                                                                                                              
-                                                                                                                                          
-                                                                                                                                                 
-                                                                                                                
-               
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                     
-                  
+
+    /// <summary>
+    /// VIEW ONLY for every vehicle kind that fits the bay (the rules' pad point,
+    /// timing and repair are untouched); the two big tanks, which are wider than the bay, stop on the apron at the door (the rules' switch
+    /// ZWorld.RepairApronDeviation, Sim/ZObject.RepairApron.cs).
+    /// What was wrong (measured off the station's own mesh, the vehicles' own LOD 0 parts): the rules stop every vehicle on the pad point,
+    /// 1 m west of the station's middle, at terrain height. There the hull's west side is in the west tower's wall and ledge, the tracks are
+    /// 0.9 m inside the deck, the 1.9 m box by the door is in the way of the drive in, and the hook drops 0.9 m into whatever stands under it.
+    /// Now, while a vehicle is on its repair trip to a station:
+    /// <list type="bullet">
+    /// <item>it is DRAWN on the clear lane through the bay found for its kind (<see cref="Solve"/>: nose on the door axis, the straight drive
+    /// in from the door swept per 0.1 m column against the station's solid parts, standing on the deck; the clear place nearest the rules'
+    /// point wins). The drawn offset eases in on the last metres before the door (the hull turns with that path) and eases out at the door
+    /// on the way out. Sizes never change.</item>
+    /// <item>it stands ON the deck: while a vehicle is in or near a bay, ZGame.GroundY reads that station's deck (<see cref="OverDeck"/>), so the
+    /// hull, the tracks (TrackGround) and a mech's feet all climb the door ramp and stand on the deck.</item>
+    /// <item>its hull is held on the door axis in the bay (it backs out the way it came in, no turn on the spot inside the walls).</item>
+    /// <item>the hoist hook never goes into it: the hook's drop is capped <see cref="HookAirM"/> over the hull under it and it reels up when the
+    /// hull is taller than the hook's rest (<see cref="HookWant"/>, called by BuildingAnimView's hoist).</item>
+    /// </list>
+    /// The station map is built from the body mesh once per session, sliced over frames (<see cref="BuildBudgetMs"/> a frame); each vehicle
+    /// kind is measured and fitted once per station. Switches: <see cref="On"/> (all of it), <see cref="FitOn"/>, <see cref="HoldOn"/>,
+    /// <see cref="DeckOn"/>, <see cref="HookOn"/>; test player arguments -ozbayfit 0, -ozbayapron 0.
+    /// </summary>
     public static class OzRepairBayFit
     {
         public static bool On = true, FitOn = true, HoldOn = true, DeckOn = true, HookOn = true;
@@ -39,13 +39,13 @@ namespace OpenZ
         /// <summary>Air kept over a part (m), the hook's air over the hull (m), the deck height that counts as the lane (m, a vehicle lifted onto
         /// a plate higher than this + 0.08 is a worse place).</summary>
         public const float Air = 0.05f, HookAirM = 0.12f, LaneDeck = 0.95f;
-                                                                                                                                           
-                                                                                                                                                      
+        /// <summary>How far a part may sit under the deck and still count as standing on it: a model's tracks reach a few cm under its own
+        /// ground (the heavy tank 4 cm), on the terrain as on the deck (round 1 of the Play proof: 0.03 squeezed the heavy tank by a hair).</summary>
         public const float Sink = 0.08f;
         /// <summary>The hull's turn onto the door axis (deg/s), the drawn offset's ease out after the trip (share/s), the ramp of the offset
         /// before the door (m), the map build's share of a frame (ms).</summary>
         public static float TurnDegPerSec = 70f, EaseOutPerSec = 0.6f, RampM = 5.5f, BuildBudgetMs = 1.5f;
-                                              
+        /// <summary>Proof counters.</summary>
         public static int MapsBuilt, Solves, SolvesClear, Squeezed, HookFrames, HookLifts, HeldFrames, DeckReads, Measures, ClimbFrames;
         public static float MapMs, SolveMsMax;
         public static string Last = "-";
@@ -102,7 +102,7 @@ namespace OpenZ
                 for (int i = 0; i < F.Length; i++) { F[i] = 0f; C[i] = 99f; H[i] = -1f; }
             }
 
-                                                                                                            
+            /// <summary>One slice of the build (at most once a frame). True when the map is done.</summary>
             public bool Step(float budgetMs)
             {
                 if (Done) return true;
@@ -149,7 +149,7 @@ namespace OpenZ
             float Fv(int i, int k) => i < 0 || k < 0 || i >= NX || k >= NZ ? 0f : F[k * NX + i];
         }
 
-                                                                                                                                                  
+        /// <summary>One station: its root, its map, the hoist hook's column (recorded by <see cref="HookWant"/>), its deck's world box.</summary>
         public sealed class St
         {
             public int id; public Transform root; public Map map; public Matrix4x4 w2l; public float rootY;
@@ -164,7 +164,7 @@ namespace OpenZ
         static readonly Dictionary<int, St> stations = new Dictionary<int, St>();
         static readonly Dictionary<Mesh, Map> maps = new Dictionary<Mesh, Map>();
 
-                                                                                                                                                      
+        /// <summary>The station's body mesh: the one BuildingAnimView / OzStationCrane draw (the biggest mesh with a material, not a part).</summary>
         static MeshFilter Body(GameObject go)
         {
             MeshFilter best = null; int n = 0;
@@ -179,7 +179,7 @@ namespace OpenZ
 
         static St Station(ZGame g, ZObject b)
         {
-            if (stations.TryGetValue(b.Id, out var s) && s.root && (s.map != null || Time.frameCount < s.keepUntil)) return s;                                   
+            if (stations.TryGetValue(b.Id, out var s) && s.root && (s.map != null || Time.frameCount < s.keepUntil)) return s;   // no map: asked again 5 s later
             if (g == null || !g.StaticViews.TryGetValue(b.Id, out var go) || !go) return null;
             s = new St { id = b.Id, root = go.transform, w2l = go.transform.worldToLocalMatrix, rootY = go.transform.position.y };
             stations[b.Id] = s;
@@ -220,7 +220,7 @@ namespace OpenZ
         }
 
         static readonly Dictionary<string, Shape> shapes = new Dictionary<string, Shape>();
-                                                                                                                                                        
+        /// <summary>UnitView.BayShape fills these (min, max corners of each part box in the heading frame) and calls <see cref="ShapeFrom"/>.</summary>
         internal static readonly List<Vector3> BoxMin = new List<Vector3>(128), BoxMax = new List<Vector3>(128);
         internal static bool ShapeKnown(string key, out Shape s) => shapes.TryGetValue(key, out s);
 
@@ -378,7 +378,7 @@ namespace OpenZ
                     int q = k * Map.NX + i;
                     bool bad = (t > m.C[q] && b < m.H[q]) || b < m.F[q] - Sink;
                     if (!bad && hookCol) { float z = Map.Z0 + (k + 0.5f) * Cell; bad = z >= s.hz0 && z <= s.hz1; }
-                    if (bad) { n++; if (first || n >= cap) return n; }                                                                                                     
+                    if (bad) { n++; if (first || n >= cap) return n; }   // cap: the least-touching search stops a place once it is no better (Play proof: 157 ms -> a few)
                 }
             }
             return n;
@@ -419,7 +419,7 @@ namespace OpenZ
             s.live = true; live[liveN++] = s; Decks = liveN;
         }
 
-                                                                                                                                           
+        /// <summary>ZGame.GroundY while <see cref="Decks"/> > 0: the ground, or the deck of a station in use where it is higher.</summary>
         public static float OverDeck(ZGame g, float x, float z) => OverVisibleDeck(x, z, g.GroundYBase(x, z));
 
         internal static float OverVisibleDeck(float x, float z, float gy)
@@ -444,10 +444,10 @@ namespace OpenZ
             return gy;
         }
 
-                                                                                                            
-                                                                                                                                            
-                                                                                                                                             
-                                                        
+        // ================================================================== the Play proof (PROOF_PLAN.md)
+        /// <summary>Proof: the vehicle as it is drawn NOW against its station's map: cells of its measured parts inside a solid part of the
+        /// station (no air margin), its place and height in the station frame, its hull's turn off the door axis, the hook's bottom over the
+        /// hull under it. -1 = no fit in use.</summary>
         public static int ProofNow(UnitView v, out string line)
         {
             line = "no fit in use";
@@ -478,8 +478,8 @@ namespace OpenZ
         }
 
         // ================================================================== the hoist hook
-                                                                                                                                                  
-                                                                                                                                                        
+        /// <summary>BuildingAnimView's hoist, each frame: the hook's wanted drop (m, + down), capped so the hook's bottom stays HookAirM over the
+        /// hull under it (it reels up, at most maxReel, over a hull taller than the hook's rest). Also records the hook's column for the fit.</summary>
         public static float HookWant(ZObject o, Transform hook, float want, float drop, float maxReel)
         {
             if (!On || !HookOn || o == null || !hook || OzStationCrane.Away(o.Id)) return want;

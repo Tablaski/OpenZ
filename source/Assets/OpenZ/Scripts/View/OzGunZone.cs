@@ -8,16 +8,16 @@ using Object = UnityEngine.Object;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                            
-                  
+    /// <summary>
+    /// Where a stored gun may stand, for one building: asked spot by spot from the placement rule itself (ZWorld.CannonPlacable),
+    /// never from a copy of it. tile = the zone's tiles that lie under at least one allowed ground spot; pads = the allowed fort
+    /// tower spots. A 2x2 ground spot is allowed exactly when its four tiles are all marked (every tile of an allowed ground spot
+    /// is free of the zone edge, of blocking objects and of bad ground, and a spot made of four such tiles is allowed), so the
+    /// picture drawn from this and the rule cannot differ. Plain data, no scene needed (the counted test runs it headless).
+    /// </summary>
     public sealed class GunCover
     {
-                                                            
+        /// <summary>The building's zone in tiles.</summary>
         public int zx, zy, zw, zh;
         public bool[] tile;
         public readonly List<Vector2Int> pads = new List<Vector2Int>();
@@ -30,7 +30,7 @@ namespace OpenZ
             return i >= 0 && j >= 0 && i < zw && j < zh && tile[j * zw + i];
         }
 
-                                                                                                           
+        /// <summary>What the picture says about the 2x2 spot with its top-left tile at (tx, ty).</summary>
         public bool Marked(int tx, int ty)
         {
             for (int k = 0; k < pads.Count; k++) if (pads[k].x == tx && pads[k].y == ty) return true;
@@ -73,28 +73,28 @@ namespace OpenZ
         }
     }
 
-                 
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                             
-                                                                                                                             
-                                                                                                                                   
-                                                                                                                              
-                                                                                                                              
-                                                                                                                                
-                                                                                                                          
-                                                                                                                               
-                                                                                  
-                  
+    /// <summary>
+    /// While a stored gun is being placed (PlayerInput.Placing) the ground where it may stand is marked: a faint green wash with
+    /// a thin green outline, in the green of the placement footprint ("allowed"). The area is GunCover (the placement rule asked
+    /// spot by spot); a free fort tower pad gets a thin ring on the pad. Drawn like the game's other ground marks: a mesh draped
+    /// on ZGame.GroundY (1 m grid), a few centimetres up, with the OpenZ/Overlay shader (depth tested, no depth write, polygon
+    /// offset), so it follows the ground, units and buildings cover it and it cannot fight with the terrain. A height sample
+    /// that jumps off the tile's own level (a cliff face overhanging the tile) is flattened to the tile. The outline keeps a
+    /// steady width on screen (wider in metres when the camera is far) and has mitred corners: no overlap, no double bright spots.
+    /// Kept up to date while the mode is on: the rule is asked again when a blocking object appears, goes or moves and once a
+    /// second anyway; the mesh is rebuilt only when the answer changed. Ground heights are sampled once per zone in slices of
+    /// about a millisecond per frame, then the area fades in. No new sound: the mode start is heard through ui_cannon_place_arm
+    /// (AudioDirector), a refused click through ui_cannon_place_invalid; the refused click also says why in a HUD notice.
+    /// View only. The look drawn is the tiles look (OzGunZone.Tiles.cs: the real gun cells on the drawn ground); this wash and
+    /// outline is its fallback when that shader or the drawn heights are missing.
+    /// </summary>
     [DefaultExecutionOrder(76)]
     public partial class OzGunZone : MonoBehaviour                              // the tiles look: OzGunZone.Tiles.cs
     {
         public static OzGunZone I { get; private set; }
         /// <summary>Adds itself next to PlayerInput in every loaded scene (set false to add it by hand).</summary>
         public static bool AutoAttach = true;
-                                                                                              
+        /// <summary>The placement footprint's "allowed" green (PlacementFootprint).</summary>
         public static readonly Color Green = new Color(0.35f, 1f, 0.45f, 1f);
 
         public PlayerInput input;
@@ -191,7 +191,7 @@ namespace OpenZ
         /// pixels at 1080 lines with the game camera's 32 degree view), inside the given limits.</summary>
         public static float ScreenWidth(Vector2 limits) => Mathf.Clamp(CamDistance() * 0.0021f, limits.x, limits.y);
 
-                                                                                                      
+        /// <summary>The words of the HUD notice for a refused spot (null = nothing to say).</summary>
         public static string Words(ZWorld.GunSpot s)
         {
             switch (s)
@@ -246,11 +246,12 @@ namespace OpenZ
                 GunCover.Compute(w, b, cover); Recalcs++;
                 if (cover.hash != old) dirty = true;
             }
-            if (!heightsReady) { SampleSome(firstSlice ? 2.5 : 1.2, now); firstSlice = false; }
+            bool incident = OpenZ.Replay.DebugSession.For(game)?.CapturingIncidentImage == true;
+            if (!heightsReady) { SampleSome(incident ? double.PositiveInfinity : firstSlice ? 2.5 : 1.2, now); firstSlice = false; }
             float lw = ScreenWidth(lineWidth);
             if (heightsReady && (dirty || !built || TilesRebuild(lw))) Build(lw);   // TilesRebuild: the line width (plain look) or a crater in the zone (tiles look)
             if (!built) return;
-            alpha = Mathf.MoveTowards(alpha, 1f, dt / Mathf.Max(0.01f, fadeIn));
+            alpha = incident ? 1f : Mathf.MoveTowards(alpha, 1f, dt / Mathf.Max(0.01f, fadeIn));
             Draw();
         }
 
@@ -349,7 +350,7 @@ namespace OpenZ
                     {   // the centre sample itself landed well above the play floor (a cliff top hanging over the tile): the tile's
                         // own level is its lowest sample, so the tile stays on its ground, under the overhang, not up on the cliff
                         for (int k = 0; k < 9; k++) hc = Mathf.Min(hc, H[(2 * ty + k / 3) * hw + 2 * tx + k % 3]);
-                        if (hc > floorMax) HighTiles++;                                                                                           
+                        if (hc > floorMax) HighTiles++;                                              // all nine samples high: the audit counts it
                     }
                     for (int j = 0; j < 3; j++)
                         for (int i = 0; i < 3; i++)
@@ -436,10 +437,10 @@ namespace OpenZ
             return m;
         }
 
-                                                                                                                    
-                                                                                                                               
-                                                                                                                                  
-                                                                                                               
+        // ------------------------------------------------------------------ audit (Play mode, for the proof steps)
+        /// <summary>For every zone in which the player owns a building: asks the rule for every spot of the zone and two tiles
+        /// round it and compares with the picture's data, builds the mesh at once and measures it against the ground. Returns the
+        /// report; violations = the number of lines that must be 0. Not while a gun is being placed.</summary>
         public static string Audit(out int violations)
         {
             violations = 0;

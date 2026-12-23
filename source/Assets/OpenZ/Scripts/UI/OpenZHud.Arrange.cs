@@ -4,46 +4,46 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                           
-       
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                               
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                    
-                                                                             
-       
-                                                                                                                              
-                                                                                                                                
-                                                                                                                            
-                          
-       
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                                    
-       
-                                                                                                                               
-                                                                                                                                   
-                                                                                                                                 
-                                                                 
-                                                                                                                              
-                                                                                                                           
-                  
+    /// <summary>
+    /// ARRANGE INTERFACE: the player drags the HUD groups to where he wants them; the places are remembered (OzHudLayout).
+    ///
+    /// Open: the ARRANGE key (OzAction.ArrangeHud, default F2) or OPTIONS, GAME tab, ARRANGE INTERFACE in the pause menu. While it is
+    /// open the game is paused (the same pause the menu uses: the sim clock stops, Time.timeScale 0, the clock shows PAUSED) and the
+    /// mode is modal (OpenZHud.Modal): PlayerInput is off, no HUD button answers, the minimap takes no click, so no click ever
+    /// reaches the game. Opened from OPTIONS the menu's pause is HELD across the hand-over (RequestArrange): the game does not run
+    /// for the 0.15 s between the menu and the mode, the audio plays no resume / pause pair, and the HUD is modal for that moment
+    /// too (ArrangeHeld). Every movable group shows an amber outline with a grip tab that carries its name; a press inside an outline
+    /// picks the group up, the drag moves it (clamped fully inside the screen), the release saves it. RESET LAYOUT puts every group
+    /// back; DONE, ESC or the key again close the mode and the game goes on.
+    ///
+    /// Nothing about a panel's own code changes: each panel is still placed from its OzLayout rectangle, moved by its group's
+    /// offset (OzHudLayout.At). Panels that hide and show together (the lower panels and the production window, MINIMAL UI, the
+    /// entrance and exit slides, the pause menu hiding the whole HUD) keep doing so. A group that was never moved is placed
+    /// exactly as before.
+    ///
+    /// The eighth group is the commander's transmission window (HQ TRANSMISSION): it is on a canvas of its own and only built while
+    /// he speaks, so its frame is a placeholder of the window's size on screen; ZodLayout.InGame reads the saved place when the
+    /// next transmission opens (OzHudLayout.CommsPlace). A transmission that is on screen while the mode is open stays where it is.
+    ///
+    /// Not movable: the production window (it opens beside its building, by its own placement rule), tooltips (they follow the
+    /// pointer), the mission banner (2.9 s at the start), the mission briefing with its letterbox, the F1 controls help, the pause
+    /// menu, the end screen with the commander's window on it, the testing overlay, and everything attached to the world (health
+    /// bars, brackets, production badges, rally marks, cursors).
+    /// Sounds: ui_pause / ui_resume and the announcer's line come from the pause itself (AudioDirector follows ZGame.paused);
+    /// ui_drag_pick on a pick-up, ui_confirm on a drop (saved) and on RESET LAYOUT, ui_disabled when the mode cannot open.
+    /// </summary>
     public partial class OpenZHud
     {
         /// <summary>The arrange mode is open (modal; the game is paused).</summary>
         public bool Arranging { get; private set; }
         public static bool ArrangingNow => I && I.Arranging;
-                                                                                                                                      
-                                                                                                                                      
+        /// <summary>The pause is held for the mode that opens in a moment (asked from the pause menu's OPTIONS row): the HUD is modal
+        /// for these 0.15 s too (OpenZHud.Modal), so nothing can be clicked and the pause menu cannot be opened in between.</summary>
         public bool ArrangeHeld => arrHeld;
         /// <summary>The pause menu asks this before it answers ESC: the mode took the key (also on the frame that closed it), or the
         /// mode is about to open.</summary>
         public bool ArrangeOwnsEsc => Arranging || arrHeld || Time.frameCount == arrEscFrame;
-                                                                                  
+        /// <summary>Checks: groups dropped at a new place this session.</summary>
         public int ArrangeDrops { get; private set; }
 
         RectTransform arrRoot;
@@ -72,7 +72,7 @@ namespace OpenZ
                 chip.bg.transform.parent.GetComponent<RectTransform>().Place(new OzRect(0, 0, chip.text.preferredWidth + 18f, 18));
                 arrFrame[i] = f;
             }
-                                                                                             
+            // the three groups whose plates only show now and then say what will stand there
             ArrangeHint(OzPanel.Messages, "MESSAGES APPEAR HERE");
             ArrangeHint(OzPanel.Cannons, "CANNON READY\nPLATES APPEAR HERE");
             ArrangeHint(OzPanel.Comms, "TRANSMISSION WINDOW\nAPPEARS HERE");
@@ -177,8 +177,9 @@ namespace OpenZ
             if (Minimap) RePlace(Minimap.Panel, OzHudLayout.At(OzPanel.Minimap, OzLayout.Minimap));
             RePlace(unitPanel, PanelRect());
             RePlace(cmdBar, OzHudLayout.At(OzPanel.Command, OzLayout.CommandBar));
-            for (int j = 0; j < cannonPlates.Count; j++) PlaceHudGroup(cannonPlates[j].btn.Rt, OzHudLayout.CannonRow(j), OzLayout.StoredCannon);
-            if (factoryShown) nextCannons = -1f;
+            PlaceCommandButtons();
+            var cr = OzHudLayout.At(OzPanel.Cannons, OzLayout.StoredCannon);
+            for (int j = 0; j < cannonPlates.Count; j++) cannonPlates[j].btn.Rt.Place(cr.Move(0, OzLayout.StoredCannonStep * j));
             if (factoryPanel)
             {
                 int fit = FactoryMaxRows();
@@ -260,7 +261,8 @@ namespace OpenZ
             if (cw != arrCw || ch != arrCh)
             {
                 bool first = arrCw < 0f; arrCw = cw; arrCh = ch;
-                if (!first) Relayout();
+                if (!first && OzHudLayout.AnyMoved) Relayout();
+                else PlaceCommandButtons();
             }
             if (arrPendingAt >= 0f && OzMotion.Now >= arrPendingAt && !(Pause && Pause.IsOpen)) { arrPendingAt = -1f; SetArranging(true); }
             if (kb != null && OzBindings.Pressed(OzAction.ArrangeHud) && !kb.ctrlKey.isPressed && !kb.altKey.isPressed) SetArranging(!Arranging);
@@ -272,7 +274,7 @@ namespace OpenZ
             int hover = -1; float best = float.MaxValue;
             if (arrDrag < 0 && HotButton == null)
                 for (int i = 0; i < OzHudLayout.Count; i++)
-                {                                                                                                               
+                {   // where groups overlap the smallest one wins, so a small group lying on a large one can always be picked up
                     var b = OzHudLayout.BoxNow((OzPanel)i);
                     if (b.Contains(p) && b.width * b.height < best) { best = b.width * b.height; hover = i; }
                 }
@@ -321,11 +323,11 @@ namespace OpenZ
             }
         }
 
-                                                                                                           
-                                                                                                                             
-                                                                                                                                
-                                                                                                                              
-                                                                                                                          
+        // ================================================================== counted check on the live HUD
+        /// <summary>Puts every group at 9 places (the 4 corners, the 4 edge middles, the centre), places the real panels and
+        /// measures their rectangles on the screen: every one must lie inside it. 19 panel rectangles + the transmission window
+        /// (only built while the commander speaks: the rectangle ZodLayout.InGame gives it on its own canvas) = 20 per place.
+        /// The saved layout is put back afterwards. Returns one line: "... 180/180 rectangles inside ... PASS".</summary>
         public string ArrangeProof()
         {
             if (!Canvas || !top) return "[OpenZ HUD layout live check] no HUD";

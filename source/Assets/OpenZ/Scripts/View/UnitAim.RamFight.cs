@@ -4,37 +4,37 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                           
-                                                                                                    
-                            
-                                                                                                                                                 
-                                                                                                           
-                                                                                                                                                
-                                                        
-                                                                                                                                                   
-                                                                                                    
-                                                                                                                                         
-                                                                                                                                                    
-                                                                                                                                                
-                                                                                                                                                   
-                                                                                                                                           
-                                                                                      
-                                                                                                                                                    
-                                                                                    
-               
-                                                                                                                                        
-                  
+
+    /// <summary>
+    /// With the
+    /// rules' DV196 (Sim/ZObject.RamFight.cs). View only: it reads the rules, it never writes them.
+    /// <list type="bullet">
+    /// <item>Replaces the 1.5 big_tanks_fx ram clear (View/UnitAim.RamClear.cs: the turret turned 90 deg aside and the barrels went to their top
+    /// stop for the whole ram, and to the top stop already in front of a target) while DV196 is on.</item>
+    /// <item>AIM: during a ram the turret follows the gun's target as always (the rules' next enemy in range, never the rammed vehicle: DV188 /
+    /// DV196) and its shots are drawn as always.</item>
+    /// <item>HOLD: in a ram with no target the turret and the barrels stay where they are (no swing, no return to the front) until the ram is over
+    /// (OzRamBarrels: the rammed vehicle's death drawn + 0.6 s); then the normal aim / idle.</item>
+    /// <item>CLEAR (DV185 "the barrels never inside the target"): the barrels are lifted only as far as the rammed hull needs: the least
+    /// elevation, in <see cref="LiftStepDeg"/> deg steps from the aim's (or the held) elevation, at which no barrel (its recoil node to its muzzle,
+    /// <see cref="BarrelRadius"/> m round it, the measure of View/OzBigTanksFxPlayCheck.cs) is within <see cref="GoalMargin"/> m more of a mesh
+    /// box of the vehicle it rams, a vehicle it doomed that is still drawn, or (before a ram) an enemy crewed vehicle in the ram's start zone; the
+    /// goal is eased with the gun's own slew (hurried as the old clear), and every drawn frame a floor puts the barrels at the least clear
+    /// elevation at once when the eased slew lags (<see cref="FloorFrames"/>).</item>
+    /// <item>The hull's own pitch is not touched here (nothing raises the hull's nose for the barrels; the hull's ground pitch and its ram lead are
+    /// View/OzBigTankPitch.cs and View/OzRamPush.cs, kit mammoth_pitch_n26).</item>
+    /// </list>
+    /// Switch <see cref="RamFightViewOn"/> (proof only) and the rules' ZWorld.RamFightDeviation; off: the big_tanks_fx clear as before.
+    /// </summary>
     public partial class UnitAim
     {
         public static bool RamFightViewOn = true;
         /// <summary>The lift's step (deg), the barrel's radius (m, as the Play check measures), the goal's margin on top (m).</summary>
         public const float LiftStepDeg = 1.5f, BarrelRadius = 0.31f, GoalMargin = 0.15f;
-                                                                                                                                                
-                                                                                                                              
+        /// <summary>Proof: frames in a ram that held the turret (no target), frames it aimed at a target, frames the goal was lifted to clear a
+        /// hull, frames the floor lifted the drawn barrels, frames a barrel stayed inside at the top stop (want 0).</summary>
         public static int HoldFrames, AimFrames, LiftFrames, FloorFrames, StuckFrames;
-                                                                                                                                                             
+        /// <summary>Proof: the largest turn of a held turret from where its hold began (deg; the eased slew's coast only, want a few deg at most).</summary>
         public static float HoldSwingMaxDeg;
         /// <summary>The Play numbers in one line (OzBigTanksFx.Status style).</summary>
         public static string RamFightStatus() => $"DV196 view: ram frames aimed {AimFrames}, held {HoldFrames} (largest turn while held {HoldSwingMaxDeg:0.0} deg), goal lifted {LiftFrames}, floor lifted {FloorFrames}, barrel inside at the top stop {StuckFrames}; rules: looks {(ZGame.I != null && ZGame.I.World != null ? ZGame.I.World.RamFightLooks : 0)}, picks {(ZGame.I != null && ZGame.I.World != null ? ZGame.I.World.RamFightPicks : 0)}, drops {(ZGame.I != null && ZGame.I.World != null ? ZGame.I.World.RamFightDrops : 0)}";

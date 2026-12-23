@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace OpenZ.EditorTools
 {
-                 
-                                                                                                           
-                                                                                                                              
-                                                                                                                                     
-                                          
-                  
+
+
+    /// <summary>
+    /// glove poses + ink as Sprites (sRGB, RGBA32, no mips); *_order.png as linear R8 (sRGB off, no mips, no compression, bilinear).
+    /// Menus: OpenZ > Zod > GENERAL joke.
+    /// </summary>
     public class OpenZZodJokeAssets : AssetPostprocessor
     {
         public const string Folder = "Assets/OpenZ/Resources/OpenZ/Zod/Joke";

@@ -1,4 +1,4 @@
-                                                                                                                                          
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall" (winter), kit l10_u7u8 ROUND 3 (28 Nov 2026): the round-2 critic's animal and object
 // faults. View only, level 10 only, every part behind its own switch (all on):
 //  - HareLook: the hare keeps its own markings in a winter coat (off-white grey body, near-white belly, dark ear tips, its dark eyes, pink
 //    nose and inner ears) and gets a soft blue-grey contact shadow, so it reads on the snow at 35 m (round 2: one flat off-white, gone);
@@ -19,7 +19,7 @@ namespace OpenZ
     {
         public static bool HareLook = true, IglooBlocks = true, BigPenguins = true, BigSplash = true, SnowPuff = true, DentMarks = true;
         public static float PenguinScale => BigPenguins ? 1.45f : 1f;
-                                                                                                                      
+        /// <summary>The winter hare drawn x 1.5 (28 Nov Play: a 6 px speck at 35 m even with its markings).</summary>
         public static float HareScale => HareLook ? 1.5f : 1f;
         public static float SplashK => BigSplash ? 2f : 1f;
         public static bool PuffLive => SnowPuff && OzWinter.RulesHere;   // 1.6 kit ue16_arctic_backdrop: the same test on level 10 (Rules && Here) + the Unit editor's Arctic floor
@@ -132,7 +132,7 @@ namespace OpenZ
         public static bool DentDecal(Vector3 at, float radius)
         {
             if (DentMarks && OzL10Life.On && OzUeArctic.Snow) return OzUeArctic.ScorchOnSnow(at, radius);   // 1.6 kit ue16_arctic_backdrop: the Unit editor's Arctic floor (never true in a level)
-            if (!DentMarks || !OzL10Life.On || !OzWinter.Here) return false;
+            if (!DentMarks || !OzL10Life.On || !OzWinter.View(ZGame.I)) return false;
             var g = ZGame.I;
             if (g && OzL10IceBlast.On && OzL10IceBlast.HoldingIce(at)) return true;   // 1.6 kit l10_owner28: ice cracks there (OzL10IceBlast), no burn decal
             if (g && (OzL10Life.IceTile(g, at.x, at.z) || OzL10Life.OpenWater(g, at.x, at.z))) return false;
@@ -154,11 +154,11 @@ namespace OpenZ
         public const int Max = 40;
         static readonly int IdBase = Shader.PropertyToID("_BaseColor");
 
-                                                                                                                                                
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                                                              
-                                                                                      
+        /// <summary>Final batch (critic 28 Nov). SnowLit on: the dent is drawn with the
+        /// map ground's own light (URP Lit, smoothness 0.12, no specular highlight, no environment reflection, the ground's snow albedo
+        /// 232 237 245), opaque inside (alpha only on the outer soft edge), its shape only in a normal map (a bowl with a raised lit rim); the
+        /// bowl's floor albedo darkens to InnerShade of the snow. One dent per blast at most MaxR m; a new dent that overlaps a living one is
+        /// not drawn (no cluster). Off = round 3's unlit blue-grey picture.</summary>
         public static bool SnowLit = true;
         public static float MaxR = 1.5f, InnerShade = 0.8f;
         public static readonly Color SnowAlbedo = new Color(232f / 255f, 237f / 255f, 245f / 255f, 1f);
@@ -183,12 +183,12 @@ namespace OpenZ
         /// <summary>1.6 kit ue16_arctic_backdrop: every mark off the snow (the Unit editor's CLEAR FIELD / another floor). Level 10 never calls it.</summary>
         public static void Clear() { if (I) I.list.Clear(); }
 
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                           
+        // The discs were this class's SnowLit picture: an opaque white circle with "a bowl with a raised lit rim" in its normal
+        // map, the same for every blast, and the "no cluster" rule above set a volley's discs side by side. The natural mark: a ragged
+        // soft patch that only darkens the snow under it a little (multiply blend: it cannot be brighter than the ground, so no lit rim
+        // and no glow at night), turned, stretched and sized at random, one of four pictures; marks overlap and merge, only a blast right
+        // on a living mark adds none. The hollow itself is in the trail picture (OzL10Trails.DentNatural).
+
         Mesh natQuad; MaterialPropertyBlock natMpb;
         static readonly int IdMainTex = Shader.PropertyToID("_MainTex"), IdTint = Shader.PropertyToID("_Tint"), IdFade = Shader.PropertyToID("_Fade");
         static void AddNatural(Vector3 at, float r)

@@ -4,32 +4,32 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                              
-                            
-                                                                                                                               
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                               
-                                                                                                                                             
-                                                                                                                               
-                                                                                                                                            
-                                                                                                                         
-                                                                                                                                
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                                            
-                                                                                                          
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                 
-                                                                                                                  
-               
-                  
+
+    /// <summary>
+    /// deviation DV142 (Sim/ZWorld.CustomStats.cs): UNIT STATS OPENZ | CUSTOM for the levels.
+    /// <list type="bullet">
+    /// <item>The profile is the Unit editor's SAVED Custom stats (the Unit editor's contract, View/OzUeProfile.cs: PlayerPrefs
+    /// <see cref="ProfileKey"/> "unit.value=number;..." of every value a Custom set can change, in the format of the editor's own working
+    /// copy, with <see cref="ProfileNameKey"/> and <see cref="ProfileBaseKey"/>; written only by a successful SAVE in any form, removed only
+    /// by RESET STATS; never by the editor's edits or its working copy oz_ue_custom). A level reads it, never a file (the file
+    /// Documents/OpenZ/UnitEditor/openz_custom_stats.json is for sharing and for the editor's LOAD). The keys are read here by name, so this
+    /// works whether the Unit editor's kit is in the build or not (without it nothing writes them: no selector, OPENZ).</item>
+    /// <item>A profile "exists" when its text can be read and at least one value differs from OpenZ's own (a profile saved with every value
+    /// OpenZ's own would play as OPENZ: there is nothing to choose). Only then the battlefield screen shows the selector
+    /// (UI/OpenZMainMenu.UnitStats.cs); without one the screen is exactly as before and the choice is set back to OPENZ.</item>
+    /// <item>The choice is remembered (<see cref="Pref"/>: 0 OPENZ, 1 CUSTOM). Only the player's own DEPLOY arms it (<see cref="Arm"/>,
+    /// as PLAY AS BLUE), keeping the profile's text as it was at that moment; RESTART / NEXT keep it, the main menu ends it. A level
+    /// opened any other way (the editor's Play on a level scene, a proof or the soak calling the menu's Deploy, the frame-rate bench, a bot
+    /// match, the Unit editor's playground) plays OpenZ's own numbers. Not offered in 'Zod exact'.</item>
+    /// <item>View/ZGame.cs Awake, before the world is built: the DV142 switch, then <see cref="AtLevelStart"/>: the text read and checked
+    /// value by value (View/OzLevelStatsPlan.cs: unknown units / values, fixed values and non-numbers left out, numbers kept inside the
+    /// Unit editor's limits, each said in the log; OpenZ's own number for every value not given), the Unit editor's own plan of it, the
+    /// rows handed to the Sim, the rule values set (put back when the level goes). A profile with no usable change falls back to OPENZ.</item>
+    /// <item>In the match: a small CUSTOM STATS tag under the MENU button and the mission banner's foot say so (<see cref="OzLevelStatsLevel"/>,
+    /// UI/OpenZHud.cs); the unit cards read the Sim's rows, so they show the Custom numbers; the end screen says
+    /// <see cref="Unranked"/> and the high score table takes no Custom match (UI/OpenZEndScreen.Score.cs).</item>
+    /// </list>
+    /// </summary>
     public static class OzLevelStats
     {
         public const string Pref = "oz_unit_stats";
@@ -60,8 +60,8 @@ namespace OpenZ
         // ---------------------------------------------------------------- the profile on this computer
         /// <summary>The Unit editor's saved Custom profile (its View/OzUeProfile.cs KeyValues, KeyName, KeyBase).</summary>
         public const string ProfileKey = OzUeProfile.KeyValues, ProfileNameKey = OzUeProfile.KeyName, ProfileBaseKey = OzUeProfile.KeyBase;   // settings_tidy (1.5): the profile's keys have one home, View/OzUeProfile.cs (the same three strings)
-        public static string SavedText => OzUeProfile.Text;                                                                                                                                                         
-        public static string SavedName => OzUeProfile.Name;                                                                                                        
+        public static string SavedText => OzUeProfile.Text;                                                 // settings_tidy: the profile's one read (the same code it had here: GetString(key, ""), "" on an error)
+        public static string SavedName => OzUeProfile.Name;                                                 // settings_tidy: the same ("" -> OzUeSets.DefaultName)
         public static int SavedBase => (int)OzUeProfile.Base;                                               // settings_tidy: the same default 0 (OPENZ); 0..2 kept, anything else 0, as OzLevelStatsPlan.Read already made of it
         public static string SettingsText { get { var st = Resources.Load<TextAsset>("OpenZ/default_settings"); return st ? st.text : ""; } }
 
@@ -94,22 +94,22 @@ namespace OpenZ
         /// <summary>Checks: profile reads, DEPLOYs armed with CUSTOM.</summary>
         public static int Reads, Arms;
 
-                                                                                                                 
-                                                                                                                                                  
+        // ---------------------------------------------------------------- DEPLOY arms it, the main menu ends it
+        /// <summary>The level now loading or running plays the Custom profile (armed by DEPLOY; the match itself: <see cref="InUse"/>).</summary>
         public static bool Active { get; private set; }
         public static string ActiveLevel { get; private set; } = "";
         static string armedText, armedName; static int armedBase;
         /// <summary>The profile DEPLOY armed (checks, the log).</summary>
         public static OzStatsProfile ArmedProfile { get; private set; }
-                                                                             
+        /// <summary>The last level start (checks, the Play proof).</summary>
         public static OzLevelStatsPlan.Start LastStart { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetSession() { Active = false; ActiveLevel = ""; armedText = armedName = null; ArmedProfile = null; LastStart = null; OzLevelStatsPlan.End(null); }
 
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                     
+        /// <summary>DEPLOY (UI/OpenZMainMenu.cs), before the loading screen: the next level plays the Custom profile when the choice is
+        /// CUSTOM, it is offered, a profile exists and the player deployed it himself (the DEPLOY button, ENTER, a double click on the
+        /// level's card). A proof, the soak or a tool calling the menu's Deploy starts an OPENZ level whatever the choice.</summary>
         public static void Arm(string level, bool byPlayer)
         {
             Active = false; ActiveLevel = ""; armedText = armedName = null; ArmedProfile = null;
@@ -154,18 +154,18 @@ namespace OpenZ
         // ---------------------------------------------------------------- in the match
         /// <summary>The running match was built with the Custom rows.</summary>
         public static bool InUse => ZGame.I && ZGame.I.World != null && ZGame.I.World.CustomStatsInUse != null;
-                                                                                                                                   
+        /// <summary>UI/OpenZEndScreen.Score.cs: a Custom match is not entered in the table (null = this kit has no say).</summary>
         public static string UnrankedWhy() => InUse ? Unranked : null;
         /// <summary>UI/OpenZHud.cs, the mission banner's foot: its rules words, and CUSTOM STATS in the Custom colour in a Custom match.</summary>
         public static string BannerRules(string rules) => InUse ? "<color=" + CyanHex + ">" + Tag + "</color>" : rules;
     }
 
-                 
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                       
-                                                                               
-                  
+    /// <summary>
+    /// A Custom level's own part (added by <see cref="OzLevelStats.AtLevelStart"/>): the small CUSTOM STATS tag under the HUD's MENU button
+    /// (a child of the button, so it moves with ARRANGE INTERFACE, slides in with the HUD and hides with it; under the FPS COUNTER chip or
+    /// the touch keys while they stand there: KeepClear), and when the level goes the rule values it set are put back (only its own: a
+    /// level built before this one was torn down keeps its values). View only.
+    /// </summary>
     public sealed class OzLevelStatsLevel : MonoBehaviour
     {
         public static OzLevelStatsLevel I { get; private set; }

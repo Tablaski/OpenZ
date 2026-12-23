@@ -4,35 +4,35 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                                        
-                            
-                                                                                                                                                                                              
-                                                                                                                             
-                                                                                                                                                                                             
-                                                                                                                                                                                                        
-                                                                                                                                                                                                                         
-               
-                  
+    /// <summary>
+    /// DV161 EvilZod, what his shot and his power dash look like. One component on his view, fed by CombatView from the rules' events; nothing here reads a random number of the rules.
+    /// <list type="bullet">
+    /// <item>The shot: a heavy muzzle, a fan of smoke and a spread of pellets in a fixed cone. The rules' shot always lands, and the cone being fixed shows the range: close, every pellet is
+    /// on the body; far, most of them fly past and dust the ground. A dash shot packs more pellets in a tighter cone.</item>
+    /// <item>The dash: no post effect. Eight ghost silhouettes baked from his own mesh smear him alone, a hot blue ribbon runs at chest height, two thin red lines trail from his eyes, dust
+    /// and light mark the line, the colours are over the bloom threshold and the bloom is held up for the burst. It works on every setting, and the game's MOTION BLUR option does not touch it.</item>
+    /// <item>Hits spark as metal, he smokes from one shoulder under 30 % health, his death is blue arcs through his standing body, then it bursts into pieces of his own mesh (OzEvilZodBurst); in lava he melts.</item>
+    /// </list>
+    /// </summary>
     [DefaultExecutionOrder(82)]   // after his upper body (81): the rules' event comes at CombatView's 50, while the gun still lies in the Animator's rifle pose, so the shot waits for this frame's real muzzle
     public sealed class OzEvilZodFx : MonoBehaviour
     {
         /// <summary>The flash, metres: the hot core, the main cone's width; the ground lights' strengths, the lights' power.</summary>
         public static float FlashCore = 2.4f, FlashCone = 0.7f, GroundFlash = 2.8f, GroundBlast = 2.4f, LightPower = 26f, LightLow = 20f, SkidEvery = 0.6f;
-        public static int Pellets = 20, DashPellets = 28, MaxImpacts = 3, GhostCount = 8;                                                                                   
+        public static int Pellets = 20, DashPellets = 28, MaxImpacts = 3, GhostCount = 8;
         public static float PelletSize = 0.2f, SleeveSize = 0.46f, PelletStart = 0.3f, LandSparkMin = 7f, LandSparkMax = 14f;
         public static float ConeDeg = 9f, DashConeDeg = 6f, PelletMps = 70f, DashMuzzleK = 1.3f, GhostLife = 0.14f, GhostAlpha = 0.22f, EyeFlare = 2f, SmokeBelow = 0.3f;
-                                                                                                                                                                                    
-                                                                                                                                                                      
-                                                                                                         
+        /// <summary>
+        /// 1 - PelletString x (i x 0.618 mod 1) of PelletMps, a fixed pace of its own, so the volley strings out along its line and reads as pellets, not as one cone
+        /// (the centre pellet leads at the full pace). View only: the rules' hit is not moved.</summary>
         public static float PelletString = 0.18f;
-                                                                                                                   
+        /// <summary>RibbonCore and EyeLine are linear HDR values, written through <see cref="SetBeam"/>.</summary>
         public static readonly Color Ice = new Color(0.2f, 0.4f, 1f), RibbonCore = new Color(1.2f, 2.4f, 6f), EyeLine = new Color(5f, 0.3f, 0.12f), EyeBase = new Color(6.5f, 0.39f, 0.156f), PelletHot = new Color(1f, 0.82f, 0.5f), PelletSleeve = new Color(1f, 0.5f, 0.16f), Dirt = new Color(0.62f, 0.54f, 0.44f);
-                                                           
+        /// <summary>Counters for the Play proof.</summary>
         public static int Shots, PelletsOnTarget, PelletsPast, Dashes, Bakes;
-                                                                                                                                                                               
-                                                                                                                                                                           
-                                                                                                                                                 
+        /// <summary>1.4 DV174 (Sim/ZEvilZod.Face.cs): a waiting shot is drawn only once his drawn gun points within FaceTolDeg of the target, at most FaceWaitMax game seconds
+        /// after the rules' shot (the rules already turned him: tools/view_lag.py of the kit). The Play check's counters: shots drawn, held for the gun, drawn at the cap;
+        /// the worst gun and body angle (deg, on the ground) and the longest wait (game s) at a drawn shot; the last FaceLogMax shots.</summary>
         public static float FaceTolDeg = ZEvilFace.TolCenti / 100f, FaceWaitMax = 0.35f;
         public static int FaceDrawn, FaceHeld, FaceTimeouts; public static float FaceWorstGun, FaceWorstBody, FaceWorstWait;
         public struct FaceRow { public int id, target; public float gun, body, wait, at; public bool held, timeout; }
@@ -153,7 +153,7 @@ namespace OpenZ
             EnsureTrails();
             SetTrails(true);
             var z = Fx; if (!z) return;
-            z.Dust(Feet + Vector3.up * 0.2f, 0.26f * 1.1f); z.Dust(Feet, 1f);                                                                                                                                                                           
+            z.Dust(Feet + Vector3.up * 0.2f, 0.26f * 1.1f); z.Dust(Feet, 1f);
             for (int i = 0; i < 14; i++)
             {
                 float t = i / 14f * Mathf.PI * 2f; var d = new Vector3(Mathf.Cos(t), 0f, Mathf.Sin(t));
@@ -226,7 +226,7 @@ namespace OpenZ
                 z.Muzzle(from, dir, FxWeapon.Cannon);
                 var side = Vector3.Cross(Vector3.up, dir).normalized;
                 var warm = new Color(1f, 0.74f, 0.4f);
-                if (OzEvilZodMuzzle.On) OzEvilZodMuzzle.Blast(z, from, dir, k);                                                                                                                                        
+                if (OzEvilZodMuzzle.On) OzEvilZodMuzzle.Blast(z, from, dir, k);
                 else
                 {   // round 2's flash (OzEvilZodMuzzle.On = false): a soft core born at size 0, three soft cones, a warm glow, a fan of thin smoke; 0.07-0.1 s
                     z.EmitChannel("m12_core", from + dir * 0.3f, Vector3.zero, 0.07f, FlashCore * k, new Color(1f, 0.86f, 0.6f), 1f);
@@ -450,7 +450,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                                                                                    
+
         /// <summary>Game seconds the arcs run before the body bursts; the width of an arc (m); how far they lie in front of his bones, to the camera (m); the armour's flicker.</summary>
         public static float ShockSeconds = 1.15f, ArcWidth = 0.4f, ArcFront = 0.7f, ShockFlash = 0.5f;
         public static int ArcsFirst = 6, ArcsLast = 13, Bursts;
@@ -531,7 +531,8 @@ namespace OpenZ
             if (ghosts == null) ghosts = new Ghost[GhostCount];
             ref var g = ref ghosts[ghostNext]; ghostNext = (ghostNext + 1) % ghosts.Length;
             if (!g.mesh) { g.mesh = new Mesh { name = "EvilZod ghost" }; g.mesh.MarkDynamic(); }
-            skin.BakeMesh(g.mesh, true);
+            // The ghost matrix has unit scale, so bake the pose at its drawn size.
+            skin.BakeMesh(g.mesh, false);
             g.at = Matrix4x4.TRS(skin.transform.position, skin.transform.rotation, Vector3.one);
             if (gunT) g.gunAt = gunT.localToWorldMatrix;
             if (slideT) g.slideAt = slideT.localToWorldMatrix;

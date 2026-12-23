@@ -3,14 +3,14 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                      
-                                                                  
-                  
+    /// <summary>
+    /// 1.2 items 167 / 167b / 167c: the NEUTRAL (empty, nobody's) pictures of the vehicles, the guns and the shuttle, one look for the whole
+    /// set: each model's own empty picture with every team-colour part in the empty units' white-grey (no red, no blue), the same soft
+    /// light and the same grey studio backdrop for all. Resources/OpenZ/UI/Neutral/neutral_&lt;type&gt;.png, a two-model unit's per model
+    /// (neutral_&lt;type&gt;_v1 / _v2); 512 x 512. The testing overlay's EMPTY row (UI/OzCheatSpawner.cs) and the Unit editor's neutral
+    /// tiles, rows, cards and ghost (View/OzUeArt.cs) draw them as they are, without the old grey filter or grey tint. A type with no
+    /// picture here gives null and its caller keeps its old look.
+    /// </summary>
     public static class OzNeutralArt
     {
         public const string Dir = "OpenZ/UI/Neutral/";
@@ -18,7 +18,7 @@ namespace OpenZ
         static readonly HashSet<Texture> mine = new HashSet<Texture>();
         static readonly HashSet<string> missing = new HashSet<string>();
 
-                                                                                                                                           
+        /// <summary>The testing overlay's tile ("jeep", "light@v1", "heavy@v2", ...): the picture of that tile's model, or null.</summary>
         public static Texture2D ForTile(string tile)
         {
             if (string.IsNullOrEmpty(tile)) return null;

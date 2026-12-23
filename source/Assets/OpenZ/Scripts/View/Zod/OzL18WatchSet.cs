@@ -1,28 +1,28 @@
-                                                                                                                                               
-                                                                                                                                       
-                                                                                                                                        
-                                                                      
-                                                                                                                                       
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                     
-                                                                                                                              
-                                                                                                                                   
-                                                                                           
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                 
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                        
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                        
-                                                                                                                            
-                                                                                                                                      
+
+
+
+// OpenZ (GPL-3.0) - version 1.5, level 18 "Bridge Game": Zod with Alan and Brad at his sides, watching the cloud over the three blown bridges.
+// The red side's mission-start briefing, in the transmission window like every briefing (never full screen): the window shows this set
+// between the west and the middle bridge (Resources/OpenZ/L18Cut/L18_WatchPost: a concrete strongpoint with a floor of riveted steel
+// plates, a parapet with a coping, sandbags, ammunition crates, a field radio, an aerial; the team's red bands). Their own fort stands
+// well back behind them (33 m), the burning bridges left and right of them, the cloud ahead. Zod is the commander: he stands a step
+// ahead of his two men, in a wide stance, and moves from one held pose into the next (ZodPoser: poses in the avatar's own muscle space,
+// eased, the feet pinned on the floor); he never plays a stock gesture clip. The window's camera has real depth of field (a set-only
+// volume) and films past the post's own things (a sandbag, the coping, the aerial, a crate); it jolts with the blasts' shake.
+// The window's camera draws the level too: it sees the stage's real fireballs, pillars and cloud beyond them (OzL18BriefingStage).
+// Nothing here is a rule, a collider or a save. The same method and the same four locks as
+// OzL07HotTubSet: (1) every object of the set is on the ZodCameo layer, which no other camera draws; (2) a build that fails leaves
+// nothing behind (Scrap); (3) while no briefing runs every renderer is off, checked again every frame; (4) OnlyInTheWindow in the camera
+// events, for the light, which no layer stops. Counted in Play: OzL18WatchSet.MainCanDraw() = 0 at every moment.
+// THREE speakers: ZodBriefing.TrioHostBegin hands it the line with "host": "trio" (ZodBriefing.L18Trio.cs). Zod's jaw runs on his own
+// talk rig from his curve of the voice clip (zod_mouth_curves.json, zero outside his cues); Alan's and Brad's jaws move inside their own
+// subtitle cues only ("Alan: ..." / "Brad: ..."), from the robots' curve (Boys/alan_mouth_curves.json).
+// ACTING: Alan and Brad each play ONE AUTHORED TAKE for this scene (Resources/OpenZ/L18Cut/Anim/<Robot>_watch_take, made on their own
+// rigs by kit_tools/blender/04_takes.py, every frame through the joint-limit gate, 0 over): the take is set to the voice clock every
+// frame (a manual playable graph: a held clock shows a held pose). The takes come to rest before their old closing lean (takeStop): the
+// two men end on a look at each other behind the commander's back and down at the water (head turns of the scene file).
+// EVERYTHING IS A PURE FUNCTION OF THE LINE'S CLOCK (poses, head turns, takes, the camera): a held clock is a held picture.
+// Play check: return OpenZ.OzL18WatchSet.Status();   Tuning in Play: LabSet / LabData / LabRender (stills of any second of the line).
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -89,7 +89,7 @@ namespace OpenZ
         public static bool Upright = true; public static float SoleLift = 0.03f;
         /// <summary>Play checks: authored takes playing, shape tracks found, the set stands on its post (false = nothing is built).</summary>
         public static int TakesBuilt, ShapesBuilt, PosesBuilt; public static bool OnFort; public static string PlaceNote = "";
-                                                                                                                
+        /// <summary>Play checks: lines held, beats played, the worst head turn asked this line (deg).</summary>
         public static int Lines, BeatsPlayed; public static float WorstTurn;
         /// <summary>Tuning in Play: a second of the line shown with no briefing running (NaN = off), and a shot forced by index (-1 = the clock's).</summary>
         public static float LabT = float.NaN; public static int LabShot = -1;
@@ -196,7 +196,7 @@ namespace OpenZ
             return built;
         }
 
-                                                                                                                                               
+        /// <summary>A build that stopped half way: nothing of the set stays in the world, the line falls back to the commander's HQ.</summary>
         void Scrap()
         {
             foreach (var a in actors) if (a.graph.IsValid()) a.graph.Destroy();
@@ -294,7 +294,7 @@ namespace OpenZ
                 if (zod)
                 {
                     if (data.zodHeight > 0.5f)
-                    {                                                                                
+                    {
                         var b = new Bounds(go.transform.position, Vector3.zero); bool any = false;
                         foreach (var rr in a.rends) { if (rr is ParticleSystemRenderer) continue; if (!any) { b = rr.bounds; any = true; } else b.Encapsulate(rr.bounds); }
                         if (any && b.size.y > 0.5f) go.transform.localScale = Vector3.one * (data.zodHeight / b.size.y);
@@ -400,8 +400,8 @@ namespace OpenZ
             return sb.ToString();
         }
 
-                                                                                                                                               
-                                                                                                                       
+        /// <summary>Samples Zod's poses out of his own controller's states (hidden, at build) into muscle space, gives every pose the one wide
+        /// stance, and notes where his feet stand: from then on his Animator rests and the poser writes him.</summary>
         void BuildPoser()
         {
             var z = Find("zod"); poser = null; PosesBuilt = 0;
@@ -467,8 +467,8 @@ namespace OpenZ
             p.hips.position += want - mid;
         }
 
-                                                                                                                                               
-                                                                  
+        /// <summary>
+        /// the bags' own flat mapping; rough, no shine.</summary>
         Texture2D sackTex, sackBump;
         Material Sack(Color32 c)
         {
@@ -483,7 +483,7 @@ namespace OpenZ
                     for (int x = 0; x < n; x++)
                     {
                         int i = (int)(x / cell), j = (int)(y / cell); float fx = x / cell - i, fy = y / cell - j;
-                        bool over = ((i + j) & 1) == 0;                                                                                             
+                        bool over = ((i + j) & 1) == 0;                                                // the thread on top here: along x or along y
                         hgt[y * n + x] = (over ? Mathf.Sin(Mathf.PI * fy) : Mathf.Sin(Mathf.PI * fx)) * (0.75f + 0.25f * Mathf.Sin(Mathf.PI * (over ? fx : fy)));
                     }
                 for (int y = 0; y < n; y++)

@@ -5,30 +5,30 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                             
-                                                                                                                                     
-                            
-                                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                    
-                                                                                                                                             
-                                                                                                                                              
-                                    
-                                                                                                                                            
-                                                                                                                                           
-                                                                   
-                                                                                                                                             
-                                                                                                                       
-               
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                          
-                  
+
+    /// <summary>
+    /// round puffs and plain pale cubes). The Unit editor's two ramp platforms (PLATFORM, TOWER) now COLLAPSE into their own pieces:
+    /// <list type="bullet">
+    /// <item>the deck and the ramp break into jagged concrete slabs (a jittered fracture grid, shared jagged crack lines, 0.6 / 0.5 m thick), the
+    /// side walls and the back wall into wall panels, the kerb into gunmetal lengths with the holo edge line; every top face keeps the
+    /// platform's own material and texture coordinates (the joints and the ramp's chevrons line up with the standing body), every broken face
+    /// wears the concrete chunk library's fracture material in the platform's cream, plus modelled library chunks with rebar (M) and crumbs (S / XS);</item>
+    /// <item>t = 0: the body is swapped for its pieces in place (the cracks open, dust jets out of them, a structure groan); the deck gives
+    /// from the middle out, the walls tip outward from the top, the ramp sections slide down from the crest; real physics on the heavy
+    /// debris layer (the slabs stack and settle on each other), the crumbs on the light one;</item>
+    /// <item>the project's rolling fog dust (OzBlastFog's material: soft billows that fade into the floor): crack jets, a rising core plume,
+    /// a base surge rolling out on the first heavy landing, a low lingering cloud; thin grey smoke over the rubble; friction sparks where the
+    /// kerb tears and lands;</item>
+    /// <item>sound on the events: groan + chunks at the crack, the long collapse at the give, the large crash + collapse on the first heavy
+    /// landing, concrete knocks (budgeted) and metal clatter on landings, the settle at the end; a camera kick on that first landing, only
+    /// on screen (OpenZFxShake.Kick), larger for the tower;</item>
+    /// <item>no scorch and no crater (nothing burned or blew up here; the killing shot leaves its own mark); the rubble keeps the platform's
+    /// colours, lies 30 s, then sinks into the floor; CLEAR FIELD, Delete and a new drop on it take it at once.</item>
+    /// </list>
+    /// What stood on it: the units die with it as before and fall (UnitView); a flag comes down with the deck (FlagView.DeckFall.cs).
+    /// The holo obstacle: OzUeStructureBreak.Holo.cs. Switch <see cref="On"/> (on); off = the 1.3 sink, dust and stone burst exactly.
+    /// View only: no rule, no sim state, nothing in any level (only the Unit editor makes these objects).
+    /// </summary>
     public static partial class OzUeStructureBreak
     {
         public static bool On = true;
@@ -45,7 +45,7 @@ namespace OpenZ
         public static Color DustColor = new Color(0.74f, 0.70f, 0.62f), SmokeColor = new Color(0.46f, 0.45f, 0.43f), SparkColor = new Color(1f, 0.78f, 0.35f);
         public static float DustAlphaK = 1f, SmokeSize = 0.7f;
 
-                                                                                   
+        // ------------------------------------------------------------------ proof
         public static int Collapses, PiecesMade, SlabsMade, WallPanelsMade, KerbsMade, ChunksMade, CrumbsMade, Landings, Knocks, Kicks, Sunk, Swept, Cleared, FogPuffs, OldPath;
         public static float LastBuildMs, MaxBuildMs;
         public static string LastReport = "-";
@@ -799,7 +799,7 @@ namespace OpenZ
             for (int i = 0; i < 6; i++) OzUeStructureBreak.Sparks(Inside(0.7f) + Vector3.up * 0.4f, Vector3.up, 3);
         }
 
-                                                                                                                                    
+        /// <summary>The runner is taken (CLEAR FIELD, a failed build): its meshes go; its pieces are taken by the caller.</summary>
         internal void Drop()
         {
             foreach (var h in held) if (h.go) Destroy(h.go);

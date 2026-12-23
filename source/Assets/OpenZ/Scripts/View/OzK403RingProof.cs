@@ -6,21 +6,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                                             
-                            
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                         
-                                                                     
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                       
-               
-                                                                                                                      
-                  
+    /// <summary>
+    /// K403 Play proof (view only), on level 16 in Play (menu OpenZ/V1.1/Shuttle: K403 Ring Steady Proof, Editor/OzK403RingMenu.cs): the
+    /// selected shuttle's green ring stays steady while a squad gets out and boards again. Counted PASS / FAIL lines, read at the end of every
+    /// frame (after the ring was drawn), and two 6-frame strips at the RTS camera's 35 m (the ship's place cropped from full-screen frames).
+    /// <list type="bullet">
+    /// <item>A (Play as normal): a grunt squad boards (ENTER), gets out (EXIT), boards again. Through all of it: the ring drawn every frame
+    /// the ship is selected, 0 on / off toggles, 0 changes of the rules' landed state or of the mark (the soft shadow), its alpha 1 (steps
+    /// under 0.01 a frame), its size changes only by the units' own slow pulse (at most StepMaxSec of it a frame; at most 2 turns of the
+    /// size a second), its centre still (under 1 cm a frame).</item>
+    /// <item>B (as the clips are recorded): EXIT under a fixed-step recording (Time.captureFramerate 60) with slow real frames (60 .. 280
+    /// ms each, as the clip's exit had): the ring's size moves by at most one 1/60 s step of the pulse a frame and turns at most 2 times a
+    /// second. The same frames are also read with the old real-time pulse (logged as the before: it jumped by its whole swing).</item>
+    /// </list>
+    /// <see cref="Folder"/>
+    /// </summary>
     public sealed class OzK403RingProof : MonoBehaviour
     {
         public static string Report = "idle";

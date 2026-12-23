@@ -17,19 +17,19 @@ namespace OpenZ
         public float[] colour; public RoadDeckSpec[] decks;
     }
 
-                 
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                  
-                                                                                                                        
-                                                                                                                             
-                                                                                                                             
-                                                                                                                             
-                                                                                                                       
-                                                                                                                        
-                                                                                                                           
-                                                                                                         
-                  
+
+
+    /// <summary>
+    /// The roads themselves carry their markings in the ground paint (L17_ground_paint.png, no decals);
+    /// a bridge deck is a mesh over the canal, so its dashed centre line and two edge lines are a thin mesh lying
+    /// <c>lift</c> (3 cm) above the highest point of the deck plates (rivets included): never co-planar, no z-fighting.
+    /// The dash pattern is the ground paint's own (Resources/OpenZ/RoadMarkings/&lt;level&gt;_road_markings.json, written by
+    /// run on from the road over the abutment onto the deck without a jump. Drawn with Graphics.DrawMesh in the deck plate's
+    /// own material (vertex colour = the paint, so day/night light, lamps, shadows and fog match the deck exactly); no
+    /// renderer or collider is added to the bridge (MakeWalkable, BuildingBreaker and TeamPaint never see it). Only the
+    /// INTACT deck carries markings: damaged / destroyed variants and a bridge still waiting for its auto-repair show none
+    /// (Z L17's two bridges start destroyed: the markings appear with the rebuilt deck). View side only.
+    /// </summary>
     [DefaultExecutionOrder(96)]
     public class BridgeMarkings : MonoBehaviour
     {
@@ -68,9 +68,37 @@ namespace OpenZ
         void Start()
         {
             game = ZGame.I ? ZGame.I : FindFirstObjectByType<ZGame>();
-            var ta = game ? Resources.Load<TextAsset>(ResourceDir + game.level + "_road_markings") : null;
+            bool converted = game && game.ConvertedV7Biome == "city";
+            var ta = game ? Resources.Load<TextAsset>(ResourceDir + (converted ? OzCity.BridgeGame : game.level) + "_road_markings") : null;
             if (!ta) { enabled = false; return; }                                             // L02: no deck markings (its paint has its own dashes)
             file = JsonUtility.FromJson<RoadMarkingsFile>(ta.text);
+            if (converted && file != null)
+            {
+                // Use the L18 paint, but derive every segment from the playable AI Map.
+                var spans = new List<RoadDeckSpec>();
+                foreach (var o in game.World.Objects)
+                {
+                    if (!o.IsBridge || o.Source == null) continue;
+                    bool horizontal = o.Type == "bridge_horz";
+                    var p = ZGame.PxToWorld(o.CenterX, o.CenterY);
+                    float mid = horizontal ? p.x : p.z;
+                    float half = OzBridgeKit.Tiles(o);
+                    spans.Add(new RoadDeckSpec {
+                        name = $"{o.Type}_{o.Source.x}_{o.Source.y}", axis = horizontal ? "x" : "z",
+                        centre = horizontal ? p.z : p.x, phase = 0, deckFrom = mid-half, deckTo = mid+half
+                    });
+                }
+                foreach (var span in Experimental.OzAiTerrainV5.FixedCrossings(game.World.Map))
+                {
+                    float mid = span.vertical ? -span.CenterZ : span.CenterX;
+                    spans.Add(new RoadDeckSpec {
+                        name = span.Name, axis = span.vertical ? "z" : "x",
+                        centre = span.vertical ? span.CenterX : -span.CenterZ,
+                        phase = 0, deckFrom = mid-span.tiles, deckTo = mid+span.tiles
+                    });
+                }
+                file.decks = spans.ToArray();
+            }
             if (file?.decks == null || file.decks.Length == 0) { enabled = false; return; }
             if (file.colour != null && file.colour.Length >= 3) paint = new Color(file.colour[0], file.colour[1], file.colour[2]);
             foreach (var s in file.decks) decks.Add(new Deck { Spec = s });
@@ -96,7 +124,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                         
+        /// <summary>Finds each bridge's INTACT deck plate (the placed view or RulesView's "_intact" variant made at run time).</summary>
         void Scan()
         {
             if (OzViewScans.SkipPlateSearch(decks.TrueForAll(d => d.Plate))) return;           // 1.4 speed-up 4: every deck has its plate, nothing to search (View/OzViewScans.cs)
@@ -108,6 +136,7 @@ namespace OpenZ
                 foreach (Transform t in root.transform)
                 {
                     if (!t.name.StartsWith(d.Spec.name, StringComparison.Ordinal)) continue;
+                    if (game.ConvertedV7Biome == "city" && t.name != d.Spec.name && t.name != d.Spec.name + "_intact") continue;
                     foreach (var mf in t.GetComponentsInChildren<MeshFilter>(true))
                     {
                         if (!mf.name.Contains("intact_plate")) continue;

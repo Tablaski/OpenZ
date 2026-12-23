@@ -3,16 +3,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                           
-                                                                                                                                                                
-                                                                                                                                                               
-                                                                                                                                                           
-                                                                                                                                                            
-                  
+
+
+    /// <summary>
+    /// landing frame the trunk breaks in two at a bend about the head's hinge line (neck_a, the upper part; neck_b, the foot with the deck collars and the body
+    /// stubs), each closed with the broken-steel face; the four ram sections come loose whole (neck_stage_l / _r, neck_rod_l / _r); the head's collar rides on
+    /// older cut: every older piece keeps its numbers. The pieces wear the gun's own paint and the rams' steel; they tumble, rest and sink like the others.
+    /// </summary>
     public partial class OzFortGunBreakup
     {
-                                                                                       
+        /// <summary>The neck's transforms and mesh, read on the main thread.</summary>
         sealed class NeckRead
         {
             public Transform baseT, collarT; public Mesh baseMesh; public string baseName; public float sc;
@@ -47,10 +47,10 @@ namespace OpenZ
             else { upper = null; lower = bp; }
         }
 
-                                                                                                                                                                        
-                                                                                                                                                                  
-                                                                                                                                                                
-                                                                                                                                          
+        /// <summary>The head's lid plate stays on the ring mesh since the neck kit (FortGunView.RingLid) and is welded to the ring's pit, so it would sit in the ring's
+        /// box and lift the ring's closing plane over the ring's own top (the rear deck opening would stay open). Its triangles (centre above splitY, mesh y, the
+        /// same rule as FortGunView.SplitHead) go to `toRing`, merged after the closing exactly as when they came with the head; returns the ring without them.
+        /// </summary>
         static OzMeshSlice.Part TakeLid(OzMeshSlice.Part p, float splitY, List<OzMeshSlice.Part> toRing)
         {
             if (p == null) return null;

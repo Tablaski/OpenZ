@@ -28,11 +28,11 @@ namespace OpenZ
         public const float EzDashLineChance = 0.6f, EzDashShotGain = 1.19f, EzCasingsAfter = 0.45f, EzStride = 1.23f;
         /// <summary>The rules stand before the drawn body does: the stop and the landing wait for it (game seconds; the skid is OzEvilZodFx's, at the brake's start).</summary>
         public const float EzStopAfter = 0.24f;
-                                                                                                                                                  
-                                                                                                                                                                   
-                                                                                                                                                                   
-                                                                           
-        public static float EzShotOnCamDb = 3f;                                                                                                                                                                                    
+        /// <summary>
+        /// (EzShotCamUp over his ground point) is on screen, by OzShakeGate.OnScreen, the test of his idle sounds; off screen as before. Read live, 0 = as before,
+        /// held to 0..EzShotOnCamDbMax. It rides on the shot's own gain (and the dash shot's x EzDashShotGain): the buses, the ducks, the zoom gain and the master
+        /// compressor's -1 dBFS ceiling come after it unchanged.</summary>
+        public static float EzShotOnCamDb = 3f;
         /// <summary>Row 82: the shell-in after every shot (game seconds after the shot's event): OzEvilZodBody's thumb pushes the shell into the port then.</summary>
         public const float EzShellAt = 1.46f;
         public const float EzShotOnCamDbMax = 3f, EzShotCamUp = 2.4f;
@@ -190,20 +190,20 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                         
-                                                                                                                                                       
-                                                                                                                                                        
-                                                                                                                                                         
-                                                                                                                                                        
-                                                                                                                                   
+        // ------------------------------------------------------------------ 1.4 mayhem_headstart: his kill lines capped
+        /// <summary>
+        /// At most one kill line per EzKillGapGameSec seconds of GAME time (the rules' clock: a pause does not count down), and after that gap
+        /// only on every EzKillEvery-th kill (a counter: the view's own pick, never the Sim's random stream); the first kill of a match speaks. The line
+        /// is the bag's next (HvNext: never the same twice in a row while the event has 2 or more lines). A kill the cap keeps quiet still has no robot
+        /// cheer (EzKill stays true). His once-a-game lines (out of the fort, boarded, low health) keep their own rules.</summary>
         public const float EzKillGapGameSec = 30f; public const int EzKillEvery = 3;
-                                                                                                                                                      
-                                                                                                    
+        /// <summary>Checks, this match (a new match starts them at 0): his kills that reached his line, the lines asked for (past the cap), the kills
+        /// the cap kept quiet, and the game time (s) of every line asked (the first 256).</summary>
         public static int EzKills, EzKillLinesAsked, EzKillCapped;
         public static readonly System.Collections.Generic.List<double> EzKillAskTimes = new System.Collections.Generic.List<double>(32);
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void EzKillReset() { EzKills = EzKillLinesAsked = EzKillCapped = 0; EzKillAskTimes.Clear(); }
         double ezKillAt = double.NegativeInfinity; int ezKillSkip; object ezKillWorld;
-                                                                                                                                                            
+        /// <summary>The cap's rule (plain, the check runs it without Play): true = this kill at game time <paramref name="now"/> (s) gets a line.</summary>
         public static bool EzKillGate(double now, ref double lastAt, ref int skip)
         {
             if (now < lastAt) { lastAt = double.NegativeInfinity; skip = 0; }                     // the clock started again (a new match)
@@ -239,10 +239,10 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                    
-                                                                                                                                                                          
-                                                                                                                                                                      
-                                                                                                                                                                         
+        // ------------------------------------------------------------------ DV165: out of his fort
+        /// <summary>DV165 (Sim/ZEvilZod.Appear.cs): he walks out of the blue fort as its last defense, once a game: his approved selected line "Fine, I'll do it myself."
+        /// (the select row's take, no new recording), heard wherever the camera is: it happens once and tells the red player who came out. The door, the gate and the
+        /// roll-out sound with the UnitBuilt event, as for every unit a fort sends out. A robot line speaking: tried again every EzOutRetry s for EzOutWait s.</summary>
         public const string EzOutLine = "Fine, I'll do it myself.";
         public const float EzOutDelay = 0.6f, EzOutRetry = 0.5f, EzOutWait = 6f;
         /// <summary>Checks: his out line was said.</summary>
@@ -254,18 +254,18 @@ namespace OpenZ
             float t0 = Time.unscaledTime;
             SayImpl(EzSelectId, "=" + EzOutLine);
             if (lastLine.TryGetValue(EzSelectId, out var lt) && lt >= t0 && alanMainId == EzSelectId) { EzOutSaid++; OzSoundLog.Add("VO", EzSelectId, EzOutLine, "EVILZOD OUT (DV165)"); return; }
-            if (EzOutWaits(a, waited, t0)) return;                                                                                                                                                                                               
+            if (EzOutWaits(a, waited, t0)) return;                                                  // 1.4 radar_voice_fix: it waits for the voice floor: no retry meanwhile (a retry after it played would say it twice); counted when it starts
             if (waited + EzOutRetry <= EzOutWait) Schedule(EzOutRetry, () => EzOutTry(a, waited + EzOutRetry));
         }
 
 #if !OZ_RELEASE
-                                                                                                                                                          
+        /// <summary>The sound proof (View/Voice/OzEvilZodSoundProof.cs): a line through the game's own path; the channel's filter as it stands.</summary>
         public bool EzProofLine(string id, int cat) => HvSay(id, cat);
         public void EzProofOtherLine(string id) => SayImpl(id, null);
         public bool EzProofHeard(ZObject o) => EzHeard(o);
         public bool EzProofFilterOn { get { var hp = alanMain.src.gameObject.GetComponent<AudioHighPassFilter>(); return hp && hp.enabled; } }
-                                                                                                                                                            
-                                                                                                                                                   
+        /// <summary>1.4 mayhem_headstart check: the kill event's next <paramref name="n"/> lines taken as if each started (nothing plays), and its count of
+        /// distinct lines. The live bag and last line are put back afterwards, so the match's own next line is not changed by the check.</summary>
         public System.Collections.Generic.List<string> EzProofKillLines(int n)
         {
             var got = new System.Collections.Generic.List<string>(n);

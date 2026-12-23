@@ -5,30 +5,30 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                  
-                                                                                                                                                 
-                                                                                                                              
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                              
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                            
-                                                                           
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                          
-                                                           
-                                                                                                                                  
-                                                                                                                                           
-                                                                                                                                       
-                                                                                           
-                                                                                                                   
-                                                                                                                                 
-                                                                                                  
-                  
+
+    /// <summary>
+    /// The second half of OzL10IceView: everything the fords show and
+    /// sound when <see cref="FordFx"/> is on. View only: it reads the slabs and the vehicles and never writes into the rules.
+    ///   cracks     white-blue FRACTURES that run out from the load point (the vehicle that cracked the slab), seeded per slab and per crack so
+    ///              no two are alike: a fast run that slows (hairline 34 %, cracked 70 % of the stamp), fine side branches, the newest part
+    ///              whiter; at the critical stage the star creeps on in jerks, each jerk with its tick and chips, water wells up in the lines
+    ///              and the groan rises with the danger. Never a fill: the shader multiplies every term by the stamp's line channel.
+    ///   dark plate the ice no longer takes its colour from what lies under the sheet (OzL10Ice.hlsl, share <see cref="FordBedShare"/>).
+    ///   break      the star goes whole at once, the slab splits into floes 0.55 m thick that tip in, overshoot, rock and settle (never still
+    ///              while the water is open), water wells up in the seams, a splash column sized by the vehicle, spray all round the broken
+    ///              edge and snow dust jumping off the ice round the hole.
+    ///   sinking    by vehicle kind and weight: the ice gives (a lurch), the hull hangs on the floes and lists, then it slides under, slow at
+    ///              first and then fast; tanks go tail first so the turret and the gun go under last; bubbles thicken, a gulp of water closes
+    ///              over it, a bubble trail and a last gurgle; it keeps going down in the dark water before its view is put away, and the
+    ///              inner floes drift back over the place.
+    ///   Bizon      it does not sink: the floes are shoved aside round its hull as it swims through, with bow spray and a crunch.
+    ///   refreeze   the hole closes from its broken edge inward (50-85 s, a ragged front of grey young skin), the floes freeze in at their
+    ///              angles and melt into the new ice (fade, 98-116 s; nothing sinks away or pops), the thin ice thickens and the frost
+    ///              returns, 6 s after the rules' refreeze it is the lane's own ice again.
+    ///   lamps      amber already at a hairline (the next vehicle breaks it), red blinking at critical and broken.
+    /// Works with the rules in the project today (stages 1-4, IceBreak, IceSink through the slab state and IceSunk) and with kit
+    /// l10_polish_ice (it reads IceSlab.Hits / LastHitObj / LastHitLoad by name when they exist).
+    /// </summary>
     public sealed partial class OzL10IceView
     {
         /// <summary>THE switch of kit l10_ford_fx. true = the new fords; false = every look, sound and number exactly as before the kit.
@@ -38,48 +38,48 @@ namespace OpenZ
         public static float FordBedShare = 0.92f;
         /// <summary>Crack front (share of the stamp) at hairline and cracked; the run's rate (1/s of what is left) and its slowest speed.</summary>
         public static float FrontHairline = 0.34f, FrontCracked = 0.70f, RunRate = 3.2f, RunMin = 0.12f;
-                                                                                                                                                        
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                             
-                                                                      
+        /// <summary>Refreeze (rules seconds after the break): open water until, closed at, floes gone at; metres of skin that close the hole.</summary>
+        // The rules keep a broken slab closed to vehicles for 120 s, but the hole was drawn closed from 85 s: 35 s of ice that
+        // looked whole and was not drivable. Now open water to 60 s, the skin grows in to 118 s, the floes are gone at 120 s: the hole reads
+        // open until the rules open the slab. Take-back: 50, 85, 116.
+
         public static float FxOpenFor = 60f, FxClosedAt = 118f, FxFloesGoneAt = 120f, FxSkinMetres = 3.4f;
         /// <summary>Floe and chip thickness (m).</summary>
         public static float FxFloeThick = 0.7f, FxChipThick = 0.22f;
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                
+        /// <summary>LOOK CURE, 30 Nov (proof exe 2:
+        /// _work_bf2.jpg, _work_bf3.jpg): the floes WERE built, but (1) their top was shaded as deep blue ice body, not as the pale lane ice
+        /// round them, and they filled 80 % of the hole: one slate-blue plate; (2) the hole was a 60-92 % star inside the slab's inscribed
+        /// ellipse (3 x 6 m on a 4 x 8 m slab): smaller than a tank and beside it; (3) the hull sank straight down where it stood, which is
+        /// whole ice of the next slab or the snow bank (the rules sink every vehicle that TOUCHES the slab), so the ground swallowed it.
+        /// Now: FxHoleFill = the hole's star reaches 80-96 % of the way to the slab's own edge (0 = the old small star); FxFloeShrink = the
+        /// floes' size in their cells (0.72: more open water between them); the floes are the lane's own ice (OzL10IceFloe.shader); the
+        /// hull slides INTO the hole and tips toward it (FxSinkToHole, false = down where it stands).</summary>
+
         public static float FxHoleFill = 0.96f, FxFloeShrink = 0.72f, FxFloeBob = 1.8f, FxFloeRock = 2.0f, FxFloeRise = 0.14f;
         public static bool FxSinkToHole = true;
-                                                                                                                                        
-                                                                                                                                                    
-                                                                                                                                             
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                          
-        public static bool FxWell = true;                                                                                                                                                                                                                                                                                                                                                                                                                          
+
+        /// <summary>FIX3, 30 Nov (proof exe 3, owner N15 "make it impressive"): the exe showed what the editor showed (the editor strip
+        /// read as a thin outline because its water is the light teal of every open water since kit l10_water_colour (no dark hole any more)
+        /// and the pale floes filled most of it. Now a dark WELL of deep open water lies in the hole under the floes (the floe shader's
+        /// _Well mode, same material: in the build for sure), shrinking with the refreeze front and fading as it closes; the floes a little
+        /// smaller (FxFloeShrink 0.72 -> 0.6). Switch FxWell (false + FxFloeShrink 0.72 = proof exe 3). Read at the next break.</summary>
+        public static bool FxWell = true;
         public static float FxWellAlpha = 0.9f, FxWellDark = 1.0f;
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                         
-                                                                                            
-                                                                                                                                             
-                                                                                                                                  
-                                                                                                                                                    
-                                                                      
-                                                                                                                     
-                                                  
+        /// <summary>
+        /// a pale tile-edged plate on the ford under a mech). Reproduced in proof exe 4: 85 to 126 s after a break the closed hole was ONE flat
+        /// sheet of thin clear ice, hard-edged, on a polygon whose sides lay almost on the slab's own tile rectangle (FxHoleFill 0.96 puts every
+        /// star point 80-96 % of the way to the slab box), with a closed white seam round it; a vehicle may drive onto it from 120 s on.
+        /// true (the cure, read once at the level start; the hole shape at the next break):
+        ///   the hole     a rounded, uneven star (the slab's ellipse a little oversized, cut by the slab box, each point 78-100 % out) and a
+        ///                ragged edge in the shader (OzL10Ice.hlsl OzL10HolePoly, inward only): no side runs along the tile grid;
+        ///   young ice    the lane's own ice with a patchy frost, soft toward the edge, thinning from 85 to 120 s (G 0.3 -> 0.9), then 6 s to none;
+        ///   the seam     short frozen scars, never a closed outline;
+        ///   the well     fades out over the outer third toward the edge (no straight dark rim over the ragged ice).
+        /// false = proof exe 4 exactly.</summary>
         public static bool FxNoPlate = true;
         /// <summary>The sinking (s): the hull hangs on the ice (light .. Mammoth), then slides under; its steepest tilt (deg).</summary>
         public static float FxHangLight = 0.6f, FxHangHeavy = 1.3f, FxUnderLight = 1.8f, FxUnderHeavy = 2.8f, FxTiltLight = 50f, FxTiltHeavy = 40f;
-                                                                                                                           
+        /// <summary>Counted proof: cracks started, critical jerks, hit sounds, Bizon breaks, slab table uploads.</summary>
         public static int FxCracks, FxSteps, FxHits, FxBizonBreaks, FxTableUploads;
 
         bool fx; bool tableDirty; float hitPollAt;
@@ -101,15 +101,15 @@ namespace OpenZ
         {
             public Transform t; public UnitView v; public Vector3 p0, fwd, right; public Quaternion r0;
             public float t0, depth, dur, hang, pitch, weight, sign, nextBub, deep = 2.2f; public bool under, last;
-            public ZObject o; public bool looked, toHole; public Vector3 dir, axis, flat; public float underT, tiltMax;                           
+            public ZObject o; public bool looked, toHole; public Vector3 dir, axis, flat; public float underT, tiltMax;   // 30 Nov: into the hole
         }
         readonly List<SinkFx> fxSinkers = new List<SinkFx>();
 
         // ------------------------------------------------------------------ the rules' newer fields, read by name (kit l10_polish_ice; absent today)
         static FieldInfo fHits, fHitObj, fHitLoad, fBizonBroke; static bool fLooked;
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                                       
+        /// <summary>Skeptic 28 Nov (stage borders of kit l10_polish_ice: critical = 1..IceHitMedium 6500, not "under 4000"): the highest strength
+        /// the rules' own IceStageOf calls critical (stage 3), measured at every level start (so it follows IceRiskyV2 on or off and any later
+        /// border change); the danger of a critical slab is 1 - strength / this. The heaviest hit (IceHitMammoth, by name; 11000 if absent).</summary>
         static int fxCritTop = 3000, fxHitMax = 11000;
         static void LookFields()
         {
@@ -155,8 +155,8 @@ namespace OpenZ
         void Chips(Vector3 at, int n, float s) => OzWaterSplash.Drops(new Vector3(at.x, iceY + 0.05f, at.z), Mathf.Min(s, 0.28f), n, ChipWhite);   // under 0.3: no foam patch on dry ice
         Vector3 LoadW(SlabView v) => v.hasCrack ? new Vector3(v.load.x, iceY, v.load.y) : v.centre;
 
-                                                                                                                                                    
-                                          
+        /// <summary>The lamp bulbs on a shader of their own (Resources OzL10FordLamp: colour = light, no keyword a build can drop). Shader missing:
+        /// the lamps as before.</summary>
         void MakeFxLamps()
         {
             var sh = Resources.Load<Shader>(Res + "OzL10FordLamp"); if (!sh) sh = Shader.Find("OpenZ/L10FordLamp");
@@ -290,7 +290,7 @@ namespace OpenZ
             float f0 = v.front, o0 = v.op, fr0 = v.fresh, w0 = v.wetFx; bool ran = false;
             if (v.stage >= 3)
             {   // critical: the star creeps on in jerks while the weight stays; each jerk ticks and throws chips, faster as the slab gives out
-                if (now >= v.nextStep && v.front >= 1f && LoadOf(v) == null) v.nextStep = now + 1f;                                                                                                                                                         
+                if (now >= v.nextStep && v.front >= 1f && LoadOf(v) == null) v.nextStep = now + 1f;   // skeptic 28 Nov: a critical slab with its whole star and no vehicle on it stays quiet (it heals for up to 2 min; the groan carries it), no tick spam
                 else if (now >= v.nextStep)
                 {
                     float dz = Danger(v.s);
@@ -398,7 +398,7 @@ namespace OpenZ
                 if (o.IceSunk) { if (!v.hull) { v.hull = true; v.sinkAt = game.CenterWorld(o); } heavy = Mathf.Max(heavy, Weight(o.Type)); }
                 else if (!o.Destroyed && o.Type == ZBigTanks.Bizon) biz = o;
             }
-                                                                                                                                                           
+            // skeptic 28 Nov: the rules say it (IceSlab.BrokenByBizon of kit l10_polish_ice, set at the break) when the field exists; P's rules: the guess
             bool bizBroke = fBizonBroke != null ? FieldBool(fBizonBroke, v.s) : !v.hull;
             if (bizBroke && biz != null && game.Views.TryGetValue(biz.Id, out var bv) && bv)
             {   // the Bizon broke it and swims on: the hole opens round its hull, the floes are shoved aside (BrokenStepFx)
@@ -480,7 +480,7 @@ namespace OpenZ
             // the hole closes from its edge (every frame while it does), the star round it fades as the new ice thickens
             float cl = Mathf.Clamp01((tr - FxOpenFor) / Mathf.Max(1f, FxClosedAt - FxOpenFor));
             float inset = cl * cl * (3f - 2f * cl) * FxSkinMetres;
-            float op = 1f - Mathf.Clamp01((tr - Mathf.Min(FxClosedAt, 88f)) / 30f);                                                                                                                          
+            float op = 1f - Mathf.Clamp01((tr - Mathf.Min(FxClosedAt, 88f)) / 30f);   // FORD lane 2 Dec: the star has faded when the rules refreeze the slab at 120 s (no pop), also with a later FxClosedAt
             float wet = Mathf.Clamp01(1f - (tr - 20f) / 30f);
             float fresh = Mathf.MoveTowards(v.fresh, 0f, dt * 0.8f);
             if (inset != v.inset || op != v.op || wet != v.wetFx || fresh != v.fresh) { v.inset = inset; v.op = op; v.wetFx = wet; v.fresh = fresh; WriteRows(v); }
@@ -568,7 +568,7 @@ namespace OpenZ
         // ------------------------------------------------------------------ the sinking hull, by vehicle kind
         void StartSinkFx(ZObject o, UnitView v, Vector3 p)
         {
-            if (SinkDrama && StartSinkDrama(o, v, p)) return;                                                                                                                                
+            if (SinkDrama && StartSinkDrama(o, v, p)) return;
             float wg = Weight(o.Type);
             var t = v.transform; var fwd = t.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward; fwd.Normalize();
             float sign = -1f;                                                    // tanks go tail first: the turret and the gun are the last above the water
@@ -589,13 +589,13 @@ namespace OpenZ
                 o = o,
             };
             if (FxSinkToHole)
-            {                                                                                                                          
+            {   // 30 Nov: it hangs longer, slides into the hole and goes under through it (the hole is found in SinkStepFx: the slab's
                 // break is drawn after this call)
                 s.hang = Mathf.Lerp(FxHangLight, FxHangHeavy, wg); s.underT = Mathf.Lerp(FxUnderLight, FxUnderHeavy, wg); s.dur = 0.35f + s.hang + s.underT;
                 s.tiltMax = Mathf.Lerp(FxTiltLight, FxTiltHeavy, wg);
                 s.dir = sign < 0f ? -fwd : fwd; s.axis = Vector3.Cross(Vector3.up, s.dir); s.flat = Vector3.zero;
             }
-                                                                                                                                                 
+            // skeptic 28 Nov: tail first at up to 45 degrees the gun of a light tank still stood about 1 m out of the water at the gulp, and the
             // view was put away 3.2 s later with the tip only a little under: the last part down is now as deep as the hull's farthest drawn point
             // from its pivot (any turn) + 0.4 m, so nothing can be above the water when the view goes (measured once, at the start)
             float reach = 0f;
@@ -621,7 +621,7 @@ namespace OpenZ
                 if (!s.t || !s.v) { fxSinkers.RemoveAt(i); continue; }
                 if (t > s.dur + 3.2f) { s.v.Hide(); fxSinkers.RemoveAt(i); continue; }                    // put away deep in the dark water, never at the surface
                 if (FxSinkToHole && s.underT > 0f)
-                {                                                                                                                   
+                {   // ---- 30 Nov: INTO THE HOLE. The hole of the broken slab it touched (nearest), looked for while it still hangs
                     if (!s.looked && s.o != null)
                     {
                         SlabView hv = null; float bd = 1e9f; var p2 = new Vector2(s.p0.x, s.p0.z);

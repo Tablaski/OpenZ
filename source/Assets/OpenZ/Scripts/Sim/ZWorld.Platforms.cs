@@ -3,28 +3,28 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                      
-                                                                                                             
-                                                                                                                                                
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                            
-                                                                                                                                                                                
-                                                                                                                                   
-                                                                                                                                             
-                                                                                                                                
-                                                                        
-                                                                                                                                                     
-                                                                                                                                  
-                                                                                                                                    
-                                                
-                  
+
+    /// <summary>
+    /// The rules have no height (only the shuttle has one), so this file carries it, for the playground alone: a table per tile, null in
+    /// every level, for ever (<see cref="PlacePlatform"/> is called from View/OzUePlayground.Platforms.cs only).
+    ///  * A platform is a neutral map item of <see cref="PlatformType"/>, one rectangle of tiles, 10 wide. Rows from the back: 1 closed wall,
+    ///    8 open deck, 7 (medium) or 14 (high) open ramp; the two side columns are closed the whole length. So the ramp's foot is the only way
+    ///    on, and paths, ZReach and the lanes work unchanged. Closed = Path.SetImpassable(x, y, true, false), never "destroyable", so
+    ///    EngageBarrierBetween does not stop shots from the deck and no unit plans to shoot its way through.
+    ///  * The height: <see cref="PlatformHeightM"/>: the deck's height on the deck and over the rails, the straight slope on the ramp. The view
+    ///    builds its walk surface from the same numbers (View/OzUePlatformView.cs), so ZGame.GroundY lifts every unit, ghost and shot end.
+    ///  * Sight (DV23): the rule of a fort tower gun (ZSight.ExemptOf). A platform blocks direct fire and sight for those beside it; a unit on
+    ///    its deck or the upper half of its ramp is exempt: it sees and fires over it, and can be fired at.
+    ///  * Hit chance and damage do not change with height. Range: DV162 (Sim/ZObject.HighGround.cs): the deck reaches 10 % farther at a target below, as a fort tower gun does.
+    ///  * A blast does not cross levels unless it was aimed at that unit (<see cref="PlatformBlastOff"/>, ShuttleAirBlast's idea).
+    ///  * Destroyed: everything on it dies, the same two calls as the bridge rule and the fort rule (<see cref="PlatformFell"/>), nothing is
+    ///    left in the air: the view turns its walk surface off and takes what lay on the deck; the burning ground on it goes in
+    ///    <see cref="PlatformClearTiles"/>, on a fall and on a removal.
+    ///  * The mouse: <see cref="PlatformInfo.RayOnBody"/>: the drawn body as a ray sees it, so a click on a far rail or kerb counts on the platform.
+    /// Hook lines (each a call that returns at once in a level): ZSight constructor and ExemptOf, ZWorld.ProcessMissileDamage and
+    /// UpdateObjectHealth. Every call starts on the null table; no random draw, no object, no event, no field written on that path.
+    /// Pure C# like the rest of the Sim folder.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>The map item's type.</summary>
@@ -41,7 +41,7 @@ namespace OpenZ.Sim
         public static readonly int[] PlatformHp = { 10000, 20000 };
         /// <summary>A blast reaches an object at most this far over or under its own level (m).</summary>
         public const double PlatformBlastLevelM = 3.0;
-                                                                                                                                                                                                        
+        /// <summary><see cref="PlatformInfo.RayOnBody"/>: its step along the ray (m), and how far inside the walkable tiles its answer stays (tiles): rounded to a pixel it is still on them.</summary>
         const double PlatformRayStepM = 0.1, PlatformRimPullTiles = 0.25;
 
         /// <summary>What a tile of a platform is.</summary>
@@ -144,8 +144,8 @@ namespace OpenZ.Sim
             if ((dir & 1) == 0) { wide = PlatformWideTiles; deep = rows; } else { wide = rows; deep = PlatformWideTiles; }
         }
 
-                                                                                                                                                       
-                                                                                                                                
+        /// <summary>Can a platform stand on this rectangle? why (when not): as <see cref="ObstacleSpotFree"/>; another platform = "obstacle". A parked
+        /// shuttle counts as drawn, <see cref="PlatformOnShip"/>: its sim box is 32 x 32 px, its plan radius 3.889 m.</summary>
         public bool PlatformSpotFree(int tx, int ty, int wide, int deep, out string why)
         {
             why = null;
@@ -192,8 +192,8 @@ namespace OpenZ.Sim
             return false;
         }
 
-                                                                                                                                              
-                                                            
+        /// <summary>The Unit editor's platform with its top-left tile at (tx, ty). Null (why = <see cref="PlatformSpotFree"/>'s word) when it
+        /// cannot stand there. hp under 1 = full.</summary>
         public ZObject PlacePlatform(int tx, int ty, int kind, int dir, int hp, out string why)
         {
             kind = kind == PlatformHigh ? PlatformHigh : PlatformMid; dir &= 3;
@@ -271,8 +271,12 @@ namespace OpenZ.Sim
         /// <summary>ZSight.ExemptOf: the platform a unit stands high on (its centre on the deck, the rails or the ramp's upper half); 0 = none.</summary>
         public int PlatformSeatId(ZObject o)
         {
-            if (platId == null || o == null) return 0;
-            int tx = o.CenterX >> 4, ty = o.CenterY >> 4;
+            return o == null ? 0 : PlatformSeatIdAt(o.CenterX >> 4, o.CenterY >> 4);
+        }
+
+        internal int PlatformSeatIdAt(int tx, int ty)
+        {
+            if (platId == null) return 0;
             if (tx < 0 || ty < 0 || tx >= Map.width || ty >= Map.height) return 0;
             int k = ty * Map.width + tx;
             byte part = platPart[k];
@@ -296,9 +300,9 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                        
-                                                                                                                                           
-                                                                                                  
+        /// <summary>ProcessMissileDamage hook: a blast does not cross levels. True = o is left out: it stands more than
+        /// <see cref="PlatformBlastLevelM"/> over or under the blast's level (the height of the blast's target while it lives, else of the
+        /// point), and it is not the aimed unit, not a platform, and the blast no NUKE.</summary>
         internal bool PlatformBlastOff(ZMissile m, ZObject o)
         {
             if (platId == null || m.nuke || m.targetId == o.Id || o.Type == PlatformType) return false;

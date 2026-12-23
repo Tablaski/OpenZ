@@ -6,29 +6,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                                         
-                            
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                       
-                                                                                                                      
-                                                                                           
-                                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                                         
-                                
-               
-                                                                                                    
-                  
+    /// <summary>
+    /// The K256e Play proof of the shuttle's dust, jets and parked wisps (rule DV118, round 3: the downwash as one soft rolling ring, the
+    /// lift-off jets, the night dust, the parked ship's wisps). Menus (this file, editor only): OpenZ/V1.1/Shuttle: K256e Dust + Jets
+    /// Proof D (level 16, Play) and D2 (level 2, Play: a shuttle is placed on open sand first). Counted PASS / FAIL lines, an uncapped
+    /// sound log (flushed every 5 s), full-screen pictures from the normal RTS camera at the standard 70 m, the camera FIXED for each
+    /// sequence (never following the ship), the ship in the middle of the frame and clear of the unit panel; every picture also as a
+    /// 1:1 crop round the dust (named _crop, never the proof on its own). Set-up: the CPU teams removed, morning (day clock 0.10, held).
+    /// <list type="bullet">
+    /// <item>E1 the take-off by day on the level's own ground: the frame before, then +0.5, +1.0, +1.6 and +2.5 s; on each: the puffs
+    /// alive, the strongest, the dust's median luminance on screen against the same pixels before the take-off and against the ground
+    /// ring round the dust; at +1.0 s the puffs per side of the ship (north / east / south / west) and the share hidden behind the hull
+    /// from the camera; the jets while the pads are under 3 m (the flame's metres under the mouth, the halo, the ground pool by day);
+    /// the HIGH peak; every puff's life; the dust gone 2.5 s after the jets stopped raising it.</item>
+    /// <item>E2 the touchdown 60 m on (the camera moved there first): +1.0 and +2.5 s, the dust gone by 2.5 s.</item>
+    /// <item>E3 the same take-off with the LOW share: its peak at most 0.55 x HIGH.</item>
+    /// <item>E4 the crash landing's burst (strength 2.2, thrown on the parked ship by its own downwash): the same soft puffs, gone by 2.5 s.</item>
+    /// <item>E5 the parked ship's wisps (OzShuttleExhaust): beads born, the most opacity used (at most 0.2), the wisp's stretch.</item>
+    /// <item>E6 at night (day clock 0.65): the take-off, its luminance against the ground: the dust at least 10 of 255 lighter.</item>
+    /// <item>E7 the fort blast's ground fog (OzBlastFog.Skirt, its own code, on open ground) at the same zoom: the reference picture for
+    /// the side-by-side.</item>
+    /// </list>
+    /// Output folder: <see cref="Folder"/> (built at run time from the project's place). Test only.
+    /// </summary>
     public sealed class OzShuttleDownwashProof : MonoBehaviour
     {
         public static string Report = "idle";
@@ -474,7 +474,7 @@ namespace OpenZ
                 dn.timeOfDay = 0.10f; dn.Apply(0.10f); yield return WaitReal(1.0f);
             }
 
-                                                                                                   
+            // E7 the fort blast's ground fog at the same zoom (the reference for the side-by-side)
             {
                 var ref0 = Pad(s.CenterX, s.CenterY, 520, 270f, 180);
                 var at = ref0 != null ? Ground(ref0[0], ref0[1]) : ShipGround() + new Vector3(-50f, 0f, 0f);

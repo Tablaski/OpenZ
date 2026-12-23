@@ -12,16 +12,16 @@ using static OpenZ.Intro.IntroMath;
 
 namespace OpenZ.Intro
 {
-                 
-                                                                                                                      
-                                                                                                                                 
-                                                                                                                              
-                                                                                                                              
-                                                                                                                                
-                                                                                                                              
-                                                                                                                                 
-                                                                                                                        
-                  
+
+
+    /// <summary>
+    /// rendering into a RenderTexture of its polygon's bbox, masked by the angled panel shape (never full screen); the newest
+    /// panel is live, earlier panels freeze. Cut-outs = the robot alone on the IntroCutout layer over a flat comic background
+    /// (sunburst / halftone / speed lines, OzComicPanel shader); stickers, starbursts and the three bubbles pop on their beats;
+    /// typewriter cards; the end title (OPENZ slams in, three bullet holes, falls back). The sound is the reviewed master mix
+    /// (audio\preview\intro_cutscene_preview.wav, 74.25 s cut + 1.5 s menu tail; mix-checked word for word) and it is the clock.
+    /// Skip: SPACE / ESC / click after the prompt (3.0 s); Options INTRO CUTSCENE, -nointro, once per launch (OzIntro).
+    /// </summary>
     public sealed class OzIntroPlayer : MonoBehaviour
     {
         [Header("Data")] public TextAsset timelineJson; public TextAsset setJson; public AudioClip mix;
@@ -35,18 +35,18 @@ namespace OpenZ.Intro
         [Tooltip("Editor 'Play live': ignore the once-per-launch / Options gates")] public bool forcePlay;
 
         public const int CutLayer = 30, ScreenLayer = 31, UiLayer = 5;
-                                                                                                                                  
-                                                                                                                                        
+        /// <summary>Editor mode handshake (OzIntroBuilder menus): "live" = the real-time intro, "record" = the offline pre-render
+        /// (frame-exact 60 fps), "" = as shipped (the pre-rendered video when it exists, else live). Read + cleared in Awake.</summary>
         public const string ModePref = "OpenZ.Intro.Mode";
-                                                                                                                                                 
+        /// <summary>Editor: "stay" = after a pre-render, import it and keep Play running (else Play stops and OzIntroBuilder imports).</summary>
         public const string AfterRecordPref = "OpenZ.Intro.AfterRecord";
-                                                                                                                                             
+        /// <summary></summary>
         public const string VideoResource = "OpenZ/Intro/openz_intro";
-                                                                                                                                     
-                                                                                
+        /// <summary>Cut-out matte: false = the RT's own alpha (needs _AtmoKeepAlpha), true = difference matte of a black and a white
+        /// render (pipeline-proof fallback, two cameras per cut-out).</summary>
         public static bool CutoutDiffMatte = false;
-                                                                                                                                              
-                                                                                                                                                    
+        /// <summary>
+        /// measured the VideoPlayer -> AudioSource route 86 ms later than an ordinary in-game AudioSource sound (flash + beep reference).</summary>
         public const float AudioLeadS = 0.085f;
         bool recording, videoMode, videoEnded, videoError, recDone; VideoClip videoClip; VideoPlayer vp; RenderTexture videoRt;
         int recFrame; float lastT, frameDt, atmoEnabled0; RectTransform canvasRoot;
@@ -145,7 +145,7 @@ namespace OpenZ.Intro
             if (src && src.isPlaying && src.clip == mix)
             {
                 // the mix is the clock, smoothed: timeSamples only moves once per DSP buffer (1024 samples = 21 ms), so raw it stepped
-                                                                                                                                         
+                // the mix is the clock, smoothed: timeSamples only moves once per DSP buffer (1024 samples = 21 ms), so raw it stepped
                 // mix (time constant ~20 frames, snap on a > 150 ms jump): smooth per frame, locked to the sound.
                 if (lastClockFrame != Time.frameCount)
                 {
@@ -528,7 +528,7 @@ namespace OpenZ.Intro
             if (state == "time_asleep") scr30.alpha = Mathf.Repeat(pt, 0.6f) < 0.42f ? 1f : 0.35f;
             if (state == "messages")
             {
-                int n = Mathf.RoundToInt(Mathf.Lerp(0, 10000, EaseOut(pt / 0.35f)) / 7f) * 7; if (pt >= 0.35f) n = 10000;                                                     
+                int n = Mathf.RoundToInt(Mathf.Lerp(0, 10000, EaseOut(pt / 0.35f)) / 7f) * 7; if (pt >= 0.35f) n = 10000;   // item 25: 10,000 on screen before "Ten thousand"
                 scrCounter.text = n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
                 scrList.anchoredPosition = new Vector2(0, pt * 115f);
             }
@@ -584,7 +584,7 @@ namespace OpenZ.Intro
 
         // instanced surface cans of every mound (no colliders): near = every can, far (> 45 m from the live camera) = every 7th at x2.6
         sealed class MoundCans { public Vector3 centre; public bool far; public List<Matrix4x4>[] full = new List<Matrix4x4>[3], sparse = new List<Matrix4x4>[3]; }
-                                                                                                                                                    
+        /// <summary>item 22: the density is chosen ONCE per panel from the camera's start and end (no single-frame pop during a push-in).</summary>
         void ChooseMoundDensity(IntroPanel d)
         {
             float near = d.mound3 ? 40f : 45f; Vector3 a = V3(d.c0.pos), b = V3(d.c1.pos);
@@ -672,8 +672,8 @@ namespace OpenZ.Intro
             var st = new GameObject("Stars"); st.transform.SetParent(transform, false); st.AddComponent<MeshFilter>().sharedMesh = StarMesh();
             var stMr = st.AddComponent<MeshRenderer>(); stMr.sharedMaterial = starMat; stMr.shadowCastingMode = ShadowCastingMode.Off; stMr.receiveShadows = false;
             st.SetActive(false); stars = st.transform;
-                                                                                                                                      
-                                                                                                                                    
+            // the mushroom cloud on the planet's limb (P07C): a modelled cauliflower cloud (~60 noise-lumped lobes: base surge, stem,
+            // condensation skirt, rolling cap torus + dome), hot orange underside, cream top; small on the limb ("a tiny mushroom")
             var cl = new GameObject("NukeCloud").transform; cl.SetParent(transform, false); cloud = cl;
             var mush = new GameObject("Mushroom"); mush.transform.SetParent(cl, false);
             mush.AddComponent<MeshFilter>().sharedMesh = MushroomMesh();
@@ -754,7 +754,7 @@ namespace OpenZ.Intro
             }
         }
 
-                                                                                                                                        
+        // crumpled, torn shape that runs 0.46 m past the hinge (milky and jagged in P05A at 0:43); the right pane is clean. Both meshes are
         // crumpled, torn shape that runs 0.46 m past the hinge (milky and jagged in P05A at 0:43); the right pane is clean. Both meshes are
         // three separate parts (left pane, windshield, right pane), so the left part is replaced by the mirror image of the right one
         // (x -> -x, winding flipped, normals / tangents mirrored): the same thick dark seal and clear glass on both sides.
@@ -844,7 +844,7 @@ namespace OpenZ.Intro
             RenderSettings.ambientIntensity = d.space ? 0.25f : ambient0;
             if (d.space && stars && p.cam) stars.position = p.cam.transform.position;
             RakeSun(p);
-            ApplyPanelLook(d);                                                                                                                           
+            ApplyPanelLook(d);
             if (d.hasCam) ChooseMoundDensity(d);
             if (heroCans) heroCans.SetActive(d.sunDiscs != null && d.sunDiscs.Length > 0);                // P01A's x5 foreground spill (item 9)
             // piles: Alan's burst spill stays on the sand in every later desert panel (item 28)
@@ -956,7 +956,7 @@ namespace OpenZ.Intro
                 else ct = a.clipTime + (clip.isLooping ? pt : 0f);
                 ct = clip.isLooping ? Mathf.Repeat(ct, clip.length) : Mathf.Clamp(ct, 0f, clip.length);
                 clip.SampleAnimation(go, ct);
-                                                                                                                                  
+                // fix-list item 16: after the one-shot, blend into the storyboard's talking loop ("then", P05C ic_seat_lean_talk)
                 if (!string.IsNullOrEmpty(a.thenClip) && a.thenStart >= 0f && pt > a.thenStart && dict.TryGetValue(a.thenClip, out var then))
                 {
                     float w = a.thenBlend > 0f ? Mathf.Clamp01((pt - a.thenStart) / a.thenBlend) : 1f;
@@ -966,7 +966,7 @@ namespace OpenZ.Intro
                     if (w < 1f) BlendFromSnap(go, EaseInOut(w));
                 }
                 ArmContacts(a, go, pt);
-                                                                                                                                 
+                // mouths v2 (staging models README section 9): the jaw + head bob from the mix clock, on top of the sampled pose
                 var jawPlayer = go.GetComponent<IC_RobotJaw>();
                 if (jawPlayer) jawPlayer.ApplyAt(Clock());
             }
@@ -990,7 +990,7 @@ namespace OpenZ.Intro
             for (int i = 1; i < bs.Length; i++) { bs[i].localRotation = Quaternion.Slerp(snapR[i], bs[i].localRotation, w); bs[i].localPosition = Vector3.Lerp(snapP[i], bs[i].localPosition, w); }
         }
 
-                                                                                                                                        
+        // A two-bone IK (upper arm, forearm; the hand keeps its animated rotation) moves the fist onto the real surface it touches, 1.5 cm
         // A two-bone IK (upper arm, forearm; the hand keeps its animated rotation) moves the fist onto the real surface it touches, 1.5 cm
         // proud of it: P02A the palm on the cockpit rim in front of him (the slap; the clip reached 0.27 m past the sill into the cabin),
         // P02C the knuckles on top of the red dome (the dome stays visible, the fist never sinks into it), P05C Brad's knuckles on the
@@ -1079,7 +1079,7 @@ namespace OpenZ.Intro
                 }
                 else if (c.kind == "grille" && shParts.TryGetValue("IC_Shuttle_Speaker", out var spk))
                 {
-                                                                                                                          
+
                     float top = spk.bounds.max.y + R + 0.012f;
                     if (fist.y < top && new Vector2(fist.x - spk.bounds.center.x, fist.z - spk.bounds.center.z).magnitude < spk.bounds.extents.x + R) { want = new Vector3(fist.x, top, fist.z); ok = true; }
                 }
@@ -1130,7 +1130,7 @@ namespace OpenZ.Intro
             if (can) { can.SetActive(on); can.layer = robot.GetComponentInChildren<Renderer>(true).gameObject.layer; }
         }
 
-                                                                                                                                            
+
         // axis so the nearer of its two ROCKET FUEL labels (u 0.25 / 0.75 of IC_FuelCan_BaseColor) faces the live camera
         readonly Dictionary<GameObject, (Vector3 ax, Vector3 lab, Quaternion rot0, Vector3 pos0)> canPose = new Dictionary<GameObject, (Vector3, Vector3, Quaternion, Vector3)>();
         static Vector3 CanLabelDir(Mesh m, Vector3 ax)
@@ -1200,7 +1200,7 @@ namespace OpenZ.Intro
             float lever = d.shLever;
             if (d.id == "P06E")
             {
-                                                                                                                                     
+                // item 6: the throttle "pulls itself": a small creep on throttle_lever, then a SNAP to +45 on the KA-CHUNK transient
                 float pull = d.Cue("throttle_lever", 0, 1.40f), snap = d.Cue("lever_ka_chunk", 0, 1.42f);
                 lever = pt < pull ? 0f : pt < snap ? Mathf.Lerp(0f, 6f, (pt - pull) / Mathf.Max(0.01f, snap - pull)) : 45f + 5f * Mathf.Sin(Mathf.Clamp01((pt - snap) / 0.12f) * Mathf.PI) * (1f - Mathf.Clamp01((pt - snap) / 0.12f));
             }
@@ -1216,7 +1216,7 @@ namespace OpenZ.Intro
             }
             if (liftLight) liftLight.intensity = d.flames ? (3.5f + Mathf.PerlinNoise(pt * 9f, 0.3f) * 2f) * (d.id == "P07A" ? Mathf.Clamp01((pt - d.Cue("shuttle_engine_start", 1, 0.48f)) / 0.15f) : 1f) : 0f;
             float ignK = d.id == "P07A" ? Mathf.Clamp01((pt - d.Cue("shuttle_engine_start", 1, 0.48f)) / 0.15f) : 1f;          // item 17: the jets light up on the ignition
-                                                                                                                                                           
+
             Vector3 sLift = LookV3("flameLift", new Vector3(0.95f, 0.95f, 3.0f)), sThr = LookV3("flameThruster", new Vector3(0.8f, 0.8f, 3.2f));
             foreach (var j in jets) if (j.gameObject.activeSelf) { float fl = 0.88f + 0.24f * Mathf.PerlinNoise(pt * 14f, j.GetInstanceID() * 0.01f); var s0 = j.name.Contains("LiftJet") ? sLift : sThr; j.localScale = new Vector3(s0.x * Mathf.Lerp(0.4f, 1f, ignK), s0.y * Mathf.Lerp(0.4f, 1f, ignK), s0.z * fl * ignK + 0.001f); }
             SetScreen(d.screen, pt);
@@ -1228,7 +1228,7 @@ namespace OpenZ.Intro
             u = d.ease.Contains("in-out") ? EaseInOut(u) : d.ease.Contains("out") ? EaseOut(u) : d.ease.Contains("in") ? EaseIn(u) : u;
             var pos = Vector3.Lerp(V3(d.c0.pos), V3(d.c1.pos), u);
             var fwd = Vector3.Slerp(V3(d.c0.fwd), V3(d.c1.fwd), u); var up = Vector3.Slerp(V3(d.c0.up), V3(d.c1.up), u);
-                                                                                                                                      
+
             // push-in on locked shots, a crash zoom on every hit sticker (a softer one on the gag bubbles), an impact shake, the roar rumble
             float seed = p.index * 3.17f;
             float hy = (Mathf.PerlinNoise(pt * 0.33f + seed, 0.5f) - 0.5f) * 2f, hp = (Mathf.PerlinNoise(0.5f, pt * 0.29f + seed) - 0.5f) * 2f;
@@ -1273,16 +1273,16 @@ namespace OpenZ.Intro
             sunBig.transform.rotation = q;
         }
 
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                               
-                                                                                                                                         
+
+        // A too-white look still showed at 0:43 (P05A: the cream hull rim round the cockpit clipped, p50 +10 % on the animatic) and
+        // P04A sat 10 % dark: Data/intro_look.txt lines "panel <ID> key value ..." set them per panel, read at run time (no recompile):
+        // sun (x both suns), cabin (x the cabin fill light), hull (x the shuttle albedo), exposure (+EV), contrast (+), ambient (x the ambient
+        // probe), rakeYaw / rakeElev (deg, replace the global rake). Plain "key v1 [v2 v3]" lines feed the flames and the lift-off sand.
         readonly Dictionary<string, Dictionary<string, float>> panelLook = new Dictionary<string, Dictionary<string, float>>();
         readonly Dictionary<string, float[]> lookVals = new Dictionary<string, float[]>();
         Light cabinFill; float cabinFill0 = 1f; Material hullMat; Color hull0 = Color.white;
         ColorAdjustments colAdj; float exposure0, contrast0; SphericalHarmonicsL2 ambientProbe0; bool lookReady;
-        Material skyRun, canRun; float sky0 = 1f; Color can0 = Color.white;                                                                                   
+        Material skyRun, canRun; float sky0 = 1f; Color can0 = Color.white;                              // "sky" (x panorama exposure), "cans" (x can albedo)
 
         void LoadLook()
         {
@@ -1566,7 +1566,7 @@ namespace OpenZ.Intro
             tex.SetPixels32(px); tex.Apply(true, true); return tex;
         }
 
-                                                                                                                                              
+        // sun cannot bleach them to a pale haze on the bright sky, seated above the sand (the old puffs sat half under it and faded out)
         // sun cannot bleach them to a pale haze on the bright sky, seated above the sand (the old puffs sat half under it and faded out)
         ParticleSystem sandPs;
         void BuildSand(Texture2D puff)
@@ -1629,7 +1629,7 @@ namespace OpenZ.Intro
         float dustAcc;
         void JetDust(float since)
         {
-                                                                                                                                           
+
             var sand = LookC("sandColor", new Color32(222, 176, 112, 255));
             int n = since < 0.05f && !dustRing ? Mathf.RoundToInt(LookF("sandBurstN", 34f)) : 0; if (n > 0) dustRing = true;
             dustAcc += frameDt * LookF("sandRate", 30f) * Mathf.Lerp(1f, 0.5f, Mathf.Clamp01(since / 1.5f)); int extra = Mathf.FloorToInt(dustAcc); dustAcc -= extra;
@@ -1683,7 +1683,7 @@ namespace OpenZ.Intro
             var fadeIn = Mathf.Clamp01(t / 0.3f); c0l1.canvasRenderer.SetAlpha(fadeIn); c0l2.canvasRenderer.SetAlpha(fadeIn);
         }
 
-                                                                                                                                           
+        // ---------------------------------------------------------------- the 3D end title (fix-list item 18; staging intro_end_title_v1)
         // A modelled OPENZ sign (traced letters, 0.24 m deep, back plate, hinge on the bottom-BACK edge) on its own layer in a sub-scene
         // 2 km below the set, seen by a perspective camera into a render texture under the typed captions (the logo never crosses
         // them). Fly-in + slam (punch-in, shake, dust), three real bullet holes swapped in on the rifle cracks (flash, HDR sparks, mesh
@@ -1978,7 +1978,7 @@ namespace OpenZ.Intro
         AudioClip click;
         void HandleSkip(float t)
         {
-            if (recording) { skipCg.alpha = 0f; return; }                                                                                                                    
+            if (recording) { skipCg.alpha = 0f; return; }                                                  // the pre-render carries no UI prompt (drawn live over the video)
             float a = Mathf.Clamp01((t - tl.skipAt) / 0.4f);
             if (t > tl.total - 0.4f) a = 0f;
             skipCg.alpha = a * 0.86f;
@@ -1988,7 +1988,9 @@ namespace OpenZ.Intro
             if (!hit) return;
             skipped = true; leaving = true; leaveAt = Time.unscaledTime;
             if (!click) click = Resources.Load<AudioClip>("OpenZ/Audio/Sfx/sd_ui_click_a");
-            if (click) AudioSource.PlayClipAtPoint(click, uiCam.transform.position, OzUiVolume.On ? 0.6f * OzUiVolume.Gain : 0.6f);   // 1.6 kit audio16_ui_volume: the skip click follows INTERFACE (oz_vol_ui)
+            float interfaceGain = OzUiVolume.Saved;
+            if (click && interfaceGain > 0.001f)
+                AudioSource.PlayClipAtPoint(click, uiCam.transform.position, 0.6f * interfaceGain);
             Debug.Log($"[OpenZ Intro] skipped at {t:0.00} s ({(kb != null && kb.spaceKey.wasPressedThisFrame ? "SPACE" : kb != null && kb.escapeKey.wasPressedThisFrame ? "ESC" : "click")})");
         }
 
@@ -2036,7 +2038,7 @@ namespace OpenZ.Intro
 #endif
         }
 
-                                                                                                                                        
+
         void StartVideo()
         {
             foreach (var go in new[] { alan, bradGo, shuttle, planet, ring }) if (go) go.SetActive(false);
@@ -2051,16 +2053,16 @@ namespace OpenZ.Intro
             raw.rectTransform.sizeDelta = new Vector2(1920, 1080);                                              // exactly the live page (the desk shows round it)
             fade = Img(canvasRoot, "Fade", new Color(0, 0, 0, 0), true).rectTransform;
             BuildSkip(canvasRoot);
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                        
+
+            // sound = the video's own track (the reviewed master mix, muxed AudioLeadS early) through VideoPlayer -> AudioSource: Unity keeps
+            // in OBS): this route +223 ms (= +86 ms, hence the lead), duplicate scan pass (<= 3 repeated / s in motion, no 3-frame hold).
+            // Tried and dropped: the mix on its own AudioSource + a free-running picture (picture ~200 ms ahead), a hard-seek resync (picture
+            // froze at 8 s), ExternalTime on the mix clock (10-36 repeated frames / s at the lift-off).
             var ag = new GameObject("IntroVideoAudio"); ag.transform.SetParent(transform, false);
             src = ag.AddComponent<AudioSource>(); src.playOnAwake = false; src.spatialBlend = 0f; src.priority = 0; src.ignoreListenerPause = true; src.volume = 1f;
             vp = gameObject.AddComponent<VideoPlayer>();
             vp.playOnAwake = false; vp.source = VideoSource.VideoClip; vp.clip = videoClip; vp.isLooping = false; vp.waitForFirstFrame = true;
-            vp.skipOnDrop = false;                                                                                                                                                                            
+            vp.skipOnDrop = false;
             vp.renderMode = VideoRenderMode.RenderTexture; vp.targetTexture = videoRt; vp.aspectRatio = VideoAspectRatio.FitInside;
             vp.audioOutputMode = VideoAudioOutputMode.AudioSource;
             vp.controlledAudioTrackCount = 1; vp.EnableAudioTrack(0, true); vp.SetTargetAudioSource(0, src);
@@ -2196,10 +2198,10 @@ namespace OpenZ.Intro
         }
 
 #if UNITY_EDITOR
-                                                                                                                                        
-                                                                                                                                             
-                                                                                                                                      
-                                                                                                                    
+        // ---------------------------------------------------------------- RECORD: the offline pre-render (OpenZ/Intro/Re-record video)
+        // Frame-exact: the intro clock = frame / 60 and Time.captureDeltaTime = 1/60 (physics, animation, stickers on the same clock), every
+        // finished frame (full look, MSAA + SMAA, render scale 1) piped raw into ffmpeg (page crop -> 2560x1440, x264 CRF 14, bt709),
+        // then muxed with the reviewed master mix. No skip prompt in the picture (it is drawn live over the video).
         System.Diagnostics.Process ff; System.IO.Stream ffIn; string recDir; readonly System.Text.StringBuilder ffLog = new System.Text.StringBuilder(); float recT0;
 
         static string FfmpegExe()
@@ -2271,7 +2273,7 @@ namespace OpenZ.Intro
         void FinishRecording()
         {
             recDone = true; Time.captureDeltaTime = 0f;
-                                                                                                                                             
+            // "hold": keep the take in Recordings\intro without the .ready marker (no auto-import into Resources until it passed its checks)
             string after = UnityEditor.EditorPrefs.GetString(AfterRecordPref, ""); bool hold = after == "hold";
             int frames = recFrame; float real = Time.realtimeSinceStartup - recT0; int code = -1, code2 = -1; string log2 = "";
             try { ffIn.Flush(); ffIn.Close(); ff.WaitForExit(); code = ff.ExitCode; } catch (System.Exception e) { Debug.LogError("[OpenZ Intro] RECORD close: " + e.Message); }
@@ -2291,7 +2293,7 @@ namespace OpenZ.Intro
             if (hold) { UnityEditor.EditorPrefs.DeleteKey(AfterRecordPref); Debug.Log($"[OpenZ Intro] RECORD held (no auto-import): {outF}, {frames} frames in {real:0} s real, video exit {code}, mux exit {code2} {(code2 == 0 ? "" : ffLog + log2)}"); UnityEditor.EditorApplication.isPlaying = false; return; }
             Debug.Log($"[OpenZ Intro] RECORD done: {frames} frames ({dur:0.00} s) in {real:0} s real; video exit {code}, mux exit {code2}: " +
                       (code2 == 0 ? outF + " (copied to Assets/OpenZ/Resources/OpenZ/Intro on Play exit)" : "FAILED " + ffLog + log2));
-                                                                                                                                   
+            // "stay": import it now and keep Play running (the as-shipped video check follows in the same session); else stop Play
             bool stay = UnityEditor.EditorPrefs.GetString(AfterRecordPref, "") == "stay"; UnityEditor.EditorPrefs.DeleteKey(AfterRecordPref);
             if (stay && code2 == 0)
             {
@@ -2307,11 +2309,11 @@ namespace OpenZ.Intro
 #endif
 
 #if UNITY_EDITOR
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                                   
-                                                                                                                                              
-                                                      
+        // ---------------------------------------------------------------- edit-mode probe (look gate and visual checks without a Play entry)
+        /// <summary>Edit mode only: poses the set for panel <paramref name="id"/> at panel time <paramref name="pt"/> exactly like GoLive /
+        /// Update do (look data, rake, actors, shuttle, camera life, instanced cans; P07A replays its cue events and particles at 60 fps), renders
+        /// the panel camera at its shipped size (2560 x 1440 page) with the full look and writes a PNG. It leaves the scene dirty: reopen the
+        /// scene without saving afterwards.</summary>
         public string EditProbe(string id, float pt, string file)
         {
             if (Application.isPlaying) return "edit mode only";

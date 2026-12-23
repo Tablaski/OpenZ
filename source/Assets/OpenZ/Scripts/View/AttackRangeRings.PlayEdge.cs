@@ -5,16 +5,16 @@ using UnityEngine.Profiling;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                            
-                                                            
-                  
+
+    /// <summary>
+    /// The line itself: OzPlayEdge (the level's own tiles, once per map). A dot outside it is simply not
+    /// drawn (alpha 0, as a dot inside another ring of its type), so a ring's dots stop at the edge, on all four sides and in the corners, and the
+    /// crawl takes them in and out softly over the last half metre. The ring's cached heights (Build: ZGame.GroundY) on a hidden sample take the
+    /// height of the nearest shown sample, so the last dot never climbs the slope beside it (Build lifts a dot to the higher of the two samples
+    /// round it). A hill or rock inside the play area stays as it was. A blind sector's grey dot is the ring's own dot (a share of its alpha),
+    /// so it goes with it; the blind ground and its side lines stay as they are (their cells are the rules' cells). View only. Nothing runs
+    /// while no ring shows; nothing is allocated per frame.
+    /// </summary>
     public partial class AttackRangeRings
     {
         [Header("The ring at the edge of the play area")]
@@ -35,7 +35,7 @@ namespace OpenZ
             }
         }
 
-                                                                           
+        /// <summary>Build's hook: a dot's alpha at world (x, z).</summary>
         byte EdgeAlpha(byte a, float x, float z)
         {
             float d = PlayEdge.Dist(x, z);
@@ -45,8 +45,8 @@ namespace OpenZ
             return (byte)Mathf.RoundToInt(a * t * t * (3f - 2f * t));
         }
 
-                                                                                                                                        
-                                                                                                                                       
+        /// <summary>Build's hook, right after the heights are sampled: a sample whose dot would be gone takes the height of the nearest
+        /// shown sample along the ring, so the shown dots beside it stay on their own ground. Runs only when the heights do.</summary>
         void EdgeHeights(Ring r)
         {
             var e = PlayEdge; int g = r.h.Length, shown = 0;
@@ -70,7 +70,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                  
+        // ------------------------------------------------------------------ audit (Play mode, the counted check)
         static readonly string[] EdgeFaces = { "W", "E", "N", "S", "NW", "NE", "SW", "SE" };
 
         /// <summary>Which side of a map of w x h tiles the tile (x, y) looks at: 0-3 W, E, N, S; 4-7 the corners (within 14 tiles of two sides).</summary>
@@ -82,12 +82,12 @@ namespace OpenZ
             return t < b ? 2 : 3;
         }
 
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                                 
-                                                                                                                                                                                                                                
-                                                                                                                                            
-                                                                       
+        /// <summary>This level's ring at its edge: the true Begin, Timing, Build on the true ground, at the camera's zoom, on every third play
+        /// tile, for a grunt's range and the longest gun's. Counted: the ring meets the edge on all four sides and in all four corners; no shown
+        /// dot on an outside tile or within edgeGone of one; every dot from edgeFull on is whole; next to the edge a shown dot stands on its own
+        /// ground, not on a slope's sample (0.5 % at most: a quay's drop beside a shown sample is as it was); a ring that reaches no edge is the same, bit for bit, with the rule off; nothing is hidden deep inside and a hill
+        /// inside the play area keeps its dots; rebuilding allocates nothing; every gun's blind sectors audit clean and no hidden dot has a
+        /// grey twin. violations = the lines that must be 0.</summary>
         public static string AuditEdge(out int violations)
         {
             violations = 0;

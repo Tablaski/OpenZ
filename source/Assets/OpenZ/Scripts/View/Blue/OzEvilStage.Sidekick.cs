@@ -1,5 +1,5 @@
 // OpenZ (GPL-3.0) - version 1.2, the blue side's cutscenes: the sidekick BS-01 on the stage (OzEvilStage).
-                                                                                                                                     
+
 // every syllable, the lids grow over them for the moods (worried, scared, confused, happy, angry, suspicious; blinks), the pupils look,
 // the whole body squashes, bounces, shakes, leans and shrugs. Always confused and scared: his default mood is Worried. The eye rig and
 // its presets are the characters step's (README section 6 / SidekickEyeRig): every axis is measured on the model at build, so the
@@ -10,9 +10,9 @@
 // (his eyes at 1.00-1.08 m); every target sits at 72-89 % of that reach, scaled by k = his height / 1.45. The box (0.44 m deep) is hugged at
 // the chest (its back face 0.25 m ahead of the root, 5 cm clear of his body, the dome top at 0.93 m under his eyes), the hands on its rear
 // top corners (the right hand on its right side); it goes down onto the stand's top (0.48 m) with the same grip (scratch/fix2/sim_after.txt).
-                                                                                                                                         
+// the chest (its back face 0.25 m ahead of the root, 5 cm clear of his body, the dome top at 0.93 m under his eyes), the hands on its rear
 // and his head at most HeadYawMax deg, so his face stays within 45 deg of the lens in every framing (the two-shots 28-33 deg, his own
-                                                                                                                                        
+// and his head at most HeadYawMax deg, so his face stays within 45 deg of the lens in every framing (the two-shots 28-33 deg, his own
 using UnityEngine;
 
 namespace OpenZ
@@ -111,8 +111,8 @@ namespace OpenZ
             Vector3 n = sk.Rig.Fwd;
             var mf = e.glow ? e.glow.GetComponent<MeshFilter>() : null;
             if (mf && mf.sharedMesh)
-            {                                                                                                                               
-                                                                                                                                          
+            {   // the glow disc's facing: its thinnest axis (the mesh bounds are readable without Read/Write; reading the normals of a mesh
+                // imported without Read/Write logged "Not allowed to access normals on mesh 'Eye_L_Glow'" every time the stage was built)
                 var ext = mf.sharedMesh.bounds.extents; int thin = ext.x <= ext.y && ext.x <= ext.z ? 0 : ext.y <= ext.z ? 1 : 2;
                 Vector3 axis = Vector3.zero; axis[thin] = 1f;
                 Vector3 wn = e.glow.TransformDirection(axis).normalized;
@@ -129,7 +129,7 @@ namespace OpenZ
             e.tiltSign = Vector3.Dot(Vector3.Cross(e.viewL, inner), e.upL) > 0f ? -1f : 1f;
         }
 
-                                                                                                                     
+        /// <summary></summary>
         static EyeShape Preset(SkMood m, bool left)
         {
             var s = EyeShape.Open;
@@ -192,7 +192,7 @@ namespace OpenZ
                 case "salute": SetSkHand(SkHand.Salute, b.hold > 0f ? b.hold : 1.1f); SkServo(); Sfx("OpenZ/Audio/Sfx/sd_crate_pickup", -18f, 1.4f, "sk_salute_tap", sfxB); break;
                 case "cover": SetSkHand(SkHand.Cover, b.hold > 0f ? b.hold : 1.4f); skSquashGoal = 0.9f; skSquashUntil = clock + (b.hold > 0f ? b.hold : 1.4f); SkServo(); break;
                 case "fidget": SetSkHand(SkHand.Fidget, b.hold > 0f ? b.hold : 2.4f); break;
-                case "present":                                                                                                                                   
+                case "present":                                                                            // both mittens open toward the box: "Right here, sir!"
                     if ((skHand == SkHand.SetDown || skSetWanted) && !skBoxDown) { skPresentWanted = true; skPresentHold = b.hold > 0f ? b.hold : 1.2f; }   // the box is not down yet: right after it is
                     else { SetSkHand(SkHand.Present, b.hold > 0f ? b.hold : 1.2f); SkServo(); }
                     break;
@@ -350,7 +350,7 @@ namespace OpenZ
             {
                 case SkHand.Up: wantR = rig.Local(0.34f * k, 1.02f * k, 0.06f * k); wantL = rig.Local(-0.34f * k, 1.02f * k, 0.06f * k); poleR = rgt + Vector3.down * 0.3f; poleL = -rgt + Vector3.down * 0.3f; smooth = 0.14f; break;        // 72 / 80 %, clear of the head
                 case SkHand.Shrug: wantR = rig.Local(0.44f * k, 0.68f * k, 0.14f * k); wantL = rig.Local(-0.44f * k, 0.68f * k, 0.14f * k); poleR = rgt * 0.4f + Vector3.down; poleL = -rgt * 0.4f + Vector3.down; break;                   // 81 / 88 %
-                case SkHand.Salute: wantR = (rig.HeadFront ? rig.HeadFront.position : SkHeadWorld) + (LavaWalkOn ? rgt * 0.37f + Vector3.up * 0.14f - fwd * 0.21f : rgt * 0.12f + Vector3.up * 0.14f - fwd * 0.02f); wantL = rig.Local(-0.26f * k, 0.48f * k, 0f); poleR = rgt + Vector3.down * 0.2f; poleL = -rgt + Vector3.down; smooth = 0.12f; break;                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              
+                case SkHand.Salute: wantR = (rig.HeadFront ? rig.HeadFront.position : SkHeadWorld) + (LavaWalkOn ? rgt * 0.37f + Vector3.up * 0.14f - fwd * 0.21f : rgt * 0.12f + Vector3.up * 0.14f - fwd * 0.02f); wantL = rig.Local(-0.26f * k, 0.48f * k, 0f); poleR = rgt + Vector3.down * 0.2f; poleL = -rgt + Vector3.down; smooth = 0.12f; break;
                 case SkHand.Carry:
                 case SkHand.SetDown:
                     {   // the hands on the box's rear top corners, the wrists 0.11 m outside its sides so the mittens' inner faces rest ON the side

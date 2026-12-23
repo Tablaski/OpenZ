@@ -3,18 +3,18 @@ using System.Collections.Generic;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                             
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                     
-                  
+
+    /// <summary>
+    /// A gun that fires over obstacles (the howitzer) is stopped
+    /// only by rocks, trees and huts (Zod's barrier rule), and it reaches far: behind each lone tree near its ring the rules leave a thin
+    /// sliver of blind ground, often under that tree's own crown. Each sliver used to get its two long lines from the gun, so a howitzer in
+    /// the jungle showed a fan of lines with hardly any grey between them. Now the blind ground is first cut into its sectors (each stretch
+    /// round the gun where the blind ground starts in front of the ring, the grey that is drawn) and a sector gets its lines only when it is
+    /// a real one: wide enough round the gun (RealMinDeg), wide enough across (RealMinWide: its area over its depth), deep enough
+    /// (RealMinDeep) and big enough (RealMinArea). A gun with no real sector draws its ring and nothing else; the grey and the grey ring
+    /// dots still show every blind cell (the rules' own, unchanged), only the lines go. The lines of a real sector are drawn exactly as
+    /// before (the same sides, steps and marks). Plain C#, no engine types, no allocation once the lists have grown.
+    /// </summary>
     public sealed partial class OzBlindSectorsCore
     {
         /// <summary>Lines only on real sectors (false: every side that passes the line rules gets its line, as before).</summary>

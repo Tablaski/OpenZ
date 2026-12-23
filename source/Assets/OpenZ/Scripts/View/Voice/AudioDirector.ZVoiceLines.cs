@@ -1,17 +1,17 @@
-                                                                                                                                   
-                                                                                             
-                                                                                                
-                                                                                                          
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                   
-                                                                                
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                  
-                                               
-                                              
+// OpenZ (GPL-3.0) - version 1.2, item 61: the lines of the original game's voice list that OpenZ did not have yet at their moment,
+// added to their pools in the voice of each pool (nothing replaced, every older take stays):
+//   ann_radar_online       Rachel  "Radar activated."             rachel_radar_activated_1 / _2
+//   ann_fort_under_attack  Rachel  "Your fort is under attack!"   rachel_your_fort_is_under_attack_1 / _2
+//   vo_vehicle_captured    robots  "Vehicle captured!"            alan_vehicle_captured_1 / _2 (the shared robot voice of that pool)
+// The game's rules stay as they are: the radar kind gap, the fort alarm's alert limiter and its hold in the Unit editor's playground
+// (MatchStateLines holds the whole event), the capture quip's chance and Rachel's follow-up. Static entry points for the checks in
+// Play (the editor's code runner, or the menus of Editor/OzZVoiceLinesMenu.cs):
+//   OzZVoiceLinesProof.Status()     the three pools: lines, clips, the new clips load and sit in their pool, the old clips still load
+//   OzZVoiceLinesProof.PlayNew()    the six new clips through the game's own path (Announce for Rachel, Say for the robots; every
+//                                   gate of the game applies: the proof waits for quiet and retries a dropped request), one row per clip
+//   OzZVoiceLinesProof.HeldCheck()  in the Unit editor's playground: the new fort alarm is held like the old ones
+//   OzZVoiceLinesProof.Running / Last / Report
+// View only: it never touches the simulation.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -22,9 +22,9 @@ namespace OpenZ
 {
     public partial class AudioDirector
     {
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                               
+        /// <summary>The proof's request: says one line ("=line") through the game's own path and waits until its channel plays a
+        /// clip of that event (5 s), else retries every 2 s (a request a rule dropped: the radar kind gap, the alert limiter, Alan
+        /// speaking), at most <paramref name="timeout"/> s. got = the clip name and length, or null.</summary>
         internal IEnumerator ZVoiceLineSay(string ev, string line, bool rachelLine, float timeout, Action<string, float> got)
         {
             float t0 = Time.unscaledTime;
@@ -113,8 +113,8 @@ namespace OpenZ
             return sb.ToString();
         }
 
-                                                                                                                                 
-                                                                                                                                       
+        /// <summary>Every new clip once through the game's own path: each line is asked until both of its takes have played (the
+        /// "=line" pick never takes the same clip twice in a row), at most 4 requests per line. Waits for quiet before each.</summary>
         public static string PlayNew()
         {
             var ad = AudioDirector.I;
@@ -158,8 +158,8 @@ namespace OpenZ
             Debug.Log("[z_voice_lines] proof done\n" + Last);
         }
 
-                                                                                                                                   
-                                                                                          
+        /// <summary>In the Unit editor's playground (Play): asks the new fort alarm and checks that the match-state rule holds it,
+        /// as it holds the older fort takes. Elsewhere it says where to run it.</summary>
         public static string HeldCheck()
         {
             var sb = new StringBuilder();

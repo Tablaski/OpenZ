@@ -1,7 +1,7 @@
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                      
-                                                                                                                                     
+// 1.2 item 6, View/OzUnitEditor.cs: the tooltips of the STATS box, the TABLE and the unit card (DESIGN_SPEC E177 / E178). Inside the box a
+// tooltip opens BESIDE it (left of the box, level with the row: owner 6k, "a tooltip covered rows"), 12 u, max 300 u; over the table and
+// the card it opens under the control (above it when there is no room), 13 u, max 380 u. Lines split at "|"; a leading "Key:" part is
+// MUTED. Drawn with the game's tooltip plate (Kit Panels/tooltip). Hidden on any press, while placing / dragging and under a dialog.
 using System;
 using System.Collections.Generic;
 using System.Text;

@@ -6,17 +6,14 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                            
-                                                                                                                                       
-                                                                                                                             
-                                                                                                                                                                                                                                                  
-                                                                                                                                                                                                                                           
-                                                                                                                             
-                                                                       
-                  
+
+
+    /// <summary>
+    /// Dev only: on in the editor (PlayerPrefs "oz_dev" = 0 turns it off for takes), off in builds unless "-ozdev" is on the
+    /// production window's PLACE button or their own key (default C; bound to P it works too, and PlayerInput never reads it with Ctrl or Alt held, so Alt+P is only this overlay's). Spawns use the normal sim API (CreateRobotGroup with
+    /// Zod's squad size, CreateObject), so everything spawned behaves exactly like produced units. Hidden = inactive panels:
+    /// no blocker, no input, no per-frame work beyond the Alt+P check.
+    /// </summary>
     [DefaultExecutionOrder(-40)]
     public partial class OzCheatSpawner : MonoBehaviour
     {
@@ -26,16 +23,16 @@ namespace OpenZ
             {
                 // The testing overlay is available in every build, the release exe included (it is not listed in the controls).
                 if (Application.isEditor) return PlayerPrefs.GetInt("oz_dev", 1) != 0;
-                if (ScriptedTake) return false;                                                                                       
-                if (PlayerPrefs.GetInt("oz_dev", 1) != 0) return true;                                                                                     
+                if (ScriptedTake) return false;
+                if (PlayerPrefs.GetInt("oz_dev", 1) != 0) return true;
                 foreach (var a in System.Environment.GetCommandLineArgs()) if (a == "-ozdev") return true;
                 return false;
             }
         }
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                  
-                                                                                                             
+        /// <summary>
+        /// builds only) never installs the overlay, so nothing typed or clicked on the game window can spawn units into the take.
+        /// </summary>
+
         static bool ScriptedTake
         {
             get
@@ -50,12 +47,12 @@ namespace OpenZ
         public static OzCheatSpawner I { get; private set; }
         public static bool Visible => I && I.shown;
 
-        static readonly string[] Robots = { "grunt", "psycho", "tough", "sniper", "pyro", "laser", "electrobot" };                                             
+        static readonly string[] Robots = { "grunt", "psycho", "tough", "sniper", "pyro", "laser", "electrobot" };
         static readonly string[] Vehicles = { "jeep", OzLightTank.TileV1, OzLightTank.TileV2, OzLightTank.TileV3, OzMech.TileV1, OzMech.TileV2, ZMTank.Type, OzHeavyTank.TileV1, OzHeavyTank.TileV2, "apc", OzMlrs.TileV1, OzMlrs.TileV2, "crane" };   // 1.2 item 110: HEAVY v1 and HEAVY v2 side by side; 1.2 v2 units: LIGHT v1 and LIGHT v2; DV145: MEDIUM TANK after the mech; 1.2 v2 units: MLRS v1 and MLRS v2; MECH v1 and MECH v2
         static readonly string[] RedHero = { ZGeneralBike.Type };
         static readonly string[] EvilHero = { ZEvilZod.Type };                                       // DV161: a robot of the blue team, the blue column's HERO section (Sim/ZEvilZod.cs)
         static readonly string[] Guns = { "gatling", OzGun.TileV1, OzGun.TileV2, "howitzer", "missile_cannon" };   // 1.2 v2 units: GUN v1 and GUN v2 where GUN was (ZBuildLists.Cannons' order; the sim's list untouched)
-        static readonly string[] BigTanks = { OzBigTanks.Mammoth, OzBigTanks.Bizon };                                                                                                                                                                                                                                                                                                                          
+        static readonly string[] BigTanks = { OzBigTanks.Mammoth, OzBigTanks.Bizon };
         const float Cell = 60f, Gap = 14f, Pad = 12f, Head = 22f, LabelH = 13f; const int Cols = 4;
 
         struct Entry { public RectTransform rt; public string type; public Team team; public Texture tex; }
@@ -64,7 +61,7 @@ namespace OpenZ
         OpenZHud hud; ZGame game; bool built, shown;
         string[] vehicles = Vehicles, bigs = new string[0];                                          // 1.5 testpanel_big_tanks: Vehicles + the big tanks whose switch is on (Build)
         Entry? drag; RawImage ghost; RectTransform ghostRt; Image hoverFrame;
-        RectTransform paintRt; OzText paintState; Image paintSwatch;                                                                                                                                   
+        RectTransform paintRt; OzText paintState; Image paintSwatch;
 
         static bool hooked;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -144,8 +141,8 @@ namespace OpenZ
             built = true;
             PrepareCards();
             bigs = System.Array.FindAll(BigTanks, ZBigTanks.On); var vl = new List<string>(Vehicles); vl.AddRange(bigs); vl.Add(ZHovercraft.Type); vehicles = vl.ToArray();   // 1.5 testpanel_big_tanks (Sim/ZBigTanks.cs read only)
-            panels.Add(Column("CheatBlue", Team.Blue, OzPlayBlue.Active ? OzPlayBlue.CheatColumn(Team.Blue) : "BLUE · CPU", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -64f)));                                          
-            panels.Add(Column("CheatRed", Team.Red, OzPlayBlue.Active ? OzPlayBlue.CheatColumn(Team.Red) : "RED · PLAYER", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -64f)));                                        
+            panels.Add(Column("CheatBlue", Team.Blue, OzPlayBlue.Active ? OzPlayBlue.CheatColumn(Team.Blue) : "BLUE · CPU", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -64f)));   // 1.2 item 11: as blue "BLUE · PLAYER"
+            panels.Add(Column("CheatRed", Team.Red, OzPlayBlue.Active ? OzPlayBlue.CheatColumn(Team.Red) : "RED · PLAYER", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -64f)));     // 1.2 item 11: as blue "RED · CPU"
             { float hMax = Mathf.Max(panels[0].sizeDelta.y, panels[1].sizeDelta.y), room = hud.Root.rect.height - 64f - 8f;   // 1.5 testpanel_big_tanks: both columns shrunk together only when the taller one would pass the bottom (100 % HUD: 1000 of 1008 px, never)
               if (hMax > room && room > 100f) panels[0].localScale = panels[1].localScale = new Vector3(room / hMax, room / hMax, 1f); }
             panels.Add(NeutralRow());
@@ -191,7 +188,7 @@ namespace OpenZ
             foreach (var t in bigs) Tile(p, t, Team.Neutral, Pad + i++ * (Cell + Gap), y2);                    // 1.5 testpanel_big_tanks: EMPTY MAMMOTH, BIZON after the shuttle
             Tile(p, "crane", Team.Neutral, Pad + i++ * (Cell + Gap), y2);
             Tile(p, ZHovercraft.Type, Team.Neutral, Pad + i++ * (Cell + Gap), y2);
-            if (bigs.Length > 0) PaintSwitch(p, Pad + i * (Cell + Gap), y2);                                                                                                                                             
+            if (bigs.Length > 0) PaintSwitch(p, Pad + i * (Cell + Gap), y2);
             // Keep the neutral row inside the clear gap between the two side panels, even with a large UI scale.
             float free = hud.Root.rect.width - 44f;
             foreach (var side in panels) free -= side.rect.width * side.localScale.x;
@@ -201,7 +198,7 @@ namespace OpenZ
         }
 
         static readonly Color PaintGreen = new Color32(92, 98, 58, 255), PaintDesert = new Color32(176, 148, 104, 255);
-                                                                                                                                                                                                  
+        /// <summary></summary>
         void PaintSwitch(RectTransform p, float x, float y)
         {
             float w = 2f * Cell + Gap;
@@ -264,7 +261,7 @@ namespace OpenZ
             if (drag == null)
             {
                 if (!m.leftButton.wasPressedThisFrame) { V3Hover(mp); return; }                               // sound_v3
-                if (paintRt && OpenZHud.Contains(paintRt, mp))                                                                                                             
+                if (paintRt && OpenZHud.Contains(paintRt, mp))
                 {
                     bool ok = OzBigTankPaintSwitch.Toggle(); ShowPaint();
                     if (!ok) hud.Toast("GREEN PAINT MISSING", HudStyle.Danger);
@@ -295,7 +292,7 @@ namespace OpenZ
         void V3Hover(Vector2 mp)
         {   // sound_v3: the tiles tick like HUD buttons
             int hi = -1; for (int k = 0; k < entries.Count; k++) if (OpenZHud.Contains(entries[k].rt, mp)) { hi = k; break; }
-            if (hi != v3Hover) { v3Hover = hi; if (hi >= 0) AudioDirector.UI("ui_hover"); }
+            if (hi != v3Hover) { v3Hover = hi; if (hi >= 0) AudioDirector.HoverUI(); }
         }
 
         void EndDrag() { drag = null; if (ghostRt) ghostRt.gameObject.SetActive(false); }
@@ -311,8 +308,8 @@ namespace OpenZ
         void Spawn(string type, Team team, Vector2Int px)
         {
             OzHighScores.Unranked = "TESTING OVERLAY USED · NOT IN THE TABLE";                               // high scores: this match does not enter the table
-            int heavyModel = OzHeavyTank.FromTile(ref type);                                                                                                                         
-            string v2Tile = type; OzV2Units.FromTile(ref type);                                                                                                                      
+            int heavyModel = OzHeavyTank.FromTile(ref type);                                                 // 1.2 item 110: a heavy tank tile drops type "heavy" drawn as its model
+            string v2Tile = type; OzV2Units.FromTile(ref type);                                              // 1.2 v2 units: a light tank tile drops type "light" drawn as its model
             if (type == ZWorld.ShuttleType) { OzCheatShuttle.Spawn(game, hud, team, px); return; }          // DV118: a full shuttle, its pad and its view (UI/OzCheatShuttle.cs)
             var W = game.World;
             bool robot = ZBuildLists.IsRobot(type);
@@ -333,8 +330,8 @@ namespace OpenZ
             else
             {
                 o = W.CreateObject(ZBuildLists.IsCannon(type) ? "cannon" : "vehicle", type, tx * 16, ty * 16, team);
-                OzHeavyTank.Pin(o, heavyModel);                                                                                                                
-                OzV2Units.PinTile(o, v2Tile);                                                                                                                               
+                OzHeavyTank.Pin(o, heavyModel);                                                              // 1.2 item 110: v1 or v2 whatever the switch says
+                OzV2Units.PinTile(o, v2Tile);                                                                // 1.2 v2 units: v1 or v2 whatever the light tank's switch says
                 var sv = game.SpawnUnitView(o); if (sv) sv.FaceSide();                                      // 1.2 item 169: a vehicle or gun dropped here faces the screen's right, its barrel across the picture (View/UnitView.SideFacing.cs)
             }
             Debug.Log($"[OzCheat] spawned {team} {type} id {o?.Id} at tile {tx},{ty}");

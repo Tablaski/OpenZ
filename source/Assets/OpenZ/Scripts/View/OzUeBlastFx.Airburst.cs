@@ -1,7 +1,7 @@
-                                                                                                                                   
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                  
+
+// The seventh test explosion, BURST (WHITE AIRBURST):
+// round 3's FLAK restored exactly as it was (its FlakBeat / FlakTick of round 3, renamed; kit _set_aside/round4_20261112/r3_files).
+// Its rule beats are FLAK's (View/OzUeBlasts.cs StagesOf). Only the Unit editor's tile and the checks set it off.
 using UnityEngine;
 
 namespace OpenZ

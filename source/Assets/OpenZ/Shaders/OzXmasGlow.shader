@@ -1,11 +1,11 @@
-                                                                                                                     
-                                                                                                                                  
-                                                                                                                               
-                                                                                                                               
-                                                                                                                           
-                                                                                                                                 
-                                                                                                                                      
-                                                                   
+// OpenZ (GPL-3.0) - version 1.6, kit xmas16_trees: the soft halo round each Christmas bulb ("bloom lights", subtle).
+// One card per bulb, all in one instanced call with the bulbs' own matrices and colours (View/OzXmas.cs). The vertex shader opens
+// the card toward the camera round the bulb's centre: its radius is a few bulb radii, never under a pixel and a half on screen
+// (a far tree keeps small steady points instead of flicker; the light it gives is kept, so far halos are fainter, not bigger),
+// and it is drawn a little toward the camera so the needles round the bulb do not cut it. Additive, depth tested, no depth
+// write: a bulb behind the tree has no halo. Faint by day, on through the dusk and the night (_XmasLit, from the level's clock),
+// breathing with its bulb (OzXmas.hlsl). A tight warm core and a wide faint skirt: the snow round a bulb takes a little of its light.
+// The fog and the storm take it (the fog's own share). No texture.
 Shader "OpenZ/XmasGlow"
 {
     Properties

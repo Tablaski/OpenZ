@@ -5,23 +5,23 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                         
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                            
-                                                                                   
-                                                                                                                                           
-                                                                                                              
-                  
+
+    /// <summary>
+    /// pure layout numbers in window units of the build menu. x is the window's x, y is measured from the QUEUE row's top (the five queue
+    /// slots, baked in the frame, are at x 15 + 58 i, y 16..68, 52 u; the bottom row is ProdActionDY = 82 u under the row's top).
+    ///  - label line (y 0): QUEUE at 14 (as before); the hint MAX 5 · CLICK TO REMOVE left-aligned at 70 in a box to 299 (the last slot's
+    ///    right edge: 6 u before the caption, the slots' own gap); the caption REPEAT at 305 in QUEUE's own style (9, Muted, +0.24, plain);
+    ///  - three tiles OFF / LAST / ALL, Small buttons 43 x 52 at the slots' top and height, 2 u apart: 305..348, 350..393, 395..438 (right
+    ///    edge 438 like the hints); in each the repeat glyph (20 u, centred 15 u under the tile's top) and its word (11, +0.08, caps centred
+    ///    41 u under the top, in a 35 u box); the LAST tile's "1" (11) on the glyph's centre; OFF's glyph at 45 % alpha;
+    ///  - marks: LAST lit = the amber repeat badge (13 u over a 15 u dark shade) centred 45 u right of and 6 u under the last filled slot's
+    ///    top-left, and that slot's tag REPEAT (tracking 0.10, as the mockup); ALL lit = the return rail, 2 u (the mockup's), never thinner
+    ///    than 2 screen pixels (RailWidth: at 1280x720 and UI 90 % 2 u would be 1.3 px; the build-and-risk judge asked for a pixel floor),
+    ///    amber 90 %: from the last filled slot's centre down (from y 68) to y 73, along to the first slot's centre and up to y 69, with an
+    ///    arrow head of +-4 u x 1 u (two or more filled slots); OFF lit = no mark;
+    ///  - bottom row: SET RALLY 15..223 (k252's green face and pin, 208 u), the clear-rally X 32 x 32 at 229..261 (the close glyph, 16 u).
+    /// The painter of the mockup (kits/queue_redesign/tools/paint_mockups.py, idea1) drew these same numbers.
+    /// </summary>
     public static class OzRepeatSwitchLayout
     {
         public const float HintX = 70, HintW = 229, CaptionX = 305;
@@ -32,12 +32,12 @@ namespace OpenZ
         public const float RailW = 2, RailMinPx = 2, RailY = 73, RailTopRight = 68, RailTopLeft = 69, RailAlpha = 0.9f, HeadDX = 4, HeadDY = 1;
         public const float ClearGlyph = 16;
 
-                                                                                                                                      
-                                                                                                                                         
-                                                                                             
+        /// <summary>The rail's thickness (window units) at `pxPerU` screen pixels a window unit: the mockup's 2 u, never thinner than
+        /// <see cref="RailMinPx"/> pixels (2 u is 4.4 px at 3840x2160 / 100 %, but 1.3 px at 1280x720 / 90 %). OzPx.Line is not used: it
+        /// counts the HUD's pixels without the menu's own scale and stops at 1 px.</summary>
         public static float RailWidth(float pxPerU) => Mathf.Max(RailW, RailMinPx / Mathf.Max(0.01f, pxPerU));
-                                                                                                                                            
-                                                                                                                                                      
+        /// <summary>The arrow head's tip (y) for a rail `w` thick: the mockup's y 69 at 2 u; a thicker rail moves it down by half the extra
+        /// thickness, so the head's top edge stays where the mockup has it (on the slots' bottom edge, y 68) and never reaches into slot 1.</summary>
         public static float HeadY(float w) => RailTopLeft + (w - RailW) * 0.5f;
         public static readonly OzRect Rally = new OzRect(15, 0, 208, 32);
         public static readonly OzRect ClearX = new OzRect(229, 0, 32, 32);
@@ -49,28 +49,28 @@ namespace OpenZ
         public static float SlotX(int i) => OzLayout.ProdQueueX0 + OzLayout.ProdQueueStep * i;
     }
 
-                 
-                                                                                                                                          
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                                
-                                                                        
-                                                                                                                                          
-                                                                                                                                             
-                                                                                            
-                                                                                                                                                
-                                                                                                                                            
-                                                                                                                                                  
-                                                                                                                                           
-                                                                                       
-                                                                                                                                                 
-                                                                                                                
-                                                                                                                                          
-                                                              
-                  
+    /// <summary>
+    /// 1.4 queue REPEAT switch of the build menu (forts and factories alike), numbers: OzRepeatSwitchLayout. One caption REPEAT and three
+    /// tiles at the end of the QUEUE row, exactly one lit (the Selected face, amber glyph and word), answering "what happens when the list
+    /// runs out?": OFF = the factory goes idle, LAST = the last unit keeps being built (DV21's REPEAT), ALL = the whole list loops (DV169's
+    /// REPEAT QUEUE). Shown: lit = REPEAT QUEUE ? ALL : REPEAT ? LAST : OFF. A click picks one, left or right alike (the chosen concept,
+    /// queue_redesign/CONCEPT_idea1_spec.md "clicks"; the queue slots take both too, and a gamepad's
+    /// X / Square is the right button); radio: the lit one does nothing more than the HUD's click sound. A disabled tile (ALL with DV169 off) is
+    /// never clicked: OpenZHud plays ui_disabled for a left click and does nothing for a right click. It sends only the existing commands, only
+    /// the ones that change, REPEAT always before REPEAT QUEUE goes off
+    /// (OFF: ZWorld.SetBuildingRepeat false, then SetBuildingRepeatQueue false; LAST: SetBuildingRepeat true, then SetBuildingRepeatQueue
+    /// false; ALL: SetBuildingRepeatQueue true), with the toggles' sounds (ui_toggle_on / ui_toggle_off, ui_error when refused), a toast and
+    /// the factory reminder's note. No rule changes, no new DV; the computer never sees it.
+    /// The REPEAT QUEUE rule (DV169) off: ALL shows the disabled face and its tooltip says why. 'Zod exact' (oz_zod_exact = 1 when the menu was
+    /// built) or no DV21: no switch; the QUEUE row is exactly 1.3's (the repeat glyph at 311 / 30, REPEAT ON / OFF 98 x 32 at 340, the hint
+    /// right-aligned at 438, the slot tags as 1.3). The 1.4 toggles (REPEAT 105 x 24, REPEAT QUEUE 133 x 24) and the loose glyph at 305 are gone.
+    /// The bottom row (both modes, a layout change like the STOP move): SET RALLY 15..223, the clear-rally X 32 x 32 at 229..261 (the same
+    /// button, click and tooltip; live only while rally points exist, Refresh's SetB).
+    /// Hooks: Build calls RepeatSwitchBuild after DressButtons; RefreshText takes its hint from QueueHint and calls RepeatSwitchText at its end.
+    /// The layout check (View/OzRepeatQueueCheck.cs) reads <see cref="LayoutProbe"/> and the proof hooks below.
+    /// Keyboard / controller focus: the build menu's HudButtons are pointer buttons only (OpenZHud polls them under the pointer; no focus
+    /// order exists for them), so the tiles have none either.
+    /// </summary>
     public partial class OpenZProductionWindow
     {
         public const string RepeatOffTip = "REPEAT OFF|When the list runs out, the factory goes idle.|";
@@ -95,18 +95,18 @@ namespace OpenZ
         int rsLit = -1, rsMarkMode = -2, rsMarkN = -1;
         float rsMarkPx = -1f, rsRailW = OzRepeatSwitchLayout.RailW;
 
-                                                                                                                                             
-                                                                                                                                                   
+        /// <summary>The 1.4 STOP move (UI/OpenZProductionWindow.StopMove.cs). Needed with the switch: the bottom row below puts SET RALLY at
+        /// 15..223, where STOP stood (OzBuildMenuLayout.Stop 15..116), so STOP must sit beside the bar (apply_kit.py requires the file).</summary>
         partial void StopMoveBuild();
         partial void StopMoveLayout(bool kit);
 
-                                                                                                                                  
+        /// <summary>The switch is wanted: DV21 on (REPEAT exists), not 'Zod exact', not a proof picture of the 1.3 row.</summary>
         bool SwitchWanted => ZWorld.FifoQueueDeviation && !zodExactRow && !proofClassic && !proofZod;
 
         /// <summary>The lit tile: REPEAT QUEUE (with its rule) ? ALL : REPEAT ? LAST : OFF.</summary>
         static int LitMode(ZObject b) => ZWorld.RepeatQueueDeviation && b.RepeatQueue ? RepeatAll : b.RepeatProduction ? RepeatLast : RepeatOff;
 
-                                                                                                                                                              
+        /// <summary>Build, once, after DressButtons: the caption, the three tiles, the marks, the clear-rally X, then the STOP move and the places.</summary>
         void RepeatSwitchBuild()
         {
             zodExactRow = PlayerPrefs.GetInt("oz_zod_exact", 0) == 1;                                      // as ZGame read it at this start
@@ -125,7 +125,7 @@ namespace OpenZ
                 rsGlyphs[i] = Hud.Icon(t.Content, "Glyph", "repeat", (r.w - g) * 0.5f, OzRepeatSwitchLayout.GlyphMidY - g * 0.5f, g, OzUi.Muted);
                 t.Tooltip = i == RepeatOff ? RepeatOffTip : i == RepeatLast ? RepeatLastTip : RepeatAllTip;
                 t.OnClick = c => PickRepeat(mode);                                                         // left or right click: the same pick (CONCEPT_idea1_spec.md
-                t.OnRightClick = c => PickRepeat(mode);                                                                                                                         
+                t.OnRightClick = c => PickRepeat(mode);                                                    // "clicks"; as the queue slots; the gamepad's X is the right button)
                 t.Refresh();
                 rsTiles[i] = t;
             }
@@ -242,7 +242,7 @@ namespace OpenZ
                 if (rsTiles[RepeatAll].Tooltip != allTip) rsTiles[RepeatAll].Tooltip = allTip;
             }
 
-                                                                                                                                           
+            // ALL: the line under the name says the list loops; the slots: NEXT on the first only, the tooltips say every entry comes back
             bool loop = lit == RepeatAll;
             if (loop != rqTextOn)
             {   // RefreshText's own slot tags and tooltips come back as soon as it is off (its cache is cleared)
@@ -274,7 +274,7 @@ namespace OpenZ
             Marks(lit, n);
         }
 
-                                                                                                                                      
+        /// <summary>The slot tags' tracking: the mockup's REPEAT tag at 0.10 beside the switch, 1.3's 0.14 everywhere else.</summary>
         void TagTracking(int n, int lit)
         {
             for (int i = 0; i < chips.Count && i < rsTagTracking.Length; i++)
@@ -355,7 +355,7 @@ namespace OpenZ
         /// DV169 is off), which no player's click reaches. The player's clicks are tested with the check's own mouse, through OpenZHud.</summary>
         public void ProofPick(int mode) => PickRepeat(mode);
 
-                                                                                                                                         
+        /// <summary>The texts are refreshed on the next frame (the check changes the building's flags behind the menu's back).</summary>
         public void ProofRefresh() => nextText = 0f;
 
         public bool ZodExactRow => zodExactRow;

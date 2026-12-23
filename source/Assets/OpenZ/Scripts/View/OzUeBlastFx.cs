@@ -3,23 +3,23 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                
-                                                                                                                                 
-                                                                                                                                   
-                                                                                   
-                                                                                                                                
-                                                                                                                                  
-                                                 
-                  
+    /// <summary>
+    /// 1.5 kit ue_explosions_6 (View/OzUeBlasts.cs): the picture and the sound of one test explosion of the Unit editor. One of these
+    /// runs per drop (a component on the shared object OZ_UeBlasts), draws through the pooled particle channels of the game, on
+    /// channels of its own (<see cref="EnsureChannels"/>: volume-lit flipbook smoke with fire in its creases and flames in three
+    /// palettes through Resources/OpenZ/FX/OzUeBlastFx.shader, streaks, glows, embers; View/OpenZFxPlayer.UeBlasts.cs) and removes
+    /// itself when its last beat is over. The six timelines: OzUeBlastFx.Types.cs.
+    /// Game time: a paused field holds every clock here (the particles already in the air go on like every effect of the game).
+    /// Nothing is left behind: particles die by their lifetime, the scorch marks fade by the game's own rule, the channels (empty
+    /// pools) go with the scene's effect player.
+    /// </summary>
     public sealed partial class OzUeBlastFx : MonoBehaviour
     {
         /// <summary>Checks: explosions running now, particles emitted so far.</summary>
         public static int Live, Emitted;
-                                                                                                                                      
-                                                                                                                                     
-                                                                                                                              
+        /// <summary>The blast shader and its flipbooks with baked volume light (8 x 8 frames; A = light from the right, above and the
+        /// front + coverage, B = light from the left, below and behind + the fire seen through the smoke; kit tools/bake_sixway.py):
+        /// billowing heads (4096 px) and fans of thrown earth (2048 px). The detail texture is the one of the game.</summary>
         public const string ShaderPath = "OpenZ/FX/OzUeBlastFx", BillowPath = "OpenZ/FX/Smoke/OzUeBlast_Billow", SprayPath = "OpenZ/FX/Smoke/OzUeBlast_Spray",
             DetailPath = "OpenZ/FX/Smoke/OpenZ_SmokeDetail";
         const float TAU = 6.2831853f;
@@ -68,7 +68,6 @@ namespace OpenZ
         {
             if (root) Destroy(root);
             root = null; Live = 0;
-            OzSnowsetBody.FreeAll();                                                                     // 1.6 kit ue16_snowset_explosions: the winter flipbooks leave memory with the editor
             billowA = billowB = sprayA = sprayB = null;                                                  // the flipbooks may be unloaded with the scene (the next drop loads them again)
         }
 
@@ -88,7 +87,6 @@ namespace OpenZ
                 case OzUeBlasts.Flak: FlakBeat(stage, at); break;
                 case OzUeBlasts.Shock: ShockBeat(stage, at); break;
                 case OzUeBlasts.Airburst: AirBeat(stage, at); break;
-                default: if (OzUeSnowset.IsType(type)) SnowBeat(stage, at); break;   // 1.6 kit ue16_snowset_explosions (View/OzUeBlastFx.Snowset.cs)
             }
         }
 
@@ -111,7 +109,6 @@ namespace OpenZ
                 case OzUeBlasts.Flak: FlakTick(dt); break;
                 case OzUeBlasts.Shock: ShockTick(dt); break;
                 case OzUeBlasts.Airburst: AirTick(dt); break;
-                default: if (OzUeSnowset.IsType(type)) SnowTick(dt); break;          // 1.6 kit ue16_snowset_explosions
             }
             StepTracers(dt);
             if (t >= end && tracers.Count == 0) Destroy(this);
@@ -150,7 +147,6 @@ namespace OpenZ
         static Color Dust(float k)
         {
             int kind = OzUeDust.KindNow;
-            if (kind == OzUeDust.ArcticKind) return OzUeArctic.Powder(k);                              // 1.6 kit ue16_arctic_backdrop: on the Arctic floor level 10's snow powder
             if (kind == 2) return Color.Lerp(new Color(0.86f, 0.88f, 0.90f), new Color(0.60f, 0.63f, 0.68f), k);
             if (kind == 1) return Color.Lerp(new Color(0.80f, 0.68f, 0.50f), new Color(0.50f, 0.40f, 0.28f), k);
             return Color.Lerp(new Color(0.62f, 0.57f, 0.50f), new Color(0.35f, 0.32f, 0.29f), k);
@@ -159,7 +155,6 @@ namespace OpenZ
         static Color Earth(float k)
         {
             int kind = OzUeDust.KindNow;
-            if (kind == OzUeDust.ArcticKind) return OzUeArctic.Clod(k);                                // 1.6 kit ue16_arctic_backdrop: on the Arctic floor the thrown ground is packed snow
             if (kind == 2) return Color.Lerp(new Color(0.46f, 0.43f, 0.40f), new Color(0.24f, 0.21f, 0.19f), k);
             if (kind == 1) return Color.Lerp(new Color(0.40f, 0.30f, 0.19f), new Color(0.21f, 0.15f, 0.10f), k);
             return Color.Lerp(new Color(0.24f, 0.21f, 0.18f), new Color(0.11f, 0.10f, 0.09f), k);
@@ -331,8 +326,8 @@ namespace OpenZ
             };
         }
 
-                                                                                                                            
-                                                                                            
+        /// <summary>The definitions of the twenty channels (also read by the counted check). Smoke and fire are finished by
+        /// <see cref="Dress"/>: their own shader, flipbooks, palettes and curves.</summary>
         public static FxChannelDef[] Defs()
         {
             // volume-lit flipbook smoke. Drawn in this order: ground dust, thrown earth, trails, plain dust heads, the rising heads, balls of fire, soot, the veil of haze

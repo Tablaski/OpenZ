@@ -6,27 +6,27 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                               
-                                                                                                                 
-                            
-                                                                                                                               
-                                
-                                                                                                                              
-                                                                                                                               
-                                                   
-               
-                                                                                                                                   
-                                                                                                                          
-                                                                                                                                  
-                                                                                                                             
-                  
+    /// <summary>
+    /// base_props_v2 ground decor (non-blocking, never on the sim): around every installation, from the layout
+    /// (Resources/OpenZ/BaseProps2/base_props_v2_layout.json, tools/layout_v2.py, A* over Zod's walkable tiles):
+    /// <list type="bullet">
+    /// <item>fuel dumps and supply compounds: a jeep-track path (two tyre prints, a second older pair) from inside the gate to
+    /// the nearest road;</item>
+    /// <item>solar farms, generator posts and comms posts: a trodden foot trail (three walkers' robot boot prints) toward the
+    /// nearest building (or road), and a power cable lying in the sand from the battery / distribution box / radio cabinet out
+    /// through the gate into that building.</item>
+    /// </list>
+    /// Prints use TrackMarks' own look (OpenZ/TrackMark: multiplies the lit ground, ZTest Always + the camera depth texture with a
+    /// 10 cm tolerance, so it can never z-fight or paint a unit standing on it) with an endless life, the vertices on the
+    /// RENDERED terrain (TrackMarks.Surface) + 2 cm, faint on roads / concrete (TrackSurface.MarkStrength). Cables are thin tubes
+    /// half sunk into the ground (the base props paint material, the atlas cable swatch). Two static meshes, two draw calls.
+    /// </summary>
     public class BasePropDecor : MonoBehaviour
     {
         public static BasePropDecor I { get; private set; }
-                                                                                                                                      
-                                                                                                                                         
-                                                                                                                               
+
+        /// <summary>The thin dark lines between the fort, the huts and the solar array (base-prop cables and foot trails): off. Ground
+        /// wear is only a small trodden patch at factory / fort doors (GW1), never lines or paths between buildings.</summary>
         public static bool On = false;
         public string level = "L02";
         public int trackQuads, cableVerts;

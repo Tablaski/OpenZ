@@ -1,13 +1,13 @@
-                                                           
-                                                                                                                     
-                                                                                                
-                                                                                               
-                                                                      
-                                                                                                                 
-                                                                                                                             
-                                                                                                                               
-                                                                                                                         
-                                                                                                            
+
+// OpenZ/TeamLit: URP PBR lit shader for every OpenZ model.
+// Albedo = _BaseMap * _BaseColor (* vertex colour when _UseVertexColor = 1, M12 palette props / legacy vehicles).
+// Team paint (Z colours: red player, blue CPU, grey neutral) replaces the model's "army" paint:
+//   _TeamMode 1 = hue band (olive paint 0.12-0.34, heavy tank teal 0.42-0.64), brightness kept
+//   _TeamMode 2 = vertex-colour alpha mask (robot skin armour plates)
+// _TeamColor is set per object with a MaterialPropertyBlock (OpenZ.TeamPaint), so one material serves all teams.
+// a light livery tint (owned) or flat grey paint + dark accents (neutral = empty), and a team rim (day: accent objects, night:
+// robots too). Per renderer (TeamPaint, SetVector = linear): _OZTeamVivid (w: 0 unset, 1 neutral, 2 owned), _OZTeamGlow,
+// _OZPanel / _OZPanelY. Globals (TeamReadability): _OZTeamLook, _OZTeamRim. All 0 = the v1 look, unchanged.
 Shader "OpenZ/TeamLit"
 {
     Properties
@@ -65,6 +65,12 @@ Shader "OpenZ/TeamLit"
         _TopMin ("Plateau blend start (normal.y)", Range(0,1)) = 0.62
         _TopMax ("Plateau blend end (normal.y)", Range(0,1)) = 0.8
         _TriScale ("Triplanar horizontal scale (1/m)", Float) = 0.045
+        [HideInInspector] _OzAiSnowDrift ("Arctic drift surface", Float) = 0
+        [HideInInspector] _OzAiRockV5 ("AI map V5 rock profile", Float) = 0
+        [HideInInspector] _OzAiRockV5Detail ("Generated rock surface detail", Float) = 0
+        [HideInInspector] _OzV7Ledge ("Rock shelf", 2D) = "white" {}
+        [HideInInspector] _OzAiV5GroundPaint ("Adjacent AI map ground", 2D) = "white" {}
+        [HideInInspector] _OzAiV5GroundRect ("AI map ground UV bounds", Vector) = (0,0,0,0)
         _TriHeight ("Triplanar strata height (m per texture)", Float) = 18
         _SatScale ("Non-team Saturation Scale", Range(0,2)) = 1
         _ValScale ("Non-team Value Scale", Range(0,2)) = 1
@@ -90,14 +96,14 @@ Shader "OpenZ/TeamLit"
         [HideInInspector] _OZHeatInBand ("Robot in lava: 1 = its own heat (_OZHeat) glows only inside the lava band (per renderer from OzLavaWade)", Range(0, 1)) = 0
         _OZPanel ("Team panel rect, mesh space (cx, cz, half x, half z)", Vector) = (0, 0, 0, 0)
         _OZPanelY ("Team panel: from mesh y, edge soft, corner, strength", Vector) = (0, 0, 0, 0)
+        _OZTeamArmor ("Full armor team paint", Float) = 0
         _OZFortPaint ("TG2 fort palette on tower guns: cream (linear) + w: reference luminance, 0 = off", Vector) = (0, 0, 0, 0)
         [HideInInspector] _OZEmptyV1 ("k98b empty v2 like v1: x 0 off / 1 vehicle / 2 gun (per renderer, TeamPaint)", Vector) = (0, 0, 0, 0)
         [HideInInspector] _OZEmptyDisc ("item 198: a round lighter part of the empty v2 look: mesh x, z, radius, step (per renderer)", Vector) = (0, 0, 0, 0)
         [Header(Misc)]
         [Toggle] _FlatShade ("Flat low-poly facets (face normals)", Float) = 0
         _NightClass ("Night class (night_v2): -1 auto, 0 environment, 1 unit, 2 building, 3 map item", Float) = -1
-        [HideInInspector] _OzRime ("Winter crossing", Vector)=(0,0,0,0)
-        _SnowOff ("No snow layer on level 10 (1.6 kit l10_u3; 1 = none, the penguins)", Float) = 0
+        _SnowOff ("Exclude this material from The Wall's snow cover", Float) = 0
         [Header(unitlook_v2 clean unit shading set by OpenZ Look Unit look v2)]
         [Toggle] _UnitLook ("Unit look: clean unit shading (OpenZUnitLook.hlsl)", Float) = 0
         [Toggle] _PaintFromAlpha ("Unit look: paint mask = texture alpha (the *_clean.png albedos)", Float) = 0
@@ -151,6 +157,10 @@ Shader "OpenZ/TeamLit"
             half _TeamLift;
             half _OzDuneDetail; half _Triplanar; half _TriVertical; half _TopBlend; half4 _TopColor; half _TopMin; half _TopMax;
             float _TriScale;
+            float _OzAiRockV5;
+            float _OzAiSnowDrift;
+            float _OzAiRockV5Detail;
+            float4 _OzAiV5GroundRect;
             float _TriHeight;
             half _SatScale;
             half _ValScale;
@@ -172,30 +182,30 @@ Shader "OpenZ/TeamLit"
             half _OZHeatInBand;   // 1.3 row 17 tail: 1 on a robot OzLavaWade writes: its own heat glows only inside the lava band
             float4 _OZPanel;
             float4 _OZPanelY;
+            float _OZTeamArmor;
             float4 _OZFortPaint;   // TG2 (TeamPaint.FortPalette)
             half _FlatShade;
             half _NightClass;   // night_v2
-            float4 _OzRime;
-            half _SnowOff;   // 1.6 kit l10_u3: 1 = no snow on objects here
             half _UnitLook; half _PaintFromAlpha; half4 _UnitRamp; half4 _UnitShade; half4 _UnitKick;   // unitlook_v2
             half _SeeThru;
             half _OZCamFade;   // K440: the cut near the game camera (OzShuttleCamFade, per renderer; 0 = drawn as always)
-            half _LegacyHeavy; half4 _HeavyLook;                                        
+            half _LegacyHeavy; half4 _HeavyLook;
             half _UseNormalMap; half _BumpScale; half _UseMaskMap; half4 _EmissionMapColor; half _EmissionNight;   // fort_v2 optional maps
             half _Rust; float _RustWaterY; float _RustScale;   // task_l17_wreck_rust_sink (OpenZRust.hlsl; 0 = off)
             float4 _OzWindPalm; float4 _OzWindPalm2; float _OzFrondsV2;   // palm_wind (PalmWind.cs run-time palm copies only; w 0 = still)
             float4 _OZEmptyV1;   // k98b, items 170 / 170b / 170c: the empty v2 look (per renderer, View/OzV2EmptyLook.cs)
             float4 _OZEmptyDisc;   // item 198: a hatch drawn in the turret mesh: mesh x, z, radius (m), its step over the body grey
+            half _SnowOff;
         CBUFFER_END
         float _OZLavaY;   // DV152 level 7: the lava surface height (global, View/OzLava.cs); the heat glow is strongest there
         // night package (NightGrade): 0 by day .. 1 at night, and the cool moonlit rim colour (linear), globals
         half _OZNight;
         half4 _OZNightRim;
         half _OzSalvageMoon;
-            half4 _OZNightFill;                                                                                                 
-                                                                                                                               
-                                                                                                                               
-                                                                                                                             
+            half4 _OZNightFill;
+        // rocks_v2 (VX18): see-through cutout. RockSeeThru.cs fills _OZSeeThru with up to 16 units hidden behind a rock pillar
+        // (xyz = world centre, w = hole radius in m, animated 0 -> radius). Only materials with _SeeThru = 1 (the RockZ rocks)
+        // react: a rock pixel between the camera and such a unit is dithered away, in the colour and the depth passes alike.
         float4 _OZSeeThru[16];
         float _OZSeeThruCount;
         float4 _OZNearRim; // reciprocal focus depth, strength, map width and height
@@ -203,15 +213,15 @@ Shader "OpenZ/TeamLit"
         // teamcolor_v2 globals (TeamReadability; 0 until set = the v1 look): _OZTeamLook = (accent vivid, livery tint, team
         // panels, neutral grey), _OZTeamRim = (day team rim mix, night team rim mix, team rim gain, night panel lift)
         half4 _OZTeamLook;
-                                                                                                                                    
-                                                                                                                                    
+        // _OZToyKhaki = (target khaki, linear rgb; w = mix 0..1), _OZToyKhakiRef = linear luminance of the toy albedos' usual paint
+
         half4 _OZToyKhaki; half _OZToyKhakiRef;
-                                                                                                                          
-                                                                                                                                    
+
+        // x = highlight cap gain, y = paint smoothness add, z = bare-metal smoothness add, w = soft environment reflection (by day)
         half4 _OZSheen;
         half4 _OZTeamRim;
-                                                                                                                                                   
-                                                                                                               
+        // k98b (View/OzV2EmptyLook.cs): _OZEmptyLook = (body, team, metal grey (linear), contrast), _OZEmptyLook2 = (detail low, high, mask cells,
+        // detail mip bias), _OZEmptyGun = (the gun's body, team, metal grey, the metal parts' reference share)
         half4 _OZEmptyLook; half4 _OZEmptyLook2; half4 _OZEmptyGun;
         float4 _OZSeeThruParams;   // x = rock coverage kept in the hole, y = soft rim (fraction of the radius), z = front margin (m), w = rim darken
         half OZSeeThruCut(float3 positionWS)
@@ -277,11 +287,11 @@ Shader "OpenZ/TeamLit"
                 clip(.99999 - fade - threshold*.99998);
             }
         }
-                                                                                                                             
-                                                                                                                               
-                                                                                                                               
-                                                                                                                             
-                                                                                                                            
+
+        // palms_v3 BODY_ mesh moves in the level wind (the flags' and banners' direction, strength and gusts). Only PalmWind's
+        // run-time copies of the palm materials have _OzWindPalm.w = 1; every other TeamLit material keeps 0 and leaves at the
+        // first (uniform) branch. Every pass calls it on the same world position, so colour, shadow, depth and depth-normals
+        // agree. It reads the position only (no normal / uv / colour): split vertices move together, the mesh stays closed.
         float4 _OZPalmWind;    // global (PalmWind): downwind x, downwind z, strength (flags: desert 1, city 0.4; 0 = still), gust 0-1
         float4 _OZPalmWindK;   // global (PalmWind): crown sway (rad), trunk bend (rad), frond tip flutter (m), 0
         float OZPalmHash(float2 p)
@@ -343,7 +353,7 @@ Shader "OpenZ/TeamLit"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
-            #pragma shader_feature_local_fragment _OZ_DUNE_DETAIL
+            #pragma multi_compile_fragment _ OZ_L10_WINTER
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
@@ -356,18 +366,23 @@ Shader "OpenZ/TeamLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "OpenZNightV2.hlsl"                                            // night_v2: night classes, day-sky reflection fix
             #include "OpenZWet.hlsl"                                                // weather_l17_v1: rain wetness (globals; 0 = dry = unchanged)
+            #include "OzAiTerrainV5.hlsl"
+            TEXTURE2D(_OzAiV5GroundPaint);
+            TEXTURE2D(_OzV7Ledge);
             #include "OzCloudShadow.hlsl"                                           // cloud_shadows (1.5): drifting cloud shadows (globals; strength 0 = no cloud = unchanged)
-            #include "OpenZRust.hlsl"                                               // task_l17_wreck_rust_sink: procedural rust overlay (_Rust > 0 only)
-            #include "OzSnowCover.hlsl"   // 1.6 kit l10_u3: snow on objects (_OzSnowAmount 0 = unchanged)
+            #include "OpenZRust.hlsl"
+            #if defined(OZ_L10_WINTER)
+            #include "OzSnowCover.hlsl"
+            #endif
 
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                
-                                                                                                                               
-                                                                                                                              
-                                                                                                                                    
-                                                                                                                                   
+
+            // the sun's normal-offset shadow bias moves from the CASTER to the RECEIVER. URP's ApplyShadowBias pushed every caster
+            // vertex inward along its OWN normal; the cliffs, rocks, radar and every flat-shaded low-poly model carry split normals
+            // (71-100 % of welded vertices sit on a hard edge), so the inset tore each mesh apart along every facet edge in the
+            // shadow map: sub-texel slits that re-rasterise whenever the sun or the radar dish turns = flickering light holes.
+            // The ShadowCaster pass keeps only the depth bias; here the lookup point moves out along the receiver's geometric
+            // normal by exactly what URP used to inset: normal bias x URP kernel x cascade texel x (1 - N.L). Same acne protection,
+            // nothing left to crack. _OZShadowRecvBias = asset normal bias x URP kernel (ShadowStability sets it; 0 -> 0.3 x 2.5).
             float _OZShadowRecvBias;
             float3 OZShadowRecvPos(float3 positionWS, float3 nGeoWS)
             {
@@ -387,12 +402,12 @@ Shader "OpenZ/TeamLit"
             #endif
             }
 
-                                                                                                                        
-                                                                                                                  
-                                                                                                            
-                                                                                                                        
-                                                                                                                          
-                                                                                                                             
+            // night_v2: the material's night class. _NightClass >= 0 is explicit (buildings 2, crates / huts 3, rocks /
+            // cliffs 0 are set in their .mat files); -1 = auto: a unit when stylized / accent with a unit rim and
+            // neither triplanar nor see-through (the unit, vehicle and cannon materials), else environment.
+            // unit rims (sRGB 0.55-0.62) are 0.22-0.28 linear luminance, the rocks / cliffs v3 rim (sRGB 0.12) 0.011. The
+            // first threshold (0.3, an sRGB value) made EVERY unit "environment" (no night rim / fill). 0.05 separates both.
+
             half OZNightClass()
             {
                 if (_NightClass > -0.5) return _NightClass;
@@ -497,7 +512,7 @@ Shader "OpenZ/TeamLit"
 
             half Band(half h, half lo, half hi) { return smoothstep(lo - 0.015, lo + 0.015, h) * (1 - smoothstep(hi - 0.015, hi + 0.015, h)); }
 
-                                                                        
+            // hue-band ("olive paint") mask of one linear albedo sample
             half OliveMask(half3 albedo)
             {
                 half3 hsv = RgbToHsv(albedo);
@@ -530,18 +545,18 @@ Shader "OpenZ/TeamLit"
 
             half3 ApplyTeam(half3 albedo, half3 maskAlbedo, half areaMask, half4 vcol, half texA, half dilated, float objY, out half maskOut)
             {
-                                                                                                                          
-                                                                               
+                // hue/saturation test on LINEAR albedo, like the Blender OPENZ_TeamRecolor group; soft thresholds so mask
+                // edges blend instead of leaving cream pinstripes (critic #15)
                 half3 hsv = RgbToHsv(albedo);
-                                                                                                                           
-                                                                                                                       
-                                                                                                                              
-                                                                                                                             
-                                                                              
+                // grimy texels can't flip in and out of the team colour; value/shading still come from the real albedo
+                // when its blurred mip is clearly saturated paint AND a much blurrier mip (area test) still is: thin stains,
+                // drips and dirt wash out to cream at that size, panels don't
+
+
                 half3 mh = RgbToHsv(maskAlbedo);
                 half softMask = OliveMask(maskAlbedo) * smoothstep(_SatMin + _MaskSatBoost - 0.05, _SatMin + _MaskSatBoost + 0.03, mh.y) * areaMask;
-                                                                                                                               
-                                                                                                                        
+                // unitlook_v2: the *_clean.png albedos carry the paint mask in alpha (decided once per flat region offline, on
+                // the full-res texture): no hue test on blurred mips (DIAGNOSIS #4: 8-28 % of texels on the wrong side)
                 if (_UnitLook > 0.5 && _PaintFromAlpha > 0.5) softMask = smoothstep(0.3, 0.7, texA);
                 // toypaint_v1: toy albedos (_PaintFromAlpha 2): alpha 0 = not paint, 0.5 = khaki paint, 1 = team panel (paint too)
                 if (_UnitLook > 0.5 && _PaintFromAlpha > 1.5) softMask = smoothstep(0.12, 0.38, texA);
@@ -553,7 +568,7 @@ Shader "OpenZ/TeamLit"
                 else if (_TeamMode > 1.5 && _TeamMode < 2.5)       // robot skin armour: vertex alpha, plus olive paint the alpha missed
                     mask = max(max(smoothstep(0.3, 0.7, vcol.a), softMask),
                                _CreamToTeam * smoothstep(0.1, 0.2, dot(maskAlbedo, half3(0.2126, 0.7152, 0.0722))));   // cream plates (blurred), not the dark joints
-                else if (_TeamMode > 2.5)                                                     
+                else if (_TeamMode > 2.5)                          // texture alpha owner mask
                     mask = step(0.5, texA);
                 if (_UnitLook > 0.5 && _TeamMode > 2.5) mask = smoothstep(0.3, 0.7, texA);   // unitlook_v2: mip-soft plates, no red / grey speckle
                 // no green team: leftover low-saturation army green / bright lime becomes neutral grey metal
@@ -562,9 +577,9 @@ Shader "OpenZ/TeamLit"
                 half3 other = HsvToRgb(half3(frac(hsv.x + _HueShift), saturate(hsv.y * _SatScale * (1 - degreen)), hsv.z * _ValScale));
                 half shade = clamp(RgbToHsv(maskAlbedo).z / _TeamRef, _ShadeMin, _ShadeMax);
                 half3 team = lerp(_TeamColor.rgb, half3(1, 1, 1), _TeamLift);
-                team.g = max(team.g, team.b * 0.32);                                                                                                        
-                                                                                                                               
-                                                                                                                           
+                team.g = max(team.g, team.b * 0.32);   // critic L02 #6: deep linear blue under the warm key + ACES reads violet; red unaffected (all modes)
+                // (toned) team colour only on owner parts, glow lamps and a thin band (tower caps, turret ring, roof trim)
+
                 half paint = mask;
                 half3 ozToyOther = other;   // toypaint_v1: the toy albedo's own paint colour (used below instead of the flat _NeutralPaint)
                 if (_OZToyKhaki.w > 0.001 && _PaintFromAlpha > 1.5)
@@ -580,10 +595,10 @@ Shader "OpenZ/TeamLit"
                     half accent = saturate(band + _OwnerPart);                                            // robots: chest + shoulder band
                     mask = _OwnerPart > 0.5 ? max(mask, 0.85) : mask * accent;
                     half nshade = clamp(RgbToHsv(maskAlbedo).z / _TeamRef, 0.8, 1.08);
-                    other = lerp(other, SRGBToLinear(_NeutralPaint.rgb) * _BaseColor.rgb * nshade, saturate(paint - mask));                                                  
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                            
+                    other = lerp(other, SRGBToLinear(_NeutralPaint.rgb) * _BaseColor.rgb * nshade, saturate(paint - mask));   // critic #8: _BaseColor carries the wreck char
+                    // colour (owned) or a dark unlit grey (neutral); owned paint takes a light livery tint, neutral paint goes flat
+                    // grey (empty vehicles, neutral buildings). w of _OZTeamVivid: 0 = not set (v1), 1 = neutral, 2 = owned
+
                     half v2on = step(0.5, _OZTeamVivid.w), owned = saturate(_OZTeamVivid.w - 1.0);   // 1.5 vehicle_colour_fill: the owned share (w 1 + share; 0 / 1 as before at w 1 / 2)
                     half3 npaint = SRGBToLinear(_NeutralPaint.rgb) * _BaseColor.rgb;
                     half3 accentCol = owned > 0.999 ? (half3)_OZTeamVivid.rgb : lerp(dot(npaint, half3(0.2126, 0.7152, 0.0722)).xxx * 0.35, (half3)_OZTeamVivid.rgb, owned);   // 1.5 vehicle_colour_fill
@@ -598,10 +613,10 @@ Shader "OpenZ/TeamLit"
                     mask = max(mask, ppan);
                     gOZPaintPanel = ppan;
                 }
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                              
-                                                                                                                                                                    
+                // albedos carry the finished paint (close khaki tones, gentle gradient, soft AO), so their paint keeps the texture
+                // colour instead of the flat _NeutralPaint; teamcolor_v2's cues stay: owned paint takes half its livery tint,
+
+
                 if (_UnitLook > 0.5 && _PaintFromAlpha > 1.5 && _Accent > 0.5)
                 {
                     half ozOwned = saturate(_OZTeamVivid.w - 1.0), ozSet = step(0.5, _OZTeamVivid.w);   // 1.5 vehicle_colour_fill: the owned share
@@ -613,10 +628,10 @@ Shader "OpenZ/TeamLit"
                 // toypaint_v1: the vertex-palette unit (shooter-project cannon, hue-band paint, no UVs for a toy albedo) gets the same empty
                 // grey: teamcolor_v2's neutral grey (lum x 0.94) x 0.6
                 else if (_UnitLook > 0.5 && _Accent > 0.5 && _PaintFromAlpha < 0.5 && _UseVertexColor > 0.5 && _TeamMode > 0.5 && _TeamMode < 1.5)
-                    other = lerp(other, other * half3(0.60, 0.575, 0.545), saturate(paint - mask) * step(0.5, _OZTeamVivid.w) * (1 - saturate(_OZTeamVivid.w - 1.0)) * _OZTeamLook.w);                                                
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                     
+                    other = lerp(other, other * half3(0.60, 0.575, 0.545), saturate(paint - mask) * step(0.5, _OZTeamVivid.w) * (1 - saturate(_OZTeamVivid.w - 1.0)) * _OZTeamLook.w);   // 1.5 vehicle_colour_fill: the neutral share
+
+                // Warm paint texels (orange / khaki / olive, any
+                // paint mode) take the fort cream at their own relative brightness; dark / grey metal, lamps and the team parts stay
                 if (_OZFortPaint.w > 0.001)
                 {
                     half3 ozOh = RgbToHsv(other);
@@ -626,10 +641,10 @@ Shader "OpenZ/TeamLit"
                     other = lerp(other, _OZFortPaint.rgb * lerp(clamp(0.55 + 0.45 * ozFl, 0.62, 1.1), clamp(0.78 + 0.22 * ozFl, 0.86, 1.1), ozToyPaint), saturate(max(ozWarm * (1 - mask), ozToyPaint)));   // half the tonal range: darker paint still reads cream
                 }
                 half3 c = lerp(other, team * shade, mask);
-                                                                                                                               
-                                                                                                                    
-                                                                                                                       
-                                                                                             
+                // cream pinstripes (critic #15): the 1-2 texel olive->trim transition fails the sat/value test; texels next to
+                // paint take the paint too, unless they are dark panel seams (kept dark, like the Blender recolour)
+                // light olive / warm cream strokes only (hue near the paint band, some saturation): neutral grey metal
+                // highlights next to the paint stay grey (no red specks on the fort grilles)
                 half stroke = Band(hsv.x, _HueMin - 0.08, _HueMax + 0.04) * smoothstep(0.05, 0.09, hsv.y);
                 half dm = (1 - mask) * dilated * smoothstep(0.07, 0.13, hsv.z) * stroke * areaMask;             // grey metal never
                 c = lerp(c, (_Accent > 0.5 ? SRGBToLinear(_NeutralPaint.rgb) * _BaseColor.rgb : team) * clamp(hsv.z / _TeamRef, _ShadeMin, 1.0), dm);
@@ -675,12 +690,39 @@ Shader "OpenZ/TeamLit"
                 {
                     float3 nw = abs(normalize(i.normalWS)); float wx = pow(nw.x, 4) + 1e-3, wz = pow(nw.z, 4) + 1e-3, wy = pow(nw.y, 4);
                     float v = i.positionWS.y / _TriHeight;
+                    if (_OzAiRockV5Detail > 2.5)
+                    {
+                        // Keep the beds continuous across both projections and let
+                        // them follow broad folds in the converted cliffs.
+                        float2 plan = i.positionWS.xz;
+                        float fracture = smoothstep(.40,.63,V5Noise(plan*.116 + 19));
+                        v += .089 * (V5Noise(plan*.19 + 7) - .5)
+                           + .055 * (fracture - .5) + .014 * (V5Noise(plan*.66) - .5);
+                    }
                     float2 uvx = float2(i.positionWS.z * _TriScale, v), uvz = float2(i.positionWS.x * _TriScale, v);
                     if (_TriVertical > 0.5) { uvx = float2(v * 0.35, i.positionWS.z * _TriScale * 3.0); uvz = float2(v * 0.35, i.positionWS.x * _TriScale * 3.0); }   // columns, not layers
                     half4 tx = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uvx);
                     half4 tz = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uvz);
-                                                                                                                                   
+                    // flat ledges: the stratum's blurred colour at this height (side projections smeared into streaks, critic #11)
                     half4 ty = SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, float2(i.positionWS.x * _TriScale, v), 5);
+                    // V7 outer ledges need a two-dimensional projection. Sampling by height alone
+                    // stretches one slice of sandstone across the whole plateau.
+                    if (_OzAiRockV5Detail > 1.5 && wy > .01)
+                    {
+                        float2 plan = i.positionWS.xz * _TriScale;
+                        float bend = V5Noise(plan * .82 + 17) - .5;
+                        float2 ledgeUV = float2(.84 * plan.x + .54 * plan.y, -.54 * plan.x + .84 * plan.y);
+                        if (_OzAiRockV5Detail > 2.5)
+                        {
+                            float2 shelf = ledgeUV * .77 + bend * .12;
+                            ty = SAMPLE_TEXTURE2D(_OzV7Ledge, sampler_BaseMap, shelf);
+                        }
+                        else
+                        {
+                            ty = SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, ledgeUV * .39 + bend * .46, 5);
+                            ty = lerp(ty, SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, plan.yx * .26 - bend, 6), .49);
+                        }
+                    }
                     if (_Stylize > 0.5)
                     {
                         half4 bx = SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, uvx, _DegrimeLod);
@@ -706,8 +748,8 @@ Shader "OpenZ/TeamLit"
                     albedo = lerp(albedo,blade,frond);
                 }
                 if (_TopBlend > 0)
-                {                                                                                                          
-                                                                                                                          
+                {
+                    // (soft blend from normal.y 0.62 to 0.8), steep sides keep the strata; a gentle world-space variation
                     float up = normalize(i.normalWS).y;
                     half topW = smoothstep(_TopMin, _TopMax, up) * _TopBlend;
                     float2 wp = i.positionWS.xz;
@@ -763,15 +805,15 @@ Shader "OpenZ/TeamLit"
                     teamMask = max(teamMask, ozTp);
                     panel = max(panel, ozTp);
                 }
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                   
-                                                                                                                                                         
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                                       
-                                                                                                                                           
-                                                                             
+
+
+
+                // Heavy tank look (black-grey when empty, khaki with team accents and the skull when owned): an exception to the subtle
+                // team rule, heavy tank only (_LegacyHeavy 1 on its three materials). Its albedos
+                // dark steel tracks, deep military khaki armour blocks (alpha 0.5), team accents (alpha 1: turret cheek blocks + the front
+                // skull, stored as khaki so they share its shading), bone skulls. Owned = that paint as is (no PaintKhaki remap, no livery
+                // M12 neutral: black-grey metal, pale grey panels, no team colour. The wreck char (_BaseColor)
+                // and the team colour's charred factor are kept (once each).
                 if (_LegacyHeavy > 0.5)
                 {
                     half3 hLumW = half3(0.2126, 0.7152, 0.0722);
@@ -785,15 +827,15 @@ Shader "OpenZ/TeamLit"
                     half hR = clamp(hL / max(_HeavyLook.x, 1e-3), 0.5, 1.25);        // the texel's shading relative to the khaki
                     half3 hTc = (half3)_OZTeamVivid.rgb / hK;                        // the readable team colour of the siblings' toy panels (linear, SetVector; _TeamColor goes through SetColor's sRGB step)
                     half3 hOwn = lerp(hRaw, hTc * hR * _HeavyLook.w + hRaw * (1 - _HeavyLook.w), hTeam * hOwned);
-                    half3 hGrey = lerp(hL * _HeavyLook.z, _HeavyLook.y * hR, hPanel) * half3(1.0, 0.985, 0.955);                                       
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                                                       
-                                                                                                                                                  
-                                                                                                                                                        
-                                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                         
+                    half3 hGrey = lerp(hL * _HeavyLook.z, _HeavyLook.y * hR, hPanel) * half3(1.0, 0.985, 0.955);   // warm grey like TeamColors.Neutral
+                    // k98b (items 170 / 170b / 170c:
+                    // an empty v2 model (TeamPaint: _OZEmptyV1.x 1 = a vehicle, 2 = the gun; 0 = every other
+                    // model, unchanged) reads like the empty light / MLRS / mech v1: a light grey body, its team parts a little whiter, its tracks and
+                    // dark metal a little darker (View/OzV2EmptyLook.cs has the numbers). Per texel: (1) the mask from the alpha on a blurred mip
+                    // (_OZEmptyLook2.z cells, never finer than the screen's mip: whole panels, soft edges, no speckle at any zoom); (2) the texel's own
+                    // detail, grey: its luminance on a mip _OZEmptyLook2.w softer than the screen's (or the material's de-grimed albedo) over the
+                    // paint reference _HeavyLook.x (metal parts: x _OZEmptyGun.w), to the power _OZEmptyLook.w, within _OZEmptyLook2.xy;
+                    // (3) value-mapped to v1's empty greys (_OZEmptyLook / _OZEmptyGun.xyz: body, team, metal), in v1's empty warm grey.
                     if (_OZEmptyV1.x > 0.5)
                     {
                         half4 eG = lerp(_OZEmptyLook, half4(_OZEmptyGun.xyz, _OZEmptyLook.w), step(1.5, _OZEmptyV1.x));   // body, team, metal, contrast
@@ -816,8 +858,8 @@ Shader "OpenZ/TeamLit"
                         eV = max(eV, hL * smoothstep(0.25, 0.40, hL) * (1 - eP));                                            // light metal parts (rocket noses, light stripes) keep their own light grey, as on v1
                         hGrey = eV * half3(1.038, 0.995, 0.941);                                                            // v1's empty grey (0.48, 0.46, 0.435), luminance 1
                     }
-                                                                                                                             
-                                                                                                                                     
+                    // + the game-wide owned-tank cue (teamcolor_v2 "whose tank is where"): the team panel on the turret roof
+                    // (TeamPaint.PanelRules HeavyTankTurret), so the team reads at the default zoom next to the light / medium tanks
                     half hTop = 0;
                     if (_OZPanelY.w > 0.001 && _OZTeamLook.z > 0.001)
                         hTop = OZPanelRect(i.objXZ) * OZPanelAbove(i.objY) * smoothstep(0.5, 0.72, normalize(i.normalWS).y)
@@ -827,8 +869,16 @@ Shader "OpenZ/TeamLit"
                     teamMask = max(hTeam, hTop) * hOwned;
                     panel = teamMask;
                 }
+                if (_OZTeamArmor > 0.5)
+                {
+                    half armorShare = saturate(_OZTeamVivid.w - 1.0);
+                    half armorShade = lerp(0.78, 1.12, saturate(RgbToHsv(preTeam).z * 2.0));
+                    albedo = lerp(albedo, (half3)_OZTeamVivid.rgb * armorShade, armorShare);
+                    panel = max(panel, armorShare);
+                    teamMask = max(teamMask, armorShare);
+                }
                 half ozRust = 0;
-                if (_Rust > 0.001)                                                                                                           
+                if (_Rust > 0.001)
                     albedo = OZRustOverlay(albedo, float3(i.objXZ.x, i.objY, i.objXZ.y), normalize(i.normalWS), i.positionWS, _Rust, _RustWaterY, _RustScale, ozRust);
                 if (_Stylize > 0.5)
                 {   // black armour, joints and guns -> a readable dark gunmetal (added, so painted detail keeps its value order)
@@ -836,6 +886,29 @@ Shader "OpenZ/TeamLit"
                     albedo += _DarkColor.rgb * (1 - smoothstep(0.0, _DarkThreshold, lum)) * (1 - teamMask);
                 }
 
+                float materialHeight = 0;
+                if (_OzAiSnowDrift > .5)
+                {
+                    float2 driftUV = float2(dot(i.positionWS.xz,float2(.19,.08)),dot(i.positionWS.xz,float2(-.12,.39)));
+                    float swell = V5Noise(driftUV);
+                    float crust = V5Noise(driftUV*2.7 + swell);
+                    albedo *= lerp(half3(.76,.84,.96),half3(1.06,1.04,1.0),saturate(1.65*swell-.31));
+                    materialHeight = .30*swell + .065*crust;
+                }
+                if (_OzAiRockV5 > .5 && (_Triplanar > .5 || _OzAiRockV5Detail > .5))
+                {
+                    float pixel = max(length(ddx(i.positionWS)), length(ddy(i.positionWS)));
+                    materialHeight = V5Rock(albedo, i.positionWS, normalize(i.normalWS), _OzAiRockV5, pixel, _OzAiRockV5Detail);
+                    if (_OzAiV5GroundRect.z > 0)
+                    {
+                        float2 uv = (i.positionWS.xz - _OzAiV5GroundRect.xy) * _OzAiV5GroundRect.zw;
+                        float edge = V5Noise(i.positionWS.xz * 1.8 + i.positionWS.y * .5);
+                        float talus = (1 - smoothstep(.20,1.22,i.positionWS.y - edge * .33)) *
+                            smoothstep(-.30,-.01,i.positionWS.y) * (.32 + .50 * edge);
+                        half3 sediment = SAMPLE_TEXTURE2D(_OzAiV5GroundPaint,sampler_BaseMap,saturate(uv)).rgb;
+                        albedo = lerp(albedo,sediment * (.82 + .17 * edge),talus);
+                    }
+                }
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = albedo; s.alpha = 1; s.metallic = _Metallic * (1 - teamMask); s.smoothness = _Smoothness;
                 s.occlusion = 1; s.emission = _EmissionColor.rgb; s.normalTS = half3(0, 0, 1);
@@ -844,10 +917,12 @@ Shader "OpenZ/TeamLit"
                     half4 mm = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, i.uv);
                     s.metallic = mm.r * (1 - teamMask); s.smoothness = mm.a;
                 }
-                s.smoothness = lerp(s.smoothness, 0.06h, ozRust); s.metallic *= 1 - ozRust;   // task_l17_wreck_rust_sink: rust is matte
-                [branch] if (_OzRime.y > .05)
-                    OzCrossingSnow(s, i.positionWS, normalize(i.normalWS), _OzRime);
-                else if (_OzSnowAmount > 0.001 && _SnowOff < 0.5 && (OZNightClass() < 0.5 || abs(OZNightClass() - 2.0) < 0.5)) OzSnowCoverApply(s, i.positionWS, normalize(i.normalWS), teamMask, OZNightClass() > 1.5 ? (half)0.25 : (half)0.0);   // 1.6 kit l10_u3: snow on objects (level 10): environment and buildings only, never units or map items (crates and pick-ups stay readable)
+                s.smoothness = lerp(s.smoothness, 0.06h, ozRust); s.metallic *= 1 - ozRust;
+            #if defined(OZ_L10_WINTER)
+                half snowClass = OZNightClass();
+                [branch] if (_OzSnowAmount > 0.001 && _SnowOff < 0.5 && (snowClass < 0.5 || abs(snowClass - 2.0) < 0.5))
+                    OzSnowCoverApply(s, i.positionWS, normalize(i.normalWS), teamMask, snowClass > 1.5 ? (half)0.25 : (half)0.0);
+            #endif
 
                 // fort_v2: emission map (windows, roof lamps), faded in with the night; black tint = off (default)
                 s.emission += SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, i.uv).rgb * _EmissionMapColor.rgb
@@ -869,11 +944,8 @@ Shader "OpenZ/TeamLit"
                     float3 fn = normalize(cross(ddy(i.positionWS), ddx(i.positionWS)));
                     d.normalWS = dot(fn, d.normalWS) < 0 ? -fn : fn;
                 }
-                if (frond > .5)
-                {
-                    float3 vein = i.tangentWS.w * cross(d.normalWS,i.tangentWS.xyz);
-                    d.normalWS = NormalizeNormalPerPixel(d.normalWS + vein * frondRelief);
-                }
+                if (_OzAiSnowDrift > .5 || (_OzAiRockV5 > .5 && (_Triplanar > .5 || _OzAiRockV5Detail > .5)))
+                    d.normalWS = V5Normal(d.normalWS, i.positionWS, materialHeight);
                 d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 // shadow_fix 01: receiver-side normal offset along the geometric normal (the facet normal when _FlatShade, never the normal map)
                 float3 ozShadowN = _FlatShade > 0.5 ? (float3)d.normalWS : (float3)NormalizeNormalPerPixel(i.normalWS);
@@ -889,17 +961,17 @@ Shader "OpenZ/TeamLit"
                 half nClass = OZNightClass();
                 half ozUnit = OZUnitOn();
                 half4 c = half4(0,0,0,1);
+                // night package: a cool moonlit rim keeps units, vehicles, cannons, buildings and map items readable against
+                // the dark ground at night. Only materials that carry a rim by day (stylized units / crates / huts, accent
+                // buildings and vehicles; the environment materials have _RimColor 0) and never the triplanar cliffs: rocks,
+                // cliffs, bridges and the M12 palette props stay as they are
+                // Unit-look materials (_UnitLook 1: vehicles,
+                // cannons, robots, weapons) replace the PBR + stylize result above with the clean unit shading of
+                // OpenZUnitLook.hlsl (form key ramp, trilight ambient + warm bounce, one capped highlight, every additional
+                // light) plus a thin kicker on the top silhouette edge; owned accent objects lean that edge to the team glow like
+                // teamcolor_v2's day team rim. The night block below draws its moonlit / team rim on the same edge (wider).
 
-                                                                                                                             
-                                                                                                                           
-                                                                                                                             
-                                                                                
-                                                                                                                            
-                                                                                                                             
-                                                                          
-                                                                                                                            
-                                                                                                                                  
-                                                                                                                            
+
                 half ozKd = OZKickerDot(d.normalWS, d.viewDirectionWS);
                 half ozKw = fwidth(ozKd);                                        // derivatives outside flow control
                 half ozNrmW = OZNormalWidth(d.normalWS);
@@ -910,8 +982,8 @@ Shader "OpenZ/TeamLit"
                     // bare metal (joints, barrels, boots, guns): low-saturation texels that are not team paint; paint gets less
                     half ozMx = max(max(albedo.r, albedo.g), albedo.b), ozMn = min(min(albedo.r, albedo.g), albedo.b);
                     half ozMetal = (1.0 - saturate(teamMask)) * (1.0 - smoothstep(0.10, 0.30, (ozMx - ozMn) / max(ozMx, 1e-3)));
-                                                                                                                                       
-                                                                                                                         
+
+                    // no raised highlight cap (hiGain 1), no environment gloss; the material's own capped highlight only
                     half ozMatte = step(0.5, _UnitShade.w);
                     ozMetal *= 1.0 - ozMatte;
                     half ozSm = saturate(s.smoothness + lerp(_OZSheen.y, _OZSheen.z, ozMetal) * (1.0 - ozMatte));
@@ -967,13 +1039,13 @@ Shader "OpenZ/TeamLit"
                         c.rgb += ((half3)_OZTeamGlow.rgb * _OZTeamRim.z - _RimColor.rgb) * (_OZTeamRim.x * trim * (0.35 + 0.65 * tsunK) * (1.0 - saturate(_OZNight)) * saturate(_OZTeamVivid.w - 1.0));   // 1.5 vehicle_colour_fill
                     }
                 }
-                                                                                              
-                                                                                                                            
-                                                                                                                           
-                                                                                                                           
-                                                                                                                               
-                                                                                                                             
-                                                                                
+
+                // (end of unitlook_v2; the night package of the comment above continues here)
+                // stylized / accent material with a day rim; since rocks_v2 / cliffs v3 (_RimColor 0.12) that included the
+                // rock pillars and cliffs, and always the buildings, crates and huts: the moonlit fill (x albedo) on every
+                // face, lit or in shadow, plus the blue rim = lilac glowing rocks, pale glowing buildings. Per night class now
+                // (OpenZNightV2.hlsl, NightV2.cs): environment none, units as tuned, buildings a faint rim only (their lamps
+                // and floods light them), map items a soft rim + a little fill.
                 half2 nk = OZNightRimFill(nClass);
                 half nightRim = saturate(_OZNight) * nk.x;
                 half nightFill = saturate(_OZNight) * nk.y;
@@ -1073,8 +1145,8 @@ Shader "OpenZ/TeamLit"
             }
             half4 frag(Varyings i) : SV_Target
             {
-                                                                            
-                                                                        
+
+
                 UNITY_BRANCH if (_OZCamFade<0)
                 {
                     float d=frac(52.9829189*frac(dot(floor(i.positionCS.xy),float2(.06711056,.00583715))));

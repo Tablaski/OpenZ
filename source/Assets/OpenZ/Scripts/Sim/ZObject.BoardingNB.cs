@@ -3,46 +3,46 @@ using System.Collections.Generic;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                           
-                            
-                                                                                                                                        
-                                                                                                                                    
-                                                                                                                             
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                              
-                                                                                                         
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                      
-                                                                                                                                     
-                                                                                             
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                                   
-                                                                     
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                    
-                                                              
-               
-                  
+
+    /// <summary>
+    /// switch on ZWorld (ZGame sets them at every start from PlayerPrefs; all off in 'Zod exact' oz_zod_exact = 1 and in the parity
+    /// report's Zod rows). Pure sim: integer / double maths on the pixel grid, sim time, fixed object order; none of them draws from
+    /// Zod's rand() stream when it is off, so with all four off the sim is the previous build bit for bit.
+    /// <list type="bullet">
+    /// <item><b>DV34 fort rush</b> (NB15): Zod walks an ENTER_FORT robot to the gate exit point (GetBuildingCreationMovePoint) and then
+    /// through the gate to the spawn point inside at walking speed (zobject.cpp:2774-2913); it never runs (running is only tried on
+    /// flag, enter and pickup orders, zobject.cpp:2729-2747 / 2584-2667), a bot's order still dodges every shell aimed at it
+    /// (DodgeMissile zobject.cpp:3657-3714) and still diverts into attack-move fights (attack_to, zobject.cpp:3285-3339), and with the
+    /// OpenZ spacing layer a squad converging on the one exit pixel queues and sidesteps in the doorway under the tower guns. With
+    /// DV34 a robot on an ENTER_FORT order within FortRushRadius of the gate exit point (and inside, in the EnterBuilding stage)
+    /// sprints at Zod's running speed (run_unit_speed, stamina untouched), passes through other units like Zod's own units do
+    /// (no spacing, no gate, no pushes, research 7.4), never dodges and never turns off to fight.</item>
+    /// <item><b>DV35 nearest robot boards</b> (NB16): Zod lets only the squad LEADER enter (zobject.cpp:2584-2667: `if(!IsMinion())
+    /// sflags.entered_target_ref_id`); a minion that reaches the vehicle first just stops on it while the leader walks round the
+    /// others. With DV35 the first member of a human player's squad whose centre is on the empty vehicle / cannon enters it (the same
+    /// RobotEnterObject, zserver.cpp:1375-1421); the rest of the squad stays a squad. APCs keep Zod's rule (the whole squad boards);
+    /// AI 2026 squads may also board with the first eligible member. Legacy CPU squads keep the leader-only rule.</item>
+    /// <item><b>DV36 parked-aware paths</b> (NB18): Zod's A* sees terrain only (zpath_finding_astar.cpp), so paths run straight
+    /// through parked empty vehicles and cannons; the spacing layer then stops the vehicle there, sidesteps and detours round them
+    /// every few seconds (L17 car park, L02's gatlings in a pass: one probe gave up behind one). With DV36 a vehicle whose Zod path
+    /// (or straight line) passes within the spacing of a unit that never moves (empty vehicle, cannon, unit without speed) gets a
+    /// time-weighted A* on its own graph with those footprints closed; the stuck guard's detour falls back to the same search over
+    /// the whole map before any give-up; a bridge that comes back (crane / auto repair) makes every vehicle on the way somewhere
+    /// re-plan (the bridge may be the faster way now), a destroyed one re-plans the vehicles whose path crosses it at once; and the
+    /// bridge queue's box-junction rule (DV8 ExitClear) no longer waits for parked units to clear the far approach (they never do:
+    /// the lone vehicle was held 6 s "reserved for waiters").</item>
+    /// <item><b>DV37 car park drive</b> (NB20): the Zod bot sends a random 15-35 % (+1) of its idle units per order round to their
+    /// mutually nearest targets (zbot.cpp:176-414), so on L17 the empty vehicles of the car park wait minutes. With DV37, on L17 on
+    /// the standard (Normal) CPU only, every order round first pairs up to CarParkPerRound idle robot squads with empty vehicles
+    /// (Zod's own region check and mutual-nearest pairing, ZBot.MatchTargets_3 / GiveOutOrders_3) while fewer than CarParkMaxEnRoute
+    /// squads are already on their way to one; then Zod's round runs on the other idle units. The bot's knowledge is unchanged (its
+    /// client object list and regions, no fog in Zod).</item>
+    /// </list>
+    /// </summary>
     public partial class ZObject
     {
         // ================================================================== DV34 fort rush
-                                                                                                                                               
+        /// <summary>DV34: px from the fort's gate exit point (GetBuildingCreationMovePoint) inside which an ENTER_FORT robot rushes.</summary>
         public const int FortRushRadius = 112;
         bool fortRush;
         /// <summary>DV34: this robot sprints through the enemy fort's door this tick (no spacing, no dodging, running speed).</summary>
@@ -60,11 +60,12 @@ namespace OpenZ.Sim
         }
 
         // ================================================================== DV35 nearest robot boards
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                   
-        bool MinionBoards(ZObject t) => ZWorld.BoardNearestDeviation && IsMinion && t != null && t.CanBeEntered() && !t.IsApc && World.IsHumanTeam(Owner);
+        /// <summary>DV35: a minion standing on this empty vehicle / cannon may enter it itself (not an APC: its whole squad boards). Human
+        /// teams only (like DV16's order priority): with it the Zod bot got its boarding squads back idle at once (the leader stays and
+        /// relays its KillWP; in Zod the successor keeps a stale ENTER in the bot's client list and looks busy), which moved L02 bot vs bot
+        /// from 54 % to 61 % red over 360 seeds; CPU squads keep Zod's leader-only rule.</summary>
+        bool MinionBoards(ZObject t) => ZWorld.BoardNearestDeviation && IsMinion && t != null && t.CanBeEntered() && !t.IsApc &&
+            (World.IsHumanTeam(Owner) || World.HasModernBot(Owner));
     }
 
     public sealed partial class ZWorld
@@ -78,7 +79,7 @@ namespace OpenZ.Sim
         /// <summary>DV37 car park drive of the standard CPU on L17 (NB20). PlayerPrefs oz_carpark_bot.</summary>
         public static bool CarParkBotDeviation = true;
 
-                                                                                                    
+        /// <summary>DV37: this is L17 "Car Park" (the decoded Zod map p02_bb_orig17.map).</summary>
         public bool CarParkMap => Map != null && Map.file != null && Map.file.EndsWith("orig17.map", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -92,6 +93,18 @@ namespace OpenZ.Sim
         public int BridgeReplans { get; private set; }
 
         readonly List<ZObject> parked = new List<ZObject>();
+
+        // A parked empty hull can sit on the shoulder of a crossing. Keep the vehicle footprints apart
+        // without letting the extra circular clearance close the whole crossing at the last grid cell.
+        int ParkedVehicleSpacing(ZObject mover, ZObject obstacle, int spacing)
+        {
+            if (!ZWorld.ParkedPathDeviation || !BridgeQueueEnabled || mover.Kind != ZKind.Vehicle ||
+                obstacle.Kind != ZKind.Vehicle || obstacle.Owner != Team.Neutral || obstacle.IsShuttle ||
+                !InAnyApproachBand(CX(obstacle), CY(obstacle), BayLateral)) return spacing;
+            int footprint = (Math.Max(mover.WidthPix, mover.HeightPix) +
+                Math.Max(obstacle.WidthPix, obstacle.HeightPix)) / 2 + 1;
+            return Math.Min(spacing, Math.Max(footprint, spacing - 2));
+        }
 
         static bool EmptyHull(ZObject b) => ZWorld.ParkedPathDeviation && b.Owner == Team.Neutral &&
             b.Kind == ZKind.Vehicle && b.KillAt < 0 && !b.Stunned && b.Drivers.Count == 0 && b.CanBeEntered();
@@ -136,14 +149,15 @@ namespace OpenZ.Sim
             }
         }
 
-                                                                                                                                   
-                                                                                                                           
+        /// <summary>Units that never move out of the way (cannons, empty vehicles, units without speed), plus with standingToo the
+        /// units standing without an order (the stuck guard's own "standing" set), minus the order's own target.</summary>
         void CollectParked(ZObject o, int skipId, bool standingToo)
         {
             parked.Clear();
             foreach (var u in units)
             {
                 if (u == o || !Separable(u) || (u.Id == skipId && !u.IsShuttle)) continue;   // DV118: a squad ordered into the shuttle plans round its hull to the back
+                if (W.HiddenFromOrders(o.Owner, u)) continue;
                 if ((Static(u) && !u.Stunned) || (standingToo && (u.Waypoints.Count == 0 || BridgeParked(u))) ||
                     (RobotParkedPaths(o) && !u.Stunned && IdleHull(u))) parked.Add(u);   // electrobot_v1 DV45: a stunned unit moves on; DV66: robots also go round idle vehicles
             }
@@ -158,7 +172,8 @@ namespace OpenZ.Sim
             foreach (var u in parked)
             {
                 if (emptyOnly && !EmptyHull(u)) continue;
-                double min = MinSpacing(o, u) + (RobotParkedPaths(o) ? 1 + RobotParkedClearance : 0), ux = CX(u), uy = CY(u);   // DV66: a robot path keeps the gate's spacing + clearance
+            double min = ParkedVehicleSpacing(o, u, MinSpacing(o, u) + 1) +
+                (RobotParkedPaths(o) ? RobotParkedClearance : 0), ux = CX(u), uy = CY(u);   // DV66: a robot path keeps the gate's spacing + clearance
                 double d0 = (x0 - ux) * (x0 - ux) + (y0 - uy) * (y0 - uy);
                 // quick reject: the segment's bounding box grown by the spacing
                 if (Math.Max(x0, x1) + min < ux || Math.Min(x0, x1) - min > ux || Math.Max(y0, y1) + min < uy || Math.Min(y0, y1) - min > uy) continue;
@@ -253,10 +268,10 @@ namespace OpenZ.Sim
         static bool ParkedOrder(ZObject o) => ZWorld.ParkedPathDeviation && o.Waypoints.Count > 0 &&
             (o.Kind == ZKind.Vehicle ? !BridgeHelperRef(o.Waypoints[0].refId) : RobotParkedPaths(o) && (o.Waypoints[0].refId == RefRegroup || !BridgeHelperRef(o.Waypoints[0].refId)));
 
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                                              
+        /// <summary>
+        /// Robot paths (orders and a minion's regroup walk) are planned
+        /// round parked units too (cannons, empty vehicles: <see cref="CollectParked"/>), keeping the gate's spacing plus this many px,
+        /// so a robot never walks into a parked hull's spacing and stands there held (Zod's A* knows only terrain).</summary>
         public const int RobotParkedClearance = 4;
         static bool RobotParkedPaths(ZObject o) => ZWorld.ExitLanesDeviation && o.Kind == ZKind.Robot;
 
@@ -375,7 +390,8 @@ namespace OpenZ.Sim
             double ocx = CX(o), ocy = CY(o);
             foreach (var u in parked)
             {                                                                                     // footprints whose centre comes too close to u
-                double min = MinSpacing(o, u) + 1 + (RobotParkedPaths(o) ? RobotParkedClearance : 0), ux = CX(u), uy = CY(u);   // DV66: robots keep a clearance
+                double min = ParkedVehicleSpacing(o, u, MinSpacing(o, u) + 1) +
+                    (RobotParkedPaths(o) ? RobotParkedClearance : 0), ux = CX(u), uy = CY(u);   // DV66: robots keep a clearance
                 bool soft = EmptyHull(u);
                 bool skirt = robot && CanSkirtHull(o, u);
                 bool share = skirt && ZWorld.FriendsOverlap;
@@ -500,7 +516,7 @@ namespace OpenZ.Sim
         public int CarParkOrders { get; private set; }
 
         /// <summary>DV37 applies: the switch, L17, the standard CPU (Normal = the Zod bot; Easy keeps its own handicap).</summary>
-        public bool CarParkDrive => ZWorld.CarParkBotDeviation && Difficulty == ZBotDifficulty.Normal && W.CarParkMap;
+        public bool CarParkDrive => ZWorld.CarParkBotDeviation && Difficulty != ZBotDifficulty.Easy && W.CarParkMap;
 
         /// <summary>DV37, Stage1AI_3 after the units and targets are collected (before Zod's random wave): up to CarParkPerRound idle
         /// robot squads (nearest to an empty vehicle first; ties by id) get Zod's pairing against the empty vehicles no unit of ours

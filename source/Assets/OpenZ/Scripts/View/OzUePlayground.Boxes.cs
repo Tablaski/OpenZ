@@ -5,13 +5,13 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                                    
-                                                                                                                                                   
-                                                                                                                            
-                  
+
+    /// <summary>
+    /// (Sim/ZWorld.UeBoxes.cs: PlaceBox, BoxSettle, BoxBlastOff); this part is the palette and the drops. A box is an obstacle of the playground
+    /// in every list (obstacleIds, Placed, the cap, the pick, Delete, CLEAR FIELD, the death's hologram shatter), with its own id, names, footprint
+    /// (2 x 2 tiles = 4 m) and height (4 m), its own drop rule (on top of the boxes under it: the stack's level) and its own block in a saved file
+    /// ("boxes": [{"tx", "ty", "level", "hp"}], loaded lowest level first so every box lands on the level it was saved on).
+    /// </summary>
     public static partial class OzUePlayground
     {
         /// <summary>The BOX extra's palette id.</summary>
@@ -78,7 +78,7 @@ namespace OpenZ
             return o;
         }
 
-                                                                                                           
+        /// <summary>FieldToTree: the "boxes" block, lowest level first (only when a box stands).</summary>
         static void BoxesToTree(Dictionary<string, object> tree)
         {
             var w = W; if (w == null || w.Boxes.Count == 0) return;

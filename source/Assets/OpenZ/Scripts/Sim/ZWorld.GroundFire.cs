@@ -41,7 +41,7 @@ namespace OpenZ.Sim
         /// <summary>This world's patches lit and HP taken by burning ground so far (checks).</summary>
         public int GroundFiresLit, GroundFireDealt;
 
-                                                                                                                                         
+        /// <summary>Lights the ground at (x, y) for team's Pyro <paramref name="by"/> (or keeps the live patch there burning).</summary>
         public void GroundFireAt(int x, int y, Team team, int by = -1)
         {
             if (team != Team.Neutral) GroundFireLight(x, y, team, by);                              // DV163: only a dragon's flame lights a Neutral patch (ZWorld.Dragons.cs)
@@ -75,7 +75,7 @@ namespace OpenZ.Sim
             long r2 = (long)GroundFireRadiusPx * GroundFireRadiusPx;
             foreach (var f in GroundFires)
             {
-                if (f.team == o.Owner || (f.team == Team.Neutral && !o.IsRobot)) continue;           // DV163: a dragon's fire burns robots of both teams, never a vehicle
+                if (AreAllied(f.team, o.Owner) || (f.team == Team.Neutral && !o.IsRobot)) continue;           // DV163: a dragon's fire burns robots of both teams, never a vehicle
                 long dx = f.x - o.CenterX, dy = f.y - o.CenterY;
                 if (dx * dx + dy * dy <= r2) return f;
             }
@@ -100,15 +100,15 @@ namespace OpenZ.Sim
                 if (Time + 1e-9 < o.GroundFireNext) continue;
                 o.GroundFireNext += GroundFireEvery;
                 int hp0 = o.Health;
-                o.DamageHealth(o.IsRobot ? GroundFireRobotHp : GroundFireVehicleHp);
+                o.DamageHealth(o.IsRobot ? GroundFireRobotHp : GroundFireVehicleHp, f.by);
                 o.LastFireHit = Time;                                                              // a death in it is a fire death
                 o.GroundFireTaken += hp0 - o.Health; GroundFireDealt += hp0 - o.Health;
                 UpdateObjectHealth(o, f.by);
             }
         }
 
-                                                                                                                                 
-                                                                                                              
+        /// <summary>Turns the rule off until it is disposed, then puts back what was there. The parity report holds one while it
+        /// measures (a Play session leaves the switch on); its own row turns the rule on by itself.</summary>
         public sealed class GroundFireHold : IDisposable
         {
             readonly bool was;

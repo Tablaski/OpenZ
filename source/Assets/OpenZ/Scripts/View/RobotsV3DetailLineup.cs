@@ -8,15 +8,15 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                   
-                                                                                                                      
-                  
+
+
+    /// <summary>
+    /// Menu "OpenZ/Robots v3 detail: 4 Lineup (Play mode, day)" / "5 ... (night)". On open ground next to the camera focus it stands
+    /// one robot of every type in a row, grunt | psycho | tough | sniper | pyro | laser | electrobot (the Electrobot when the sim knows
+    /// it), one RED row and one BLUE row, all passive, the CPU bots paused and the day / night clock held; then it takes Game-view
+    /// shots at the default RTS height (70 m) and at the close tactical height (22 m), and writes a report of the materials every
+    /// Test harness only: it spawns and removes units the way RobotTypesShow does; nothing of the game rules changes.
+    /// </summary>
     public class RobotsV3DetailLineup : MonoBehaviour
     {
         public static readonly string[] Order = { "grunt", "psycho", "tough", "sniper", "pyro", "laser", "electrobot" };

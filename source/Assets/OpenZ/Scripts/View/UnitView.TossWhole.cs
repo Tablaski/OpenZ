@@ -3,21 +3,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                       
-                                                                                                                                                 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                                   
-                                                                                                                                                
-                                                                                                                                             
-                                                                                                                                  
-                                                       
-                  
+    /// <summary>
+    /// <see cref="TossWholePath"/>: row 25's ease turned the spinning turret into the pose it lands in by ONE fixed correction, but all of it
+    /// in the last 0.6 s (SmoothStep over that span): up to 180 degrees in 0.6 s, at most 450 degrees a second, on top of the spin that slows
+    /// there. That alone reached 18-20 degrees in one frame at 30 fps and more on a long frame (the check's T1 20.1-32.8 degrees 9-14 frames
+    /// before the landing). The landing pose is now picked at the throw (UnitView.TossAim.cs), so the same correction is planned there and
+    /// spread over the whole flight like the fort cannon's (FortGunView.TossPath.cs): rotation = Slerp(identity, fix, SmoothStep(k)) x
+    /// AngleAxis(spin so far) x the pose at the throw, fix = the turn that takes the spin's own end onto the landing pose. The spin is row 25's:
+    /// full speed, then slowing to nothing over the last 0.6 s (or 30 % of a shorter flight), so it still eases into the pose it lands in and
+    /// is exactly in it on the landing frame. The correction adds at most 1.5 x 180 / flight degrees a second (90 for a 3 s flight) and almost
+    /// nothing near the landing. Only when the pose was picked at the throw (ground, not open water, the heavy landing on); else row 25 as before.
+    /// <see cref="TossSinkUnderAll"/>: the landed turret's sink (TossFadeBegin) measured its top against the ground under its pivot only; lying
+    /// on its side across a slope its top ended 0.15-0.18 m over the ground under its middle and was removed there in one frame (the check's
+    /// P3 on L07 / L16 guns). Now against the lowest ground under its drawn box (3 x 3 points over its footprint, and the pivot).
+    /// View only. Off = as the kit before this update.
+    /// </summary>
     public partial class UnitView
     {
         public static bool TossWholePath = true, TossSinkUnderAll = true;

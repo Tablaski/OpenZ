@@ -1,9 +1,9 @@
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                                                      
-                                                                                                      
-                                                                                                                                     
-                                                                                                                               
+
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall", kit l10_u4: the level's sky (RenderSettings.skybox while level 10 plays, set by
+// View/OzL10Weather.cs; the other levels keep OpenZ/SkyGradient). The same two-colour gradient DayNight drives (_SkyTop, _Horizon), a
+// storm grey over it, stars and the northern lights at night (View/OzL10Air.hlsl, effects spec 14). Seen in flybys, briefings and the
+// first-person view; the strategy camera at 55 deg sees no sky (the ice reflects the lights instead).
+// are small round points sized on the screen (OzL10Stars below) instead of whole 0.2-degree grid facets. Nothing else changed.
 Shader "OpenZ/L10Sky"
 {
     Properties

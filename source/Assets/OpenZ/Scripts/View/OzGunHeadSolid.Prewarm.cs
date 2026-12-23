@@ -1,5 +1,5 @@
-                                                                                                                                           
-                                                                  
+// OpenZ (GPL-3.0) - 1.6, kit fx16_gun_head_solid_fix1 (tracker N93, review of 7 Dec
+// View only.
 using System.Collections;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -8,15 +8,15 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                            
-                                                                                                                                                 
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                               
-                                                                                                                                               
-                                                                                                                                              
-                  
+    /// <summary>
+    /// The solid copies (and each copy's own hull and centre) of every mesh a thrown gun head will draw are made AHEAD, one mesh per frame,
+    /// from the <see cref="PrewarmStartFrame"/>th frame of a level (after OzGunBreakup's own prewarm, so the gun's core split exists), for every
+    /// living gun of <see cref="Types"/> on the map, and again every <see cref="PrewarmRescanS"/> s for guns built later. The meshes are the
+    /// ones the throw will find: the gun's core of OzGunBreakup's split (its own cache), minus the seat GunChairDebris breaks off (its own
+    /// cache: the same mesh object the throw gets), and the head's other parts. The throw frame then only looks them up; what is left there is
+    /// the plan of the pose (a hull of a few hundred points, the tip loop, the fit), timed in every rest / water log line ("throw frame ...").
+    /// Each step's milliseconds: <see cref="PrewarmReport"/> (the player log too). Switch <see cref="Prewarm"/> (false = built at the throw).
+    /// </summary>
     public static partial class OzGunHeadSolid
     {
         public static bool Prewarm = true;

@@ -1,4 +1,4 @@
-                                                                                                                                                               
+// OpenZ (GPL-3.0)
 using UnityEngine;
 
 namespace OpenZ
@@ -22,7 +22,7 @@ namespace OpenZ
         {
             if (!FaceCamera) { f.face.set = false; return windYaw; }
             if (viewFrame != Time.frameCount)
-            {                                                                                            
+            {   // once a frame: the view, and the side the wind wants (one for every flag, so all agree)
                 viewFrame = Time.frameCount; viewOk = FaceView(out viewRight);
                 if (viewOk) faceWindSide = OzFlagFace.WindSide(faceWindSide, viewRight.x, viewRight.z, windDir.x, windDir.z);
             }

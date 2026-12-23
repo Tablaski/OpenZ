@@ -1,4 +1,4 @@
-                                                                                                                                            
+
 // top of its flight, to the once-a-minute air burst (View/OzExpInGame.cs HeadApex; hook in UnitView.UpdateToss). View only.
 using UnityEngine;
 

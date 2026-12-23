@@ -1,17 +1,17 @@
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                  
-                                                                                                     
-                                                                                                                                              
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                           
-                                                                        
-                                                                                                                                              
-                                                                                                                            
+
+// OpenZ (GPL-3.0) - version 1.5, kit loading_bar_real_r8 (FAILS A24 + row EXE-QUIT): where a level start's long first frame goes.
+// The level's first frame (the engine's scene activation and every Awake, the sceneLoaded handlers, every
+// Start, the first Update / LateUpdate with OzStartAhead and OzLevelPerfTune's warm, the first picture) is ONE frame of 5.5-10.5 s on exes
+// 14c-15d (3.5-5.5 s on 14b); a quit waits for it too. Before it can be cut or spread, its parts must be known IN THE BUILT PLAYER (exe-only
+// paths need exe proof). This host measures them on every level start, always on, in every build:
+//  - OpenZMainMenu calls Begin(level) on the let-in frame (just before allowSceneActivation = true);
+//  - one object kept across the scene switch stamps (real time): the menu scene unloaded, the active scene changed, the sceneLoaded handlers,
+//    the Update phase of the activation frame (execution order -32000: every Start of the level ran before it), its LateUpdate phase, the
+//    render (RenderPipelineManager begin / end of the context), the next frame; and every log line written on the main thread in between;
+//  - the next frame it prints ONE log line: "[OpenZ StartSplit] <level>: long frame N ms | +ms <stamp> | ...; the biggest gaps between the
+//    ..." and removes itself.
+// Measures only: nothing drawn, heard or simulated changes; no wait, no load, no file; one small object for about one second per level start.
+// Off: OzStartSplit.On = false. Play checks: LastLine, LastLongMs, LastPhases. The exe check: kit_tools/check_exe_start.py.
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -27,7 +27,7 @@ namespace OpenZ
         public const string Tag = "[OpenZ StartSplit]";
         /// <summary>Off = no object, no line.</summary>
         public static bool On = true;
-                                                                                                                                                           
+        /// <summary>The last start's line (without the tag), its long frame (ms) and its stamps as "name=ms" pairs (ms after the frame's start).</summary>
         public static string LastLine { get; private set; } = "none yet";
         public static float LastLongMs { get; private set; } = -1f;
         public static string LastPhases { get; private set; } = "";

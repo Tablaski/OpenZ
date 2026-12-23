@@ -1,12 +1,12 @@
-                                                                                                                    
-                                                                                                                               
-                                                                                                                               
-                                                                                                                          
-                                                                                                                          
-                                                                  
-                                                                                                                                 
-                                                                                                           
-                                                                                                               
+
+// GroundGrime.cs lays terrain / deck conforming grid meshes (+3 cm) and this shader paints procedural wear on them.
+// It MULTIPLIES what is already drawn with a factor that can also lighten: Blend DstColor SrcColor = 2 x src x dst, the shader
+// outputs factor / 2 (0.5 = untouched). So the lit, shadowed ground / deck keeps its shading, day and night, and the wear
+// never glows. Offset pulls it toward the camera (no z-fight), no depth write, Cull Off, Queue Transparent-149 (after the
+// scorch decals, before smoke, water and the selection overlays).
+//   uv0 = local metres (x = along the exit / travel axis, y = across), uv1 = (mode, seed), uv2 = (deck half length, half width),
+//   colour a = mask (fan / grid edge fade), colour r = deckness (1 on the bridge plates, 0 on the ground).
+//   mode 0 = trodden sand at an L02 door, 1 = dusty concrete scuff at an L17 door, 2 = bridge deck + approach.
 Shader "OpenZ/Grime"
 {
     Properties

@@ -1,18 +1,18 @@
-                                                                                                                             
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                                                       
-                       
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                         
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                       
-                       
-                                                                                                                        
+// OpenZ (GPL-3.0) - Level 16 briefing, the two robots' own script: the crocodile chase goes on into the transmission WINDOW.
+//  - The whole screen shows the chase only from FAR: its chase shot (SwimShot, a high camera over the pool's east bank, from the smaller
+//    robot's "What about THAT?!") starts the chase clock; the chase then goes on through the shot after it until the window closes, so
+//    that the window's last shot (the lounger set's chase shot, OzL16LoungerSet.Window.cs) shows it close. No close-up of the chase on
+//    the whole screen.
+//  - The jaws clack on the briefing's own clock (seconds on the voice clip, SnapsOnVoice), whatever the cuts are: once, seen from far,
+//    on "THAT" (the far chase is on the whole screen from that line only), and twice in the window (after "CROCS" and after "Watch out").
+//  - Each clack plays the crocodile's OWN jaw event (JawEvent) with the crocodile's own clips, in turn, 2D like every sound of this stage
+//    (the chase is far from the listener while the window shows it). CrocJawFiles asks the crocodile code for its list (a static string[]
+//    JawSnapFiles on CrocodileView, when the crocodile code has one), else it plays the clips the crocodile plays today.
+//  - Under the two robots' words nothing of the chase sounds but the clacks and the water: the crocodile's lunge roar is never played on
+//    the far clack (it lunges about 33 m away), and a roar, a growl or the fleeing robot's alarm plays only where it starts and ends
+//    between two words of the briefing's line (else it is left out and the sound log says so). The roar's level is the crocodile's own
+//    ratio (GainRoar).
+// Play checks read: Jaws (clacks played in this session), ChasePoolDur, SnapsOnVoice, RobotHeadAt, Hushed, ClipSeconds.
 using System;
 using System.Reflection;
 using UnityEngine;
@@ -30,7 +30,7 @@ namespace OpenZ
         public static string[] JawFilesNow => SnapFiles;
         /// <summary>The length of the chase shot of the whole screen in this flight (s; below 0 = no chase yet).</summary>
         public static float ChasePoolDur = -1f;
-                                                                             
+        /// <summary>Play check: jaw clacks played in this session.</summary>
         public static int Jaws;
         /// <summary>The lunge roar on the far clack (the first one, seen from far on the whole screen): off, it would sound on a word.</summary>
         public static bool RoarOnFarClack = false;

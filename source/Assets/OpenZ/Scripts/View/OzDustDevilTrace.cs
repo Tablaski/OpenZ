@@ -1,29 +1,29 @@
-                                                                                                                                              
-                        
+
+// OpenZ (GPL-3.0)
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                             
-                            
-                                                                                                                                                 
-                                                                                                                                                   
-                                                                                                                                                 
-                                                                                     
-                                                                                                                                                      
-                                                                                                                                              
-                                                                                                                                       
-                                                                                                                                                
-                                                                                                                                     
-                                            
-               
-                                                                                                                                                
-                                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                  
-                  
+    /// <summary>
+    /// 1.5 notes N9 (view only): the L02 dust devils (OzDustDevils) leave a trace on sand, as they cross it:
+    /// <list type="bullet">
+    /// <item><b>Drifting dust behind</b>: low, wide, faint puffs on the levels' lit sand wake dust (OzLevelDust / the channel m12_dust_wake: the
+    /// lit smoke flipbook the tanks' dust uses, soft irregular lobes, the sand's own colour, sun-lit and dark at night; never a round unlit ball),
+    /// left behind the devil's foot and drifting off with the wind, low (0.2-0.6 m), fading out over 3-6 s. The R11 haze recipe: large and
+    /// faint, spread round the path, so it reads as one soft haze, not puffs.</item>
+    /// <item><b>Swept marks on the ground</b>: every <see cref="SweepStepM"/> of travel a faint swept disc (long thin streaks along the travel with a
+    /// gentle curl: the swept sand a little lighter, the furrows a little darker, a soft broken rim; drawn in world space, so the overlapping
+    /// discs of one path make one coherent band) through the game's own ground-print system (TrackMarks, kind 4 of OpenZ/TrackMark: it
+    /// multiplies the lit ground, keeps its light and night tint, and is drawn with the scene-depth test, so it never z-fights and never paints
+    /// a unit or a rock in front of it), solid a few seconds, then dissolving grain by grain, gone after <see cref="SweepLifeMin"/>-
+    /// <see cref="SweepLifeMax"/> s.</item>
+    /// </list>
+    /// SAND ONLY: both read TrackMarks' ground classes under the devil (MarkStrength: sand / dirt 1, roads and concrete 0.2, rock 0.3, water 0;
+    /// DustStrength for the dust) and leave nothing below <see cref="SandMin"/>; never on a bridge deck (TrackMarks' own deck test). The devils'
+    /// day / night amount (OzDustDevils.Strength) thins the dust at night. Cost: about 4 dust puffs a second a devil on the existing channel and
+    /// one ground disc (at most ~52 quads in the existing ring buffer, the same one draw call) every 1.5 m. Switch <see cref="On"/>.
+    /// </summary>
     public static class OzDustDevilTrace
     {
         public static bool On = true;
@@ -33,26 +33,26 @@ namespace OpenZ
         /// and across (m), drift with the wind (x the wind), speed out behind (m/s).</summary>
         public static float DustRate = 4f, DustLifeMin = 2.5f, DustLifeMax = 4.5f, DustSizeMin = 0.9f, DustSizeMax = 1.4f, DustAlpha = 0.08f,
                             DustYMin = 0.05f, DustYMax = 0.15f, DustBackMin = 4f, DustBackMax = 7f, DustAcross = 1.4f, DustWind = 0.6f, DustBack = 0.35f;   // 1.5 kit devil_like_morning_n9c: was life 3-6 s, size 1.3-2.0, alpha 0.14, height 0.2-0.6 m, 0.6-2.6 m behind the foot
-                                                                                                                                                    
-                                                                                                                                               
-                                                                                                                                             
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                 
+        /// <summary>
+        /// No trace dust is ever drawn over the devil. The wake dust
+        /// channel (m12_dust_wake, queue 3008) is drawn AFTER the devil's funnel (OzDustDevils: queue 3007, no depth written), so every puff
+        /// behind the funnel was painted over it: the pale puffs along the path filled the gaps between the streaks and the funnel read solid,
+        /// smooth and strong. Now a puff whose largest size (x PuffGrowMax, + DriftMarginM), seen from the main camera, would touch the funnel's
+        /// outline (+ FunnelMarginPx) is not left (counted in NearFunnel); the rest start a few metres behind the foot and lie low on the
+        /// ground. KeepOffFunnel false = the screen test off (the numbers above stay).</summary>
         public static bool KeepOffFunnel = true;
         public static float FunnelMarginPx = 8f, PuffGrowMax = 2.3f, DriftMarginM = 1f;
         /// <summary>Swept marks: one every SweepStepM of travel, radius (m), life (s), strength (x the ground's class).</summary>
-        public static float SweepStepM = 1.5f, SweepRadius = 2.6f, SweepLifeMin = 4.5f, SweepLifeMax = 5.8f, SweepStrength = 1f;                                                                                                                             
-                                                                                                                                              
-                                                                                                                                       
-                                                                                                 
-                                                                                                                                             
-                                                                                                                         
+        public static float SweepStepM = 1.5f, SweepRadius = 2.6f, SweepLifeMin = 4.5f, SweepLifeMax = 5.8f, SweepStrength = 1f;
+        /// <summary>1.5 kit dust_devil_trace_r5 (A25 / N9): the swept track's look
+        /// (OpenZ/TrackMark kind 4, the global _OZDevilSweep): the swept lane this much lighter than the ground (0.16 = 16 % of its
+        /// brightness, about 6 % on screen), its soft scoured edges this much darker (0.12, about 4 % on screen), how streaky the lane is
+        /// (0 even .. 1), how far its edges wander (x the mark's radius). Before: fine streaks only, no band (mean tone -0.2 %). Read when a
+        /// mark is written: tune in Play, the next mark shows it. TraceLight 0 and TraceDark 0 = no mark seen.</summary>
         public static float TraceLight = 0.132f, TraceDark = 0.073f, TraceStreak = 0.53f, TraceWobble = 0.29f;
         static readonly int SweepLookId = Shader.PropertyToID("_OZDevilSweep");
 
-                                                                                                            
+        /// <summary>Counted proof: dust puffs drawn, swept marks written, marks skipped off sand.</summary>
         public static int DustPuffs, Sweeps, OffSand, NearFunnel;   // NearFunnel: 1.5 kit devil_like_morning_n9c (puffs not left: they would be seen over the devil)
 
         sealed class Trail { public Vector3 last; public bool seen; public float acc, travel; }

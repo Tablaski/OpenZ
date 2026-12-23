@@ -13,7 +13,7 @@
 //   lamp glow            LOW: the soft glow around each lamp head is not drawn (lens, bulb, painted pool and real light stay)
 //   lamp beams           LOW: the cone of light in the air under each lamp is not drawn
 //   water glints         LOW: the water's new sun lane, fire / lamp reflection and level 18's clear band round objects are not drawn
-                                                                                                                                
+//   water glints         LOW: the water's new sun lane, fire / lamp reflection and level 18's clear band round objects are not drawn
 // The engine-wide distance factor of far shapes (plants, rocks, sandbag walls) is NOT touched: lowering it hides things.
 // View only: no rule of the game reads any of it. Units, health bars, range rings, selection, flags, shots and sounds are as on HIGH.
 // OzLite.Off (never saved, 0 in a game) lets the measuring menu switch single cuts off to count what each one pays.
@@ -32,7 +32,7 @@ namespace OpenZ
         public static int Level;
         /// <summary>One bit per cut that the measuring menu has switched off (OzLiteTable.Cut*). Never saved; 0 in a game.</summary>
         public static int Off;
-                                                                                                                                            
+        /// <summary>How often code of this file was entered since the program started. The check wants it to stand still on HIGH.</summary>
         public static int Runs;
         static OzLiteDriver driver;
         static bool quitHooked;

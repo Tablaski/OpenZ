@@ -2,8 +2,8 @@ using System;
 
 namespace OpenZ.Sim
 {
-                                                                              
-                                                                                    
+
+
     public enum PointShot { Fired, Cooling, TooFar, Blocked, Unavailable }
 
     public partial class ZObject

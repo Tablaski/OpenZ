@@ -1,4 +1,4 @@
-                                                                                                                              
+// OpenZ (GPL-3.0)
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -6,16 +6,16 @@ using UnityEngine.Rendering.Universal;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                       
-                                                
-                                                                                                                                        
-                                                                                 
-                  
+
+    /// <summary>
+    /// one reading of the game camera's picture, the world only (the HUD is a screen overlay the camera never draws). The camera draws
+    /// one frame into a small float picture of its own (<see cref="W"/> x <see cref="H"/>) through the pipeline as always (every renderer
+    /// feature, the atmosphere pass, post-processing), so a black pass shows there as on the screen. The reading: the mean of the red,
+    /// green and blue values as an 8-bit sRGB picture stores them (0..255; a pixel that is not a number counts as black, as the screen
+    /// shows it) and the number of such pixels.
+    /// <see cref="Now"/> reads at once (the frame waits for the graphics chip: Play proofs); <see cref="Request"/> answers a few frames
+    /// later without a wait (the frame rate bench, outside its measured frames).
+    /// </summary>
     public static class OzWorldLight
     {
         /// <summary>Under this mean (of 255) the world is called black. A drawn level at the RTS camera reads about 55-110.</summary>
@@ -56,8 +56,8 @@ namespace OpenZ
             return r;
         }
 
-                                                                                                                                       
-                                                                                                                                               
+        /// <summary>The camera's picture drawn now and read back without a wait; <paramref name="done"/> gets the reading a few frames
+        /// later on the main thread (at once when the reading cannot be taken). False: no reading will come but the one handed over.</summary>
         public static bool Request(Camera cam, System.Action<Reading> done)
         {
             if (!cam) { done?.Invoke(new Reading { why = "no camera" }); return false; }
@@ -81,7 +81,7 @@ namespace OpenZ
             return rt;
         }
 
-                                                                                                                                           
+        /// <summary>The camera draws one frame into rt (the project's own pattern: a single camera request, else Camera.Render).</summary>
         static bool Draw(Camera cam, RenderTexture rt, out string why)
         {
             why = null;

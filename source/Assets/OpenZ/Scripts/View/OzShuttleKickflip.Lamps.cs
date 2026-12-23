@@ -2,29 +2,29 @@ using System;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                            
-                                                                                                                                            
-                                                                                                                                       
-                                                                                                                 
-                            
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                                       
-                                                                                           
-                                                                                                                                              
-                                                                                                                                    
-                                                                                                                                          
-                                                                                                                              
-                                                                                                                                         
-                                                                                                              
-                                                                                                                             
-                                             
-                                                                                                                                      
-                                                                                                                                       
-               
-                  
+    /// <summary>
+    /// K344, the shuttle's kickflip: its lamps while it rolls (view only; plain C#, also counted outside the editor). Through the flip the
+    /// lamp heads keep their aim (gimballed: View/OzPlayableShuttle.Kickflip.cs), so the beams and their pools stay on the ground while the
+    /// hull turns round them. A beam must never be seen passing through the ship: around 180 degrees the belly lamps sit on top of the hull
+    /// and their beams would go down through it; a landing light aimed back meets a leg already after about 28 degrees of roll; a beam
+    /// turned about 85 degrees grazes its own housing. So each lamp is dimmed by where its beam can still shine.
+    /// <list type="bullet">
+    /// <item>THE FIELD (View/OzShuttleKickflip.LampField.cs, made by the kit's tool from the ship's own model files): for the two belly lamps
+    /// and the nose searchlight, every direction in the ship's root space with its CLEAR MARGIN: how many degrees the beam's axis may still
+    /// turn before any part of its drawn cone meets the ship (the hull and its doorway, the pods, the legs, the lift nozzles, the lamp
+    /// housings, the closed ramp, the nose searchlight's head for the belly lamps).</item>
+    /// <item>THE FADE of a lamp (<see cref="Fade"/>): its beam's way in the flipped ship (its level aim turned back by the flip's extra turn)
+    /// read in the field, eased by a smootherstep from 0 (margin <see cref="SafetyDeg"/> or less: nothing of it shows) to 1 (margin
+    /// <see cref="SafetyDeg"/> + <see cref="FadeDeg"/> or more). At level the lamp is exactly as without the flip: the fade comes in with
+    /// the hull's turn against the beam, over the first degrees of it (never more than the margin the beam had at level, less
+    /// <see cref="LevelSlackDeg"/>, so it is complete before the beam can reach the ship). So the fade is a smooth function of the drawn
+    /// pose: 1 at both ends of the flip, no step, the same at any frame rate, still on a paused frame.</item>
+    /// <item>The ramp light (dark in flight: it burns only while the ramp is down) is faded by the hull's turn alone (out at
+    /// <see cref="RampTurnOutDeg"/>).</item>
+    /// <item>What it dims (OzPlayableShuttle.Kickflip.cs): each lamp's lens, halo, beam cone, real light and the pool of light on the
+    /// ground, in the drawn picture only; the level pose's numbers come back the next frame (the lamps' own code is untouched).</item>
+    /// </list>
+    /// </summary>
     public static partial class OzKickflipLamps
     {
         public const int BellyL = 0, BellyR = 1, Nose = 2, Ramp = 3, Count = 4;
@@ -50,7 +50,7 @@ namespace OpenZ
         static double C01(double x) => x < 0 ? 0 : x > 1 ? 1 : x;
         /// <summary>6x^5 - 15x^4 + 10x^3 on 0..1 (rate and its change 0 at both ends).</summary>
         public static double Smoother(double x) { x = C01(x); return x * x * x * (x * (6.0 * x - 15.0) + 10.0); }
-                                                                                            
+        /// <summary>The steepest slope of <see cref="Smoother"/> (per unit of x).</summary>
         public const double SmootherSlope = 1.875;
 
         /// <summary>Lamp k's clear margin (deg) for a beam along (x, y, z) in the ship's root space (any length); 0 = it meets the ship. The
@@ -70,7 +70,7 @@ namespace OpenZ
             return (a + (b - a) * tj) * FieldUnitDeg;
         }
 
-                                                                                                                                                          
+        /// <summary>The fade of a clear margin: 0 at <see cref="SafetyDeg"/> or less .. 1 from <see cref="SafetyDeg"/> + <see cref="FadeDeg"/>.</summary>
         public static double FadeOfMargin(double m) => Smoother((m - SafetyDeg) / FadeDeg);
 
         /// <summary>A direction of the level ship's root space as the flipped ship's root space sees it: the flip's extra turn

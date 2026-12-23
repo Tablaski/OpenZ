@@ -1,4 +1,4 @@
-                                                                                                                                                      
+
 // MEDIUM PLATFORM or HIGH PLATFORM, its class, the live line: HP and bar), REMOVE (Delete); what it does in three plain lines; four rows.
 using System.Globalization;
 using OpenZ.Sim;

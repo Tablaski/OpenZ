@@ -8,19 +8,19 @@ using UnityEngine.InputSystem;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                    
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                   
-                                                                                                                                         
-                                                                                
-                                                                                                                                  
-                                                                                                                                          
-                                                                                                                                         
-                  
+    /// <summary>
+    /// 1.2 item 6 (the unit editor's Play proof, View/OzUeProof.cs and View/OzUeProof.Polish.cs): the last polish checks, at each picture
+    /// size (1920 x 1080, 1366 x 768, 2560 x 1600):
+    ///  1 with the field paused and the pointer kept on a blue grunt (its hover card showing), the unit card, the TABLE, the help card,
+    ///    the background menu and the LOAD dialog each keep the hover card hidden while open (UI/OzUeHoverCard.Cover.cs) and the hover card
+    ///    comes back once each closes; the pointer over each open card and over each panel is over the interface (no hover card); the
+    ///    floating cards hide what is behind them (UI/OzUeSolid.cs: an opaque backing right under the 94 % plate);
+    ///  2 the empty field's hint shows on the empty field, hides while a drop is armed and shows again after; the drop's words also keep
+    ///    clear of the blast ring (View/OzUePlace.Blast.cs, View/OzUeWords.cs);
+    ///  3 every quiet preview model is ONE tint: at most 4 % of its bright pixels paler than its own tint (a grey one: brighter);
+    ///  4 at 1920 x 1080 the MEDIUM / LOW pictures are taken once the editor's shader compiler is idle (the editor draws a shader variant
+    ///    it is still compiling with a flat cyan stand-in; a player build has every variant compiled in), and the floor there is HIGH's.
+    /// </summary>
     public static partial class OzUeProof
     {
         /// <summary>A model's share of paler pixels it may have (the gatling's mirrored seat and ammo box were 6.5 .. 7.5 % before).</summary>
@@ -31,8 +31,8 @@ namespace OpenZ
         static float compileWait; static bool compileBusy;
 
         // ================================================================== 1 the hover card under the open cards
-                                                                                                                                          
-                                                      
+        /// <summary>Right after the hover_card picture (View/OzUeProof.Polish.cs HoverCardPicture): the field paused, the grunt under the
+        /// pointer, its hover card showing.</summary>
         static IEnumerator HoverCovered(ZObject unit, RectTransform hover)
         {
             var shell = OzUeShellRoot.I; var hud = OzUnitEditor.I ? OzUnitEditor.I.Hud : null;
@@ -113,7 +113,7 @@ namespace OpenZ
         }
 
         // ================================================================== 2 the empty field's hint while a drop is armed
-                                                                                                                       
+        /// <summary>On the quiet, empty field (View/OzUeProof.Polish.cs GhostPictures, before its previews).</summary>
         static IEnumerator HintWhileArmed(Vector3 f)
         {
             var hint = Named("UE_FieldHint", true);
@@ -138,7 +138,7 @@ namespace OpenZ
         /// <summary>The empty field's hint on the screen now (the drop's words never lie on it: it hides while a drop is armed).</summary>
         static bool HintOnScreen() => HintVisible(Named("UE_FieldHint", true));
 
-                                                                                                                                                          
+        /// <summary>The drop's word plates (screen rects) that touch the preview's blast ring; what: the clause for the line ("" = none drawn).</summary>
         static int BlastTouches(List<Rect> plates, out string what)
         {
             what = "";
@@ -159,7 +159,7 @@ namespace OpenZ
         }
 
         // ================================================================== 3 one tint per model
-                                                                                                                                 
+        /// <summary>After a quiet preview's picture: its models' paler share (View/OzUeProof.Polish.cs GhostPictures).</summary>
         static void TintSpread(Texture2D tex, string name)
         {
             var d = Object.FindFirstObjectByType<OzUePlaceDriver>(); var cam = OzUeDraw.Cam;

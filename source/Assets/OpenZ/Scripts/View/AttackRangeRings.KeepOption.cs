@@ -53,8 +53,8 @@ namespace OpenZ
                 foreach (var o in r.units)
                 {
                     if (o == null || o.Destroyed || !curSel.Contains(o.Id)) continue;                        // leaves the ring this frame (LateUpdate)
-                    if (!(OzUeHooks.Active || o.Owner == game.player)) continue;                                                  
-                    if (o.AttackRadius <= 0) { moved = true; continue; }                                                                                                                             
+                    if (!(OzUeHooks.Active || o.Owner == game.player)) continue;                             // counted as want is
+                    if (o.AttackRadius <= 0) { moved = true; continue; }                                     // review: lost its range (a vehicle emptied, ZObject.cs:152): Rebuild draws none for it
                     have++;
                     if (o.RingRadius != r.radiusPx) moved = true;
                     else
@@ -66,7 +66,7 @@ namespace OpenZ
                 }
             }
             if (!moved && have == want) return 0;
-            if (want == 0) return 3;                                                                                                                                                             
+            if (want == 0) return 3;                                                                         // review: no selected unit has a range any more: the held rings fade out (dropFade)
             return held ? 2 : 1;
         }
 

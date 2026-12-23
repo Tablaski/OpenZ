@@ -4,25 +4,25 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                                
-                                                                                                                                                               
-                                                                                                                                       
-                            
-                                                                                                                                                               
-                                                                    
-                                                                                                                                                             
-                                                                                                                                                          
-                                                                                                                 
-                                                                                                                                                                   
-                                                                                                                                                           
-                                                                                 
-               
-                                                                                                                                                     
-                                                                                                                                              
-                                                                                                                                                                
-                                                                                                                                                    
-                  
+
+    /// <summary>
+    /// Every pellet of his that lands on a vehicle, a gun or a fort's tower gun (the Metal pellets of OzEvilZodFx.Spread) now throws far more metal. On top of
+    /// the hit as it was (3 fast sparks, the hit-spark burst on the first OzEvilZodFx.MaxImpacts pellets, 4 small sparks on the rest):
+    /// <list type="bullet">
+    /// <item>bigger warm sparks that arc and drop (m12_spark, the wreck fountain's channel) and white-hot fast ones (wv2_spark), sprayed off the plate about a
+    /// normal that faces him, as the hit-spark bursts spray;</item>
+    /// <item>a short glint on the plate (wv2_glow, 0.06 s) on every other pellet and on the real impacts, at most <see cref="GlintsPerShot"/> a shot;</item>
+    /// <item>ricochet streaks: every <see cref="StreakEvery"/>th pellet a short hot streak flies off the plate (the pellets' own tracer channel), at most
+    /// <see cref="StreaksPerShot"/> a shot; the first of a shot is heard (the hit-spark ricochet whines);</item>
+    /// <item>a spark shower on the closest hits: the first pellet of a shot that lands within <see cref="ShowerBandM"/> of him (his near band ZEvilZod.FullBandPx,
+    /// where his shot is at its full number) adds the big hit-spark burst (sniper profile: its flash, light and whine) and a shower of falling sparks that
+    /// bounce on the ground (leg_spark, as the burning wreck's fountain).</item>
+    /// </list>
+    /// A shot is the pellets that land less than <see cref="ShotGap"/> s apart (his shots are 3 s apart); the extra sparks of one shot are capped at
+    /// <see cref="ShotSparks"/>. Off the picture nothing extra is made. Switch <see cref="MoreMetalSparks"/>: off = the metal hits as before.
+    /// A pellet that lands on a robot is told to <see cref="OzEvilZodThrow"/>: a body his close shot killed is thrown on the frame the first pellet reaches it.
+    /// A file of its own (not a partial of OzEvilZodFx): OzEvilZodFx keeps one added line, so the other EvilZod kits of 3 Nov can change it freely.
+    /// </summary>
     public static class OzEvilZodHits
     {
         public static bool MoreMetalSparks = true;

@@ -1,11 +1,11 @@
-                                                                                                         
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                      
-                                                                               
+
+// OpenZ (GPL-3.0) - version 1.2, the blue side's cutscenes: the LOSE scene's fleeing army (OzEvilStage).
+// Beat "clones_run" (set): three BS-01 lookalikes (the same model, a touch of size spread) run across the
+// back of the HQ toward the left wing (+X, screen left) in the scene's first seconds: the walk take at a scurry, the body leaning
+// forward, both mittens up by the head flailing, the head turned back over the shoulder, the eyes wide with small pupils (scared), quick
+// light steps. They pass behind EvilZod and BS-01 (z -1.7 .. -2.05: clear of both and of the console) and are gone off the left wing
+// before the cut to EvilZod's "SEND IN EVERYONE!" (2.67 s): then only the two of them are left. Built when the LOSE scene begins (the
+// owner's weight rule: load where shown) and destroyed when they have run off.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -17,22 +17,22 @@ namespace OpenZ
         /// <summary>The Play checks / the DOF: a clone is running now.</summary>
         public bool RunnersRunning { get { foreach (var u in runners) if (u.on && !u.done) return true; return false; } }
         readonly List<Runner> runners = new List<Runner>();
-                                                                                                                                                  
-                                                                                                                                               
-                                                                                                                                                 
-                                                                          
+
+        /// <summary>The plan, per runner: start (s after the beat), the start x, z (stage frame), speed (m/s), size (x the sidekick's).</summary>
+        /// than a body's width), the same speed (nobody passes anybody) and starts 0.35 s apart from the same x (0.84 m apart along the run), so
+        /// their silhouettes never merge from any of the scene's cameras.
         static readonly float[][] RunPlan =
         {
             new[] { 0.00f, -2.2f, -1.15f, 3.0f, 1.05f },
             new[] { 0.32f, -2.2f, -1.65f, 3.0f, 1.00f },
-            new[] { 0.64f, -2.2f, -2.15f, 3.0f, 1.10f },                                                                                                                       
+            new[] { 0.64f, -2.2f, -2.15f, 3.0f, 1.10f },
         };
         /// <summary>Where a runner is gone (stage x: past the left wing, out of every framing of the scene).</summary>
         public static float RunEndX = 5.2f;
         /// <summary>The Play checks: how many lookalikes ran in this stage's life.</summary>
         public int RunnersRan { get; private set; }
 
-                                                                                                                       
+        /// <summary>Beat "clones_run": the lookalikes are built and start their run (each on its own delay).</summary>
         void StartRunners()
         {
             DisposeRunners();
@@ -58,7 +58,7 @@ namespace OpenZ
                 }
                 r.SetActive(false);
                 var src = r.Go.AddComponent<AudioSource>(); src.playOnAwake = false; src.spatialBlend = 0f; src.priority = 60; src.dopplerLevel = 0f; src.bypassReverbZones = true;
-                                                                                                                                 
+                // its own light (review: the clones read dark navy and unlit): a blue-white key in front of it that runs with it
                 var lgo = new GameObject("RunnerKey") { layer = Layer }; lgo.transform.SetParent(r.Root, false); lgo.transform.localPosition = Vector3.zero;
                 var lamp = AddLight("RunnerKey", LightType.Point, Vector3.zero, Vector3.zero, new Color(0.75f, 0.85f, 1f), 3.2f, 1.8f, 50f, false, lgo.transform);
                 lamp.transform.position = r.Root.position + Vector3.up * 0.9f * SkScale + transform.forward * 0.7f;

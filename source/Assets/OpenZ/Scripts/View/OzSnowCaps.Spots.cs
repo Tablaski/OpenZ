@@ -1,17 +1,17 @@
-                                                                                                                                            
-                                                                                                                 
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                                
-                                                                                           
-                                                                                                                                
-                                                                                                                              
-                                                                                                                              
-                                                                                                                             
-                                                                    
-                                                                                                                                 
-                                                                                                                                  
-                                                   
+// OpenZ (GPL-3.0) - version 1.6, kit snow16_caps: WHERE the snow puffs of a vehicle sit (see View/OzSnowCaps.cs for the look and the rule).
+// Found once per vehicle model, from the model itself, the first time a vehicle of that model has gathered snow:
+//  1. the vehicle's solid parts = its enabled MeshRenderers with a readable mesh. Never a crew figure (a part under a TeamPaint
+//     that says IsRobotBody, under a human Animator or under another UnitView: the tests the game itself uses for a riding robot),
+//     never a wreck fragment / shadow / glow helper. Wheels, tracks, hatches, doors, ladders, aerials and barrels carry no snow
+//     (they spin, open or are too thin) but still count as cover for what lies under them.
+//  2. a top-down height picture of all those parts in the vehicle's own frame (10 cm cells): the topmost surface in every cell.
+//  3. random points on the up-facing triangles (within about 37 deg of the vehicle's up). A point is kept when it lies ON the
+//     topmost surface, the surface under most of the puff is flat (9 cm), nothing stands inside the puff, it keeps clear of a
+//     seat (a driver sits there) and of the puffs already chosen. So: turret roof, hull deck, fenders, bonnet; not under the
+//     turret overhang, not on a sloped glacis, not on a gun barrel.
+// Each spot is stored in its part's own space, so a puff on the turret turns with the turret. The spots of a model are shared by
+// every vehicle of that model (cached by the vehicle type and its meshes). A model whose meshes cannot be read in this build gets
+// no cap and one log line (never a guessed place).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -20,9 +20,9 @@ namespace OpenZ
 {
     public sealed partial class OzSnowCaps
     {
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                               
+
+        /// <summary>Puffs per vehicle: top area (m2) x SpotsPerM2, within MinSpots..MaxSpots. (skeptic 28 Nov: was 5..14 at 1.5 per m2 with
+        /// "slightly covered". Now a full cap is a few separate mounds on about a fifth of the top.)</summary>
         public static int MinSpots = 4, MaxSpots = 8;
         public static float SpotsPerM2 = 0.7f;
         /// <summary>A puff's radius as a share of the vehicle's footprint diagonal (a 6 m tank: 0.21 to 0.36 m, clamped to 0.08..RadiusCapM).</summary>
@@ -37,14 +37,14 @@ namespace OpenZ
         public static float FirstAt = 0.10f, LastAt = 0.66f;
 
         static readonly string[] IgnoreNames = { "frag", "wreck", "shadow", "blob", "glow", "decal", "select", "collider" };
-                                                                                                                                    
-                                                                                                                                                  
-                                                                                                                                           
-                                                                                                                                                
+        // skeptic 28 Nov: the cover-only words were tested against the WHOLE path, and every hull and turret of the game sits under
+        // "Model/TankSuspension/..." (heavy, light, medium, Mammoth, Bizon), "Model/JeepRoot/Suspension/..." (jeep) or "Model/MLRSSuspension/..."
+        // (rocket launcher): no vehicle but the APC and the crane had a single carrier part. Now the part's OWN name is tested against the
+        // full list and its parents only against the moving assemblies (a wheel's hub, a hatch lid under its hinge, a barrel under its recoil).
         static readonly string[] OwnCoverNames = { "wheel", "track", "tread", "tyre", "tire", "link", "sprocket", "idler", "guide", "suspension", "hatch", "door", "ladder",
             "rung", "antenna", "aerial", "barrel", "recoil", "muzzle", "rocket", "missile", "lamp", "lens", "owner", "cabin" };   // cabin: the floor inside an open hatch
         static readonly string[] ParentCoverNames = { "wheel", "tyre", "tire", "sprocket", "idler", "hatch", "door", "ladder", "antenna", "aerial", "barrel", "recoil", "rocket", "missile" };
-                                                                                                                                                             
+        /// <summary></summary>
         static readonly string[] OwnerNames = { "owner" };
         static bool CoverOnly(Transform t, Transform root)
         {
@@ -57,7 +57,7 @@ namespace OpenZ
         {
             public int count, mainPart;
             public int[] part; public bool[] used; public Vector3[] pos; public float[] r, t, squash, yaw; public Matrix4x4[] local;
-            public Mesh[] drift;                                                                                              
+            public Mesh[] drift;   // 30 Nov: the settled snow of each carrier part (its own space), null = none on this model
         }
         static readonly Dictionary<ulong, SpotSet> sets = new Dictionary<ulong, SpotSet>();
         static readonly List<MeshFilter> mfTmp = new List<MeshFilter>(), carriers = new List<MeshFilter>(), covers = new List<MeshFilter>();
@@ -123,8 +123,8 @@ namespace OpenZ
 
         // ---- the model read (once per model)
         static float[] hi; static int gx, gz; static float gCell; static Vector3 gMin;
-        static byte[] tg; static byte curTag;                                                                                 
-        static short[] pidG; static short curPart;                                                                         
+        static byte[] tg; static byte curTag;   // 1 = the topmost surface in this cell is a team colour part (skeptic 28 Nov)
+        static short[] pidG; static short curPart;   // 30 Nov: the part whose surface is topmost in this cell (the drifts)
         static float HiAt(float x, float z)
         {
             int ix = Mathf.FloorToInt((x - gMin.x) / gCell), iz = Mathf.FloorToInt((z - gMin.z) / gCell);
@@ -175,7 +175,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                                                          
+        // ------------------------------------------------------------------ 30 Nov: the settled snow (OzSnowCaps.Drifts)
         // V2 heavy, once per cached model, in the same frame as the
         // existing height map. x is actual metal at the grid corner.
         // y marks a corner where the surrounding four cells can carry snow.
@@ -609,7 +609,7 @@ namespace OpenZ
                 if (!Fits(P, rW / s, s)) { rW = Mathf.Max(0.08f, rW * 0.65f); if (!Fits(P, rW / s, s)) continue; }
                 bool bad = false;
                 for (int j = 0; j < seats.Count && !bad; j++) { float dx = (P.x - seats[j].x) * s, dz = (P.z - seats[j].z) * s; bad = dx * dx + dz * dz < SeatClearM * SeatClearM; }
-                for (int j = 0; j < cP.Count && !bad; j++) bad = (P - cP[j]).magnitude * s < Spacing * (rW + cR[j]);                                                                                                
+                for (int j = 0; j < cP.Count && !bad; j++) bad = (P - cP[j]).magnitude * s < Spacing * (rW + cR[j]);   // separate mounds that may just touch (skeptic 28 Nov: was 0.8 = overlapping into a blanket)
                 if (bad) continue;
                 cP.Add(P); cN.Add(tN[lo]); cR.Add(rW); cK.Add(tPart[lo]);
             }

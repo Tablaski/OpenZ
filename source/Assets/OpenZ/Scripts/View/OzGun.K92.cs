@@ -2,19 +2,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                
-                                                                                                                                          
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                              
-                                                                                                                                              
-                                                 
-                                                                                                                                         
-                                                                                                                                    
-                                                                                                                                         
-                                                                                                                 
-                  
+    /// <summary>
+    /// 1.2 owner items 140 and 162b for the gun v2 (a reference is copied exactly; "remove canister and repaint the top like in v1"): the model
+    /// (Models/Legacy/gun_v2.glb) has no chair and no red vented block at its back: the box's back is closed flush with its bolted panel,
+    /// and the box's top between the two side frames, round the dark block on it, carries the team colour in its paint, the place and
+    /// size of v1's team top plate. Its gunner sits BEHIND the box as v1's sits behind its housing: CannonGunnerSeat (his hips) stands
+    /// 1.72 m behind the turn axis and 1.58 m over the ground (v1: 1.12 m and 1.05 m) on a small steel seat (a pan on a strut from the bottom
+    /// of the box's back plate, part of the turret mesh; he is drawn at 0.95 of his standing size: BoardingView.SeatKey "gun_v2"), facing the
+    /// barrel, turning with the turret; measured
+    /// on the model with the seated gunner's figure, no part of the gun is within 2 cm of him at any turret heading, at rest and through
+    /// the shot's kick (the turret back 0.08 m, its front up 2 deg), and his feet stay over the base ring. He is in view and can be
+    /// sniped like v1's (the sim's CanBeSniped for a cannon). On a fort tower he sits the same (no perch is built on v2: OzGun.NoPerch).
+    /// <see cref="NoChair"/>: v2 has no chair to break off at the death (the whole turret is tossed, as before).
+    /// </summary>
     public static class GunV2Seat
     {
         /// <summary>CannonGunnerSeat's place under CannonTurretYaw (the turn joint, 0.6 m up; +z = the back): his hips 1.58 m over the ground,
@@ -28,8 +28,8 @@ namespace OpenZ
         /// bigger gunner behind the box reaching further back (UnitView's radius and OzGun.KeepClear read the turret with its seat). View only.</summary>
         public const float SpacingGiveM = 0.4f;
 
-                                                                                                                               
-                                                                                                                                            
+        /// <summary>The parity (menu OpenZ/Gun v2/2): the v2 prefab's turret has no chair rail behind the box (every vertex of
+        /// CannonTurretYaw_Surface within <see cref="BackReachMax"/> behind the turn axis: the gunner's small seat is inside it).</summary>
         public static bool NoChairModel(GameObject v2, out string what)
         {
             what = "not found"; if (!v2) return false;

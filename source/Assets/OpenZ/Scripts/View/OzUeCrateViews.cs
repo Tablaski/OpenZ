@@ -4,21 +4,21 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                         
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                         
-                  
+    /// <summary>
+    /// 1.2 item 73 (the GRENADES extra of the Unit editor, View/OzUePlayground.cs): the playground's grenade crate gets the levels' own view.
+    /// In a level the crate is a Z_grenades object of the scene, bound in ZGame.StaticViews (ZGame.BindViews), and every crate sound and
+    /// motion finds it there: the lid opening and the ammo pickup sound with the pop (GrenadeCrateV2.Picked), the collected crate's quiet
+    /// end and a shot crate's burst with its pieces, its flying grenades and its break sound (GrenadeCrateV2.OnDeath, CombatView.Death), the
+    /// collector's grab on the approach (GrenadeCrateV2.Update). A unit view (ZGame.SpawnUnitView, in ZGame.Views) is not found there: the
+    /// crate vanished without its lid, its pop or its pickup sound, and a collected crate drew the crate blast with a rock sound. So the
+    /// playground places Z_grenades as the level builder places a crate (square on its tile's centre, on the ground, 3 cm sunk, no
+    /// UnitView) and binds it in StaticViews. Removing the crate (Delete, REMOVE, CLEAR FIELD, LOAD) destroys its view; CLEAR FIELD also
+    /// takes the views of crates that were collected or blown up (those hide themselves, as in a level).
+    /// </summary>
     public static class OzUeCrateViews
     {
         public const string PrefabName = "Z_grenades";
-                                                                                                  
+        /// <summary>The level builder's rule for small map items: 3 cm into the ground.</summary>
         public const float SinkM = 0.03f;
         static readonly Dictionary<int, GameObject> views = new Dictionary<int, GameObject>();
         /// <summary>Checks: crate views made, removed with their crate (Delete, REMOVE, CLEAR FIELD, LOAD), spent ones swept by CLEAR FIELD.</summary>
@@ -88,7 +88,7 @@ namespace OpenZ
             return true;
         }
 
-                                                                                    
+        /// <summary>The editor closed: no view of a dead session is kept.</summary>
         internal static void Reset() { views.Clear(); }
 
         /// <summary>Checks: how often the sound log lists a played sound of this key (CombatAudio, AudioDirector) since unscaled time t0.</summary>

@@ -5,32 +5,32 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                             
-                                                                             
-                            
-                                                                                                    
-                                                                                                                    
-                                                                                                                              
-                                                                                                                             
-                                                                                                                              
-                                                                                                                                 
-                                                                                                                                
-                                                                                                                               
-                                                                                                                           
-                                                                                
-                                                                                                                                   
-                                                                                                                              
-                                                                                                                                
-                                   
-                                                                                                                               
-                                                                                                                                     
-                                                                                                                              
-                                                                            
-                                                                                                                                 
-                            
-               
-                  
+
+    /// <summary>
+    /// URP Bloom in play mode, day and night, plus the blast / nuke flashes.
+    /// <list type="bullet">
+    /// <item>Why the old bloom barely showed: URP converts the Bloom threshold from gamma to linear
+    /// (PostProcessPass.cs:1346 / PostProcessPassRenderGraph.cs:713 <c>Mathf.GammaToLinearSpace(threshold)</c>), so
+    /// OpenZ_PostFX's 1.25 is a LINEAR 1.63 with a hard-coded knee of .82 (Bloom.shader:109-112 prefilter on max(r,g,b)). The
+    /// fx_look fire body (1.45, .42, .03) sits inside the knee (7 % reaches the bloom), the rim never does, the ring (1.25 x
+    /// tone) never does. At night NightGrade's .95 is a linear .89 with intensity 1.25 on lamps whose heads are small.</item>
+    /// <item>
+    /// LUMINANCE with no threshold subtraction (every hot pixel contributes its full colour, spread over 5 mips up to ~380 px),
+    /// then Neutral tone mapping at exposure 1.15. URP has no such pass, so the same read is rebuilt from URP Bloom (threshold
+    /// kept high by day so sunlit white walls never glow; the fx_v2 FX are 3-9 x brighter than the threshold) plus a lower
+    /// threshold and stronger bloom at night, tied to NightGrade.NightK.</item>
+    /// <item>A priority-30 global runtime Volume (above NightGrade's 20 and the scene's global volume) overrides Bloom threshold /
+    /// intensity / scatter / tint every frame: lerp(day, night, NightK) + the blast boost. OpenZ_PostFX.asset is not modified
+    /// (edit-mode look and scene view unchanged). NightLights' "night bloom" inspector knobs are superseded by NightThreshold /
+    /// NightIntensity here.</item>
+    /// <item>Blast boost: every OpenZFxPlayer blast on screen with strength s adds BoostPerS x (s - .6) to the bloom intensity
+    /// </item>
+    /// <item>Flash(): the nuke's blinding flash = an exposure flash (second volume, ColorAdjustments.postExposure +FlashEv at
+    /// weight w, decaying) + a big bloom boost. Works day and night.</item>
+    /// <item>Safety: the game camera must render HDR with post-processing on (OpenZSetup sets both; logged once if not and fixed
+    /// at run time).</item>
+    /// </list>
+    /// </summary>
     [DefaultExecutionOrder(130)]
     public sealed class OpenZBloomDirector : MonoBehaviour
     {
@@ -51,7 +51,7 @@ namespace OpenZ
         [Header("Blast boost")]
         public float boostPerS = 0.35f, boostMax = 1.2f, boostDecay = 2.6f, boostMinS = 0.6f;
         [Header("Nuke flash")]
-        public float flashEv = 2.2f, flashBloom = 2.2f, flashDecay = 6f;                                                                                                                                           
+        public float flashEv = 2.2f, flashBloom = 2.2f, flashDecay = 6f;
 
         Volume vol, flashVol; VolumeProfile prof, flashProf; Bloom bloom; ColorAdjustments flashCa;
         float boost, flashW, sustain, sustainDrop, calmFlash; bool loggedCam;

@@ -14,7 +14,7 @@ namespace OpenZ
         internal bool KeepDrawnForBreak => OzShuttleDeathPlan.KeepDrawn(BrokenUp, dying, crashing, dyingT);
 
         Renderer deathHoldHull; bool deathHoldHullSought;
-                                                                                                                 
+        /// <summary>Proof: the whole ship is drawn now (its object active and its hull's renderer on).</summary>
         public bool HullDrawn
         {
             get
@@ -28,7 +28,7 @@ namespace OpenZ
                 return !deathHoldHull || deathHoldHull.enabled;
             }
         }
-                                                                                                                           
+        /// <summary>Proof: dying (the rules have it dead, the drawn kill moment still to come) and how long (s).</summary>
         public bool DyingNow => dying;
         public float DyingSec => dyingT;
     }

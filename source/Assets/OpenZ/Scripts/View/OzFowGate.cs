@@ -41,60 +41,60 @@ namespace OpenZ
         public bool MatchDecided;
         /// <summary>The computer plays the player's side now (CaptureKit's demo, F8): attract / demo.</summary>
         public bool Demo;
-                                                                                                                                                     
-                                                                                                                                               
-                                                                                                                                                                      
+        /// <summary>A scene's own window, open or still folding: always a scene with the fade, whatever <see cref="OzFowGate.CornerWindowKeepsFog"/>
+        /// says. A blue scene's window (OzBlueCameo.SceneShowing, or its comms window still on screen: that window shows only the blue scenes,
+        /// the briefing, the nuke scene, the endings) and Commander Zod's briefing window still folding after his briefing (<see cref="OzFowWindowTail"/>).</summary>
         public bool SceneWindow;
-                                                                                                                                           
-                                                                                                                                                                  
+        /// <summary>Commander Zod's comms window over the running match (ZodBriefing.CommsVisible): his idle barb, any line in his in-game
+        /// window. The player keeps the camera, the screen and the controls: gameplay by default (<see cref="OzFowGate.CornerWindowKeepsFogDefault"/>).</summary>
         public bool CornerWindow;
     }
 
-                 
-                                                                                                                                           
-                                                                                                                                                  
-                            
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                           
-                                                                                                                                               
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                  
-                                                                                                                                                  
-                                                                                                                               
-               
-                  
+
+    /// <summary>
+    /// The fog of war is on screen only while the player plays, the normal RTS camera under his control in a running match.
+    /// <list type="bullet">
+    /// <item><see cref="Decide"/>: why the fog is not on screen now (null: it is) and whether that moment came in with a hard cut.</item>
+    /// <item><see cref="FadeStep"/> and <see cref="Smootherstep"/>: the fade, <see cref="FadeSeconds"/> each way on smootherstep in real time
+    /// (a frame longer than <see cref="MaxStep"/> counts as <see cref="MaxStep"/>, so a hitch is a short ramp, never a jump); 0 at once on a
+    /// hard cut; covered at once on a match's first frame when play starts with no scene before it.</item>
+    /// <item><see cref="CoversAt"/>: <c>OzFogOfWar.Covers</c> (the hover, the click, the attack orders, the health bars, the badges, the crate
+    /// markers) answers at the same moment the units are held off: whenever the player plays and the fog can be drawn, whatever the fade
+    /// (covers change, 5 Nov: no bar, badge or marker over a hidden enemy and no hover, click or attack order on one in the fade in).</item>
+    /// <item><see cref="HoldsOff"/>: the units in covered ground are held off (not drawn) whenever the player plays, from the first frame of
+    /// play whatever the fade (holdoff change, 5 Nov: no covered enemy drawn under the thin cloud of a fade in, an information leak, worse at
+    /// 90 / 85 % cover); during a scene (the gate closed, cut or blend) they show from its first frame, as before the kit.</item>
+    /// <item><see cref="OzFowGateClock"/>: the frame order of the live gate (Update, then the reads after it), run by the game and by the counted
+    /// check; <see cref="OzFowWindowTail"/>: Zod's briefing window still folding after the briefing (a scene's window).</item>
+    /// </list>
+    /// </summary>
     public static class OzFowGate
     {
         /// <summary>The fade out when a scene starts and in when the player has the camera again (s, real time, smootherstep).</summary>
         public const float FadeSeconds = 0.4f;
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                                   
+        /// <summary>
+        /// The fade IN when the player gets the camera takes this long (s, real time, same smootherstep);
+        /// the fade out stays <see cref="FadeSeconds"/>. Gameplay is not touched: Covers and the hold-off follow the gate, not the fade.</summary>
         public const float FadeInSeconds = 1.6f;
         /// <summary>The longest frame the fade's clock takes in one step (s): a hitch (the hand-over frame, a capture) moves the fade by at
         /// most 1/8 of its way, so the ease stays a ramp. The fog's own clock FowDt caps a frame at 0.25 s.</summary>
         public const float MaxStep = 0.05f;
 
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                                
-                                                                                                                                               
-                                                                                                                                                 
-                                                                                                                                              
-                                 
+        /// <summary>The kit's default for <see cref="CornerWindowKeepsFog"/>: true (fix round 2). Commander Zod's comms window over the running
+        /// match (his idle barb, any line in his in-game window) takes neither the camera nor the screen: the player keeps both and his controls,
+        /// so it is gameplay (the lead's DECISION 1 test and DECISION 2; the owner: the fog during gameplay). A fade there would open the whole
+        /// map for the barb's ~5 s: the cloud, the minimap cover and Covers (hover, click, attack orders, bars) all follow the gate. A scene's
+        /// own window (<see cref="OzFowGateInputs.SceneWindow"/>: the blue scenes, the briefing's window folding) is a scene whatever this says.
+        /// false: Zod's window fades the fog out and back in. To flip it, change this constant (the statics are reset to it at every Play and
+        /// exe start).</summary>
         public const bool CornerWindowKeepsFogDefault = true;
-                                                                                                                                                
-                                                                                                                                                     
+        /// <summary>Commander Zod's comms window over the running match keeps the fog (true, <see cref="CornerWindowKeepsFogDefault"/>) or is a
+        /// scene with a 0.4 s fade out and back in (false). Checks may set it for a run; View/OzFogOfWar.Gate.cs resets it to the default.</summary>
         public static bool CornerWindowKeepsFog = CornerWindowKeepsFogDefault;
 
-                                                                                                                                               
-                                                                                                                                              
-                                                                 
+        /// <summary>Why the fog is not on screen now (null: the player plays and it is). <paramref name="cut"/>: the moment took the camera or
+        /// the screen with a hard cut, so the fog is gone on its first frame; otherwise (the match decided, the demo, a scene's window, Zod's
+        /// window with the switch false) it fades out.</summary>
         public static string Decide(in OzFowGateInputs s, out bool cut)
         {
             cut = true;                                                                     // the game holds the camera or the screen
@@ -117,10 +117,10 @@ namespace OpenZ
             return null;
         }
 
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                              
-                                                       
+        /// <summary>The fade's clock one step on: 0 no fog .. 1 full fog, linear in time (the drawn strength is <see cref="Smootherstep"/> of
+        /// it). first: the match's first read (play with no scene before it starts covered at once; a scene first has nothing to fade from);
+        /// a cut: 0 at once; advance false: a second read in the same frame (LateUpdate, the player's camera) does not move the clock; a step
+        /// is at most <see cref="MaxStep"/>.</summary>
         public static float FadeStep(float fade, bool first, bool open, bool cut, float dt, bool advance)
         {
             if (first) return open ? 1f : 0f;
@@ -142,28 +142,28 @@ namespace OpenZ
             return x * x * x * (x * (x * 6f - 15f) + 10f);
         }
 
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                  
+        /// <summary><c>OzFogOfWar.Covers</c> answers (the hover, the click, the attack orders, the bars, the badges, the crate markers skip what
+        /// the fog covers): whenever the gate is open (the player plays) and the fog can be drawn, the same moment the units are held off
+        /// (<see cref="HoldsOff"/>), from the first frame of play whatever the fade (covers change, 5 Nov: before, from half the drawn cloud,
+        /// so for ~0.2 s of every fade in the bars showed over hidden enemies and those could be hovered, clicked and attacked). No from a
+        /// scene's first frame (cut or blend: the gate closed), as the units then show.</summary>
         public static bool CoversAt(bool open, bool canDraw) => open && canDraw;
 
-                                                                                                                                             
-                                                                                                                                              
-                                                                                                                                            
-                                                                                                                    
+        /// <summary>Units in covered ground held off on the player's camera: whenever the gate is open (the player plays) and the fog can be
+        /// drawn, from the first frame of play whatever the fade (holdoff change, 5 Nov: the fade in never shows a covered enemy under a thin
+        /// cloud). Off from a scene's first frame (cut or blend: the gate closed). On the fade in's first frames the cloud is not drawn yet
+        /// (strength 0.001 or under): View/OzFogOfWar.Gate.cs GateCamera holds the units off itself then.</summary>
         public static bool HoldsOff(bool open, bool canDraw) => open && canDraw;
 
         static float Clamp01(float x) => float.IsNaN(x) ? 0f : x < 0f ? 0f : x > 1f ? 1f : x;
     }
 
-                 
-                                                                                                                                              
-                                                                                                                                               
-                                                                                                                                              
-                                  
-                  
+    /// <summary>
+    /// The live gate's frame order on the rule (View/OzFogOfWar.Gate.cs holds one and only copies its outputs into the fog; the counted check
+    /// runs the same class): <see cref="Update"/> once a frame (the fog's Update: the clock moves), <see cref="Recheck"/> after it in the same
+    /// frame (LateUpdate, the player's camera: a close acts at once, the clock does not move), then <see cref="Draws"/>, <see cref="Covers"/>
+    /// and <see cref="HoldOff"/>.
+    /// </summary>
     public sealed class OzFowGateClock
     {
         /// <summary>The fade's clock (0 .. 1, linear in time) and the drawn strength (its smootherstep).</summary>
@@ -212,12 +212,12 @@ namespace OpenZ
         public bool Draws => Seen && !Cut && Strength > 0.001f;
     }
 
-                 
-                                                                                                                                             
-                                                                                                                                            
-                                                                                                                                            
-                                                                           
-                  
+    /// <summary>
+    /// A scene's window after the scene (fix round 2): Commander Zod's one comms window serves his briefing and his lines over the match, so
+    /// the briefing's window, still folding when phase Play comes (the CRT fold, about 0.4 s), is told from a later line by this latch: set
+    /// while the scene is on, kept while the window stays on screen, gone on the first read with the window closed. Reading it again in the
+    /// same frame (LateUpdate, the player's camera) gives the same answer.
+    /// </summary>
     public sealed class OzFowWindowTail
     {
         bool held;

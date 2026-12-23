@@ -292,7 +292,7 @@ namespace OpenZ
             crocRead = W.CrocNoteCount;
         }
 
-                                                                                                                                                 
+        /// <summary>The level's fires (torches, bowls, campfires) against the held clock: how many burn, how many the clock wants lit.</summary>
         void LogFires(string when)
         {
             var lf = L16Fires.I;

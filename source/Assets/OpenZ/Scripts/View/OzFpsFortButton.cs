@@ -1,4 +1,4 @@
-                                                                                                                     
+// OpenZ (GPL-3.0) - 1.5 kit fps_fort_button_win (PRIVATE: the owner's first-person test view, never in player text).
 using System.Collections.Generic;
 using OpenZ.Sim;
 using UnityEngine;
@@ -6,24 +6,24 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                              
-                                                                                                                                               
-                            
-                                                                                                                                                             
-                                                                                                                                                            
-                                                                                                                                                    
-                                                                                                                                               
-                                                                                                                                                      
-                                                                                                                                                       
-                                                                                                                                                            
-                                                                                                                                                   
-                                                                                                                                               
-                                                                                                                                                      
-                                                                                                        
-               
-                                                                                         
-                  
+
+    /// <summary>
+    /// PRIVATE: the hidden first-person view only (OzFpsView); never in any player text, help or controls list.
+    /// <list type="bullet">
+    /// <item>When the unit of the view (a robot) stands within <see cref="ReachM"/> m of an ENEMY fort's wall SELF DESTRUCT panel (OzFortSelfDestructPanels,
+    /// the eye in front of the panel's face) and looks at its red button (within <see cref="FacingDeg"/> deg of the look) for <see cref="DwellSeconds"/> s,
+    /// it presses it: the press sound (event <see cref="PressEvent"/> at the button, 3D, heard close by), the wall beacon above the panel goes wild
+    /// (OzFortSelfDestructAlarm: urgent at once, spinning <see cref="WildSpin"/> x faster, pulsing <see cref="WildPulse"/> x faster, its light
+    /// <see cref="WildLight"/> x brighter, its hum urgent), and <see cref="LeadSeconds"/> s later the unit gets the order a plain right-click on that
+    /// fort's door gives it: ENTER_FORT, through the normal order path (PlayerInput.FpsEnterFort: BuildWaypoint + SEND_WAYPOINTS, one command on a sim
+    /// tick, as every player order). The rules then run the fort's fall and the win exactly as in play (deterministic: nothing here writes the Sim).</item>
+    /// <item>From the press until the fort falls (or <see cref="HoldSeconds"/> s after the order) the view's walk keys and fire click send nothing
+    /// (OzFpsView.Update, one hook line): a held or released W never replaces or stops the ENTER_FORT order; the mouse look stays free.</item>
+    /// <item>Never on an own or neutral fort, never on a fort that is down (its panel is hidden then), never twice for one fort while its order runs.
+    /// An order the rules refuse: the view's refusal sound (ui_disabled), the beacon calms down.</item>
+    /// </list>
+    /// Boots itself in every level scene (ZGame present). Switch: <see cref="Enabled"/>.
+    /// </summary>
     [DefaultExecutionOrder(32120)]   // after the panels (32100) and the beacons (32110) set this frame's shown state
     public sealed class OzFpsFortButton : MonoBehaviour
     {
@@ -35,7 +35,7 @@ namespace OpenZ
         public static float LeadSeconds = 0.8f, WildMaxSeconds = 8f, HoldSeconds = 4f;
         /// <summary>The wild beacon: spin period x, pulse rate x, light x.</summary>
         public static float WildSpin = 0.45f, WildPulse = 2.2f, WildLight = 1.6f;
-                                                                                                                                             
+        /// <summary>Proof counters: presses, orders sent, orders refused, frames the walk / fire were held, the last press (text).</summary>
         public static int Presses, Orders, Refused, HeldFrames, AimFrames;
         public static string LastPress = "";
         public static OzFpsFortButton I { get; private set; }
@@ -162,9 +162,9 @@ namespace OpenZ
 #endif
         }
 
-                                                                                                                                 
-                                                                                                                                                  
-                                                                                                                                   
+        // ------------------------------------------------------------------ the Unity proof (Play mode; the console or a check)
+        /// <summary>Presses the panel of the index-th enemy fort for unit u as if its eye reached it (the reach test skipped: the sound, the wild
+        /// beacon, the ENTER_FORT order after the lead). False when there is no such fort or u is not a robot of a side.</summary>
         public static bool TestPress(ZObject u, int index = 0)
         {
             var b = I; var g = ZGame.I;
@@ -181,7 +181,7 @@ namespace OpenZ
             return false;
         }
 
-                                                                      
+        /// <summary>One line of every count, for the proof.</summary>
         public static string Report() =>
             $"fort wall button: on {Enabled}, presses {Presses}, orders {Orders}, refused {Refused}, held frames {HeldFrames}, aimed frames {AimFrames}; last: {LastPress}";
     }

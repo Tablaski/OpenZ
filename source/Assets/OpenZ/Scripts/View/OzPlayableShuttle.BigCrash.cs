@@ -4,53 +4,53 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                    
-                                                                                                                                      
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                        
-                                                                            
-                            
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                               
-                                                                                                                         
-                                                                                                                
-                                                                                                                                              
-                                                                                      
-                                                                                                                                           
-                                                                                                                                             
-                                                                                                                                     
-                                                                                                                                        
-                                                                                                                        
-                                               
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                           
-                       
-               
-                  
+
+
+    /// <summary>
+    /// harder crash and shake, and ten or so new banter lines such as the thirty percent landing and the one about who should drive):
+    /// the BIG crash landing's show, on top of the crash landing of View/OzPlayableShuttle.Crash.cs (the same pose, timing, dust, gouges,
+    /// scrape mark and plating bits). The rules decide it (ZObject.ShuttleBigCrash, DV154, Sim/ZWorld.ShuttleBigCrash.cs: one crash landing
+    /// Today's other crash landings keep today's show unchanged. View only:
+    /// <list type="bullet">
+    /// <item>MORE SPARKS: at every pad contact (the slam, the other side, the slump) two more spark sprays thrown out sideways and along the
+    /// flight (<see cref="BigSparkSprays"/>), and while the pads scrape along the ground a spray from each scraping pad every 0.09 s.</item>
+    /// <item>A HARDER CRASH SOUND at the slam, on top of today's wreck_crash + metal crash: a second, deeper take of the crash
+    /// (<see cref="BigCrashPitch"/>), the heavy metal crunch (dst_turret_crash) and tearing metal with sparks clattering
+    /// (dst_fortgun_break_metal). Existing sounds only; the scrape's sparks have the scrape's own sound.</item>
+    /// <item>A STRONGER CAMERA SHAKE through the same shake gate (View/OzCrashLandingShake.cs BigSlamPx / BigBouncePx / BigKickK): the CAMERA
+    /// SHAKE option and CALM MODE still turn it off, off screen there is none.</item>
+    /// <item>THE BANTER: <see cref="BigBanterAtSec"/> after the slam the ship's crew (Alan or Brad, voices "Alan2" / "Brad 2") says one of
+    /// the 11 lines of <see cref="BigCrashLines"/> (the event <see cref="BigCrashBanterId"/>, one clip per line), picked by the ship and its
+    /// landing number, never the same line twice in a row (over every ship) and never the two "I told you" lines one right after the
+    /// <see cref="BigBanterSameJoke"/>
+    /// robots' "Coming in hot!" or Rachel's "Landing ... percent successful.", chosen as for every crash landing today:
+    /// View/OzPlayableShuttle.LandingVoice.cs)
+    /// and the robot line gap after it, never cuts a line, never plays over Rachel, and keeps every voice setting and line cooldown
+    /// (AudioDirector.SayWouldPlay). <see cref="BigCrashRobotsOnly"/> (off) = on a big crash the landing's voice is always the robots'.
+    /// Another side's ship (DV138) says nothing. Until the lines are voiced the event is not in the sound table: nothing plays and the log
+    /// says so.</item>
+    /// </list>
+    /// </summary>
     public sealed partial class OzPlayableShuttle
     {
         // ------------------------------------------------------------------ the numbers
         /// <summary>Extra spark sprays per pad contact; the scrape's sprays' size; the deeper crash take's pitch.</summary>
         public static int BigSparkSprays = 2;
         public static float BigScrapeSparkK = 1.1f, BigCrashPitch = 0.72f;
-                                                                                                                                          
-                                                                                                                    
+        /// <summary>The banter: s after the slam it is asked, the longest it waits for the other voices (s, real time) and the beat after
+        /// them (s); off = no banter (and Rachel may take a big crash's landing line as for every crash).</summary>
         public static float BigBanterAtSec = 1.0f, BigBanterWaitSec = 5f, BigBanterBeatSec = 0.3f;
         public static bool BigBanterOn = true;
-                                                                                                                                            
-                                                                                                                                            
-                                                     
+        /// <summary>Off (default, today's choice kept): on a big crash the landing's voice is picked as on every crash landing (the robots'
+        /// "Coming in hot!" or Rachel's percent line), and the banter follows it. On: a big crash's landing voice is always the robots' (no
+        /// Rachel line before the banter).</summary>
         public static bool BigCrashRobotsOnly = false;
 
         /// <summary>The banter's sound event (one clip per line, channel alan_main like the other shuttle lines; vo_shuttle_* so Rachel
         /// waits for it, View/OzShuttleVoiceGate.cs).</summary>
         public const string BigCrashBanterId = "vo_shuttle_bigcrash";
-                                                                                                                                     
-                                                                                                                                        
+        /// <summary>The 11 lines, word for word as the event's clip "line" texts (who says each: the kit's SOLUTION.md section 8 and
+        /// voice/bigcrash_lines.json). Lines 1 and 11 are the owner's two wordings of the same joke, both kept (30 Oct 2026).</summary>
         public static readonly string[] BigCrashLines =
         {
             "Dang it! I told you I should drive!",
@@ -65,18 +65,18 @@ namespace OpenZ
             "Parked it! More or less.",
             "Dammit! I told you I should drive!",
         };
-                                                                                                                                                                  
+        /// <summary>The two lines that are one joke in two wordings ("Dang it! / Dammit! I told you I should drive!"): never one right after the other.</summary>
         const int BigBanterDangIt = 0, BigBanterDammit = 10;
 
         // ------------------------------------------------------------------ read by the checks
         /// <summary>Every big crash drawn, extra spark sprays made, banter lines said, banters left out (another voice the whole wait, a voice
         /// setting, a cooldown, not voiced yet), a banter the same as (or the other wording of) the one before it (0).</summary>
         public static int BigCrashesDrawn, BigCrashSparkSprays, BigCrashBanters, BigCrashBanterDropped, BigCrashBanterRepeats;
-                                                                                                                  
+        /// <summary>The last banter line picked (index into BigCrashLines, -1 = none), over every ship.</summary>
         public static int BigBanterLast => bigBanterLast;
         /// <summary>The crash being drawn (or the last one) is the big one.</summary>
         public bool CrashBig => crashBig;
-                                                                                                                                         
+        /// <summary>Proof only: the next landing is a big crash (the rules' switch ZWorld.ShuttleBigCrashProofNext; DV154 on).</summary>
         public static bool ProofBigNext { get => ZWorld.ShuttleBigCrashProofNext; set => ZWorld.ShuttleBigCrashProofNext = value; }
 
         static int bigBanterLast = -1;
@@ -128,7 +128,7 @@ namespace OpenZ
             OzShuttleTouchdown.Log.AppendLine("  BIG crash: wreck_crash (deeper take) + dst_turret_crash + dst_fortgun_break_metal at the slam");
         }
 
-                                                                                                                                 
+        /// <summary>CrashPoseStep, BigBanterAtSec after the slam: the banter is asked (never for another side's ship).</summary>
         void BigCrashBanterBegin()
         {
             if (!BigBanterOn || Obj == null) return;
@@ -136,7 +136,7 @@ namespace OpenZ
             StartCoroutine(BigCrashBanter(Obj.ShuttleLandings));
         }
 
-                                                                                                                                                
+        /// <summary>Lines a and b must not follow each other: the same line, or the two wordings of "... I told you I should drive!".</summary>
         public static bool BigBanterSameJoke(int a, int b) => a >= 0 && b >= 0 && (a == b || (a == BigBanterDangIt && b == BigBanterDammit) || (a == BigBanterDammit && b == BigBanterDangIt));
 
         /// <summary>The line for this landing: by the ship and its landing number, never the one said last (over every ship), never the other
@@ -176,7 +176,7 @@ namespace OpenZ
             bigBanterLast = k; BigCrashBanters++;
             LastVoice = BigCrashBanterId; LastAlanId = BigCrashBanterId; LastAlanAt = Time.unscaledTime;
             OzSoundLog.Add("dir", BigCrashBanterId, null, $"big crash banter {k + 1} of {BigCrashLines.Length}: \"{BigCrashLines[k]}\" (ship {Obj.Id}, landing {landing})");
-            AudioDirector.Say(BigCrashBanterId, "=" + BigCrashLines[k]);                                                                                 
+            AudioDirector.Say(BigCrashBanterId, "=" + BigCrashLines[k]);                          // "=line": exactly that clip (AudioDirector.LineMatch)
         }
     }
 }

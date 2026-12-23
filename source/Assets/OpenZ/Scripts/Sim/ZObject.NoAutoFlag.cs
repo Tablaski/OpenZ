@@ -2,53 +2,53 @@ using System;
 
 namespace OpenZ.Sim
 {
-                 
-                                                                                                                                       
-                                                                              
-                                                                                              
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                                          
-                                                                            
-                                                                                                                                         
-                                                                                                                                          
-                                                                   
-                                                                                                                                                   
-                                                                                                                                               
-            
-                                                                                                                             
-                                                                                                                                        
-                                                 
-                                                                                                                           
-                                                                                                                                             
-                                                                                                                                            
-                                                                        
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                           
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                  
-                                                                                                                                         
-                                                                                                                     
-                                                                                                                                           
-                                                                                                                                      
-                                                                                   
-                  
+    /// <summary>
+    /// OpenZ deviation DV130 "under fire, no flag run of its own" (K438, item 439: a player's robot under fire never leaves a fight by
+    /// itself to capture a flag; a flag the player clicked is always obeyed).
+    /// <para>What sent a player's robot to a flag by itself, and why a fight did not stop it:
+    /// (1) the idle grab (ZObject.cs CheckPassiveEngageCore, Zod's zobject.cpp:1603-1853): an idle squad leader with no enemy in its agro
+    /// range (attack range + 40 px) that it sees and has not found unreachable walks, running (DV54), to a flag that is not its team's
+    /// within 220 px, and its squad follows it. A shooter that out-ranges it (a howitzer, a fort gun), one it cannot see, one it found it
+    /// cannot reach, or a fight of the squad's other robot did not stop it;
+    /// (2) the flag beside the way of the player's plain move (DV84, ZObject.GrabCertain.cs GrabOnTheWay), put in front of his order; on
+    /// it the robot fights only enemies inside its own range (calm movement, ZObject.Calm.cs), so a laser, a sniper or a tank firing from
+    /// just beyond that range shot it while it walked to the flag;
+    /// (3) a flag run of its own already under way: Zod's attack-move turns it only towards an enemy within its range + 40 px that it sees.</para>
+    /// <para>DV130, a robot of a player's team (a team no computer player drives), squad leader or squad: while its squad is IN A FIGHT IT CAN
+    /// TAKE
+    ///  - a robot of the squad holds an enemy unit as its target, or walks to attack or chase one, or did either in the last
+    ///    <see cref="ZWorld.NoAutoFlagCalmSec"/> s and that enemy is still within its range + 40 px (a step aside or a moment without a
+    ///    clear line does not end the fight), or
+    ///  - an enemy unit stands where a robot of the squad can hit it from where it stands (in its range, a clear line), or
+    ///  - the squad is under fire (a robot of it took damage from an enemy in the last <see cref="ZWorld.NoAutoFlagCalmSec"/> s, or an enemy
+    ///    unit holds one of them as its target) and an enemy unit that a robot of the squad would go and fight is near: the game's own agro
+    ///    test (within its range + 40 px, seen, not found unreachable),
+    /// it starts no flag run of its own ((1) and (2)), a flag run of its own under way ends at the next half-second look ((3)): the squad
+    /// stays, and the game's own rules pick its fight (an enemy in range, the chase of an enemy in its agro range, the squad's help call
+    /// on the shooter, DV53), or it goes on with the player's order. It does not count as the closest unit for a flag (DV55), so a calm
+    /// robot of the team may still take it. Fire it cannot answer from where it is (a howitzer or a fort gun beyond its reach, an enemy it
+    /// cannot see or cannot get to) does not hold it: standing still there only gets it shot (counted: two Toughs under a howitzer 190 px
+    /// away both destroyed standing, both alive when they ran to the flag as before). When the fight is over (no target, no enemy in range,
+    /// nobody aiming at it, no hit for that long) its flag runs of its own work as before.</para>
+    /// <para>Not changed: a flag, a move or any order the player gave (his waypoints are never touched); empty vehicles, guns and crates
+    /// taken by themselves; vehicles; the computer's teams (computer against computer: every tick as before).</para>
+    /// Deterministic: sim time and object order only, no random draw of its own. Switch <see cref="ZWorld.NoAutoFlagUnderFireDeviation"/>:
+    /// View/ZGame.cs sets it at every start (off in 'Zod exact'); off in headless worlds and in the counted checks unless they set it
+    /// (Editor/OzV11Kit.cs GameSwitches). Off = the game as before, tick for tick.
+    /// </summary>
     public sealed partial class ZWorld
     {
         /// <summary>DV130 switch (see ZObject.NoAutoFlag.cs). View/ZGame.cs sets it at every start (off in 'Zod exact'); headless default off.</summary>
         public static bool NoAutoFlagUnderFireDeviation = false;
-                                                                                                                                                  
-                                                                                                                                              
+        /// <summary>DV130: a hit keeps a squad "under fire" this many seconds (the span of the "our fort is taking fire" warning): while an enemy
+        /// it would go and fight is near, its flag runs of its own wait until this long after the last hit (and nobody aims at it).</summary>
         public static double NoAutoFlagCalmSec = 4.0;
         /// <summary>DV130 statistics (checks, the Play watch): half-second looks in which an idle robot's flag run was held; flag runs of its
         /// own ended under fire; flags beside the way of the player's move left alone under fire.</summary>
         public static int NoAutoFlagHeld, NoAutoFlagDropped, NoAutoFlagWayHeld;
 
-                                                                                                                                          
-                                                                                                     
+        /// <summary>Turns the rule off until it is disposed, then puts back what was there. The parity report holds one while it measures
+        /// (a Play session leaves the switch on); its own row turns the rule on by itself.</summary>
         public sealed class NoAutoFlagHold : IDisposable
         {
             readonly bool was;
@@ -164,7 +164,7 @@ namespace OpenZ.Sim
             var wp = Waypoints[0];
             if (wp.mode != WpMode.Move || wp.playerGiven || wp.refId < 0) return;
             var f = World.Get(wp.refId);
-            if (f == null || f.Kind != ZKind.MapItem || f.Type != "flag" || f.Owner == Owner || !SquadUnderFire) return;
+            if (f == null || f.Kind != ZKind.MapItem || f.Type != "flag" || World.AreAllied(Owner, f.Owner) || !SquadUnderFire) return;
             if (grabId == f.Id) grabId = -1;
             KillWP();
             IsRunning = false;

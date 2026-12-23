@@ -6,24 +6,24 @@ using Debug = UnityEngine.Debug;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                                                                                                                              
-                                                                                                                        
-                                                                                                                                            
-                                                                                                                                               
-                                                                                           
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                        
-                                                                                                                                          
-                                                                                                                                        
-                                                      
-                  
+
+    /// <summary>
+    /// 1.2 items 171 / 171b, the built game's half: the first time a shader variant draws, the game loads it and makes its programs, which
+    /// can cost a short hitch the first time a unit, an effect or a picture appears. This loads every variant of the list the editor keeps
+    /// (Resources/OpenZ/Shaders/OzWarmVariants, see Editor/OzShaderWarmup.cs) a few at a time behind the main menu: it waits while the intro
+    /// film plays (<see cref="SkipScene"/>) and for <see cref="StartDelaySeconds"/> after it, then spends at most about
+    /// <see cref="FrameBudgetMs"/> of a frame on it until the list is done (it goes on in a level if the player starts one sooner). The log
+    /// line "[OpenZ Shaders]" says what it cost. The editor warms its own way (it compiles the variants), so in the editor this runs only when
+    /// <see cref="StartNow"/> is called (menu OpenZ/Shaders/Player warm-up test, in Play).
+    /// 1.3 item 23, the very first start (a player, 30 Oct 2026: "at the first start it was also very slow, after about 10 seconds it caught
+    /// up ... From the second start everything is fine"): on a graphics driver that has not seen these shaders yet (the first start of a new
+    /// About 8 menu frames a second for half a minute, right after the menu came
+    /// up. The main menu (View/OzMenuPerf.cs) now holds it (<see cref="MenuHold"/>) while the flybys prepare, while the AUTO pick of the
+    /// menu video measures and while the mouse or the keyboard is in use; and in the menu a slow step (one variant over
+    /// <see cref="SlowStepMs"/>) is followed by a rest of <see cref="RestFactor"/> x its time (<see cref="MenuSpacing"/>), so the warm-up
+    /// takes at most a quarter of the menu's time. In a level, on the loading screen, and on a PC whose driver knows the shaders (every
+    /// later start: every step fast) nothing changes.
+    /// </summary>
     public sealed class OzShaderWarm : MonoBehaviour
     {
         public const string ListResource = "OpenZ/Shaders/OzWarmVariants";
@@ -64,9 +64,9 @@ namespace OpenZ
         // Leave direct boots, editor proofs and the alternate pipeline intact.
         internal static bool DeferAtMenu(string scene, bool campaign, bool proof)
             => campaign && !proof && scene == "MainMenu";
-                                                                                                                                               
-                                                                                                                                          
-                                                  
+        /// <summary>Checks and -ozwarmcold (dev builds only): every variant of the list emulated as a cold driver compile of this many ms (the
+        /// <see cref="ColdStepMs"/>
+        /// many (0 = the list's count).</summary>
         public static float ProofColdStepMs; public static int ProofColdVariants;
         public const float ColdStepMs = 57f;
 
@@ -103,7 +103,7 @@ namespace OpenZ
             StartNow();
         }
 
-                                                                                              
+        /// <summary>Checks (item 23): a running warm-up ends now; its line says so.</summary>
         public static void ProofCancel() { if (live) live.Finish($"cancelled by a check after {live.steps} steps, {live.workMs:0} ms of work over {live.frames} frames{live.MenuNote()}"); }
 
         string MenuNote() => heldSec > 0.0 || restSec > 0.0 ? $"; the main menu held it {heldSec:0.0} s and let it rest {restSec:0.0} s (1.3 item 23)" : "";
@@ -126,6 +126,8 @@ namespace OpenZ
             if (wait > 0f) { wait -= Time.unscaledDeltaTime; return; }
             if (MenuHold) { heldSec += Time.unscaledDeltaTime; return; }                                    // item 23: the main menu needs this frame (the flybys prepare, the AUTO pick measures, a click)
             if (OzLevelWarm.HoldsGlobal) return;                                                                  // 1.4: a level's own list warms on its loading screen; inside that level the rest of this list waits for the next menu (View/OzLevelWarm.cs)
+            // Converted maps may have no dedicated list. Keep the shared warm-up off the battle thread there too.
+            if (ZGame.I && ZGame.I.World != null) return;
             if (Time.unscaledTime < restUntil) { restSec += Time.unscaledDeltaTime; return; }               // item 23: the rest after a slow step (main menu only)
             if (MenuCold && MenuSpacing) { heldSec += Time.unscaledDeltaTime; return; }                     // a driver that compiles: the rest of the list waits for the loading screen, the menu keeps its frames
             if (!list)   // loaded only now (after the intro film and the wait), in the background: it pulls in every listed shader

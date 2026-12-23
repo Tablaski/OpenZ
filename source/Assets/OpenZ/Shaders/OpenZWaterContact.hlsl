@@ -1,18 +1,18 @@
-                                                                                                                                               
-                                                                                                        
-                                                                                                                                                   
-                                                                                                                                           
-                                                                                                                                                   
-                                  
-                                                                                                                                                
-                                                                                                                                                   
-                                                            
-                          
-                                                                                                                                          
-                                                                                            
-                                                                                                                                            
-                                                                                                                                                    
-                                                                                                                                                      
+
+
+// Where a wreck, a wreck piece or a swimming robot cuts the water surface. Used by OpenZ/WaterV4 (L02 river) and OpenZ/WaterStylized (L17 harbour,
+// L16 swamp). Two lists the game sets every frame as shader globals (outside the material CBUFFER: SRP Batcher safe; unset = 0 = nothing):
+//   _OZWadePoints[16] (x, water y, z, strength 0..1) and _OZWadeCount: wading / swimming robots (View/OpenZWading.cs, published since 1.0, read by
+//       no shader until this kit)
+//   _OZWetBoxA[16] (centre x, centre z, half length, half width), _OZWetBoxB[16] (cos yaw, sin yaw, water y, depth its bottom reaches under the
+//       surface) and _OZWetBoxCount: the pieces the water landing rule holds (View/OzWaterLanding.cs: wreck hulls, turrets, wreck pieces, chunks),
+//       as their footprint at the waterline (a rounded box)
+// OzWaterContacts returns
+//   x = ring: a thin soft foam band hugging the outline where the object cuts the surface, plus one slow faint ripple ring travelling out
+//       (0..1; the caller breaks it up with its foam noise and lights it as its foam paint)
+//   y = over: this water pixel lies over the submerged part of a contact (inside its waterline outline, and the scene point behind it is no
+//       deeper than the contact reaches): the caller draws the water there with the clearer object curve (the part under the surface shows faintly)
+// Cost: a loop over the live contacts only (usually 0 to 6, at most 32), about 30 ALU each, skipped at once on another water height or > ~1.3 m away.
 #ifndef OPENZ_WATER_CONTACT_INCLUDED
 #define OPENZ_WATER_CONTACT_INCLUDED
 
@@ -27,14 +27,14 @@ float4 _OZWetBoxA[OZ_WATER_CONTACTS];
 float4 _OZWetBoxB[OZ_WATER_CONTACTS];
 float _OZWetBoxCount;
 
-                                                                                                                                          
-                                                                                                                            
-                                                                                                                                           
-                                                                                                                                             
-                                                          
-                                                                                                                                       
-                                                                                                                                            
-                                                                                                        
+
+// swimming robot or a hull dipping a track is NEVER a closed even line (the same rule as the Bizon's, kit bizon_ripple_r6):
+//  - the foam at the outline is broken uneven flecks: one side of every contact has none (exactly 0 on 43 % of the turn; which side by the
+//    contact's own phase, turning slowly), the live side is cut into uneven pieces and notches, and the flecks come from a pattern that lies
+//    still in the water (OzContactBreak, OzContactNoise);
+//  - the ripples that travel out from it are no longer foam paint (a pale line round the outline): they are the water's own SLOPE (its
+//    light, reflection and glints), open notched arcs that run outward and fade (OzContactRipple), which the water shader adds to its other
+//    ripples through OzWaterContactSlope(). Under ~3 pixels they fade out (no shimmer at the far zoom).
 #define OZ_CONTACT_RIP_SLOPE 0.3
 static half2 ozContactSlope = half2(0.0, 0.0);
 
@@ -69,8 +69,8 @@ void OzContactRipple(float s, float rr, float u, float ang, float a0, float nz, 
 // the slope of every contact's ripples at this pixel (OzWaterContacts has run before it in both water shaders); 0 with no contact near
 half2 OzWaterContactSlope() { return ozContactSlope; }
 
-                                                                                                                                                  
-                                                             
+// one contact: s = signed distance (m) from its waterline outline (+ outside), sOver = the same for the "over" mask, under = how deep it reaches,
+// k = strength, ph = its own phase (rings never in lockstep)
 void OzContactOne(float s, float sOver, float d, float under, half k, float ph, float t, float aa, float ringW, float reach, float speed,
                   float ang, float2 dir, float3 positionWS, inout half ring, inout half over)   // 1.5 kit water_rings_rest_r6: + the angle round it, outward, the pixel
 {
@@ -86,11 +86,11 @@ void OzContactOne(float s, float sOver, float d, float under, half k, float ph, 
     over = max(over, (half)((1.0 - smoothstep(-aa, aa, sOver)) * (1.0 - smoothstep(under, under + 0.12, d))));
 }
 
-                                                                                                                                          
-                                                                                                                                            
-                                                                                                                                        
-                                                                                                                                             
-                                                                                                                              
+
+// follows a soft organic waterline instead of the footprint's rounded box: an ellipse round the footprint (a little fuller than an ellipse,
+// never a straight edge), its radius broken by slow drifting angular noise, a soft noisy foam edge of varying width, two gentle ripples
+// travelling out, and the clearer water over the submerged part the same shape just inside the ring. _OZContactBoxy = 1: the old rounded box
+// (proof only; unset = 0 = organic; View/OzWaterRingShape.cs). Wading robots keep their round ring (OzContactOne, unchanged).
 float _OZContactBoxy;
 
 // signed distance (m, + outside) from the organic outline round a footprint of half size h (in its own axes: lq); ang = the angle round it
@@ -171,10 +171,10 @@ half2 OzWaterContacts(float3 positionWS, float d, float t, float mPerPx, float r
     return half2(ring, over);
 }
 
-                                                                                                                                      
-                                                                                                                                            
-                                                                                                                                           
-                                                                                                                                          
+// stands in the water: the static pieces of level 18 (the stumps, the barge, the containers: _OZClearBoxA / B / _OZClearCount, published by
+// View/OzL18WaterClear.cs as their footprint at the waterline, the wet-box format) and the contacts water_depth_soft already lists (wading
+// robots, wrecks, pieces). 1 at the outline, soft to 0 at `width` m out. Only a material with _ObjectClearBand > 0 (M_Water_L18) uses it.
+
 #define OZ_CLEAR_MAX 24
 float4 _OZClearBoxA[OZ_CLEAR_MAX];
 float4 _OZClearBoxB[OZ_CLEAR_MAX];
@@ -224,25 +224,25 @@ half OzWaterClearBand(float3 positionWS, float width)
     return k;
 }
 
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                     
-                                                                                                                            
-                                                                                                                                                                                            
-                                                                                                                                                                                   
-                                                                                       
-                                                                                                                      
-                                                                                                                                           
-                                                                                                                               
-                                                                                                                                          
-                                                                                                                                             
-                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                       
-                                                                                                                       
+
+// WAKE STAMPS. A hull that wades (the Bizon, View/OzWadeWake.cs) drops stamps into the water
+// where its track ends disturb it. A stamp stays at its world point; the water works out its age from the time it was dropped. Nothing is
+// painted: a ripple stamp returns a SLOPE the water adds to its own waves (so it shows as the water's own light, reflection and glints),
+// a churn stamp returns how churned the water is there (the caller calms its small waves and lays a few foam flecks through its noise).
+//   _OZWakeHull[4]  x, z, radius of the circle round one hull's living stamps, water y   (radius 0 = an empty place)
+//   _OZWakeA[4 x 24] x, z, the time it was dropped (_Time.y), strength (a ripple arc / a wavelet: its slope; a patch: 0..1)
+//   _OZWakeB[4 x 24] x, z = the way a ripple arc faces / a wavelet drifts / a patch is stretched; speed m per s: > 0 a ripple arc's front, < 0 a wavelet's drift, 0 = a churn patch; life s
+//   _OZWakeC[4 x 24] a ripple arc: start radius m, crest spacing m, cos of its half width, its seed; a wavelet: its bend (1 / m), crest spacing m, the way its crests face (x, z);
+//                    a patch: its stretch along B.xy (>= 1), its radius m, -, its seed
+//   _OZWakeCount     how many of the four places to read (unset = 0 = nothing: the water exactly as without this kit)
+// A ripple arc (standing, turning, entering): two crests behind a front that travels out, the second weaker, the spacing widening, fading;
+// only an arc of it (the side that faces away from the hull), broken by gaps that lie still in the water: never a closed ring.
+// A wake wavelet (driving): a short packet of two or three crests that drifts away from the path the hull drove, lengthens and fades: the
+// separate feathers of a real wake. Its crest line is BENT and wavy and broken by gaps that lie still in the water, every one its own length
+// (never a straight bar); the wavelets of one track end lie on one arm of the wake wedge (19.5 deg) by the way they are dropped.
+// A churn patch: an uneven blob (its edge moved in and out by a pattern that lies still in the water), longer along the path than across.
+// Cost: no Bizon in water = one compare. Else one circle test per wading Bizon (at most 4); only inside a circle the 24 stamps of that
+// Bizon: a dead or far one costs a few ALU, a ripple that reaches the pixel ~55, a patch ~25. No texture, no gradient.
 #define OZ_WAKE_HULLS 4
 #define OZ_WAKE_PER 24
 float4 _OZWakeHull[OZ_WAKE_HULLS];
@@ -316,17 +316,17 @@ half3 OzWaterWake(float3 positionWS, float t, float mPerPx)
     return o;
 }
 
-                                                                                                                                       
-                                                                                                                                          
-                                                                                                                                           
-                                                                   
-                                                                                                                                       
-                                                                                                                                              
-                                                                        
-                                                                                                                                           
-                                                                                                               
-                                                                                                                                                  
-                                                                                                                          
+// The wading hull itself (its footprint at the waterline, View/OzWadeWake.cs, each frame it wades): NO ring, NO line of any kind. Only
+//   x = over: this water pixel lies over the submerged hull (the scene point behind it no deeper than the hull reaches): the caller draws
+//       The edge of this mask is 0.4 m soft
+//       Full over the hull, to nothing 0.9-1.9 m out with zero slope at both ends; that width follows a pattern that lies
+//       still in the water, so nothing keeps one distance from the hull
+//   z = flank: where the water's shore-foam line would hug the hull's flanks (a pale line at one distance from the hull): the caller holds
+//       its foam back there (x _OZWakeLook.x; 0 = the level's shore foam at the hull as on every other object)
+//   _OZWakeBoxA[4] centre x, z, half width, half length; _OZWakeBoxB[4] its right axis (x, z), water y, how deep it reaches x its fade (0 = none)
+//   _OZWakeLook    x = how much of the shore foam is held back at the hull (0..1), y = the share of the clear zone (0..1)
+
+
 float4 _OZWakeBoxA[OZ_WAKE_HULLS];
 float4 _OZWakeBoxB[OZ_WAKE_HULLS];
 float _OZWakeBoxCount;

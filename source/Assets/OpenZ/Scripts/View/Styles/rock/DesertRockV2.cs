@@ -361,9 +361,9 @@ namespace OpenZ
                     }
                 }
             }
-            
-                                                                                                      
-                                                                                                 
+
+
+
             void Erode(MeshRenderer rr,Vector3 centre)
             {
                 MeshFilter f=rr.GetComponent<MeshFilter>();
@@ -415,7 +415,7 @@ namespace OpenZ
                         var wall=rock.pillar.GetComponentInChildren<MeshRenderer>();
                         if(wall){
                                                         Erode(wall,p);
-                            
+
                         }
                     }
                     for(int i=0;i<3;i++)

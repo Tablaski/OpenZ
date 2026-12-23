@@ -29,15 +29,25 @@ namespace OpenZ
 
         public static Color A(Color32 c, float a) { Color k = c; k.a = a; return k; }
         /// <summary>UI mark colour of a team (brackets, dots, minimap): RED_HI / BLUE_HI / NEUTRAL.</summary>
-        public static Color Mark(Team t) => (t = TeamColors.Shown(t)) == Team.Red ? RedHi : t == Team.Blue ? BlueHi : Neutral;
+        public static Color Mark(Team t) => OriginalMark(TeamColors.Shown(t));
+        internal static Color OriginalMark(Team t) => t switch
+        {
+            Team.Red => RedHi, Team.Blue => BlueHi,
+            Team.Neutral => Neutral, var owner => Color.Lerp(TeamColors.OriginalPaint(owner), Color.white, .25f),
+        };
         /// <summary>Team paint for chips and strength bars: RED / BLUE / NEUTRAL_DEEP.</summary>
-        public static Color TeamPaint(Team t) => (t = TeamColors.Shown(t)) == Team.Red ? Red : t == Team.Blue ? Blue : NeutralDeep;
+        public static Color TeamPaint(Team t) => t == Team.Neutral ? (Color)NeutralDeep : TeamColors.Of(t);
         /// <summary>Team-coloured text (only for type >= 14 u, guide 2.1).</summary>
-        public static Color TeamText(Team t) => (t = TeamColors.Shown(t)) == Team.Red ? RedText : t == Team.Blue ? BlueText : NeutralText;
+        public static Color TeamText(Team t) => OriginalTeamText(TeamColors.Shown(t));
+        internal static Color OriginalTeamText(Team t) => t switch
+        {
+            Team.Red => RedText, Team.Blue => BlueText,
+            Team.Neutral => NeutralText, var owner => Color.Lerp(TeamColors.OriginalPaint(owner), Color.white, .45f),
+        };
         public static string Hex(Color32 c) => $"#{c.r:X2}{c.g:X2}{c.b:X2}";
     }
 
-                                                                                             
+    /// <summary>Motion tokens (guide 7.1): unscaled time, "reduced motion" option.</summary>
     public static class OzMotion
     {
         public const float Micro = 0.08f, Short = 0.16f, Medium = 0.28f, Long = 0.6f, Stamp = 0.22f, BlinkFast = 0.15f, BlinkSlow = 0.3f;
@@ -76,12 +86,12 @@ namespace OpenZ
     public enum OzH { L, C, R }
     public enum OzStyle { Plain, Underlay, Glow, Outline }
 
-                 
-                                                                                                                    
-                                                                                                                              
-                                                                                                               
-                                                                                                                      
-                  
+    /// <summary>
+    /// The HUD's one text element: TextMeshPro with Inter Tight (SDF, tracking, fixed-width digits, underlay / glow
+    /// materials: guide 3.2-3.3) when TMP Essential Resources and the font are in the project, else legacy uGUI Text with the
+    /// same Inter Tight file (no tracking, proportional digits) so the HUD never breaks. No OS fonts anywhere.
+    /// Positions follow the guide: "text at y" = cap top at y (At(..., mid: false)) or caps centred on y (mid: true).
+    /// </summary>
     public sealed class OzText
     {
         public const string FontAssetPath = OzKit.Root + "Fonts/OZ_InterTight_SDF";
@@ -90,14 +100,14 @@ namespace OpenZ
         readonly TextMeshProUGUI tmp; readonly Text leg;
         string cur = "";
         float size; OzH h = OzH.L;
-        float fitW;                                                                                                                       
+        float fitW;
 
         static int mode = -1;                 // 0 legacy Text, 1 TextMeshPro
         static TMP_FontAsset tmpFont;
         static Font legacyFont;
         static readonly Material[] mats = new Material[4];
         public static float UiScale = 1f;
-                                                                                                                                             
+        /// <summary></summary>
         public const float MinSize = 11f;
         /// <summary>HUD scale presets and the default: 1.35 on screens 1440 px tall or more, else 1.0 (PlayerPrefs oz_ui_scale wins).</summary>
         public static readonly float[] ScalePresets = { 0.9f, 1f, 1.15f, 1.3f, 1.45f, 1.6f };
@@ -167,10 +177,10 @@ namespace OpenZ
 
         OzText(RectTransform rt, MaskableGraphic g, TextMeshProUGUI t, Text l) { rectTransform = rt; graphic = g; tmp = t; leg = l; }
 
-                                                                                                            
+        /// <summary>New label. tracking in em (guide column "Tracking"); style = material preset.</summary>
         public static OzText Make(Transform parent, string name, string text, float size, Color color, float tracking = 0f, OzStyle style = OzStyle.Underlay)
         {
-            size = Mathf.Max(size, MinSize);                                                                                                 
+            size = Mathf.Max(size, MinSize);
             Resolve();
             var go = new GameObject(name, typeof(RectTransform)) { layer = 5 };
             var rt = (RectTransform)go.transform; rt.SetParent(parent, false);
@@ -224,12 +234,18 @@ namespace OpenZ
         }
 
         /// <summary>Fill the parent with insets (l, b, r, t) and centre the caps vertically (buttons, chips).</summary>
-        public OzText FillParent(OzH align = OzH.C, float l = 0, float b = 0, float r = 0, float t = 0)
+        public OzText FillParent(OzH align = OzH.C, float l = 0, float b = 0, float r = 0, float t = 0, float width = 0f)
         {
             h = align;
             rectTransform.anchorMin = Vector2.zero; rectTransform.anchorMax = Vector2.one; rectTransform.pivot = new Vector2(0.5f, 0.5f);
             rectTransform.offsetMin = new Vector2(l, b); rectTransform.offsetMax = new Vector2(-r, -t);
             ApplyAlign(false);
+            if (width > l + r)
+            {
+                fitW = width - l - r;
+                if (leg) leg.verticalOverflow = VerticalWrapMode.Truncate;
+                Fit();
+            }
             return this;
         }
 
@@ -254,7 +270,7 @@ namespace OpenZ
                                     : (h == OzH.L ? TextAnchor.MiddleLeft : h == OzH.C ? TextAnchor.MiddleCenter : TextAnchor.MiddleRight);
         }
 
-                                                                                                                         
+        /// <summary>Assign only when the string changed (both renderers rebuild the mesh on every assignment).</summary>
         public void Set(string s)
         {
             s ??= "";
@@ -392,8 +408,8 @@ namespace OpenZ
     {
         public static readonly string[] MenuNames = { "MainMenu", "OpenZ_Menu", "Menu", "FrontEnd" };
         public static void Restart() { Time.timeScale = 1f; SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); }
-                                                                                                                                                                          
-                                                                                                                                                                                           
+        /// <summary>1.3 row 58 DV165: the lose screen's REPLAY and RETRY after a DEFEAT: the level again, and that start's ZGame.Awake takes <see cref="RetryAfterLoss"/>
+        /// once (a blue player then starts with EvilZod at the blue fort, Sim/ZEvilZod.Appear.cs). A win, a draw, the pause menu's RESTART LEVEL and the main menu never set it.</summary>
         public static void RestartAfterLoss() { RetryAfterLoss = true; Restart(); }
         public static bool RetryAfterLoss { get; private set; }
         /// <summary>ZGame.Awake: this start's flag, cleared at once (every start takes it, so it never reaches a later one).</summary>

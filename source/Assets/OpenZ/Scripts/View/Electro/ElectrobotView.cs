@@ -4,29 +4,29 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                             
-                                                                                                                                        
-                                                                                                                                  
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                   
-                                                                                                                                      
-                                                                                                                                 
-                              
-                            
-                                                                                                                                   
-                                                                                                                                        
-                                                                                                                                   
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                  
-               
-                                                                                                                
-                  
+
+
+    /// <summary>
+    /// On the Z_bs01_electrobot prefab, or added at run time by OpenZElectroFx to any
+    /// Electrobot view that lacks it. Reads the model's sockets (robots_v3 electrobot builder: CoilTop_L / R, CoilBall_L0 / L1 / R0 /
+    /// R1, CoilCore_L / R, BatteryCore, AntennaTip, GaugeCentre + the Gauge_Needle bone on the body; ElectroMuzzle / Muzzle,
+    /// ChargeBall, RingCentre, Ring_0..7, CellsCentre and the BarrelSpin node on the tesla gatling) with fallbacks when one is missing,
+    /// and the glow material slots M_Electro_Glow_Coils / _Pack / _Cells / _Emitter (their emission, per material slot, through a
+    /// SetColor gamma-decodes each channel in this linear project: 2.4 x the cyan became (0.02, 1.19, 7.6), royal blue, and the windup
+    /// blew out). A lit slot's _EmissionColor = OpenZElectroFx.Glow x intensity; an unlit TEXTURED slot (the model track's recipe:
+    /// URP Unlit, _BaseMap = the atlas's cyan / ice cells) keeps the texture's hue: _BaseColor = the material's own tint (normalised)
+    /// x intensity, so the cyan is not tinted twice. Every frame (order 96, after WeaponHold / BS01TypeKit posed the gun, before
+    /// OpenZElectroFx draws):
+    /// <list type="bullet">
+    /// <item>idle: the coil gaps pulse at 0.8-1.2 Hz; 1-3 short arcs jump between each coil's spark ball and its small balls every
+    /// 0.2-0.6 s; a big arc leaps from coil to coil over the crazy head every 2-5 s (a snap and a few sparks); the emitter crackles 2-4
+    /// times a second while charged; soft glows on the coil tops, the cells and the tip; at night a small real light (3 m).</item>
+    /// <item>the weapon cycle (sim DV45: ElPhase, ElectroCharge01): the cells show the charge (0.2 right after a bolt, full when ready),
+    /// the gauge needle drops to 0 and climbs back, the barrels spin up to 1800 deg/s in the 0.35 s windup, where a charge ball grows in
+    /// the emitter with 8 ring arcs converging on it and the coils flash; after the bolt the barrels spin down over 1.2 s.</item>
+    /// </list>
+    /// View only (view-side random, never the sim's). The recoil, the bolt and the sounds are OpenZElectroFx's.
+    /// </summary>
     [DefaultExecutionOrder(96)]
     public sealed class ElectrobotView : MonoBehaviour
     {
@@ -310,7 +310,7 @@ namespace OpenZ
                 {
                     case 0:
                         A = CoilTop(m.a);
-                        B = m.b < 2 ? CoilBall(m.a, m.b) : CoilTop(m.a) + new Vector3(r.Range(-1f, 1f), r.Range(-0.3f, 1f), r.Range(-1f, 1f)).normalized * 0.18f + Up * 0.08f;                                                       
+                        B = m.b < 2 ? CoilBall(m.a, m.b) : CoilTop(m.a) + new Vector3(r.Range(-1f, 1f), r.Range(-0.3f, 1f), r.Range(-1f, 1f)).normalized * 0.18f + Up * 0.08f;   // re-picked with the shape (30 Hz), never per frame
                         bulge = 0.2f; bulgeDir = (B - A).sqrMagnitude > 1e-6f ? Vector3.Cross(Vector3.Cross(B - A, Up), B - A).normalized : Up;
                         if (Vector3.Dot(bulgeDir, Up) < 0f) bulgeDir = -bulgeDir;
                         break;

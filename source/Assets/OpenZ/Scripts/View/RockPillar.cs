@@ -4,12 +4,12 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                           
-                                                                                                                          
-                                                                                                                                                    
-                                                                                                                        
-                  
+
+    /// <summary>
+    /// Intact until 50 % HP, then the broken stump with a dust puff and a few chunks; at 0 HP (Zod
+    /// removes the rock) the biome's 8-chunk set flies (no rubble heap: only a scorch and a few loose stones that fade) with real physics, bounces,
+    /// settles, freezes and sinks away. Rocks take explosive damage only (orock.cpp), so every stage change is a blast.
+    /// </summary>
     public partial class RockPillar : MonoBehaviour                                      // 1.4 speed-up 4: + View/RockPillar.ViewScans.cs (its registry)
     {
         public GameObject pillar, damaged, rubble;
@@ -18,24 +18,70 @@ namespace OpenZ
         public int simId = -1;
         int stage;                                                             // 0 intact, 1 damaged, 2 rubble
         float nextPoll;
+        LinkedListNode<RockPillar> healthPollNode;
+        bool hasSimHealth = true;
+        bool boundToSimulation;
+        OzDesertRockBatches.Entry drawBatch;
 
         const int MaxLiveChunks = 72;
         static readonly List<GameObject> live = new List<GameObject>();
 
-        void Update()
+        void OnEnable()
         {
-            if (stage >= 1 || Time.time < nextPoll || simId < 0 || ZGame.I == null) return;
-            nextPoll = Time.time + 0.2f;
-            var o = ZGame.I.World.Get(simId);
-            if (o != null && o.MaxHealth > 0 && o.Health <= o.MaxHealth / 2) Damage();
+            RegisterHealthPoll();
+            RegisterDrawBatch();
         }
 
-                                                                                                                             
-                                     
+        internal void BindSimulation(ZObject rock)
+        {
+            StopTracking();
+            simId = rock.Id;
+            hasSimHealth = rock.MaxHealth > 0;
+            boundToSimulation = true;
+            nextPoll = 0f;
+            RegisterHealthPoll();
+            RegisterDrawBatch();
+        }
+
+        void RegisterDrawBatch()
+        {
+            if (boundToSimulation && isActiveAndEnabled && stage == 0)
+                drawBatch = OzDesertRockBatches.Register(this);
+        }
+
+        void RegisterHealthPoll()
+        {
+            if (!isActiveAndEnabled || simId < 0 || !hasSimHealth || stage != 0) return;
+            healthPollNode ??= new LinkedListNode<RockPillar>(this);
+            RockPillarHealth.Register(healthPollNode);
+        }
+
+        void OnDisable() => StopTracking();
+
+        void StopTracking()
+        {
+            healthPollNode?.List?.Remove(healthPollNode);
+            OzDesertRockBatches.Unregister(drawBatch);
+            drawBatch = null;
+        }
+
+        internal float CheckHealth(ZWorld world, float now)
+        {
+            if (stage >= 1) return float.PositiveInfinity;
+            if (now < nextPoll) return nextPoll;
+            nextPoll = now + 0.2f;
+            var o = world.Get(simId);
+            if (o != null && o.MaxHealth > 0 && o.Health <= o.MaxHealth / 2) Damage();
+            return nextPoll;
+        }
+
+        /// <summary>
+        /// crack in sync).</summary>
         public void Damage()
         {
             if (stage >= 1) return;
             stage = 1;
+            StopTracking();
             StartCoroutine(DamageRoutine(Random.Range(0f, 0.25f)));
         }
 
@@ -48,19 +94,20 @@ namespace OpenZ
             var p = transform.position;
             PillarDust(p, Random.Range(1.2f, 1.6f), 1.6f, 0.3f);                                 // 1.5 quick fix 14d: soft lit dust (was FxManager.DemolitionDust)
             Throw(p + Vector3.up * 2.5f, Random.Range(2, 5), Random.Range(0.55f, 0.85f), null, 1f, 0f, Random.Range(0.8f, 1.3f));
-            if (AudioDirector.Has("dst_rock_crumble_medium")) AudioDirector.Fire("dst_rock_crumble_medium", p + Vector3.up * 2f, simId);                   
+            if (AudioDirector.Has("dst_rock_crumble_medium")) AudioDirector.Fire("dst_rock_crumble_medium", p + Vector3.up * 2f, simId);
             else CombatAudio.I?.Play("rock", p, 0.55f, 0.08f, -1, "v3-rock-break-a", "v3-rock-break-b");
         }
 
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                                      
+        /// <summary>
+        /// Every pillar now has its own break delay (0-0.4 s), topples its own way (tilt away from
+        /// the blast +- 50 deg, 0.25-0.6 s, sinking), throws its own chunk count / spread / power, and its loose stones fade on
+        /// </summary>
         public void Break(Vector3 blast)
         {
             if (stage >= 2) return;
             bool wasIntact = stage == 0;
             stage = 2;
+            StopTracking();
             StartCoroutine(BreakRoutine(blast, wasIntact, Random.Range(0f, 0.4f)));
         }
 
@@ -92,7 +139,7 @@ namespace OpenZ
             else FxManager.I?.Explosion(p + Vector3.up * 0.6f, Random.Range(0.5f, 0.7f));
             PillarDust(p, Random.Range(2.0f, 2.8f), Random.Range(2.2f, 3.0f), Random.Range(0.4f, 0.6f));   // 1.5 quick fix 14d
             ScorchDecals.Add(p, Random.Range(2.0f, 2.8f), ScorchKind.Explosion);
-                                                                                                                                     
+
             if (AudioDirector.Has("dst_rock_crash_large")) AudioDirector.Fire("dst_rock_crash_large", p + Vector3.up * 2f, simId, Random.Range(0.85f, 1.05f), Random.Range(0.92f, 1.08f));
             else CombatAudio.I?.Play("rock", p, 0.9f, 0.05f, -1, "v3-rock-break-a", "v3-rock-break-b");
             if (AudioDirector.Has("dst_rock_chunks")) AudioDirector.Fire("dst_rock_chunks", p, simId, 0.8f);
@@ -125,12 +172,12 @@ namespace OpenZ
             Throw(p + Vector3.up * 0.6f, Random.Range(4, 9), Random.Range(0.25f, 0.45f), blast, Random.Range(0.26f, 0.38f), Random.Range(14f, 26f), Random.Range(0.8f, 1.3f));   // loose stones
         }
 
-                                                                                                                                                
-                                                                                                                                              
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                                                                                               
-                                                                                                                                  
+
+        /// <summary>1.5 quick fix 14d (gate A14, the L02 smoke re-take:
+        /// unlit "dust" puffs; 24 + 8 of them at the cliff foot as the duel's shells crumbled the pillars there, smoke_diag5/dust_emits.txt;
+        /// hiding FxManager alone removes them, smoke_diag4). Now the same 8 puffs (places, throws, lives and sizes) go on the lit wake dust
+        /// channel that fixed A14 (OpenZFxPlayer m12_dust_wake: soft edge, sun-lit, the ground's own dust colour; the channel's size = OpenZFxPlayer.DemolitionDust's), so they read as a soft
+        /// haze. FxManager stays the fallback (no OpenZFxPlayer). <see cref="LitDust"/> false = as before (proof only).</summary>
         public static bool LitDust = true; public static int LitDustClouds;
         public static float LitDustAlpha = 0.5f;
         static void PillarDust(Vector3 at, float width, float depth, float strength)

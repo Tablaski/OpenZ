@@ -3,18 +3,18 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                  
-                                                                                                                                    
-                                                                                                                                        
-                                                                                                                                 
-                                                                                                                                        
-                                                                                                            
-                                                                                                                               
-                                                                                                                                         
-                                                                                                                                
-                                                                                                                                    
-                  
+    /// <summary>
+    /// The playable shuttle's sky clearance (rule DV118, view only: the rules' 12 m and lift stay as they are). The rules know no
+    /// height of anything, so the flying ship is drawn high enough to clear what stands under its way: the fort (walls, tower pads,
+    /// cannons, the big gun, the flag pole: FortGunView.FortTopAt), the pyramids, rock pillars, huts, crates, buildings, lamp posts and
+    /// props (their renderers' tops, in a 4 m bucket grid built at the level start a few objects a frame, so no frame hitches; a
+    /// destroyed or hidden thing drops out by itself; built again the same way when the level's plants are hooked later), the trees and
+    /// palms (foot + their real height, never their widened drawing boxes) and the terrain itself (cliffs).
+    /// <see cref="Query"/> = the highest hard top and plant top within a radius of a point, sampled over the ship's footprint.
+    /// <see cref="Wanted"/> = the root height the ship needs at its place and along its way (looking ahead along its velocity at 0, 0.5,
+    /// 1.0, ... 3.0 s): hard tops + <see cref="HardGap"/>, plants + <see cref="PlantGap"/> (their crowns bend in its downwash).
+    /// K256e: each gap carries the 0.7 m hover bob (OzPlayableShuttle.Flight.cs), and over crowns it keeps 4 m at the bob's lowest.
+    /// </summary>
     public sealed class OzShuttleSkyTop
     {
         /// <summary>The ship's plan radius (m: the rear pads reach 4.07 m), the air kept round it while it flies, the gaps under its pads
@@ -99,7 +99,7 @@ namespace OpenZ
             }
         }
 
-                                                                                                                                                     
+        /// <summary>Starts a build spread over the next frames (<see cref="BuildStep"/>); the grid in use stays until the new one is done.</summary>
         public void BeginBuild()
         {
             srcs.Clear(); plantRsNew.Clear(); srcAt = 0; plantAt = 0;

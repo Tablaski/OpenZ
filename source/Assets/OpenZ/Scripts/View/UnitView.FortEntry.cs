@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                                                                                  
-                                                                                   
+
+
     internal readonly struct FortEntryDeck
     {
         readonly Vector3 door, perMetre;
@@ -23,10 +23,7 @@ namespace OpenZ
             gain = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.95f, 3f, lateral));
         }
 
-                                                                                  
-                                                                              
-                                                                              
-                                                                              
+
         readonly int handoff;
         FortEntryDeck(FortEntryDeck occupied, float lateral)
         {

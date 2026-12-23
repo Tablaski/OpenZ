@@ -1,13 +1,13 @@
-                                                                                                                                    
-                                                                                                                                           
-                                                                                                                                           
-                                                                                                                                        
-                                                                                                                                            
-                                                                                                                                        
-                                                                            
-                                                                                                                                        
-                                                                                                           
-                                                                                                                                 
+// OpenZ (GPL-3.0) - version 1.6, level 10 "The Wall": its two fly-over shot lists (kit l10_briefings, BRIEFING_L10.md 2.3 and 3.3).
+//  L10  (red, the default side): the shuttle chase. Every shot but the hand-back is flown RELATIVE TO THE SHIP (OzL10Briefing.ShuttlePose,
+//       a pure function of the voice clock): FPV chases behind it, over its right shoulder, a low camera among the penguins whipping round
+//       after it, a low side camera on the skid; the one slow move is the orbit round the wreck (the owner's "camera slows down rotates
+//       cinematically and zoom out"); then the crane into the red start camera. Every cut is anchored on the voice clock (cue 1 + seconds).
+//  L10B (blue, PLAY AS BLUE): fast drone flights over the winter map (OzDronePath, flown by OzL18Drone.Pose like level 18's blue list),
+//       cut on the dialog; the last one craning into the blue start camera.
+// A list is used only while the level 10 briefing of its side will play (OzL10Briefing.On, its clip / scene there): with the switch off
+// level 10 flies what it flew before the kit (ZodShotList.For / ForBlue fall through to the desert lists).
+// WRITTEN BY READING ONLY: compiled off-line against the project's code, never run in the engine. Remove this line once it runs.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -35,10 +35,10 @@ namespace OpenZ
             }
         };
 
-                                                                                                                                 
-                                                                                                                                         
-                                                                                                                                           
-                                                                                                           
+        /// <summary>Level 10 blue (BRIEFING_L10.md 3.3): seven fast drone flights, cuts on the dialog (voice seconds).</summary>
+        // round 4: the fly-by is the OPENING only (critic: the HQ played in a corner window over calm panoramas): three drone shots from
+        // -10.8 s to the cut to the full-screen HQ on the jingle (OzL10Briefing.ScreenOn); one shot flies on unseen under the HQ; the last
+        // one cranes into the blue start camera once the game's picture is back (OzL10Briefing.ScreenOff).
         public static ZodShotList B10 = new ZodShotList
         {
             level = "L10B", open = OzL10Briefing.BlueOpen, lastMin = 2.0f, maxTotal = 34f,
@@ -51,9 +51,9 @@ namespace OpenZ
             }
         };
 
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                  
+        /// <summary>
+        /// the whole time: the round 3 drone list (cuts on the dialog) on the polish28 clip's times (OzL10Briefing.T28: -0.70, 2.01, 4.72,
+        /// 8.26, 11.97, 13.15; the last one cranes into the blue start camera from "Leave the bomb." to the hand-back).</summary>
         public static ZodShotList B10W = new ZodShotList
         {
             level = "L10B", open = OzL10Briefing.BlueOpenP28, lastMin = 2.0f, maxTotal = 27f,
@@ -84,16 +84,16 @@ namespace OpenZ
             ["b10_frozen_dawn"] = new OzDronePath(K(0f, 66f, 3f, -82f, 100f, 0f, -56f, 60f), K(0.35f, 88f, 2.6f, -66f, 120f, 1f, -42f, 60f), K(0.7f, 102f, 6f, -46f, 114f, 4f, -18f, 58f), K(1f, 107f, 13f, -34f, 113f, 6f, -12f, 56f)) { enterK = 0.6f, enterSeconds = 0.5f },
             // 2. hard cut on the scratch: a fast dive along The Wall east to west, 3 m over the rock blocks, banking
             ["b10_wall_rush"] = new OzDronePath(K(0f, 152f, 12f, -103f, 122f, 5f, -111f, 62f), K(0.45f, 128f, 9.5f, -106f, 96f, 5f, -111f, 62f), K(1f, 96f, 10f, -107f, 62f, 4f, -110f, 62f)),
-                                                                                                                                        
+            // 3. "Christmas cheer": high and fast from the north-east over the middle strip toward the south-west: the whole frozen map
             ["b10_whole_map"] = new OzDronePath(K(0f, 172f, 72f, -38f, 92f, 0f, -118f, 58f), K(0.5f, 142f, 62f, -70f, 70f, 0f, -140f, 58f), K(1f, 112f, 55f, -100f, 50f, 0f, -162f, 58f)),
-                                                                                                                    
+            // 4. "We're spreading fear...": low and fast over the south lake toward the red side, over the ice ford
             ["b10_the_fear"] = new OzDronePath(K(0f, 142f, 5f, -150f, 100f, 1f, -180f, 62f), K(0.5f, 113f, 4.5f, -167f, 70f, 1f, -190f, 62f), K(1f, 86f, 6f, -178f, 58f, 3f, -192f, 60f)),
-                                                                                                                                                  
+            // 5. "...forts to cross off!": the red fort from a low three-quarter angle, a push-in with a 12 deg orbit and a quick push on "forts"
             ["b10_forts_to_cross"] = new OzDronePath(K(0f, 100f, 18f, -150f, 58f, 4f, -190f, 52f), K(0.55f, 87f, 13f, -159f, 58f, 4f, -190f, 50f), K(0.63f, 81f, 11f, -163f, 58f, 4f, -190f, 44f), K(1f, 77f, 10f, -167f, 57f, 4f, -191f, 42f)),
             // 6. the sad pull (no words): a fast low pass through our own base yard
             ["b10_naughty_list"] = new OzDronePath(K(0f, 80f, 5f, -30f, 130f, 2f, -20f, 62f), K(0.5f, 100f, 4f, -24f, 150f, 2f, -14f, 62f), K(1f, 122f, 5f, -20f, 170f, 3f, -10f, 62f)),
-                                                                                                                                               
-                                                                                 
+            // 7. "Leave the bomb. I like it. Now go!": our fort from behind and below, a climbing pass that settles into the blue start camera
+            //    (points written from the start camera, as level 18's blue_home)
             ["b10_blue_home"] = new OzDronePath(K(0f, 20f, -46f, -40f, 4f, 0f, 14f, 58f), K(0.4f, 10f, -26f, -20f, 2f, 0f, 10f, 52f), K(1f, 0f, 0f, 0f, 0f, 0f, 0f, 32f)) { home = true, homeFrom = 0.45f, easeOut = 1f },
         };
         public static OzDronePath PathOf(string shot) => OzL10BlueNuke.PathOf(shot) ?? (On && shot != null && Paths.TryGetValue(shot, out var p) ? p : null);   // 1.6 kit l10_brief_blue: its six flights first
@@ -102,7 +102,7 @@ namespace OpenZ
     /// <summary>The red list's cameras, relative to the ship (a pure function of the voice clock).</summary>
     public static class OzL10Camera
     {
-                                                                                                                                                     
+        /// <summary>The ship's half length (m), measured by the stage when it builds the ship (the chase distances start behind its tail).</summary>
         public static float ShipHalf = 6f;
         /// <summary>Tuning (Play): the hand-held amount of the chases (1 = as written), the camera's lag behind the ship (s).</summary>
         public static float Handheld = 1f, Lag = 0.12f;
@@ -119,7 +119,7 @@ namespace OpenZ
         static Vector3 Jolt(float t, float at, float k)
         {
             if (OzL10Briefing.Polish28)
-            {                                                                                                                               
+            {
                 float dd = t - at; if (dd < 0f || dd > 1.3f) return Vector3.zero;
                 float env = Mathf.SmoothStep(0f, 1f, dd / 0.08f) * Mathf.Exp(-dd * 4f) * k;
                 return new Vector3(Mathf.Sin(dd * 13f) * 0.28f * env, -Mathf.Sin(Mathf.Min(dd * 9f, Mathf.PI)) * 0.4f * env, Mathf.Sin(dd * 11f + 0.4f) * 2.2f * env);
@@ -136,7 +136,7 @@ namespace OpenZ
             bool p28 = OzL10Briefing.Polish28;
             Vector3 S, Sp; Quaternion Sq, Sqp;
             if (p28)
-            {                                                                                                                                 
+            {
                 // frame and the lens glides after it; the hand is a slow, small drift
                 OzL10Briefing.ShuttlePoseSmooth(t, ground, OzL10Briefing.CamStep, out S, out Sq, out _);
                 OzL10Briefing.ShuttlePoseSmooth(t - Lag, ground, OzL10Briefing.CamStep, out Sp, out Sqp, out _);
@@ -157,9 +157,9 @@ namespace OpenZ
             switch (shot)
             {
                 case "rock_smash" when SmashSide:
-                {                                                                                                                                   
-                                                                                                                                                
-                                                                           
+                {   // round 4 (critic: the chase lens sat right behind the ship, the boulder a dark wall over half the frame): a camera pulled back
+                    // to the WEST of the boulder, 3.5 m up, ~17 m off: the ship dives in from the left (north), the boulder and the impact both
+                    // in frame, the slew and the skid come toward the lens
                     var b = OzL10Briefing.BoulderAt; float g = ground != null ? ground(b) : 0f;
                     // (take 1 of round 4 at 17 m: the ship filled the frame and hid the boulder; now 24 m off, 4.5 m up, lens 42)
                     P = new Vector3(b.x - 23f, g + 4.5f, b.z + 7f) + new Vector3(hand.x, hand.y, 0f) * 0.4f;
@@ -174,7 +174,7 @@ namespace OpenZ
                 {
                     bool cans = shot == "chase_cans", smash = shot == "rock_smash";
                     float back = L + (cans ? 7f : smash ? 8f : 9f), up = cans ? 1.8f : smash ? 2f : 2.5f;
-                                                                                                                                        
+
                     if (p28) up = cans ? 3.4f : smash ? 3.8f : 4.6f;
                     P = Sp - fwd * back + Vector3.up * up + right * hand.x + Vector3.up * hand.y;
                     look = p28 ? S + Flat(Sq) * 14f + Vector3.up * 0.8f : S + Flat(Sq) * 10f + Vector3.up * 0.4f;
@@ -226,9 +226,9 @@ namespace OpenZ
                 }
                 default:   // slow_orbit: THE ONE SLOW MOVE round the wreck, from close and low out and up a little, eased in and out
                 {
-                                                                                                                                             
-                                                                                                                                             
-                                                                                                                             
+                    // round 4 (critic: the red fort was not behind the orbit, it ended high and top-down): 45 deg from the north-east of the
+                    // wreck round to its east, 14 -> 26 m out, 3 -> 7.5 m up, the lens kept near the horizon, so the end looks WEST over the
+                    // wreck at the red fort (~50 m behind it) under Brad's line; the lens widens 40 -> 46 deg (the zoom-out)
                     var stop = OzL10Briefing.StopAt; float g = ground != null ? ground(stop) : 0f;
                     var c = new Vector3(stop.x, g + 1.6f, stop.z);
                     float e = Mathf.SmoothStep(0f, 1f, u);

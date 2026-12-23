@@ -2,36 +2,36 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                                                                                                                                               
-                                                                                                                                   
-                                                    
-                            
-                                                                                                                                  
-                                                                             
-                                                                                                                                   
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                               
-                                                                                                                                 
-                                                                                                                              
-                                                                              
-                                                                                                                                   
-                                                                                                                       
-               
-                                                                                            
-                                                                                                                                            
-                                                                                                                                         
-                                                                                                                                       
-                                                                                                              
-                                                                                                                                       
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                      
-                                                                                                                             
-                                                                                                                                                
-                  
+
+
+
+    /// <summary>
+    /// (lift .33, sway .20, phase = travel x 1.6) inside the leg's own plane: the feet never touched a real spot, so they slid and
+    /// floated over slopes, decks and craters. Now:
+    /// <list type="bullet">
+    /// <item>each foot is LOCKED on a ground spot (height from ZGame.GroundY = terrain + bridge decks, the crater row extends it;
+    /// never units or debris) while it stands; its yaw is locked too;</item>
+    /// <item>a step starts when a foot is too far from its predicted spot (home under the hip + velocity x half a swing), when the
+    /// body has turned more than YawStep from the foot (turn in place), or to square up after stopping; one foot swings at a time;</item>
+    /// <item>the swing is an eased arc to the spot the foot must land on (re-aimed every frame from the walk speed and heading);</item>
+    /// <item>the pelvis height follows the planted feet (and drops if a leg would over-stretch), with a small step bob;</item>
+    /// <item>two-bone IK per leg in its own plane (the knee always bends to its rest side = the pole hint, a soft reach limit so
+    /// it never snaps straight), a small hip roll toward a foot that sits off the plane, the ankle plate turned to the ground
+    /// normal (at most MaxTilt deg) and kept on the foot's locked yaw;</item>
+    /// <item>ONE plant event per landing drives LegacyEngineAudio (mech_step + MechFoley's servo / stomp), TrackMarks (footprint +
+    /// a surface-aware dust puff) and the Planted callback; nothing else times mech steps from Travel any more.</item>
+    /// </list>
+    /// A mech that dies mid-step keeps its last leg pose (no snap back to rest). View only.
+    /// <para>
+    /// MECH FOOT IK (On = oz_mech_foot_ik, default ON, saved, live; editor menus OpenZ/Mech/Foot IK On / Off). OFF = the pre-IK MechWalk
+    /// </para>
+    /// <para>The slide leftover (stepping mean 4.6-5.9 cm, max 21.6-86.3 cm): the probe read the ankle BEFORE this frame's solve, i.e.
+    /// last frame's leg pose carried along by this frame's body move (v x dt: 5 cm at 1.5 m/s and 30 fps; a hitch frame gives the
+    /// 20-90 cm maxima). It now reads the DRAWN ankle after the solve, and the real slide sources are closed: the solve is closed loop
+    /// (IkPasses re-aims against the real bone chain: the roll approximation, out-of-plane bone offsets, scales), a locked foot never
+    /// leaves the soft-reach zone (a hard, unsmoothed floor on the pelvis), and the other foot's swing is hurried before the
+    /// over-stretch guard has to drag a locked foot. Every stance over SlideWarnCm is logged with its cause. Heights stay ZGame.GroundY.</para>
+    /// </summary>
     [DefaultExecutionOrder(79)]   // after UnitView (60) placed the root this frame; prebuilt_mech_foot_ik_toggle: 80 -> 79, so the legs are posed before
                                   // TrackMarks (80) reads the ankles for the OFF prints, every frame, as the pre-IK MechWalk (order 0) always was
     public partial class MechWalk : MonoBehaviour                                                // 1.2 v2 units: + View/MechWalk.Turn.cs (turning in place: the feet keep up and stay on the ground)
@@ -78,7 +78,7 @@ namespace OpenZ
         public float sign = 1f;                                        // glTF handedness: flip if the knees bend backwards
         /// <summary>Landing callback: (walk, leg 0 = left / 1 = right, the planted ankle's ground point, the ground normal).</summary>
         public System.Action<MechWalk, int, Vector3, Vector3> Planted;
-                                                                                                                                  
+        /// <summary>Plants so far (proof counter) and true while the world-space stepping drives this mech's footfalls.</summary>
         public int Plants { get; private set; }
         /// <summary>1.5 level18_briefings: a mech of a briefing's stage (no unit of the rules): it walks the classic cycle, because the planted-foot walk reads the
         /// rules' ground and the stage's deck is no ground of the rules. Never set on a unit of the game.</summary>
@@ -252,7 +252,7 @@ namespace OpenZ
                 l.swingT += dt / Mathf.Max(0.05f, l.swingDur);
                 float s = Mathf.Clamp01(l.swingT), e = Smooth(s);
                 var home = body.TransformPoint(l.homeLocal);
-                float ahead = TurnAhead(l, s, ref home);                                                                                                                                                      
+                float ahead = TurnAhead(l, s, ref home);                                              // 1.2 v2 units: turning, the spot the turned body will want at landing, plus the lead (0 deg otherwise)
                 l.aim = Ground(g, home + vel * ((1f - s) * l.swingDur + swing * 0.5f));           // re-aimed every frame: speed / heading / turn
                 float len = new Vector2(l.aim.x - l.from.x, l.aim.z - l.from.z).magnitude;
                 if (l.stepH < 0f) l.stepH = Mathf.Clamp(StepHeight * sc * (0.55f + 0.45f * len / Mathf.Max(0.01f, maxStep)), 0.12f * sc, StepHeight * sc * 1.2f);
@@ -310,9 +310,9 @@ namespace OpenZ
             foreach (var l in legs) if (l.planted) TrackStance(l, dt);
         }
 
-                                                                                                                                            
-                                                                                                                                          
-                                                                                                                                            
+        /// <summary>
+        /// formula and uniform scales (the legs README's "look at hard" list); up to IkPasses passes re-aim it by the drawn ankle's miss,
+        /// kept only while the miss shrinks (out of reach: the best pass stays), so a reachable locked foot is drawn on its spot.</summary>
         void Solve(Leg l, float bodyYaw)
         {
             var par = l.hip.parent; if (!par) return;

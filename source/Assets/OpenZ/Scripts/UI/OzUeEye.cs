@@ -6,33 +6,33 @@ using UnityEngine.UI;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                          
-                                                                                                                
-                            
-                                                                                                                                                    
-                                                                                                                                     
-                                                                                                                                             
-                                                                                                                             
-                                                                                                                                              
-                                                                                                                                              
-                                                                                                                                          
-                        
-                                                                                                                                            
-                                                                                                                                      
-                                                                                                                                             
-                                                                                                                                                               
-                                                                                                                                       
-                                                                                                                                
-                                                                                                                                       
-                                                                                                                            
-                                                                                                                                           
-                                                                                           
-               
-               
-                                                                                                                 
-                                         
-                  
+
+    /// <summary>
+    /// the OzUnitEditor's own object when its scene loads, as OzReadyGuns / OzCheatSpawner install themselves).
+    /// <list type="bullet">
+    /// <item>BUG "unit names spam in unit editor ... it should be only on mouse over and never stuck" (refs_1_5/ue_names_stuck_owner_20261108.webp:
+    /// every unit carries its name, no brackets, so none of them is picked): the only thing that draws a name over every unit is the
+    /// BACKGROUND popover's SHOW option "Name labels on every unit" (View/OzUeMarks.cs: all = OzUeBackdrop.NameLabels). It was remembered in
+    /// PlayerPrefs oz_ue_labels for good, so one stray tick (or a counted check stopped half way: View/OzUeStallCheck.cs and
+    /// Editor/OzV13LightFloorsCheck.cs switch it on and only put it back when they finish) left every name on at every later visit. Now every
+    /// visit of the Unit editor starts with it OFF: names on mouse-over only (the game's own hover chip) and over the units the player picked
+    /// (E209, with HP); the box still works for the visit when ticked on purpose. Nothing else draws names: no key (Alt included) is read
+    /// for them.</item>
+    /// <item>NEW "add in top right corner small eye button that same as f10 hides on /off toggle all interface in unit editor": a 28 x 28 u
+    /// kit button in the top bar's right corner (UI/OzUePlan.cs Eye; MAIN MENU and the rest of the right group stand EyeSize + EyeGap
+    /// further left), an eye drawn in code (open = the interface shows, closed with lashes = it is hidden). A click does what the bound HIDE
+    /// THE HUD key (F10) does: OpenZHud.SetVisible(!hudVisible). It lives on its own overlay canvas (HUD order + 2: under the help overlay,
+    /// the pause menu and the end screen), so it stays when the HUD canvas is switched off: dimmed (45 %, 90 % under the pointer), the
+    /// closed eye. While the interface shows, the HUD polls it as any HUD button (hover plate, the HUD click sound, its tooltip
+    /// "HIDE THE INTERFACE" with the bound key); while it is hidden the HUD takes no pointer, so this component reads the click itself
+    /// (press and release on the eye, the same HUD click sound) and holds the field's input while the pointer is on the eye
+    /// (OzUePick.HoldInput: no unpick, box or order through the eye; a click-to-place left armed is stopped by the press, so no unit drops
+    /// under the eye). Hidden while a dialog, the pause menu or a confirm owns the screen.
+    /// </item>
+    /// </list>
+    /// Proof counters: Clicks, Toggles, LabelResets, Builds. Log lines start "[OpenZ UnitEditor] eye button" and
+    /// "[OpenZ UnitEditor] name labels".
+    /// </summary>
     [DefaultExecutionOrder(-39)]                                                                         // after the HUD (-45) and the editor root (-40), before OzUeField (-38) reads the field hold
     public sealed class OzUeEye : MonoBehaviour
     {
@@ -43,10 +43,10 @@ namespace OpenZ
         public const string TipTitle = "HIDE THE INTERFACE", TipLine = "Hides every panel of the Unit editor. The eye stays: click it again to bring them back";
 
         public static OzUeEye I { get; private set; }
-                                                                                                                                           
-                                                   
+        /// <summary>Proof: clicks on the eye (both paths), interface toggles by the eye, visits that started with the name labels switched
+        /// back off, eye canvases built.</summary>
         public static int Clicks, Toggles, LabelResets, Builds;
-                                                                                                                 
+        /// <summary>Proof: "shown" / "hidden" after the last click on the eye (null before the first).</summary>
         public static string LastToggle;
 
         Canvas canvas; RectTransform root; HudButton btn; RawImage icon; CanvasGroup group;
@@ -54,7 +54,7 @@ namespace OpenZ
         bool built, held, leftOnEye, rightOnEye, shownOpen = true;
         float builtAt, nextTip; string tipKey; bool tipRestore;
 
-                                                                                                             
+        /// <summary>The eye's button (null until the editor's UI is built): proofs click its rect.</summary>
         public HudButton Button => btn;
 
         // ------------------------------------------------------------------------------------------------ install: the playground only
@@ -77,7 +77,7 @@ namespace OpenZ
         {
             I = this;
             Clicks = Toggles = 0; LastToggle = null;
-                                                                                                                                                     
+            // the bug: "Name labels on every unit" holds for one visit only; every visit starts with names on mouse-over (and over the picked units)
             if (OzUeBackdrop.NameLabels)
             {
                 OzUeBackdrop.SetNameLabels(false);                                                     // also writes oz_ue_labels 0 (its own log line)
@@ -178,9 +178,7 @@ namespace OpenZ
             if (tipRestore != (!hud.hudVisible || OzUnitEditor.PanelsHidden) || Time.unscaledTime >= nextTip) Tip();
         }
 
-                                                                               
-                                                                                    
-                                                                                  
+
         internal static bool ToggleInterface(OpenZHud hud)
         {
             bool restore = !hud.hudVisible || OzUnitEditor.PanelsHidden;
@@ -195,7 +193,7 @@ namespace OpenZ
             hud.SetVisible(restore);
             return restore;
         }
-
+        /// <summary>The eye's click: exactly what the bound HIDE THE HUD key does (OpenZHud.cs Update: SetVisible(!hudVisible)).</summary>
         void Click(bool ownPath)
         {
             var hud = OpenZHud.I; if (!hud) return;
@@ -228,9 +226,9 @@ namespace OpenZ
         }
 
         // ------------------------------------------------------------------------------------------------ the icon (drawn in code, as OzUeArt's)
-                                                                                                                                         
-                                                                                                                                  
-                                                                                             
+        /// <summary>A white 64 px eye, anti-aliased (4 x 4 samples a texel), as OzUeArt.Shape draws the editor's small shapes. open: the
+        /// almond outline (two arcs) and the iris with a small light; closed: the lid as a curve down with three lashes under it.
+        /// tools/eye_icon_preview.py draws the same shapes (proof/eye_icon_*.png).</summary>
         internal static Texture2D Shape(bool open)
         {
             const int n = 64;

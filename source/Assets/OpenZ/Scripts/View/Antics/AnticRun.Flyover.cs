@@ -1,16 +1,16 @@
-                                                                                                                                              
-                                                                                                                        
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                      
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                       
-                                                                                                                                         
-                                                                                                  
-             
+// OpenZ (GPL-3.0)
+// standing robot into the phone or the rocket-fuel drink (AnticDirector.FlyoverAll.cs). Three things a run does for it:
+//  * PRE-ROLL (FlyoverPreroll): a robot's first antic under the hold begins part-way through, at a random point of a random clip segment
+//    before the last ones (never inside the can's crush and throw, never in the phone's put-away): the weapon is simply away and the prop
+//    simply in the hand, no pop and no sound (nothing "happens": the camera finds a robot already at it), the events up to that point are
+//    done; from there the antic runs as always, its beeps, glugs, crush, throw and put-away with their pops and sounds. So a hundred
+//    robots start in the same third of a second without one pose in step and without a burst of pops.
+//  * CHAIN (FlyoverChain / InheritStow / FlyoverKeep): the next antic of a robot follows on the frame the last one ends; the weapon the
+//    last one stowed stays away and the next one takes it over (no rifle popping back for a tenth of a second between a phone and a can).
+//    A run that keeps the weapon and gets no successor (a refusal, the end of the hold) gives it back (FlyoverUnstow).
+//  * The end: the director cancels the flyover antics before the hand-back through the antic's own cancel (props off, weapon back, as on
+//    an order); FlyoverKeep keeps nothing once the end has come (AnticDirector.FlyoverChainsNow).
+// View only.
 using UnityEngine;
 
 namespace OpenZ

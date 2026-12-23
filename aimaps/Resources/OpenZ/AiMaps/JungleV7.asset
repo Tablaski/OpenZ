@@ -1,0 +1,85 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34cf6b1bfe5f67540957d2e4a5cfbe09, type: 3}
+  m_Name: JungleV7
+  m_EditorClassIdentifier: Assembly-CSharp::OpenZ.Experimental.OzJungleV7Assets
+  plants:
+  - mesh: {fileID: 8945686563662970137, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: -2829630461893960271, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: 440597448566951105, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: -7531471405225494878, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: 6001105048574565964, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: 2965200160276683025, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: 5839831300907609813, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: e1572bf07aa694c478b99841283a7f54, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: -6348867524991452184, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 1ad55e08f4b2a0342a81d5024fa972cb, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: -5576643392475800444, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: -6037273221714208714, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 8c863647a4d43214e98c11bb30d0f1f4, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: -2668331171494251882, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 0b8c1d1185bb59b4982e6b2338169b9d, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: 4965882795653167691, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 1ad55e08f4b2a0342a81d5024fa972cb, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: 5781169060225454235, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 88c9c65912405ca4ab7d0272b18d5a11, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}
+  - mesh: {fileID: -2747934497276449096, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+    materials:
+    - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+    rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+    scale: {x: 1, y: 0.9999999, z: 0.9999999}

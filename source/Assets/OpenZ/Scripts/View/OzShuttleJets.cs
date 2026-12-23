@@ -3,43 +3,43 @@ using UnityEngine.Rendering;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                 
-                                                                                                                                    
-                                                                                                                                   
-                            
-                                                                                                                                  
-                                                                                                      
-                                                                                                                                       
-                                                                                                  
-                                                                                          
-                                                                                                                    
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                  
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                                          
-                                                                                                                                     
-               
-                                                                                                                                    
-                                                                                                                                       
-                                                                                                                              
-                                                                                                                                   
-                                                                                                               
-                                                                                                                                         
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                          
-                                                                                                                                        
-                                                                                                                                         
-                                                                                                                                        
-                                                                                                                                      
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                                                        
-                                                                                                      
-                  
+
+    /// <summary>
+    /// The playable shuttle's two downward rocket jets (rule DV118, view only), driven by OzPlayableShuttle every frame. One jet
+    /// hangs under each engine pod, out of the kit's nozzle (ShuttleRearDoor: SH_LiftNozzle_L / _R, the mouth markers); its axis is
+    /// the ship's own down, so the jets tilt with the bank and the pitch. Built from the game's own effects, nothing new is drawn:
+    /// <list type="bullet">
+    /// <item>the CORE: the missile exhaust flame (OpenZFxPlayer.DrawExhaust, the fx_v2 flame at 15 x HDR: it blooms by day and at
+    /// night) plus a second, smaller cone further down; a hot orange HALO round it (DrawHalo);</item>
+    /// <item>the BODY: turbulent fire puffs (channel m12_fire, fx_v2 heat ramp) and fast flame streaks (m12_flame) blown down the axis
+    /// with the ship's own speed added; near the ground the jet splashes outward along it;</item>
+    /// <item>HEAT SHIMMER under each mouth (the heavy shells' M_HeatDistort quad);</item>
+    /// <item>the nozzle THROAT glows (the kit's SH_NozzleGlow parts, emission over the day bloom threshold);</item>
+    /// <item>LIGHT: the ship's two thruster point lights sit just under the mouths, warm, flickering (steady with CALM SCREEN); at
+    /// night a warm glow lies on the ground under a low ship (the night lights' ground pool picture), and by day too while the pads
+    /// are under 3 m (at <see cref="PoolDayLow"/> of the night's strength): full thrust lights the ground at the lift-off.</item>
+    /// <item>LIFT-OFF: while the pads are under 3 m (eased out by 4 m) the core is drawn at <see cref="CoreScaleLow"/> instead of
+    /// <see cref="CoreScale"/> and both cores hang <see cref="CoreDropLowM"/> lower (about 2.1-2.6 m of flame under each mouth against
+    /// 1.2-1.5; seen past the pod from the RTS camera 1.6-1.8 m of the nearer jet against 0.8-1.1), and the hot halo is larger, brighter and hangs lower,
+    /// under the pod's belly, so the two jets read from the RTS camera at the lift-off and the touchdown, not only in flight.</item>
+    /// </list>
+    /// THROTTLE: 0 parked; the take-off lights them at 0.7 at once and spools them to full in 0.8 s; full while climbing and coming
+    /// down, 0.75 (a slow pulse) cruising, 0.85 hovering; touchdown takes them to 0 over 0.6 s; destroyed: out at once. While the ship
+    /// is off the ground the throttle never drops under 0.7. The parked ship's side wisp (OzShuttleExhaust) is off in flight.
+    /// QUALITY: the particle rates are shared by the graphics preset (HIGH 1, MEDIUM 0.75, LOW 0.5); at most about 40 particles of
+    /// the shared pools are alive; nothing is emitted off screen, while paused or with the effects player off.
+    /// nose, looking back over the ship, its own two flames filled the picture as two huge bright cones). The eye sits about 5 m in front
+    /// of the mouths; the view holds the ship's model renderers off in its pictures, but the cores, the halos and the shimmer are
+    /// Graphics.DrawMesh calls (no renderer: nothing the view or OzShuttleCamFade can hold) and the fire puffs are shared-pool particles.
+    /// Now, while the view holds this ship (<see cref="Held"/>: <see cref="OzFpsView.Holds"/>, the test the viewed vehicle's lamp glows
+    /// (VehicleLights) and the viewed big tank's parts (OzBigTanksFx.FpsHold) use: from the view's first frame, during the glide in once
+    /// the camera is 85 % of the way to the eye, during the glide out until it is 15 % of the way back), the jets draw no core, halo or
+    /// heat shimmer and emit no fire puff or flame streak at the mouths, and the kickflip draws none of its flare, trails or attitude
+    /// puffs (OzPlayableShuttle.Kickflip.cs, .KickTrails.cs). The nozzle throat glows are model parts the view holds off already. What
+    /// the jets do to the world stays as it was: the two thruster lights, the ground pool and the ground splash. Every other ship, and
+    /// this ship outside the view, is drawn exactly as before; the step the hold ends draws everything again. <see cref="EyeHold"/> off
+    /// = as before (a before / after look). Play check: OzShuttleViewJetsPlayCheck (menu OpenZ/V1.5).
+    /// </summary>
     public sealed class OzShuttleJets
     {
         public static float CoreScale = 4.0f, HaloM = 4.5f, FireRate = 50f, FlameRate = 30f, SplashRate = 12f, SplashBelowM = 7f;
@@ -55,23 +55,23 @@ namespace OpenZ
         /// <summary>Half the length of the flame mesh (the effects model's FX_Flame is 0.70 m long, drawn x ExhaustBaseScale 1.12 and its
         /// 0.94 mean pulse): the metres of flame under the mouth are 0.35 x 1.12 x 0.94 x the scale.</summary>
         public const float FlameHalfM = 0.35f;
-                                                                                                                                                       
+        /// <summary>Proof: frames seen off the ground, of them with the throttle under 0.7; particles emitted; frames drawn near the ground.</summary>
         public static int AirFrames, AirFramesUnder, Emitted, LowFrames;
         public static float LastThrottle;
-                                                                                                                                      
-                                                                                             
+        /// <summary>Proof: the last frame's core scale (x the throttle), the flame's metres under the mouth, the halo's size (m), the
+        /// near-ground share, the ground pool's strength and whether it was drawn.</summary>
         public static float LastCoreScale, LastCoreM, LastHaloM, LastLowK, LastPoolK;
         public static bool LastPoolOn;
         /// <summary>1.5 shuttle_view_thrusters_r7: off = the first-person view's own ship draws its jets as before (a before / after look).</summary>
         public static bool EyeHold = true;
-                                                                                                                                                  
-                                                                                                               
+        /// <summary>shuttle_view_thrusters_r7 proof: steps a ship's jets were held by the view, and of them the steps with the mouths on the game
+        /// camera's screen and burning (the steps whose flames, halos, heat and fire were left out).</summary>
         public static int EyeHeldSteps, EyeHeldOnScreen;
-                                                                                                                                             
+        /// <summary>shuttle_view_thrusters_r7: the first-person view holds this ship's jets now (asked at the start of each step).</summary>
         public bool Held { get; private set; }
-                                                                                                                                                 
-                                                                                                                                          
-                                                                                                                                              
+        /// <summary>shuttle_view_thrusters_r7 proof, this ship's last step: the flame, halo and heat draws plus the fire puffs and flame streaks
+        /// emitted at its mouths (the ground splash, the ground pool and the lights are not counted); whether its mouths were on the game
+        /// camera's screen with the jets burning and the effects player on (the step where they are drawn); the frame of that step.</summary>
         public int LastDraws { get; private set; }
         public bool LastOnScreen { get; private set; }
         public int LastStepFrame { get; private set; } = -1;
@@ -116,7 +116,7 @@ namespace OpenZ
         public void Out() { dead = true; Throttle = 0f; spool = down = -1f; }
         public void Dispose() { if (pool) Object.Destroy(pool.gameObject); }
 
-                                                                                                                                                              
+        /// <summary>The graphics preset's particle share (HIGH 1, MEDIUM 0.75, LOW 0.5); ShareOverride >= 0 replaces it (the proof's LOW take-off).</summary>
         public static float ShareOverride = -1f;
         static float Share => ShareOverride >= 0f ? ShareOverride : OzQuality.Level == 0 ? 1f : OzQuality.Level == 1 ? 0.75f : 0.5f;
 
@@ -206,12 +206,12 @@ namespace OpenZ
                 fx.DrawExhaust(m + axis * drop, root.up, core * T * jet, age);
                 fx.DrawExhaust(m + axis * (0.5f + drop), root.up, core * 0.7f * T * jet, age + 0.37f);
                 fx.DrawHalo(m + axis * Mathf.Lerp(0.4f, HaloLowDrop, lowK), haloM, Halo, jet * (night > 0.5f ? 0.7f : 1.0f) * Mathf.Lerp(1f, HaloLowGain, lowK));
-                LastDraws += 3;                                                                                                                                            
+                LastDraws += 3;                                                                              // shuttle_view_thrusters_r7 proof: the two cores and the halo
                 if (shimmer && Camera.main)
                 {
                     var c = Camera.main; var sp = m + axis * 1.2f;
                     Graphics.DrawMesh(OpenZFortShockwave.Quad(), Matrix4x4.TRS(sp, Quaternion.LookRotation(sp - c.transform.position, c.transform.up), Vector3.one * (ShimmerSize * jet)), shimmer, 0, null, 0, null, ShadowCastingMode.Off, false);
-                    LastDraws++;                                                                                                                                 
+                    LastDraws++;                                                                             // shuttle_view_thrusters_r7 proof: the heat shimmer
                 }
             }
             // fire puffs, flame streaks, the ground splash: rates x the preset's share x the throttle
@@ -235,7 +235,7 @@ namespace OpenZ
                 acc1 -= 1f;
                 for (int s = 0; s < 2; s++) { var m = s == 0 ? mL : mR; fx.EmitChannel("m12_flame", m + axis * 0.2f, axis * 10f + vel, 0.10f, 0.3f, Fire, 1f); Emitted++; }
             }
-            LastDraws += Emitted - emitted0;                                                                                                                                             
+            LastDraws += Emitted - emitted0;                                                                 // shuttle_view_thrusters_r7 proof: this step's fire puffs and flame streaks
             while (acc2 >= 1f)
             {
                 acc2 -= 1f;

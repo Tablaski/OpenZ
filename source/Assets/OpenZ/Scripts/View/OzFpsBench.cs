@@ -1,32 +1,32 @@
-                                                                                                                                      
-                                                                                                                                        
-                                                                                                                             
-                                                                                                                                                     
-                                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                            
-                              
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                                                       
-                                                                                         
-                                                                                                                                      
-                                             
-                                                                                                                      
-                                                                                                                                      
-                                                                                                                                  
-                                                                                                            
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                 
-                                                                                                                                     
-                                                                                                                                    
-                                                                      
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                                       
-                                                                                                            
+// OpenZ (GPL-3.0) - the frame rate bench of a player build (version 1.2). The land beyond level 16's rim came with one rule: no frame
+// rate lost at the widest zoom; frame times in the editor say nothing about that (the editor itself takes most of the frame). This mode
+// measures the real game. It is off unless the player is started with -oz-fpsbench, and never runs in the editor's own Play.
+//   OpenZ.exe -oz-fpsbench L16 -oz-fpsbench-secs 60 -oz-outskirts on|off -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -logFile <file>
+//   optional: -oz-fpsbench-height <m> (one camera height for every run, never above the level's widest), -oz-fpsbench-out <file> (the result file)
+//   optional: -oz-fpsbench-focus <x>,<z> (one more view over the map point x, z in metres, z negative south of the north edge, e.g.
+//   153,-47; measured after the five as long as each of them, its own VIEW line; the five views and the result's totals stay as without it)
+// What it does, start to end:
+//  - before the first scene: reads the settings; -oz-outskirts off sets OzL16Outskirts.On false (the land beyond the rim is not made:
+//    level 16 as in version 1.1, widest zoom 200 m), on (the default) leaves the level as the game has it; the game keeps running
+//    without the window focus (Application.runInBackground, put back at the end); the commander's briefing, idle and ending lines stay
+//    off the air (ZodBriefing.Automated), so the level starts at once, with no fly-over;
+//  - once the main menu is up: loads the level as the menu's DEPLOY does (one scene load; no clicks, nothing saved); the level starts
+//    as always, the computer player with it;
+//  - waits LevelSettleS of real time and, on level 16 with the land on, until that land is built (LandWaitS at most);
+//  - takes the frame rate limit off (no cap, no vertical sync) until the end; a smoke test in the editor keeps the editor's limit (no
+//    the editor's frame times are not representative). With the thermal FPS limit enabled, the bench holds 30 FPS
+//    at 83 C until 76 C and marks the run invalid. It respects any active cap from the game's thermal limiter;
+//  - holds the RTS camera at the level's widest zoom (or -oz-fpsbench-height) over five views: middle, north edge, south edge, the
+//    north-west and the south-east corner (the camera's own map limits apply). First a WarmS s look at each (not counted: the first
+//    sight of a place), then each view in turn: SettleS s after the move (not counted), then secs / 5 s counted;
+//  - per view and for all: average frames a second, the 1 % and 0.1 % low (the frame time 99 % / 99.9 % of the frames stay under, as
+//    frames a second), the longest frame, the graphics chip's and the main thread's time of a frame (when the engine's frame timing
+//    gives them), draw batches, triangles, the GPU temperature, rain;
+//  - writes one "VIEW" line per view and one "FPS BENCH RESULT" line to the log and to <log name>_fpsbench.txt next to the log (with
+//    a DATA line for the side-by-side table), then quits by itself: exit code 0 valid, 3 not valid, 4 failed. A run in test mode
+//    (oz_testmode = 1: no atmosphere, ambient occlusion, shadows or edge smoothing, so not the player's picture) is NOT VALID.
+// Nothing is saved (no PlayerPrefs) and no rule of the game is touched. A smoke test in Play (its numbers mean nothing in the editor):
+//   return OpenZ.OzFpsBench.Smoke(10f);     then, about 35 s later:     return OpenZ.OzFpsBench.LastResult;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -178,7 +178,7 @@ namespace OpenZ
             return $"bench started on {g.level} with one more view over {FocusText(new Vector2(focusX, focusZ))}: about {LevelSettleS + 6f * (WarmS + SettleS) + s * 6f / 5f:0} s, then read OpenZ.OzFpsBench.LastResult";
         }
 
-                                                                                                                                           
+        /// <summary>-oz-fpsbench-focus x,z (metres): one more view. False: not asked, or not two numbers (then said in the log).</summary>
         static bool FocusArg(string[] a, out Vector2 focus)
         {
             focus = Vector2.zero;
@@ -347,15 +347,15 @@ namespace OpenZ
             if (done) return;
             if (Time.realtimeSinceStartup > deadline) { Fail("timed out (" + phase + ")"); return; }
             if (Time.realtimeSinceStartup >= nextTipReset)
-            {                                                                                                                  
+            {   // the HUD's one-time "running slow?" plate is saved as shown once per install: a long bench must not use it up
                 nextTipReset = Time.realtimeSinceStartup + 1f;
                 if (OpenZHud.I) OpenZHud.I.SlowTipProofReset();
             }
             if (!uncapped) return;
             int t = OzPerfProbe.TempSource != null ? OzPerfProbe.TempSource() : HeatGuardRuntime.GpuTempC;
             bool guard = HeatGuardRuntime.HeldFps > 0;                                                   // the game's own heat guard holds a cap: never overridden
-            if (!hot && t >= OzPerfProbe.HotC) { hot = true; Debug.Log($"{Tag} GPU {t} C: holding {OzPerfProbe.HeatFps} frames a second until {OzPerfProbe.CoolC} C (this run is NOT VALID)"); }
-            else if (hot && t >= 0 && t < OzPerfProbe.CoolC) { hot = false; if (!guard) Application.targetFrameRate = Application.isEditor ? targetBefore : -1; Debug.Log($"{Tag} GPU {t} C: no frame rate limit again"); }
+            if (!hot && HeatGuardRuntime.LimitEnabled && t >= OzPerfProbe.HotC) { hot = true; Debug.Log($"{Tag} GPU {t} C: holding {OzPerfProbe.HeatFps} frames a second until {OzPerfProbe.CoolC} C (this run is NOT VALID)"); }
+            else if (hot && (!HeatGuardRuntime.LimitEnabled || (t >= 0 && t < OzPerfProbe.CoolC))) { hot = false; if (!guard) Application.targetFrameRate = Application.isEditor ? targetBefore : -1; Debug.Log($"{Tag} GPU {t} C: heat hold released"); }
             bool capNow = false;
             if (hot) { if (!guard && Application.targetFrameRate != OzPerfProbe.HeatFps) Application.targetFrameRate = OzPerfProbe.HeatFps; }
             else if (!guard && !Application.isEditor && (Application.targetFrameRate > 0 || QualitySettings.vSyncCount > 0))
@@ -389,7 +389,7 @@ namespace OpenZ
             bool heightOff = Mathf.Abs(rts.height - height) > 0.01f;
             if (cur != null && (heightOff || rts.HoldTime > 0f || rts.follow)) cur.inputMoves++;     // a key, the screen edge or the wheel moved the view (the window had the focus)
             rts.follow = null;
-            rts.focus = new Vector3(v.x, 0f, v.z);                                                                                                                              
+            rts.focus = new Vector3(v.x, 0f, v.z);                                                       // the asked point again, every frame: the camera's own limits clamp it
             if (heightOff) rts.SetHeightImmediate(height); else rts.Place();
             v.focus = rts.focus;
         }
@@ -402,7 +402,7 @@ namespace OpenZ
             bool editor = Application.isEditor;                                                           // a smoke test: the editor keeps its limit (no heat reading reaches this code there)
             if (!editor)
             {
-                GameBoot.CapFps = -1;                                                                                                                               
+                GameBoot.CapFps = -1;                                                                     // the heat guard comes back to "no limit" when it lets go
                 Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
             }
             batchRec = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Batches Count");
@@ -423,7 +423,7 @@ namespace OpenZ
                 batchRec.Dispose(); triRec.Dispose();
             }
             Application.runInBackground = bgBefore;
-            OzL16Outskirts.On = outskirtsBefore;                                                                                                              
+            OzL16Outskirts.On = outskirtsBefore;                                                          // for the next level of this session (a smoke test)
             Running = false;
         }
 

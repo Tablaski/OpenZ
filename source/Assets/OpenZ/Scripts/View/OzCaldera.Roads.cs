@@ -6,7 +6,7 @@ namespace OpenZ
 {
     public sealed partial class OzCaldera
     {
-                                                                            
+
         // One map at a time. No additional road objects, shadow casters or per-frame CPU work.
         void RouteAtlas()
         {

@@ -5,48 +5,44 @@ namespace OpenZ.Sim
     /// <summary>DV41: what a fort's roof defender is doing (the fort's state; the view animates the hatch and the man from it).</summary>
     public enum FortDefenderPhase { Down, Rising, Up, Lowering }
 
-                 
-                                                                                                                                     
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                             
-                                                                         
-                            
-                                                                                                                                         
-                                                                                                                                
-                                                                                                                                   
-                                                                                                                       
-                                                                                                                                    
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                               
-                                                                                                                                         
-                                                                                                                                     
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                  
-                                                                                                                                
-                                                                                                                               
-                                                                                                                                
-                                                                                                                    
-                                                                                                                                     
-                                                                                                                                
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                                                    
-               
-                                                                                                                                    
-                                                                                                                                 
-                                                                                                                                   
-                                                                                  
-                  
+
+    /// <summary>
+    /// Zod's forts have no crew of their own (bfort.cpp); this adds one.
+    /// <list type="bullet">
+    /// <item><b>Under attack</b> = the fort lost health to an ENEMY shot or blast within the last <see cref="ZWorld.FortDefenderAlarm"/>
+    /// s (LastEnemyHit, the same record and the same 4 s window as the "our fort is taking fire" warning, FortAlert.HitWindow).
+    /// The attack is over when no enemy hit came for <see cref="ZWorld.FortDefenderCalm"/> s (2x the slowest weapon cycle that can
+    /// hurt a fort, the howitzer's 4.86 s: one steady attacker never lets him drop) and he has nobody in range.</item>
+    /// <item><b>Which ring</b>: the four flower-shaped sandbag nests of fort_v2 (fort-local metres, measured bag by bag on the live
+    /// FortBase mesh: circle through the 11 bag centroids, r 0.95; <see cref="ZWorld.FortDefenderRingLocal"/>), turned into fort px
+    /// with the fort model's yaw (fort_back 0, fort_front 180 deg, OpenZSetup.Spawn) and 1 px = 1/8 m. The ring nearest the last
+    /// attacker (its centre when that shot or blast landed; the blast point when the attacker was already gone). One hatch per
+    /// nest, in its centre (the only free deck there: 0.5 m to the bags; the nests open toward the gun platform's corner blocks).</item>
+    /// <item><b>The man</b>: a real grunt ZObject of the fort's team (Zod grunt settings: 1081 HP, 120 px range, 11 HP at 70 % every
+    /// 0.5 s, ProcessAttackDamage's hitscan branch, DV23 line of sight from his ring with his fort's tiles exempt like a tower gun),
+    /// standing on the ring centre (inside the fort's impassable tiles). Every unit can target him like any robot (passive engage,
+    /// attack-move, orders, the CPU's all-out targets); rifles, shells, splash and grenades hurt him; he dies like a robot (Death
+    /// event). His sandbag nest takes 3/4 of a blast that bursts outside it (<see cref="ZWorld.FortDefenderNestCover"/>): a tank
+    /// shelling the wall on his side reaches his ring with its splash, and without the cover he died in a median 8.6 s, unseen. He
+    /// never snipes drivers (a hatch rifle, like DV31's crane driver: a fixture of the fort does not empty tanks at its door). He
+    /// takes no orders (SendWaypoints refuses him), is never selectable, never moves (move speed 0: no dodging), never captures
+    /// flags or boards anything, is left out of the pathing layer (spacing, stuck guard), of Zod's scuffle nudges, of the unit
+    /// count (the 70 cap), of the no-units rule and of the game-end check, and the CPU never counts him as its own unit.</item>
+    /// <item><b>Timing</b>: he comes up at once (the tick after the hit) through the hatch of the chosen ring: <see
+    /// cref="ZWorld.FortDefenderPop"/> s for the lid and the climb (targetable, not firing yet), then he fights: target = the fort's
+    /// last attacker when it is in his range, else the nearest enemy unit in range (ties: object order), re-checked every 0.5 s
+    /// (Zod's passive engage interval). When the attack ends he goes down (<see cref="ZWorld.FortDefenderLower"/> s) and is removed
+    /// (gone, not dead: his health is kept for the next time). While the attack goes on from another ring's side (that ring nearer
+    /// by more than <see cref="ZWorld.FortDefenderSwitchMarginPx"/> px) for <see cref="ZWorld.FortDefenderSwitchHold"/> s and he has
+    /// nobody in range, he goes down and comes up there (<see cref="ZWorld.FortDefenderTransit"/> s through the fort). Killed: the
+    /// next one may come out <see cref="ZWorld.FortDefenderRespawn"/> s later (FortAlert's 20 s attack-wave calm; at most one free
+    /// grunt per 20 s and only while the fort is being hit, about a fort's own grunt rate at 0 flags: a squad of 3 in 72 s).</item>
+    /// </list>
+    /// Deterministic (multiplayer-ready): sim time, integer px, fixed object order, Zod's rand() stream only for his own hit rolls;
+    /// nothing is drawn from it while he does not exist, so with DV41 off (ZWorld.FortDefenderDeviation) the sim is the previous
+    /// build bit for bit. Pure sim: no Unity API, no frame time, no view state. The view (FortDefenderView, UnitView.FortDefender)
+    /// only reads FortDefenderState / PhaseAt / Ring / Man and the man's ZObject.
+    /// </summary>
     public partial class ZObject
     {
         // ================================================================== the man
@@ -114,15 +110,15 @@ namespace OpenZ.Sim
         public int FortDefenderThreats { get; private set; }
         public double FortDefenderThreatAt => fdThreatAt;
 
-                                                                                                                                            
-                                                                                                                                     
-                                                                                                                                         
-                                                                                                                                             
-                                                                                                                                          
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                                                  
-                                                                                       
+        /// <summary>
+        /// counted a shell or blast that took health off the fort BODY (ProcessMissileDamage -> LastEnemyHit + NoteFortAttack). In a
+        /// real match nobody shells the fort itself: attackers fight the fort's tower guns and its units round the gate and then walk in
+        /// (ENTER_FORT), rifles cannot hurt buildings at all, and a missile aimed at a unit next to the fort never reaches the fort's centre
+        /// with its splash. Only the FortDefenderShow harness (a heavy tank ordered onto the fort) ever triggered him. Now a fort is also
+        /// under attack while an enemy unit is within FortDefenderThreatPx of its centre and attacking something of the fort's team (its
+        /// tower guns, its units, the fort), or stands within FortDefenderNearPx of it (at the walls / the gate). Scanned every 0.5 s of
+        /// sim time in object order (deterministic, multiplayer-safe); the nearest such enemy sets the side (ring choice) and the
+        /// defender's first target unless a real hit on the fort is fresher.</summary>
         void FortDefenderThreatScan(double time)
         {
             if (!ZWorld.FortDefenderThreatDeviation || time < fdThreatScan) return;
@@ -131,7 +127,7 @@ namespace OpenZ.Sim
             ZObject best = null; long bd = long.MaxValue;
             foreach (var o in World.Objects)
             {
-                if (!o.IsUnit || o.Destroyed || o.KillAt >= 0 || o.Owner == Team.Neutral || o.Owner == Owner || o.IsFortDefender) continue;
+                if (!o.IsUnit || o.Destroyed || o.KillAt >= 0 || o.Owner == Team.Neutral || World.AreAllied(Owner, o.Owner) || o.IsFortDefender) continue;
                 long dx = o.CenterX - CenterX, dy = o.CenterY - CenterY, d = dx * dx + dy * dy;
                 if (d > r2) continue;
                 var a = o.AttackObject;
@@ -177,7 +173,7 @@ namespace OpenZ.Sim
         public int FortDefenderRingFor()
         {
             if (!fdHaveFrom) return -1;
-                                                                                                                                     
+
             // RTS camera in every day frame; a nest within ~35 deg of the barrel's bearing is taken only when no other is free
             var g = FortGunTarget; bool barrel = g != null && !g.Destroyed;
             int best = -1; long bd = long.MaxValue;
@@ -196,7 +192,7 @@ namespace OpenZ.Sim
             return best;
         }
 
-                                                                                                                                               
+        /// <summary>DV41: how much nearer (px) ring `want` is to the last attack than the ring in use (hysteresis for ring changes).</summary>
         double FortDefenderRingGain(int want)
         {
             FortDefenderRingCentre(fdRing, out int ax, out int ay); FortDefenderRingCentre(want, out int bx, out int by);
@@ -204,7 +200,7 @@ namespace OpenZ.Sim
                  - Math.Sqrt((double)(bx - fdFromX) * (bx - fdFromX) + (double)(by - fdFromY) * (by - fdFromY));
         }
 
-                                                                                                                                  
+        /// <summary>DV41, ProcessBuilding of a fort, every tick (after the DV7 fort gun): the defender's state machine.</summary>
         internal void FortDefenderStep(double time)
         {
             if (!IsFort) return;
@@ -214,7 +210,8 @@ namespace OpenZ.Sim
                 fdMan = null; SetFdPhase(FortDefenderPhase.Down, time);
                 if (killed) { fdNextSpawn = time + ZWorld.FortDefenderRespawn; fdHealth = -1; fdNadesKeep = -1; FortDefenderDeaths++; }
             }
-            bool on = ZWorld.FortDefenderDeviation && Owner != Team.Neutral;
+            bool on = World.FortDefendersEnabled && Owner != Team.Neutral &&
+                (World.OpenZFortDefense == true || World.DuelAllowsUnit(World.FortRoofSniperEnabled ? "sniper" : "grunt"));
             bool frozen = World.GameOver && ZWorld.EndFreezeDeviation;                               // DV10: nothing new after the game over
             if (on && !frozen) FortDefenderThreatScan(time);                                         // task_fort_defender_fix: enemies fighting at the fort
             double lastThreat = Math.Max(LastEnemyHit, fdThreatAt);
@@ -279,12 +276,12 @@ namespace OpenZ.Sim
         void FortDefenderSpawn(double time, int ring)
         {
             FortDefenderRingCentre(ring, out int x, out int y);
-            var m = World.CreateObject("robot", ZWorld.FortSniperDeviation ? "sniper" : "grunt", x - 8, y - 8, Owner);   // DV111: a sniper of the fort's team (ZWorld.Kc5Rules.cs); off = the grunt
+            var m = World.CreateObject("robot", World.FortRoofSniperEnabled ? "sniper" : "grunt", x - 8, y - 8, Owner);   // DV111: a sniper of the fort's team (ZWorld.Kc5Rules.cs); off = the grunt
             m.DefenderFortId = Id;
             m.fdWalkMps = m.MoveSpeed / 8.0;                                                       // task_fort_defender_los: he walks the deck at grunt speed (the sim moves him itself)
             m.MoveSpeed = 0; m.RealMoveSpeed = 0;                                                  // no Zod movement: no pathing, no dodging
             m.CanSnipe = ZWorld.FortDefenderSnipes;
-            if (!ZWorld.FortSniperDeviation) m.Damage *= ZWorld.CrewRifleMul;                     // bundle_exe2_gameplay (9): a grunt squad's rifle (33 HP per hit); DV111: the sniper fires the sniper's own shot
+            if (!World.FortRoofSniperEnabled) m.Damage *= ZWorld.CrewRifleMul;
             if (fdHealth > 0) m.Health = Math.Min(m.MaxHealth, fdHealth);
             m.fdScan = time;
             m.fdFrom = m.fdTo = m.fdGoal = ring; m.fdEdgeS = 0; m.fdLastT = time;                  // deck node `ring` = the ring's nest centre
@@ -297,15 +294,15 @@ namespace OpenZ.Sim
             World.Emit(ZEventType.Created, m, this);
         }
 
-                                                                                                                    
-                                                                                                                                        
-                                                                                           
+        // ------------------------------------------------------------------ the man's tick (ZObject.ProcessServer)
+        /// <summary>DV41: the defender's whole ProcessServer: no waypoints, no pathing, no auto-grab; while his fort says Up he picks a
+        /// target every 0.5 s and fires Zod's grunt rifle (ProcessAttackDamage).</summary>
         void FortDefenderManStep(double time)
         {
             var f = World.Get(DefenderFortId);
             if (f == null || f.Destroyed || f.fdMan != this) { Disengage(); KillAt = time; return; }   // orphan: gone
             if (Waypoints.Count > 0) { Waypoints.Clear(); StopMove(); }
-            bool up = f.fdPhase == FortDefenderPhase.Up && ZWorld.FortDefenderDeviation && !(World.GameOver && ZWorld.EndFreezeDeviation);
+            bool up = f.fdPhase == FortDefenderPhase.Up && World.FortDefendersEnabled && !(World.GameOver && ZWorld.EndFreezeDeviation);
             double dt = fdLastT >= 0 ? Math.Max(0, time - fdLastT) : 0; fdLastT = time;
             fdPrevLx = fdLx; fdPrevLz = fdLz;
             if (!up) { Disengage(); fdLobTarget = null; Dx = Dy = 0; return; }
@@ -320,7 +317,7 @@ namespace OpenZ.Sim
                 ProcessAttackDamage(time, false);
                 return;
             }
-                                                                                                                                     
+            // clear line, and lobs grenades over the towers when no spot has one (or while he walks there)
             // clear line, and lobs grenades over the towers when no spot has one (or while he walks there)
             if (fdNades < ZWorld.FortDefenderNades) { if (time >= fdNadeRefillAt) { fdNades++; fdNadeRefillAt = time + ZWorld.FortDefenderNadeRefill; } }
             else fdNadeRefillAt = time + ZWorld.FortDefenderNadeRefill;
@@ -358,12 +355,12 @@ namespace OpenZ.Sim
         }
 
         // ================================================================== task_fort_defender_los: deck walk, line of fire, grenades
-                                                                                                                                          
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                      
-                                                                  
+
+        /// <summary>The deck graph (fort-local metres x, z; the fort view's frame, fort_back unturned): nodes 0-3 = the four nest centres
+        /// (= ZWorld.FortDefenderRingLocal, where the hatches are), then the walkable deck round the gun platform: the rear corridor
+        /// (flag side), the two side corridors between the vents, the front corridor (gate side). Measured on the live FortBase height
+        /// edge keeps >= 0.14 m free round his feet through the nest openings and >= 0.3 m in the corridors; never over the bags, the
+        /// vents, the gun platform or the flag socket).</summary>
         public static readonly double[] FortDefenderDeck =
         {
             -4.05, -4.2,  4.05, -4.2,  -4.05, 3.1,  4.05, 3.1,                                  // 0-3 nests (rings)
@@ -655,14 +652,14 @@ namespace OpenZ.Sim
             if (!EstimateMissileTarget(t, MissileSpeed, out int tx, out int ty)) { tx = t.CenterX; ty = t.CenterY; }
             tx += World.Rng.Next(48) - 24; ty += World.Rng.Next(48) - 24;
             var m = new ZMissile { team = Owner, attackerId = Id, targetId = t.Id, playerGiven = false, grenade = true };
-            m.damage = World.ThrownGrenadeDamage; m.radius = World.ThrownGrenadeRadius;                                                                                                                                      
+            m.damage = World.ThrownGrenadeDamage; m.radius = World.ThrownGrenadeRadius;   // DV104: as a squad's grenade (ZWorld.GrenadeBoost.cs); Zod's damage and radius, as the summary above says, only with the rule off
             m.x = tx; m.y = ty; m.CalcExplodeTime(CenterX, CenterY, World.S.grenade_missile_speed, time);
             fdNades--; FortDefenderLobs++;
             fdNextNade = nextDamageTime = time + World.S.grenade_attack_speed;
             fdHoldUntil = time + ZWorld.FortDefenderThrowHold;
-            World.AddMissile(m);
+            World.AddMissile(m, FdLobRange);
             World.Emit(ZEventType.MissileFired, this, t, tx, ty, (float)(m.explodeTime - time), m.radius, true);
-            t.DodgeMissile(tx, ty, m.explodeTime - time);
+            World.AlertBehaviorThreat(t, m, ZThreatKind.Rocket);
         }
 
         /// <summary>The fort's last attacker when in range, else the nearest enemy unit in range (ties: object order).</summary>
@@ -687,13 +684,13 @@ namespace OpenZ.Sim
         /// side (ZObject.FortDefender.cs). OFF = Zod exact (forts have no crew). Static like GrenadeRuleDeviation; ZGame sets it at
         /// every start (PlayerPrefs oz_fort_defender, oz_zod_exact); the parity report's Zod rows run with it off.</summary>
         public static bool FortDefenderDeviation = true;
-                                                                                                                                          
-                                                                                                                                    
-                                                                                                                                         
+        /// <summary>
+        /// He walks the roof deck (ZObject.FortDefenderDeck) to a spot with a clear line past the
+        /// towers and the gun, fires only along such a line, and lobs grenades when no spot has one. Off = the ring-bolted v1.</summary>
         public static bool FortDefenderWalkDeviation = true;
-                                                                                                                                         
-                                                                                                                                         
-                                                                                                      
+        /// <summary>
+        /// something of the fort's team, or within FortDefenderNearPx) counts as an attack too, not only a shell on the fort body (which
+        /// </summary>
         public static bool FortDefenderThreatDeviation = true;
         /// <summary>The defender is never idle while an enemy is near his fort: his grenades carry FortDefenderLobBonusPx farther from
         /// the 6.3 m deck (so every enemy within the threat radius that called him up is within his throw from its side), he walks to
@@ -703,8 +700,8 @@ namespace OpenZ.Sim
         /// <summary>The extra throw range from the roof (px; 64 px = 8 m: 120 + 64 = 184 px from his spot, and his spots stand up to
         /// 62 px off the fort centre on the side he walks to, so 246 px of the 250 px threat radius).</summary>
         public const int FortDefenderLobBonusPx = 64;
-                                                                                                                                       
-                                                  
+        /// <summary>250 px = Zod's own "fort in danger" radius (zplayer.cpp:1086-1096, the FORT music level; 31 m); 160 px = 20 m, the
+        /// fort's walls and gate apron.</summary>
         public const int FortDefenderThreatPx = 250, FortDefenderNearPx = 160;
         /// <summary>DV41 grenades: his supply when he comes up fresh, one back every FortDefenderNadeRefill s of sim time (at most 3).</summary>
         public const int FortDefenderNades = 3;
@@ -738,10 +735,10 @@ namespace OpenZ.Sim
         public const int FortDefenderNestPx = 11, FortDefenderNestCover = 4;
         /// <summary>DV41: the defender's rifle never snipes drivers (hatch rifle, like DV31's crane driver).</summary>
         public const bool FortDefenderSnipes = false;
-                                                                                                                                  
-                                                                                                                                       
-                                                                                                                                     
-                                                                                         
+        /// <summary>DV41: the four flower-shaped sandbag nests on the fort_v2 roof, fort-local metres (x, z) pairs, index = ring:
+        /// 0 (-x, -z), 1 (+x, -z), 2 (-x, +z), 3 (+x, +z); -z = the rear block with the flag, +z = the gate side. Measured on the live
+        /// centres within 0.3 cm of these; deck under the centre 6.29-6.36 m).</summary>
+
         public static readonly double[] FortDefenderRingLocal = { -4.05, -4.2, 4.05, -4.2, -4.05, 3.1, 4.05, 3.1 };
         public const int FortDefenderRings = 4;
     }

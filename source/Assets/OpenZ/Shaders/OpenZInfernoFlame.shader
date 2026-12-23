@@ -1,18 +1,18 @@
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                                                     
-                                                                                                                                 
-                                                                                                      
-                                                                                                                                                       
-                                                                                                               
-                                                                                                                            
-                                                                                                                      
-                                                                                                        
-                                                                                                                             
-                                                                                                                                 
-                                                                                                                             
-                                                                                                                            
-                                                                                                         
+
+
+
+// Tall licking flame columns over the fort ruin. Every column = a vertical billboard rooted
+// in the ruin (camera-right flattened to the ground x world-up, so it never turns into a flat disc from the RTS camera), 4-6 m tall:
+//  * shape: a tongue that narrows to the top, its edges and tip licked by two upward-scrolling noise layers (legacy-noise), with
+//    detached wisps near the top; each column has its own life cycle (height pulse, sway at the tip);
+//  * colour: a heat ramp white-yellow core at the base -> orange -> deep red tips, HDR so the hot core blooms;
+//  * premultiplied blend (One, OneMinusSrcAlpha): mostly additive light, a little body so it reads over bright sand by day.
+// Data (static mesh built by OzFortInferno): POSITION = column root, TEXCOORD0 = (corner u, corner v, seed, width m),
+// TEXCOORD1 = (height m, speed, phase, 0). _K = the blaze strength (OzFortInferno.K), _Gain = HDR gain.
+// The white stage of the heat ramp is gone (yellow core peaks at HDR ~3, orange ~2, deep red
+// tips), every fragment fades against the scene depth (_SoftFade m: no hard line where a column meets rubble or a wall), the
+// base fades in over the lowest 18 % instead of 7 %, and _Mode 1 draws the EMBER BED: a flat quad (POSITION = world corner,
+// TEXCOORD0 = (u, v, seed, 0)) of slowly crawling glowing cracks, deep red to orange, under the columns.
 Shader "OpenZ/InfernoFlame"
 {
     Properties

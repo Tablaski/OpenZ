@@ -49,7 +49,7 @@ namespace OpenZ
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetHold()
-        {                                                                  
+        {   // a new Play session starts clean (the counts are per session)
             if (holdHooked) { RenderPipelineManager.beginCameraRendering -= HoldBeginCamera; RenderPipelineManager.endCameraRendering -= HoldEndCamera; }
             holdOn = holdHooked = false; holdShakeScale = -1f; holdPoseFrame = -1;
             HoldFrames = HoldFramesOff = HoldRobotOut = HoldRobotUndrawn = HoldRobotUnseen = HoldShakesHeld = 0; HoldMostOff = 0f;

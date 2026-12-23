@@ -1,25 +1,25 @@
-                                                                                                                                       
-                                                                                                                                
-                                                                                                       
-  
-                       
-                                                                                                                            
-                                                                                                                                         
-                                                                                                 
-                                                                                               
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                                     
-                                                                         
-                                                                                                                                 
-                                                                                                                                 
-                                                                          
-  
-                                                                                                                                        
-                                                                                                                                       
-                                                                                                                
-                                                                                                                                        
-                                                                                                                           
+// OpenZ (GPL-3.0) - intro cutscene: the talking jaw + head bob of Alan / Brad (IC_Alan.fbx / IC_Brad.fbx, mouths pass v2, 5 Oct 2026).
+// Plays models\export\data\ic_mouth_curves.json. Put it on the robot's model root (the object OzIntroPlayer poses: its `alan` /
+// `bradGo` GameObject) and assign `curves` = ic_mouth_curves.json (TextAsset) and `who` = alan / brad.
+//
+// TWO WAYS TO DRIVE IT
+//  1. CLOCK (the intro). OzIntroPlayer plays ONE master mix (or the pre-rendered openz_intro.mp4) and poses the robots with
+//     clip.SampleAnimation in PlaceActor, so no AudioSource ever plays a robot's own line. The intro calls, in OzIntroPlayer.PlaceActor,
+//     right AFTER clip.SampleAnimation(go, ct) (and before the panel cameras render this frame):
+//         var jaw = go.GetComponent<OpenZ.Intro.IC_RobotJaw>(); if (jaw) jaw.ApplyAt(Clock());
+//     ApplyAt samples the curve file's `timeline.<who>` at Clock() x fps (the mix time: live, the frame-exact pre-render and Play all use
+//     Clock()), writes the jaw and adds the head bob on top of the pose SampleAnimation just wrote (so nothing accumulates). Once
+//     ApplyAt has been called, LateUpdate does nothing. The timeline is at the absolute times of audio\cue_sheet.csv: import the mix
+//     and the timeline that go with it (see README_IMPORT.md section 9).
+//  2. AUDIO SOURCE (any other use): `voice` = an AudioSource that plays this robot's own line files (AudioClip name = the line's
+//     "clip", e.g. ic09_alan_let_me_drive). LateUpdate (after the Animator) plays that line's curve synced to voice.timeSamples.
+// `overrideOpen` >= 0 lets a director hold the jaw at an opening instead.
+//
+// THE HINGE comes from the model's own sockets, so no axis convention can flip it: pivot = IC_Jaw, axis = IC_JawHingeR - pivot (both in
+// the head's space), full opening = the signed turn about that axis that carries IC_JawLip onto IC_JawLipOpen (v2: about 8.2 deg Alan,
+// 7.0 deg Brad; the hinge sits 30 / 40 cm behind the face, so the jaw slides 4.5 / 5.2 cm down along the face).
+// THE HEAD BOB (as ZodTalkRig): a quick chin-down nod on every stressed onset (the curve file's `nods`), the head lifting back a little
+// as the jaw opens, and a slow sway while the robot talks. All deterministic in CLOCK mode (the pre-render is repeatable).
 using System;
 using System.Collections.Generic;
 using UnityEngine;

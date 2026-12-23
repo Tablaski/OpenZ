@@ -7,20 +7,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                                 
-                                                                                                                                                
-                                                                                                                                                  
-                                                                                                                                             
-                                                                                                                                           
-                                                                                                                                              
-                                                                                                                                          
-                  
-                  
+    /// <summary>
+    /// The Play proof of 1.3 owner item 3 (
+    /// View/OzTowerAim.cs), menu OpenZ/V1.3/Tower guns: shots Play proof (Editor/OzTowerShotProofMenu.cs), on the
+    /// level that is playing (2, 16 or 17). The enemy's tower gun nearest the map's middle is the target; every weapon in turn fires at it on the
+    /// player's attack order from inside its range (outward from the fort), up to 20 s each, shooter and gun healed every frame. Counted per
+    /// weapon (OzTowerAim's probe, the drawn rounds): rounds, drawn ends on the gun (within 2.5 m of its middle) / low (under 4 m over the
+    /// ground) / into the sky, blasts on the gun / low; the rules' first shot after the order. Pictures from the normal RTS camera at 70 m, a
+    /// fixed focus between the shooter and the tower: a round in flight and its end at the gun, per weapon. Output: <see cref="Folder"/>.
+    /// Test only.
+    /// </summary>
     public sealed class OzTowerShotProof : MonoBehaviour
     {
         public static string Report = "idle";
-                                                                                                                                                 
+        /// <summary>The health the proof stages the target side's tower guns and every shooter with (test only; the ratio stays full).</summary>
         const int StagedHp = 1000000000;
         public static string Folder()
         {
@@ -67,12 +67,12 @@ namespace OpenZ
             if (W == null) { Check("a level is playing", false); Finish(); yield break; }
             me = g.player; them = me == Team.Red ? Team.Blue : Team.Red;
             rts = FindFirstObjectByType<RtsCamera>(); if (rts) { rts.FreeLookOff(); rts.SetHeightImmediate(70f); }
-            W.Bots.Clear();                                                                                                                     
+            W.Bots.Clear();                                                                         // nobody else gives orders during the proof
             int mx = W.Map.width * 8, my = W.Map.height * 8;
             gun = W.Objects.Where(o => o.IsTowerGun && o.Owner == them && !o.Destroyed && OzTowerAim.On(o))
                            .OrderBy(o => (long)(o.CenterX - mx) * (o.CenterX - mx) + (long)(o.CenterY - my) * (o.CenterY - my)).ThenBy(o => o.Id).FirstOrDefault();
             if (gun == null) { Check("an enemy gun drawn on a fort tower", false); Finish(); yield break; }
-            foreach (var q in W.Objects) if (q.IsTowerGun && q.Owner == them && !q.Destroyed) { q.MaxHealth = StagedHp; q.Health = StagedHp; }                                                                                                                                                            
+            foreach (var q in W.Objects) if (q.IsTowerGun && q.Owner == them && !q.Destroyed) { q.MaxHealth = StagedHp; q.Health = StagedHp; }   // 3 Nov: a burst killed the gun through the frame's healing and the L17 runs ended after 7 of the 13 weapons; staged, every weapon fires at the same gun
             fort = W.Objects.FirstOrDefault(f => f.IsFort && gun.CenterX >= f.LocX && gun.CenterX < f.LocX + f.WidthPix && gun.CenterY >= f.LocY && gun.CenterY < f.LocY + f.HeightPix);
             OzTowerAim.On(gun, out var gv);
             var mid = OzTowerAim.Middle(gun, gv);
@@ -88,7 +88,7 @@ namespace OpenZ
         IEnumerator One(Weapon wpn)
         {
             if (gun != null && gun.Destroyed)
-            {                                                                                                                                         
+            {   // one burst can kill the gun through the proof's healing: the next weapon takes the next tower gun of that side, so every weapon runs
                 var was = gun;
                 gun = W.Objects.Where(q => q.IsTowerGun && q.Owner == was.Owner && !q.Destroyed && OzTowerAim.On(q)).OrderBy(q => (long)(q.CenterX - was.CenterX) * (q.CenterX - was.CenterX) + (long)(q.CenterY - was.CenterY) * (q.CenterY - was.CenterY)).ThenBy(q => q.Id).FirstOrDefault();
                 Log($"{wpn.label}: gun #{was.Id} was destroyed, next gun {(gun != null ? "#" + gun.Id : "none")}");
@@ -105,11 +105,11 @@ namespace OpenZ
             if (wpn.kind == "grenades") o.Grenades = 8;
             g.SpawnUnitView(o); foreach (var m in o.Minions) g.SpawnUnitView(m);
             var all = new List<ZObject> { o }; all.AddRange(o.Minions);
-            foreach (var x in all) { x.MaxHealth = StagedHp; x.Health = StagedHp; }                                                                                                  
+            foreach (var x in all) { x.MaxHealth = StagedHp; x.Health = StagedHp; }            // 3 Nov: one shell of the fort's other guns no longer takes the shooter off mid-count
             var ids = new HashSet<int>(all.Select(x => x.Id));
             var p0 = ZGame.PxToWorld(o.CenterX, o.CenterY); var pg = W3(gun);
             camAt = (p0 + pg) * 0.5f;
-            OzTowerAim.Probes.TryGetValue(wpn.key, out var q0);                                                                                                         
+            OzTowerAim.Probes.TryGetValue(wpn.key, out var q0);
             int s0 = q0 != null ? q0.shots : 0, b0 = q0 != null ? q0.blasts : 0, on0 = q0 != null ? q0.endsOnGun : 0, low0 = q0 != null ? q0.endsLow : 0, sky0 = q0 != null ? q0.inSky : 0, e0 = q0 != null ? q0.ends : 0, bo0 = q0 != null ? q0.blastsOnGun : 0, bl0 = q0 != null ? q0.blastsLow : 0;
             yield return WaitReal(0.6f);
             Attack(o);
@@ -120,7 +120,7 @@ namespace OpenZ
                 foreach (var x in all) if (!x.Destroyed && x.KillAt < 0) x.Health = x.MaxHealth;
                 if (!gun.Destroyed) gun.Health = gun.MaxHealth;
                 if (t < 19f && !all.Exists(x => x != null && !x.Destroyed && x.KillAt < 0))
-                {                                                                                                                                                            
+                {
                     Clear(all); fresh++;
                     o = robot ? W.CreateRobotGroup(wpn.type, tx * 16, ty * 16, me) : W.CreateObject(wpn.kind == "cannon" ? "cannon" : "vehicle", wpn.type, tx * 16, ty * 16, me);
                     if (o == null) break;

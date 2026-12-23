@@ -4,19 +4,19 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                               
-                                                                                                                                  
-                                                                                                                                     
-                                                   
-                                                                                                                  
-                                                                                                                                       
-                                                                                                                                       
-                                                                                                   
-                                                                                            
-                                                                                                                                  
-                                                                
-                  
+
+    /// <summary>
+    /// PlayerInput for BOTH teams while the Unit editor's playground runs. The game's input is one team (every test compares with
+    /// game.player); the kit's one-line hooks in View/PlayerInput.cs ask these helpers instead, and each gives the game's own answer
+    /// while no playground runs (BothSides false):
+    ///  * Mine(team): a unit of that team may stay picked (both teams in the playground, never the neutral side);
+    ///  * SideOf(unit): the team an order is sent as = the unit's own owner (the Sim refuses a foreign order: SendWaypoints, SendStop,
+    ///    SendPatrol and Eject check team == owner; nothing in the Sim changes). A mixed red + blue pick works per unit: right-click a
+    ///    blue unit = the red units attack it, the blue ones move to it (the game's own-unit row);
+    ///  * Pickable(o): the box and the click pick robots, vehicles and guns of either team;
+    ///  * UePick: the editor's own picks (a right click with nothing picked, owner 6g) look and sound exactly like a click's (the
+    ///    selection time the sound and the range rings follow).
+    /// </summary>
     public partial class PlayerInput
     {
         /// <summary>The playground runs: picking and orders for both teams.</summary>

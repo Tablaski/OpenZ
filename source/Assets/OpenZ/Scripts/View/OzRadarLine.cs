@@ -4,22 +4,22 @@ using UnityEngine.SceneManagement;
 
 namespace OpenZ
 {
-                 
-                                                                                                                            
-                                                                                                                                   
-                                                                                                                                 
-                                                                                                                                   
-                                                                                                                                   
-                                                                                                
-                  
+    /// <summary>
+    /// 1.2 item 16: the announcer's radar line says what really happened. Follows every team's radars each frame (the rule:
+    /// OzRadarLineRule.cs) and gives FlagView / AudioDirector the event for a radar capture: ann_radar_first ("Radar online. Enemy
+    /// units now tracked on the minimap.") for the team's first radar picture of the game, ann_radar_back_online ("Radar is back
+    /// online.") when the team had one, lost every standing radar and got one again, ann_radar_online (the plain "Radar online." /
+    /// "Radar active.") while another standing radar already gives the picture, nothing for a ruin. View only: writes nothing into
+    /// the match. Attached to the game object at every level start, like the other view layers.
+    /// </summary>
     [DefaultExecutionOrder(110)]                                                                  // after ZGame (-50, sim tick): the same frame's owners
     public sealed class OzRadarLine : MonoBehaviour
     {
         public static bool AutoAttach = true;
         public static OzRadarLine I { get; private set; }
-                                                                                          
+        /// <summary>The rule (one for the session; a new world starts it over).</summary>
         public static readonly OzRadarLineRule Rule = new OzRadarLineRule();
-                                                                                                                          
+        /// <summary>The last choice, for a Play check: event (or "none"), team, flag, the team's picture count.</summary>
         public static string Last = "none yet";
 
         ZGame game;

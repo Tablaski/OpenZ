@@ -5,20 +5,20 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                        
-                                                                                                                                          
-                                                                                                                                  
-                                                                                                                           
-                                                                                                                              
-                                                                                                       
-                  
+
+    /// <summary>
+    /// ONE per-event trim table on top of every existing gain, measured and written by
+    /// OzMixProbe (Play mode, default RTS view, source at the screen centre). Resources/OpenZ/Audio/mix_trims.txt, one line each:
+    ///   ca &lt;CombatAudio key&gt; &lt;dB&gt;        (CombatAudio.PlayPitched; "engine_loop" = LegacyEngineAudio's loops)
+    ///   ad &lt;AudioDirector event id&gt; &lt;dB&gt;  (one-shots + loops; an id ending in * trims every id with that prefix)
+    /// Voices, UI and music are never trimmed here (they stay the reference the world mix sits under).
+    /// </summary>
     public static class OzMixTrim
     {
         public const string Res = "OpenZ/Audio/mix_trims";
         static Dictionary<string, float> ca, ad;
         static List<KeyValuePair<string, float>> adPrefix;
-                                                                             
+        /// <summary>The probe's "before" pass: every trim reads 0.</summary>
         public static bool Off;
 
         static void Ensure()

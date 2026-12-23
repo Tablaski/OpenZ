@@ -3,16 +3,16 @@ using UnityEngine;
 
 namespace OpenZ
 {
-                 
-                                                                                                                                         
-                            
-                                                                                                            
-                                                                                                                                     
-                                                                                                                                     
-                                                                           
-               
-                                                                                   
-                  
+    /// <summary>
+    /// DV122 (Sim/ZObject.ProneTarget.cs): the sniper's stance is a rule now and the view only draws it, so what is seen is what is hit.
+    /// <list type="bullet">
+    /// <item>BS01Stance (View/BS01Stance.Rules.cs) plays the kneel / prone clips for ZObject.Stance;</item>
+    /// <item>RobotWeaponPose's own pose route (a robot without BS01Stance) poses <see cref="Drawn"/> instead of its own pick;</item>
+    /// <item>OpenZElectroFx: a zap that missed a kneeling / lying sniper (an ElectroBolt event with no target) strikes the ground at
+    /// the event's point (<see cref="ZapMissAt"/>), not the sniper.</item>
+    /// </list>
+    /// With the rule off (the switch, 'Zod exact') every one of them is as before.
+    /// </summary>
     public static class SniperCoverView
     {
         /// <summary>Drawn zaps that missed (Play report).</summary>

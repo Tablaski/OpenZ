@@ -1,16 +1,16 @@
-                                                                                                                     
-                                                                                                                      
-                                                                                                     
-                                                                                                                       
-                                                                                                                                    
-                                                                                                         
-                                                                                                       
-                                                                                                
-                                                                                                                       
-                                                                                                                        
-                                                                                                                       
-                                                                                                                                                                
-                                                                                                                            
+// OpenZ/VehicleGlow: every small light of a vehicle in ONE additive draw (vehicle_lights package, URP 17, one pass).
+// A vehicle's glow mesh (VehicleLights, built once per vehicle type and mount node) holds all its lamp elements; each
+// element is a quad whose 4 vertices carry the element centre and are expanded in the vertex shader:
+//   POSITION  element centre (object space)                        NORMAL   facing (lens / directional halo), 0 = omni
+//   TEXCOORD0 xy corner (-1..1), z radius (object units), w mode    TEXCOORD1 rgb colour (linear, HDR), w channel (+10 = team tint)
+//   mode 0 = soft halo billboard (depth-faded, pulled towards the camera so it never cuts into the hull)
+//        1 = lens disc lying on the lamp glass (faces its normal: a tail light is dark from the front)
+//        2 = hot core billboard (bright small centre: headlight bulb, beacon LED, exhaust heat)
+//        3 = pre-expanded quad (object = world, NightProjectileGlow streaks): x across -1..1, y along 0 tail .. 1 head
+// Per renderer (MaterialPropertyBlock): _ChA = (head, tail, brake, beacon A), _ChB = (beacon B, engine, eye, work), the
+// channel intensities VehicleLights computes every frame (night level, braking, blink, throttle, power, damage), _Team
+// (the owner's glow colour) and _Gain. Channel 8 = constant 1 (projectiles), 9 = the same over a wall, near-plane depth. All HDR: blooms (NightGrade lowers the
+// bloom threshold at night). A zero channel collapses its quads in the vertex shader (no fill cost for lamps that are off).
 Shader "OpenZ/VehicleGlow"
 {
     Properties

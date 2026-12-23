@@ -4,27 +4,25 @@ using System.Text;
 
 namespace OpenZ
 {
-                                                                                                                                   
-                                                                                                                                    
-                                                                                                                                          
-      
-                                                                                                                                     
-                                                                                                                             
-                                                                                                                              
-                                                                                                                                       
-                                                                                                                                    
-                                                                                                                                   
-                                                                                                                                     
-                                                                                                                    
-                                                                                                                                  
-                                                                                                                                       
-                                 
-                                                                                                                               
-                                                                                     
-                                                                                                                                
-                                                                                                                               
-                                                                                                                     
-                                                                                                                                   
+
+
+    // ============================================================================================================================
+    //
+    // Simulate() on Unity's bundled .NET). AudioDirector asks Decide() for every robot death, plays the chosen clip as a 3D,
+    // distance-attenuated one-shot and reports what really sounded with Commit(); hit grunts use PickGrunt() / CommitGrunt().
+    //  - death type -> pools: Bullet, Blast (explosions: flying screams), Fire (panicked), Laser (zap + yelp), Crush (squish + squeak;
+    //    Zod has no run-over kill, so: a falling turret / wreck / rock chunk, or AudioDirector.MarkCrushed from a future run-over).
+    //  - voiceless share per type (a robot body breaking: metal crack, crunch, servo dying, sparks + clattering parts, pops, short
+    //    circuits, fizzing power-down): bullet 40 %, blast 60 %, fire 30 %, laser 40 %, crush 70 %. On top of that a death whose cry
+    //    would break the limiter goes voiceless, so busy fights get MORE voiceless deaths, never a wall of screams.
+    //  - cry limiter across the whole battlefield: at most 2 cries in any 1 s window and >= 0.35 s between two cries (= 1-2 / s).
+    //    Voiceless: at most 4 in any 1 s (a grenade killing a squad = 1 cry + bodies); beyond that the death stays silent (the blast /
+    //    ragdoll already sound).
+    //  - random with no repeat of the last 8 clips (separate histories for cries, bodies and grunts; pools share clips, so the
+    //    history is by clip name). Pools smaller than 9 keep at least one clip free.
+    //    two long screams or two glitch lines back to back sounded alike; bodies: the name without its _a / _b variant letter:
+    //    short_circuit_a then _b). Sniped drivers are always voiceless (Rachel / Alan already speak on every snipe).
+    // ============================================================================================================================
     public sealed class DeathVoices
     {
         public enum Cause { Bullet = 0, Blast = 1, Fire = 2, Laser = 3, Crush = 4 }
@@ -105,7 +103,7 @@ namespace OpenZ
             for (int i = 0; i < n; i++) if (!recent.Contains(clips[i])) free.Add(i);
             if (free.Count == 0) for (int i = 0; i < n; i++) free.Add(i);
             if (hist.Count > 0 && free.Count > 1)
-            {                                                                                                 
+            {
                 string last = Family(hist[hist.Count - 1]);
                 var other = free.FindAll(i => Family(clips[i]) != last);
                 if (other.Count > 0) free = other;
@@ -204,7 +202,7 @@ namespace OpenZ
             // rule 2: no clip repeats within the last 8 of its kind (pool size allowing)
             int rep = Repeats(cryNames, 8) + Repeats(bodyNames, 8);
             if (rep > 0) fails++;
-                                                                                                                            
+
             int fam = 0; for (int i = 1; i < cryNames.Count; i++) if (Family(cryNames[i]) == Family(cryNames[i - 1])) fam++;
             int famB = 0; for (int i = 1; i < bodyNames.Count; i++) if (Family(bodyNames[i]) == Family(bodyNames[i - 1])) famB++;
             if (fam > 0.03 * Math.Max(1, cryNames.Count) || famB > 0.03 * Math.Max(1, bodyNames.Count)) fails++;

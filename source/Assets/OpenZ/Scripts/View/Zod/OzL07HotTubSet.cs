@@ -1,16 +1,16 @@
-                                                                                                                                                         
-                                                                                                                                              
-                                                                                                                                                 
-                                                                                                                                                                                                                                                                   
-                                                                                                                                                                                                                                                                                           
-                                                                                                                      
-                                                                                                                  
-                                                                                                                                                                                                                                                                                  
-                                                                                                                                                                                       
-                                                                                                                                                                                                                                                                     
-                                                                                                                                                                                                                                                                                                                                                   
-                                       
-                                                                                                                              
+// OpenZ (GPL-3.0) - Level 7: Brad and Alan in the hot tub, out on the lava. The red side's mission-start briefing, in the transmission window like every
+// briefing (never full screen): the window shows this set through its own camera while the whole screen flies the level's fly-over. It stands
+// on the level's real lava (OzLava's sheet is what the camera sees), drawn only while the briefing runs: nothing here is a rule, a collider or a
+// save. It belongs to the window alone, four locks: (1) every object of it stands on the ZodCameo layer, which no other camera draws; (2) a build that fails leaves nothing behind (Scrap); (3) while no briefing runs every renderer is off, checked every frame;
+// (4) OnlyInTheWindow in the camera events, for the lights, which no layer stops. Counted in Play: OzL07HotTubSet.MainCanDraw() = 0 at every moment. The same method as OzL16LoungerSet (the two robots' prefabs, clips by a two-input mixer, the jaw from the voice inside each speaker's
+// own cues, the window fed through ZodStage.LoungerFeed); ZodBriefing.BoysHost hands it the line with "host": "boys".
+// The story, on the voice clip's clock (Resources/OpenZ/L07Cut/l07_tub_scene.json, shots of item 12's shot list):
+//   wide on the lava, push into the tub; Alan; his view: a blue soldier wading forward, shins in the lava, hot metal legs (the LV3 look of TeamLit at its full heat: yellow-orange at the line, band under the hips, body skin only; never the melting robot's flat glow), a dark
+//   collar, ripples and smoke at each leg; Brad points at him on "See?"; on "all right" the CRASH ZOOM, about 0.3 s, across the lava to the blue forearm standing out of it, thumb up;
+//   the lens lands over the hand looking down, so the bright lava lies behind the whole hand, and is LOCKED (no drift, no hand-held); the arm is already sinking on the crash shot's first frame (no still hold), straight down at one slow even speed, about 4.7 s,
+//   thumb never bends (a rigid model of the real robot's arm), the thumb tip goes last, the ring closes and one lava pop bursts as the tip goes under; a beat; cut back to the tub for "Told you he's fine.": both of them in the tub, one calm hand-held shot to the end of the line, no zoom on Brad (the last shot: past its t1 its lens holds)
+// Play check: OzL07HotTubSet.Status().
+// WRITTEN BY READING ONLY: compiled off-line with the project's code, never run in the engine. Remove this line once it runs.
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
@@ -32,10 +32,10 @@ namespace OpenZ
     [Serializable] public class OzTubSound { public float t, db, pitch; public string clip, key; }
     /// <summary>heatA / heatB: the legs' heat 0..1, topA / topB: the height of the hot band over the lava (m). Model front = -Z, as every unit (UnitView.modelYaw).</summary>
     [Serializable] public class OzTubWalker { public string prefab, take; public float ax, az, bx, bz, t0, t1, sinkA, sinkB, heatA, heatB, topA, topB, walkRate, legSize; }
-                                                                                                                                                                                                                                                                                                                      
-                                                                                                                                                                                                                                                                                       
+    /// <summary>heatTop: the hot band over the lava (m). back*: the soft bright pool of lava laid behind the hand as the lens sees it: centre, size along and across the view, turn, gain. It is a round glow, radius backWide / 2 from that centre (shape 6 has no other form); the quad's extra length stays empty.
+    /// ring*: where the lava cuts the rigid arm, by height under the thumb tip (ringH, rising): the cut's middle in set axes from the arm's origin, its half width (tools/16_arm_sections.py). The ring and the glow stand on it, so they close on the thumb, not beside it.</summary>
     [Serializable] public class OzTubArm { public string res, baseMap; public float x, z, viewDeg, tipStart, under, t0, t1, heatA, heatB, heatTop, popT, backX, backZ, backLen, backWide, backYaw, backGain, ringGain, ringThin, glowGain, glowWide, lightBack, lightUp, lightPower; public float[] ringH, ringX, ringZ, ringR; }
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      
+    /// <summary>The set's own lights and steam. up*: the lava's glow on the tub, on the lava side of the island and the far side from cone 02: never near a surface, a point light makes a burnt patch there (tools/19_fx_numbers.py counts it on the real triangles of the cone and the island). rock*: the lava's glow on cone 02's face in the first shot, so the rock reads against the crust; only while that shot runs. steam*: thin low wisps off the water: rise and size keep them under the robots' shoulders (checklist: nothing stands in front of the main subject). walkerGlow*: the soft glow at the wader's legs, from the start of his walk to its end; popFlash: the lava pop's flash at its first frame.</summary>
     [Serializable] public class OzTubLights { public float upX, upY, upZ, upPower, upRange, rockX, rockY, rockZ, rockPower, rockRange, steamRate, steamSize, steamLife, steamRise, steamAlpha, walkerGlowA, walkerGlowB, popFlash; }
     /// <summary>A blend shape of a robot's body on the line's clock: up from t0 to t1, down from t2 to t3 (Brad's pointing finger).</summary>
     [Serializable] public class OzTubShape { public string who, shape; public float t0, t1, t2, t3; }
@@ -57,7 +57,7 @@ namespace OpenZ
         public static float Drift = 0.012f, Sway = 0.3f;
         /// <summary>Play checks: the crash landed at this voice second; the thumb tip's height over the lava now; the shot's lens moved since it landed (m, 0 = locked); the wader's sink, his legs' heat, his footfalls.</summary>
         public static float LandedAt = -1f, TipOverLava = -1f, LockedMove, WalkerSink, WalkerHeat; public static int WalkerFootfalls;
-                                                                                                                                                                                                                             
+        /// <summary>Play check, the failed-build row of kit/PLAY_CHECKS.md: set it before the level starts and Build throws after the tub, island and robots are made, where the old fault threw. Off in the game.</summary>
         public static bool ProofFailBuild;
 
         sealed class Robot
@@ -147,8 +147,8 @@ namespace OpenZ
             return built;
         }
 
-                                                                                                                                                                                                                
-                                                                                                                                                                                           
+        /// <summary>A build that stopped half way: the tub and the robots already stood on the lake with every renderer on, nothing would ever hide them and they showed on the game camera for the whole match
+        /// </summary>
         void Scrap()
         {
             foreach (var r in robots) if (r.graph.IsValid()) r.graph.Destroy();
@@ -752,7 +752,7 @@ namespace OpenZ
             foreach (var r in robots)
             {
                 for (int k = 0; k < 2; k++)
-                    if (r.can[k] && r.seat[k] != null) r.can[k].localPosition = new Vector3(r.seat[k].px, r.seat[k].py, r.seat[k].pz);                                                                        
+                    if (r.can[k] && r.seat[k] != null) r.can[k].localPosition = new Vector3(r.seat[k].px, r.seat[k].py, r.seat[k].pz);   // the seat is held every frame (OzL16LoungerSet.LateUpdate says why)
                 float target = JawFromVoice(r);
                 if (dt > 0f) r.jaw += (target - r.jaw) * (1f - Mathf.Exp(-dt / (target > r.jaw ? 0.025f : 0.045f)));
                 r.jaw = Mathf.Clamp01(r.jaw);

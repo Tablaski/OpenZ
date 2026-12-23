@@ -212,7 +212,7 @@ namespace OpenZ
                     handle=Vector3.Lerp(handle,TrayHandle,fall*fall);
                     palm=transform.TransformPoint(handle);
                 }
-                
+
                 float unlock=Rise34(t,x?from+.037f:from-.116f,from+.37f);
                 Vector3 free=r.Local(.598f,1.2f,.22f);
                 var indicate=Vector3.Lerp(free,r.Local(.602f,1.64f,.545f),point);

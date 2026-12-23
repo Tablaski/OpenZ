@@ -1,11 +1,11 @@
-                                                                                
-                                                                                                                                   
-                                                                                                       
-                                                                                                                              
-                                                                                                                           
-                                                                                                                                    
-                                                                                                                        
-                                                                                                   
+
+// OpenZ (GPL-3.0)
+//  (22) During a victory transmission his head (and a little of his chest) turns to the
+//       two red soldiers standing in front of him (GazeBoys), eased in / out, on top of the animation.
+//  (38) On a loss his HQ burns behind him (explosions, shaky camera, signal static): HqFire(true) for a defeat transmission: flames + dark smoke along the back wall and the console, a
+//       flickering fire light, and every 1.3-2.8 s a blast behind him (a flash light, sparks, dust from the ceiling, a camera kick,
+//       a muffled boom); the field camera shakes harder. ZodBriefing adds the signal static on every blast (HqBlasted).
+//       Calm screen (OzMotion.Reduced): no kicks, no extra shake, soft slow flashes (no strobing).
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -18,9 +18,9 @@ namespace OpenZ
         [Tooltip("Victory: how far his head turns to the boys (share of the angle to them)")] [Range(0f, 1f)] public float gazeHead = 0.75f;
         [Tooltip("Victory: chest share of the turn")] [Range(0f, 1f)] public float gazeChest = 0.25f;
         [Tooltip("Largest head turn (deg)")] public float gazeMaxDeg = 48f;
-                                                                                                                                     
-                                                                                                                                       
-                                                                                                                                                   
+        /// <summary>
+        /// about the stage's up, this share of the angle to the boys), the head takes gazeHead of the rest; in every transmission that
+        /// shows the boys (briefings, idle barb, nuke until the slam cut, win, loss). GazeCut snaps him back square (the slam close-up).</summary>
         [Range(0f, 1f)] public float gazeBody = 0.45f;
         [Tooltip("Defeat: hand-held amount while the HQ burns")] public float hqShake = 2.1f;
 
@@ -157,9 +157,9 @@ namespace OpenZ
             HqBlasted?.Invoke(strength);
         }
 
-                                                                                                                                              
-                                                                                                                                           
-                                                                                                                                                  
+        /// <summary>
+        /// The big one on the facepalm frame: a strong flash, a heavy kick, a burst of
+        /// sparks and falling ceiling dust, a louder boom AND a debris rattle on the same frame; the random blasts wait 1.8 s after it.</summary>
         public void HqBigBlast()
         {
             if (!hqRoot) return;

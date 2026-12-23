@@ -32,7 +32,7 @@ OpenZ-VK is an early beta: expect bugs and changing rules. Z 1996 is a unit-avai
 
 Get **OpenZ-VK-Installer.exe** from the [**OpenZ-VK 1.7.1** development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.7.1-dev) or from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
 
-- **Compiled-game ZIPs** are ready to play. For manual installation, extract all Windows ZIP parts from the same release into one folder and run **openz-vk.exe**.
+- **Compiled-game ZIPs** include the full game. For manual installation, extract every Windows ZIP part from the same release into a new folder. If it contains **Finish-Setup.cmd**, run it once to join and verify the large data files. When it finishes, run **openz-vk.exe**. The installer handles large files automatically.
 - **Source code** is the editable project on stable `main` or development `dev`; it must be compiled before playing. The development pre-release also provides full Windows ZIPs and an installer dedicated to the development channel.
 - **Unity** is required to compile the source. The installer can guide its setup and build a selected `main` or `dev` revision.
 - **Resource ZIPs** contain the base assets needed for source compilation. The installer downloads and reuses the required package.

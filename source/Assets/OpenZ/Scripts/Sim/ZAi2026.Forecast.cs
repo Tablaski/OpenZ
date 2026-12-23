@@ -144,7 +144,7 @@ namespace OpenZ.Sim
             foreach (var type in factory.Queue)
             {
                 var stats = world.S.Unit(type);
-                if (stats == null || !world.DuelAllowsUnit(type) || !ZBuildLists.InList(factory.Type, factory.BuildLevel, type))
+                if (stats == null || !world.DuelAllowsUnit(type) || !ZBuildLists.InList(factory, type))
                 {
                     if (loop) continue;
                     return;
@@ -162,7 +162,7 @@ namespace OpenZ.Sim
                 foreach (var type in factory.Queue)
                 {
                     var stats = world.S.Unit(type);
-                    if (stats != null && world.DuelAllowsUnit(type) && ZBuildLists.InList(factory.Type, factory.BuildLevel, type))
+                    if (stats != null && world.DuelAllowsUnit(type) && ZBuildLists.InList(factory, type))
                         AddRepeat(stats);
                 }
             }

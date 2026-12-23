@@ -46,6 +46,8 @@ namespace OpenZ.Sim
         /// the minimap); SendWaypoints keeps it only for a human team's MOVE / ATTACK; such an order paths over a cracked ford as over whole ice.
         /// A mark on the order, not a part of it: Equals does not compare it.</summary>
         internal bool humanOrder;
+        // The VK planner already assigned a firing lane. Keep it when bots or idle assistance submit an order.
+        internal bool aiPlanned;
 
         public bool directMove, groupMove;
 

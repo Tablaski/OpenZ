@@ -1380,7 +1380,7 @@ namespace OpenZ.Multiplayer
         static string HeavyDisplay(string type, bool heavy1996) =>
             heavy1996 && type == DuelUnitRoster.Heavy ? DuelUnitRoster.Heavy1996 : type;
 
-        internal static string UnitName(string type) => string.IsNullOrEmpty(type) ? "EMPTY" : type == DuelUnitRoster.Heavy1996 ? "HEAVY 1996" : type == DuelUnitRoster.MissileLauncher1996 ? "MSLR 1996" : type == "light" ? "LIGHT TANK" : type == "medium" ? "MEDIUM MECH" : type == "mtank" ? "MEDIUM TANK" : type == OpenZ.Sim.ZFlameTank.Type ? "PYRO TANK" : type == "heavy" ? "HEAVY TANK" : type == "pyro" ? "PYROS" : type.Replace('_', ' ').ToUpperInvariant();
+        internal static string UnitName(string type) => type == OpenZ.Sim.ZGeneralBike.Type ? "GENERAL BIKE" : string.IsNullOrEmpty(type) ? "EMPTY" : type == DuelUnitRoster.Heavy1996 ? "HEAVY 1996" : type == DuelUnitRoster.MissileLauncher1996 ? "MSLR 1996" : type == "light" ? "LIGHT TANK" : type == "medium" ? "MEDIUM MECH" : type == "mtank" ? "MEDIUM TANK" : type == OpenZ.Sim.ZFlameTank.Type ? "PYRO TANK" : type == "heavy" ? "HEAVY TANK" : type == "pyro" ? "PYROS" : type.Replace('_', ' ').ToUpperInvariant();
         void BuildBalancing(DuelRules rules, bool editable)
         {
             var territory = Panel("TERRITORY CONSTRUCTION TIME BONUS CAP", 80, 250, 858, 292);

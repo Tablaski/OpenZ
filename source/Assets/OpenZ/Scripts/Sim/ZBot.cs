@@ -406,6 +406,7 @@ namespace OpenZ.Sim
                 original.Clear();
                 original.AddRange(AI(u));
             }
+            HoverCrossings(units, targets);
             while (units.Count > 0)
             {
                 bool orderGiven = false;
@@ -525,14 +526,15 @@ namespace OpenZ.Sim
         {
             string pick = null;
             foreach (var p in Preferred)
-                if (ZBuildLists.InList(b.Type, b.BuildLevel, p) && W.DuelAllowsUnit(p)) { pick = p; break; }
+                if (ZBuildLists.InList(b, p) && W.DuelAllowsUnit(p)) { pick = p; break; }
             string zodPick = LaserPick(b, pick);
             pick = RobotMixPick(b, HeavyPick(b, zodPick));
             pick = MechMixPick(b, zodPick, pick);
             pick = ElectrobotPick(b, pick);
+            if (W.DuelAllowsUnit(ZHovercraft.Type)) pick = HoverPick(b, pick);
             if (b.Building && b.CurUnit == ZFlameTank.Type && W.DuelAllowsUnit(ZFlameTank.Type)) return b.CurUnit;
             if ((pick == null || ((pick == ZMTank.Type || pick == ZMTank.Mech) && b.BuiltCount % 4 == 2)) &&
-                ZBuildLists.InList(b.Type, b.BuildLevel, ZFlameTank.Type) && W.DuelAllowsUnit(ZFlameTank.Type)) return ZFlameTank.Type;
+                ZBuildLists.InList(b, ZFlameTank.Type) && W.DuelAllowsUnit(ZFlameTank.Type)) return ZFlameTank.Type;
             if (pick == null || W.DuelAllowsUnit(pick)) return pick;
             if (zodPick != null && W.DuelAllowsUnit(zodPick)) return zodPick;
             var permitted = W.ProductionUnits(b);

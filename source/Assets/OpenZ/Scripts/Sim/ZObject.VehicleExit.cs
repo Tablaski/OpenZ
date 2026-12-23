@@ -334,7 +334,7 @@ namespace OpenZ.Sim
 
             v.DriverOutLockUntilTick = TickIndex + ZObject.DriverOutLockTicks;      // nobody climbs in by himself for 30 s
             DriverOutCrewsWalk(v);                                                  // fix round 5: an L17 start crew already on its way to v walks to the spot next to it instead (DV59's walk)
-            if (ExitWalkHoldOn && (v.IsHatchVehicle || v.Type == "jeep"))
+            if (ExitWalkHoldOn && (v.IsHatchVehicle || v.IsHovercraft || v.Type == "jeep"))
             {   // fix round 2, DV132's hold: his figure is still on the hull or in the air (no step, no shot; fix round 4: a target all the same, DriverOutTarget) until it lands (vehicle_exit_jump)
                 double outAt = Time + ZObject.DriverOutHoldTicks(v.Type) * ZConst.TICK;
                 foreach (var m in squad) { m.ExitOutAt = outAt; m.DriverOutFromId = v.Id; m.DriverOutAt = outAt; ExitWalksSet++; }

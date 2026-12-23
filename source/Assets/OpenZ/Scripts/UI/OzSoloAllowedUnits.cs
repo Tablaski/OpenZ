@@ -36,7 +36,7 @@ namespace OpenZ
                         ? OzBattleOptions.ClassicMissileLauncher : saved.classicMissileLauncher;
                     foreach(string type in DuelUnitRoster.All)rules.SetUnitAllowed(type,Array.IndexOf(saved.allowed,type)>=0);
                     // Older custom subsets implicitly excluded both map-only tanks.
-                    bool legacyExclusion = saved.schema == 0 && saved.allowed.Length != DuelUnitRoster.All.Length;
+                    bool legacyExclusion = saved.schema == 0 && saved.allowed.Length != 23 && saved.allowed.Length != DuelUnitRoster.All.Length;
                     rules.SetUnitAllowed(ZBigTanks.Mammoth,!legacyExclusion&&!saved.excludeMammoth);
                     rules.SetUnitAllowed(ZBigTanks.Bizon,!legacyExclusion&&!saved.excludeBizon);
                 }

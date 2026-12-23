@@ -28,7 +28,7 @@ namespace OpenZ.Sim
 
         bool WaterOnly(int x, int y, ZObject f)
         {
-            return mapHasWater && f.Type == "flag" && f.Owner != Team && !Gone(f) &&
+            return mapHasWater && f.Type == "flag" && !Gone(f) && !W.AreAllied(Team, f.Owner) &&
                 !CanSailFrom(x, y, f, ZPathFinder.GridZod) && CanSailFrom(x, y, f, ZPathFinder.GridHover);
         }
 

@@ -31,7 +31,7 @@ namespace OpenZ.Multiplayer
         {
             using var stream = new MemoryStream();
             using var w = new BinaryWriter(stream);
-            w.Write((byte)1);
+            w.Write((byte)2);
             w.Write((byte)r.TerritoryCap);
             w.Write((ushort)r.FortSpeedup);
             w.Write((byte)r.VehicleTech);
@@ -60,7 +60,9 @@ namespace OpenZ.Multiplayer
             try
             {
                 using var input = new BinaryReader(new MemoryStream(Convert.FromBase64String(settings)));
-                if (input.ReadByte() != 1) return null;
+                int version = input.ReadByte();
+                if (version != 1 && version != 2) return null;
+                int rosterSize = DuelUnitRoster.Lobby.Length - (version == 1 ? 2 : 0);
                 var r = new SkirmishRules {
                     TerritoryCap=input.ReadByte(), FortSpeedup=input.ReadUInt16(), VehicleTech=input.ReadByte(),
                     RobotTech=input.ReadByte(), PlanningSeconds=input.ReadByte(), RadarLoss=(RadarLossRule)input.ReadByte(),
@@ -72,7 +74,7 @@ namespace OpenZ.Multiplayer
                     CustomClassicMissileLauncher=input.ReadBoolean(), ClassicDynamics=input.ReadBoolean(),
                     NerfedHowitzers=input.ReadBoolean(), CustomRoster=true, FreeForAll=format=="Free for all"
                 };
-                var units = DuelUnitRoster.Lobby.Where(_ => input.ReadBoolean()).ToArray();
+                var units = DuelUnitRoster.Lobby.Take(rosterSize).Where(_ => input.ReadBoolean()).ToArray();
                 r.CustomUnits = units.Where(DuelUnitRoster.Known).ToArray();
                 r.ExcludeBizon = !units.Contains("bizon");
                 r.ExcludeMammoth = !units.Contains("mammoth");
@@ -80,7 +82,7 @@ namespace OpenZ.Multiplayer
                     for (int i=0;i<slots.Length;i++)
                     {
                         int code = input.ReadByte();
-                        if (code > DuelUnitRoster.Lobby.Length) return null;
+                        if (code > rosterSize) return null;
                         slots[i] = code == 0 ? "" : DuelUnitRoster.Lobby[code-1];
                     }
                 for (int i=0;i<8;i++)

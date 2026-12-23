@@ -323,10 +323,12 @@ namespace OpenZ.Sim
             {
                 Owner = owner, Type = stats.name, U = stats, MaxHealth = stats.MaxHealth, Health = stats.MaxHealth,
                 Kind = robot ? ZKind.Robot : ZKind.Vehicle, MoveSpeed = stats.move_speed,
+                IsHovercraft = stats.name == ZHovercraft.Type,
                 WidthPix = footprint, HeightPix = footprint
             };
             unit.SetCords(x - footprint / 2, y - footprint / 2);
             unit.World = world;
+            if (unit.IsHovercraft) world.Path.HoverEnable(world);
             unit.InitRealMoveSpeed(world.Map);
             return unit;
         }

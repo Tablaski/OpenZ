@@ -1811,7 +1811,7 @@ namespace OpenZ
         {
             var b = r.b; if (b == null) return;
             r.name.Set(UnitInfo.Name(b.Type) + (b.StoredCannons.Count > 0 ? $"  <color={OzUi.Hex(OzUi.Amber)}>×{b.StoredCannons.Count} GUN</color>" : ""));
-            int tl = ZBuildLists.DisplayTech(b.Type, b.BuildLevel);
+            int tl = ZBuildLists.DisplayTech(b);
             for (int p = 0; p < 6; p++) { var c = p < tl ? (Color)OzUi.Amber : (Color)OzUi.GM500; if (r.pips[p].color != c) r.pips[p].color = c; }
             bool paused = W.UnitLimitReached(b.Owner) && b.Building;
             string state = b.Destroyed ? "DESTROYED" : b.StoredCannons.Count > 0 ? "PLACING CANNON" : !b.Building || b.CurUnit == null ? "NO PRODUCTION"

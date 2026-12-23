@@ -1195,7 +1195,9 @@ namespace OpenZ.Sim
 
         /// <summary>SEND_WAYPOINTS: replaces the unit's whole list (keeps a non-overwritable first one), validates each
         /// waypoint, clones it to the squad, empty list = stop. Used by the player input and the bot alike.</summary>
-        public bool SendWaypoints(Team team, ZObject o, IList<ZWaypoint> list)
+        public bool SendWaypoints(Team team, ZObject o, IList<ZWaypoint> list) => SendWaypoints(team, o, list, false);
+
+        internal bool SendWaypoints(Team team, ZObject o, IList<ZWaypoint> list, bool aiPlanned)
         {
             // OpenZ duel command: Waypoints
             if (DuelDefersOrders) return DuelSend(team, o, new DuelOrder { Kind = DuelOrderKind.Waypoints, Points = new List<ZWaypoint>(list).ToArray() });
@@ -1217,6 +1219,7 @@ namespace OpenZ.Sim
             {
                 var w = w0;
                 w.playerGiven = true;
+                w.aiPlanned = aiPlanned;
                 if (IceLive) w.humanOrder = IceObeyMark(team, w);
                 if (!CheckWaypoint(o, ref w)) continue;
                 w.combatMove = o.Waypoints.Count == 0 && w.IsPlayerMoveOrder &&

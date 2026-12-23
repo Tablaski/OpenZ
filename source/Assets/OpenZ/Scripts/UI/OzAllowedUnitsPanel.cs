@@ -20,7 +20,7 @@ namespace OpenZ
             Label(panel,editable ? "Starting armies, neutral map units and production. Pick either Heavy or missile launcher variant within any preset. Other unit changes select Custom. Original tech requirements still apply." :
                 "Starting armies, neutral map units and production. Original tech requirements still apply.",24,146,1410,16,OzUi.Ink);
             var roster = DuelUnitRoster.Tiles;
-            Label(panel,roster.Count(type => rules.AllowsTile(type) && unavailable?.Contains(type) != true)+"/"+(DuelUnitRoster.Lobby.Length)+" allowed · Mammoth and Bizon are map units on Bridge Game.",24,173,1410,14,OzUi.Muted);
+            Label(panel,roster.Count(type => rules.AllowsTile(type) && unavailable?.Contains(type) != true)+"/"+(DuelUnitRoster.Lobby.Length)+" allowed · Production depends on map technology.",24,173,1410,14,OzUi.Muted);
             const int rows = 4;
             const float width = 1432, rowPitch = 140, gap = 10, portraitSize = 70;
             int columns = (roster.Length + rows - 1) / rows;

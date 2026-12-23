@@ -257,7 +257,7 @@ namespace OpenZ.Sim
             detourOrders.Clear();
             detourOrders.Add(post);
             if (resume) detourOrders.AddRange(unit.Waypoints);
-            if (!world.SendWaypoints(team, unit, detourOrders) || unit.Waypoints.Count == 0) return false;
+            if (!world.SendWaypoints(team, unit, detourOrders, aiPlanned: true) || unit.Waypoints.Count == 0) return false;
             if (resume && unit.Waypoints.Count > 1) detours[unit.Id] = unit.Waypoints[0];
             UpdateClaim(before, ObjectiveClaim(unit));
             if (!continuing) RememberMission(unit, post, false, null, false, null, replaced: replaced);
@@ -281,7 +281,7 @@ namespace OpenZ.Sim
             if (CheckTerritorialRoute?.Invoke(unit, first, world.Get(first.refId)) == false) return false;
             var replaced = ActiveGoal(unit);
             int before = ObjectiveClaim(unit);
-            if (!world.SendWaypoints(team, unit, waypoints) || unit.Waypoints.Count == 0) return false;
+            if (!world.SendWaypoints(team, unit, waypoints, aiPlanned: true) || unit.Waypoints.Count == 0) return false;
             if (resumeCapture && unit.Waypoints.Count > 1) detours[unit.Id] = unit.Waypoints[0];
             UpdateClaim(before, ObjectiveClaim(unit));
             var final = unit.Waypoints[unit.Waypoints.Count - 1];
@@ -371,7 +371,7 @@ namespace OpenZ.Sim
             }
             int before = ObjectiveClaim(unit);
             command[0] = wp;
-            if (!world.SendWaypoints(team, unit, command))
+            if (!world.SendWaypoints(team, unit, command, aiPlanned: true))
                 return TraceOrder(unit, wp, reason, "Order not applied");
             UpdateClaim(before, ObjectiveClaim(unit));
             if (unit.Waypoints.Count == 0)

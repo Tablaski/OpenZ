@@ -726,7 +726,7 @@ namespace OpenZ.Multiplayer
             matchStateReceived = 0;
             Status = "Loading the battlefield…";
             string scene = OzAiMapCatalog.Find(View.Map)?.Scene ?? OzLevelDef.All.FirstOrDefault(m => m.Id == View.Map)?.Scene
-                ?? (View.Map == "L19" ? "L19_Mayhem_Converted" : "L17_CarPark");
+                ?? OzAiMapCatalog.FindOfficialMap(View.Map)?.Scene ?? throw new InvalidDataException("Unknown duel scene.");
             OzPlayBlue.Disarm("duel");
             BeginBattlefieldLoad(View.Map, scene);
         }

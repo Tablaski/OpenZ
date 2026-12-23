@@ -169,6 +169,8 @@ namespace OpenZ
                 Add("oz_robot_style", "Int");
                 Add("oz_campaign_red_wins", "Int");
                 Add("oz_campaign_blue_wins", "Int");
+                Add("oz_conquest_welcomed", "Int");
+                Add("oz_l01_tips_dismissed_v1", "Int");
                 Add("oz_vk_flag_scale", "Float");
                 Add("oz_flagview", "Int");
                 Add("oz_fort_defender", "Int");

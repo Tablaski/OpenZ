@@ -163,7 +163,7 @@ namespace OpenZ.Sim
             if (Destroyed && ZWorld.RuinNoBuildDeviation) { ZWorld.RuinStartsRefused++; return false; }   // DV155: no build clock on a ruin, so nothing comes out of it when it is rebuilt (Sim/ZWorld.RuinProduction.cs)
             if (World.GameOver && ZWorld.EndFreezeDeviation) return false;                                // endgame_ui_v1 (DV10): no production after the win
             if (unit == CurUnit) return false;
-            if (!ZBuildLists.InList(Type, BuildLevel, unit) || !World.DuelAllowsUnit(unit)) return false;
+            if (!ZBuildLists.InList(this, unit) || !World.DuelAllowsUnit(unit)) return false;
             ProductionDeniedOnCapture = false;
             ProductionCycle++;
             CurUnit = unit; Building = true; ProductionStartedAt = BInit = World.Time;
@@ -177,7 +177,7 @@ namespace OpenZ.Sim
             if (Owner == Team.Neutral || !IsProducer || Queue.Count >= MAX_QUEUE_ITEMS) return false;
             if (Destroyed && ZWorld.RuinNoBuildDeviation) { ZWorld.RuinStartsRefused++; return false; }   // DV155: a ruin queues nothing either
             if (World.GameOver && ZWorld.EndFreezeDeviation) return false;                                // endgame_ui_v1 (DV10)
-            if (!ZBuildLists.InList(Type, BuildLevel, unit) || !World.DuelAllowsUnit(unit)) return false;
+            if (!ZBuildLists.InList(this, unit) || !World.DuelAllowsUnit(unit)) return false;
             if (pushToFront && !ZWorld.FifoQueueDeviation) Queue.Insert(0, unit); else Queue.Add(unit);   // DV21: first in, first out
             return true;
         }

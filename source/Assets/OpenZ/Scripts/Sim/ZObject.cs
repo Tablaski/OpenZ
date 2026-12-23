@@ -611,8 +611,16 @@ namespace OpenZ.Sim
             {
                 if (!o.IsUnit || o.Owner == Team.Neutral || World.AreAllied(Owner, o.Owner) || o.Destroyed) continue;
                 if (ZAi2026.IsRobotAgainstTank(this, o) && !WithinAttackRadius(o) && World.HasModernBot(Owner)) continue;
-                if (WithinAgroRadius(o) && !SkipUnreachable(o) && CalmMayFight(o) && CanAutomaticallyApproachTowerGun(o))
-                    (choices ??= new List<ZObject>()).Add(o);
+                if (!WithinAgroRadius(o) || !CalmMayFight(o) || !CanAutomaticallyApproachTowerGun(o)) continue;
+                if (assist && (o.KillAt >= 0 || !CanAttackObject(o))) continue;
+                var ally = o.AttackObject;
+                if (assist && ally != null && World.AreAllied(Owner, ally.Owner) && ally.IsUnit &&
+                    !ally.Destroyed && ally.KillAt < 0 && WithinAttackRadius(o))
+                {
+                    if (!nearbyFight) { choices?.Clear(); nearbyFight = true; }
+                }
+                else if (nearbyFight || SkipUnreachable(o)) continue;
+                (choices ??= new List<ZObject>()).Add(o);
             }
             if (choices == null) return false;
             var c = RamFirstPrefer(choices, choices[World.Rng.Next(choices.Count)]); /* 1.5 DV189 (kit ram_first): the nearest RAM-FIRST choice, the draw kept */                           // quirk 11.11: random, not closest
@@ -793,7 +801,7 @@ namespace OpenZ.Sim
                 if (dm == ZDuel.Manoeuvre) return;
                 if (dm == ZDuel.Stand)
                 {
-                    if (IsRobot && !IsEvilZod && IsRunning && HumanDirectOrder && ZWorld.ApproachDeviation &&
+                    if (IsRobot && !IsEvilZod && IsRunning && HumanDirectOrder && !wp.aiPlanned && ZWorld.ApproachDeviation &&
                         World.Pathing?.Enabled == true && t.IsUnit) IsRunning = false;
                     StopMove(); Engage(t); return;
                 }
@@ -801,7 +809,7 @@ namespace OpenZ.Sim
             else DuelLeftRange(true);                                                   // DV9: a manoeuvre that lost range re-plans the chase from here
             if (cur.pathFindingId != 0) return;
             if (IsRobot && !IsEvilZod && ZWorld.ApproachDeviation && World.Pathing?.Enabled == true &&
-                HumanDirectOrder && CanMove && t.IsUnit)
+                HumanDirectOrder && !wp.aiPlanned && CanMove && t.IsUnit)
             {
                 bool shifted = Math.Abs(t.CenterX - cur.initAttackX) + Math.Abs(t.CenterY - cur.initAttackY) > 24;
                 bool replan = !cur.gotPfResponse || !IsMoving || PathHeld || shifted;
@@ -1019,6 +1027,8 @@ namespace OpenZ.Sim
             int k = World.Rng.Next(1000); if (k == 0) k = 1000;                          // quirk 11.3 kept, minus the divide by zero
             double theta = (2 * 3.14159) * (1000.0 / k);                                // Zod's PI is 3.14159 (constants.h:46); vehicle_combat_v1 parity
             int nx = (int)(CenterX + (moveDist * Math.Cos(theta))), ny = (int)(CenterY + (moveDist * Math.Sin(theta)));   // int nx = center_x + (move_dist * cos(theta)): Zod truncates the SUM (zobject.cpp:3680-3681)
+            if (HoverCrewed) HoverSidestep(tx, ty, Math.Max(4, moveDist), ref nx, ref ny);
+            else if (ScoutSteer && !ScoutDodge(tx, ty, moveDist, ref nx, ref ny)) return DebugDodgeRefused("No safe steering path");
             World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
                 $"Native {(BehaviorDodging ? "replanned" : "started")}: goal=({nx},{ny}); plan_speed={dps:F2}; travel_px={moveDist}; stamina={Stamina:F3}; premium_driver={PremiumDriven}"));
             if (Waypoints.Count > 0 && Waypoints[0].mode == WpMode.Dodge) { var w = Waypoints[0]; w.x = nx; w.y = ny; Waypoints[0] = w; }
@@ -1405,7 +1415,7 @@ namespace OpenZ.Sim
             if (ChargeHurry(out double chargeSpeed)) return chargeSpeed;              // DV121: a jeep driving at a robot to run him over, x1.15 (Sim/ZObject.JeepCharge.cs)
             if (MTankHurry(out double mh)) return Math.Max(mh, IsRunning && !ShowDamaged ? World.S.run_unit_speed : 1.0);   // DV150: a medium tank fighting under fire x1.10, x1.15 against a longer range (Sim/ZObject.MTankHurry.cs); Zod's run still wins
             if (Leader != null) return (Leader.IsRunning || (IsRunning && Leader.Stunned && PathMode == WpMode.Move) ||
-                (IsRunning && PathMode == WpMode.Attack && HumanDirectOrder &&
+                (IsRunning && PathMode == WpMode.Attack && HumanDirectOrder && !Waypoints[0].aiPlanned &&
                 ZWorld.ApproachDeviation && World.Pathing?.Enabled == true)) && !ShowDamaged ? World.S.run_unit_speed : 1.0;
             return IsRunning && !ShowDamaged ? World.S.run_unit_speed : 1.0;
         }

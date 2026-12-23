@@ -14,8 +14,9 @@ namespace OpenZ.Multiplayer
         public const string Heavy = "heavy", Heavy1996 = "heavy_1996";
         public static readonly string[] All = { "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot",
             "jeep", "light", "medium", "mtank", ZFlameTank.Type, "heavy", "apc", "missile_launcher", "crane",
-            "gatling", "gun", "howitzer", "missile_cannon", "heroes", "evilzod", "shuttle" };
-        public static readonly string[] Lobby = All.Concat(ZBigTanks.Types).ToArray();
+            "gatling", "gun", "howitzer", "missile_cannon", "heroes", "evilzod", "shuttle", ZHovercraft.Type, ZGeneralBike.Type };
+        public static readonly string[] Lobby = All.Take(All.Length - 2).Concat(ZBigTanks.Types)
+            .Concat(new[] { ZHovercraft.Type, ZGeneralBike.Type }).ToArray();
         public static readonly string[] Tiles = Lobby.SelectMany(type =>
             type == MissileLauncher ? new[] { type, MissileLauncher1996 } :
             type == Heavy ? new[] { type, Heavy1996 } : new[] { type }).ToArray();

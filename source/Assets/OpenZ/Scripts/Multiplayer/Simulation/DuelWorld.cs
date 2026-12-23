@@ -232,7 +232,7 @@ namespace OpenZ.Sim
             foreach (var unit in Objects.ToArray())
                 if (unit.IsUnit && !DuelAllowsUnit(unit.IsHero ? "heroes" : unit.Type)) DeleteObject(unit);
             FortDoorGuns.RemoveAll(unit => !DuelAllowsUnit(unit.Type));
-            if (soloAllowedUnits != null) FilterProductionRoster();
+            FilterProductionRoster();
         }
         public static ZBehaviorProfile DuelProfile(string encoded, ZBehaviorFamily family)
         {
@@ -242,8 +242,8 @@ namespace OpenZ.Sim
         }
         public System.Collections.Generic.IReadOnlyList<string> ProductionUnits(ZObject building)
         {
-            var list = ZBuildLists.For(building.Type, building.BuildLevel);
-            if (duelRules == null && soloAllowedUnits == null) return list;
+            var list = ZBuildLists.For(building);
+            if (duelRules == null && soloAllowedUnits == null && !soloExcludeMammoth && !soloExcludeBizon) return list;
             var filtered = new List<string>(); foreach (string type in list) if (DuelAllowsUnit(type)) filtered.Add(type);
             return filtered;
         }
@@ -407,8 +407,8 @@ namespace OpenZ.Sim
             // The same neutral technology policy applies to both human seats.
             foreach (var b in Objects) if (b.IsProducer)
             {
-                b.Queue.RemoveAll(t => !DuelAllowsUnit(t) || (duelRules != null && !ZBuildLists.InList(b.Type, b.BuildLevel, t)));
-                if (b.CurUnit != null && (!DuelAllowsUnit(b.CurUnit) || (duelRules != null && !ZBuildLists.InList(b.Type, b.BuildLevel, b.CurUnit)))) { b.StopBuildingProduction(false); b.SetBuildingDefaultProduction(); }
+                b.Queue.RemoveAll(t => !DuelAllowsUnit(t) || (duelRules != null && !ZBuildLists.InList(b, t)));
+                if (b.CurUnit != null && (!DuelAllowsUnit(b.CurUnit) || (duelRules != null && !ZBuildLists.InList(b, b.CurUnit)))) { b.StopBuildingProduction(false); b.SetBuildingDefaultProduction(); }
                 b.RecalcBuildTime();
             }
         }

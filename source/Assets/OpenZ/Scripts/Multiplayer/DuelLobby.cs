@@ -244,8 +244,7 @@ namespace OpenZ.Multiplayer
                 foreach (string type in army.FortTurrets) if (type != "" && !Allows(type)) throw new ArgumentException("Fort cannon is disabled: " + type);
             }
         }
-        public static bool IsMapAllowed(string map) => map == "L02" || map == "L07" || map == "L10" || map == "L16" ||
-            map == "L17" || map == "L18" || map == "L19" || OzAiMapCatalog.IsDuelMap(map);
+        public static bool IsMapAllowed(string map) => OzAiMapCatalog.FindOfficialMap(map) != null || OzAiMapCatalog.IsDuelMap(map);
 
         static bool InRange(double v, double min, double max) => !double.IsNaN(v) && v >= min && v <= max;
         static void CheckArmy(DuelArmySettings h)

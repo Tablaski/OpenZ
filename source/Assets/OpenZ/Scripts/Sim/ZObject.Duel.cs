@@ -98,7 +98,9 @@ namespace OpenZ.Sim
             Type == ZBigTanks.Mammoth ? MammothArc : default;
         int ScoutInward => VehicleArc.Length > 0 ? VehicleArc.Inset : 8;
         bool ScoutSteer =>
-            ZWorld.DuelDeviation && Kind == ZKind.Vehicle && (Type == "jeep" || Type == "light"
+            ZWorld.DuelDeviation && Kind == ZKind.Vehicle && World.IsHumanTeam(Owner) &&
+            Waypoints.Count != 0 && Waypoints[0].playerGiven && !Waypoints[0].aiPlanned &&
+            (Type == "jeep" || Type == "light"
                 || VehicleArc.Length > 0
             );
 

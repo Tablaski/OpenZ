@@ -340,7 +340,7 @@ namespace OpenZ
             float full = OzLayout.PauseW - 2 * OzLayout.OptX, w = (full - OzLayout.OptSliderGap) * 0.5f;
             float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzUiVolume.SliderY(row);
             int j = row * 2 + col;
-            var s = new Slider { title = label, key = key, bus = bus, apply = apply, v = PlayerPrefs.GetFloat(key, 1f), w = w };      // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
+            var s = new Slider { title = label, key = key, bus = bus, apply = apply, v = Mathf.Clamp01(PlayerPrefs.GetFloat(key, 1f)), w = w };      // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
             Hud.Label(p, "Label" + j, label, 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, y);
             s.value = Hud.Label(p, "Value" + j, "", 11, OzUi.Ink, 0f, OzStyle.Plain).At(x + w, y, OzH.R, false, 60);
             s.track = Hud.Node("Track" + j, p).Place(new OzRect(x, y + 20, w, 8));
@@ -351,7 +351,7 @@ namespace OpenZ
             s.thumb = Hud.Kit(s.track, "Thumb", "Buttons/slider_thumb", new OzRect(0, -6, 14, 20), OzKit.Available ? (Color?)null : OzUi.Ink, Image.Type.Simple);
             var hot = HudButton.Make(p, "SliderHot" + j, null, new Vector2(w + 8, 30), HudButtonKind.Small);
             hot.Rt.Place(new OzRect(x - 4, y + 10, w + 8, 30)); hot.Bg.enabled = false; hot.Priority = 100; hot.Tooltip = tip;
-            if (hot.Hatch) { Destroy(hot.Hatch.gameObject); hot.Hatch = null; }
+            if (hot.Hatch) { hot.Hatch.enabled = false; hot.Hatch = null; }
             sliders.Add(s);
             ShowSlider(s);
         }

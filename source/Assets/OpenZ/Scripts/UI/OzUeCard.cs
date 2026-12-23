@@ -127,7 +127,7 @@ namespace OpenZ
         }
 
         /// <summary>The card's stat names (prototype C 2d's card: "Build time", then the short names).</summary>
-        internal static readonly string[] Labels = { "Build time", "Squad", "Health", "Damage", "vs Grunt", "Reload", "Hit", "Range", "Blast", "Shell", "Snipe", "Speed", "Run", "DPS", "Firing Duration", "Cooldown" };
+        internal static readonly string[] Labels = { "Build time", "Squad", "Health", "Damage", "vs Grunt", "Reload", "Hit", "Range", "Blast", "Shell", "Snipe", "Speed", "Run", "DPS", "Burst", "Cooldown" };
         internal static string Label(UeStat st) => Labels[(int)st];
 
         int Col(float x)

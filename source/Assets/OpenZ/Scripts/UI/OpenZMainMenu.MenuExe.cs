@@ -73,7 +73,6 @@ namespace OpenZ
             AddBehaviorOptions(p);
             float h = BuildOptTabs(p);                                                                        // options tabs: the strip, every tab's rows from the top; the plate is as tall as the tallest tab
             foreach (var t in toggles) OzSettingTips.CentreRow(t.row);                                       // 1.3 item 40 (review): a tab packed below its rows' own layout (GRAPHICS, 17 rows) shows each row's contents in the plate's middle
-            optionsScale = Mathf.Min(OptionsMaxScale, ModalMaxH / h, (CW - OzMenuLayout.CreditsX - 60f) / OptW);   // beside the list: 60 u stay free on the right
             Modal(optionsRt, OptW, h, Side.Options, true);
         }
 
@@ -119,6 +118,11 @@ namespace OpenZ
             // and to end 12 u above the flyby caption plate in the bottom right corner (a taller panel would cover its top edge)
             float fit = beside ? Mathf.Min(1f, (CW - OzMenuLayout.CreditsX - 60f) / w, 2f * (OzMenuLayout.Caption.y - 12f - OzLayout.RefH * 0.5f) / h) : 1f;
             if (beside && fit < BesideMinFit) { beside = false; fit = 1f; }                    // a small or narrow window: the centred plate at full size stays readable
+            if (s == Side.Options)
+            {
+                float available = beside ? CW - OzMenuLayout.CreditsX - 60f : CW * .94f;
+                optionsScale = Mathf.Min(OptionsMaxScale, ModalMaxH / h, available / w);
+            }
             if (s == Side.Controls) controlsScale = fit; else if (s == Side.Changes) changesScale = fit;
             if (beside)
             {

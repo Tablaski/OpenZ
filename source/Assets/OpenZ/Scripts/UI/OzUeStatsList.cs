@@ -37,13 +37,14 @@ namespace OpenZ
         float nameX, nameR, footH;
         bool showDps;
         public bool Shown { get; private set; }
+        internal const float ColumnGap = 4f;
         public const float HeadH = 28f, GroupH = 20f, RowH = 30f, PicS = 26f;
 
         public void Build(UeBoxShell shell)
         {
             this.shell = shell; L = shell.L;
             showDps = !L.narrowList;
-            float gap = showDps ? 6f : 5f, right = L.w - 12f;
+            float gap = ColumnGap, right = L.w - 12f;
             float[] w = showDps ? new[] { 46f, 50f, 56f, 48f, 42f } : new[] { 44f, 48f, 54f, 46f, 0f };
             int last = showDps ? 4 : 3;
             for (int i = last; i >= 0; i--) { colR[i] = right; colW[i] = w[i]; right -= w[i] + gap; }
@@ -160,7 +161,9 @@ namespace OpenZ
                         r.onField = n;
                         r.count.Set(n > 0 ? OzText.Tab(n.ToString()) : "");
                         float nw = r.name.WidthAt(r.name.text);
-                        r.count.At(Mathf.Min(nameX + 4f + nw + 5f, nameR - 14f), RowH * 0.5f, OzH.L, true, 30f);
+                        float countWidth = Mathf.Ceil(r.count.WidthAt(r.count.text)) + 1f;
+                        float countX = Mathf.Min(nameX + 4f + nw + 5f, nameR - countWidth);
+                        r.count.At(countX, RowH * 0.5f, OzH.L, true, countWidth);
                     }
                 }
                 if (values)

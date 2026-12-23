@@ -64,7 +64,8 @@ namespace OpenZ
             bool row3 = n > 2;
             float gap = row3 ? OzMenuLayout.CardGapN : OzMenuLayout.CardGap, gutter = row3 ? OzMenuLayout.CardSideN : OzMenuLayout.CardSide;
             float aspect = row3 ? OzMenuLayout.CardAspectN : OzMenuLayout.CardImgH / OzMenuLayout.CardImgW;      // picture height / width
-            float maxImgH = row3 ? Mathf.Min(OzMenuLayout.CardMaxImgH, OzMenuLayout.CardRowBottomMax - OzMenuLayout.CardTop - OzMenuLayout.CardMeta) : OzMenuLayout.CardMaxImgH;
+            // Single-map and two-map groups share the same space above the deploy strip and category tabs.
+            float maxImgH = Mathf.Min(OzMenuLayout.CardMaxImgH, OzMenuLayout.CardRowBottomMax - OzMenuLayout.CardTop - OzMenuLayout.CardMeta);
             float w = Mathf.Min((CW - 2 * gutter - gap * (n - 1)) / n, maxImgH / aspect);
             float ih = w * aspect, x0 = (CW - (n * w + (n - 1) * gap)) * 0.5f;
             float band = OzLayout.RefH - OzMenuLayout.DeployBarH - OzMenuLayout.CardBandPad - OzMenuLayout.CardBandTop;

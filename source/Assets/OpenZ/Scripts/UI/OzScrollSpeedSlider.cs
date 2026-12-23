@@ -20,7 +20,7 @@ namespace OpenZ
         /// <summary>Row units: where the bar starts (clear of the label), the value box's width, the gap before it, the bar's height.</summary>
         public const float TrackX = 140f, ValueW = 100f, TrackGap = 14f, TrackH = 8f;
 
-        RectTransform track; Image fill, thumb; OzText value; float trackW; Action<string> sfx; int shown = -1;
+        RectTransform rowBounds, track; Image fill, thumb; OzText value; float trackW; Action<string> sfx; int shown = -1;
 
         static readonly List<OzScrollSpeedSlider> live = new List<OzScrollSpeedSlider>();
         static OzScrollSpeedSlider owner; static int tickFrame = -1, releaseFrame = -10;
@@ -31,6 +31,7 @@ namespace OpenZ
         public static OzScrollSpeedSlider Attach(HudButton row, OzText val, float rowW, Action<string> sound)
         {
             var s = row.Content.gameObject.AddComponent<OzScrollSpeedSlider>();
+            s.rowBounds = row.Rt;
             s.value = val; s.sfx = sound;
             s.trackW = Mathf.Max(60f, rowW - 16f - ValueW - TrackGap - TrackX);
             s.track = Hud.Node("SpeedTrack", row.Content).Place(new OzRect(TrackX, OzLayout.OptToggleH * 0.5f - TrackH * 0.5f, s.trackW, TrackH));
@@ -64,7 +65,8 @@ namespace OpenZ
 
         bool OnTrack(Vector2 mp)
         {
-            if (!track || !isActiveAndEnabled) return false;
+            // On dense tabs the padded track extends into adjacent options.
+            if (!track || !isActiveAndEnabled || !RectTransformUtility.RectangleContainsScreenPoint(rowBounds, mp)) return false;
             RectTransformUtility.ScreenPointToLocalPointInRectangle(track, mp, null, out var lp);
             var r = track.rect;
             return lp.x > r.xMin - 10f && lp.x < r.xMax + 10f && lp.y > r.yMin - 12f && lp.y < r.yMax + 12f;

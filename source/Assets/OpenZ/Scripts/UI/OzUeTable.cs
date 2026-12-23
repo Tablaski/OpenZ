@@ -16,7 +16,7 @@ namespace OpenZ
         sealed class Row
         {
             public string id; public RectTransform rt, pic; public HudButton hot, unitHot, badge; public RawImage art; public Image wash, chipBg, unitFill, line;
-            public OzText name, chip; public readonly OzText[] vals = new OzText[14], deltas = new OzText[14];
+            public OzText name, chip; public readonly OzText[] vals = new OzText[OzUeLiveStats.StatCount], deltas = new OzText[OzUeLiveStats.StatCount];
             public OzUeNumberBox[] boxes; public bool hov, inFilter = true; public int onField = -1;
         }
 
@@ -37,10 +37,10 @@ namespace OpenZ
         OpenZHud hud;
         RectTransform parent, sheet, header, table, headRow, empty, dim, shadow;
         UeSeg sets, deltas; HudButton close, only; Image onlyMark; OzText headSub, legend;
-        readonly RectTransform[] headCells = new RectTransform[14];
-        readonly OzText[] headText = new OzText[14], headUnit = new OzText[14];
-        readonly Image[] sortLine = new Image[14];
-        readonly Image[][] sortTri = new Image[14][];
+        readonly RectTransform[] headCells = new RectTransform[OzUeLiveStats.StatCount];
+        readonly OzText[] headText = new OzText[OzUeLiveStats.StatCount], headUnit = new OzText[OzUeLiveStats.StatCount];
+        readonly Image[] sortLine = new Image[OzUeLiveStats.StatCount];
+        readonly Image[][] sortTri = new Image[OzUeLiveStats.StatCount][];
         readonly List<Row> rows = new List<Row>();
         readonly List<RectTransform> groupRows = new List<RectTransform>();
         UeScroll scroll;
@@ -59,21 +59,27 @@ namespace OpenZ
             Make();
         }
 
-        /// <summary>The 14 stat columns' width (E143: clamp(64, 0.04 CW, 80) u, 76.8 at 1920), never under the widest head or unit line
+        internal static string Heading(UeStat stat) => stat switch
+        {
+            UeStat.Cooldown => "COOL",
+            UeStat.FiringDuration => "BURST",
+            _ => OzUeLiveStats.Def(stat).head
+        };
+
+        /// <summary>The stat columns' width (E143: clamp(64, 0.04 CW, 80) u, 76.8 at 1920), never under the widest head or unit line
         /// at 12 u with its 6 u right pad and 2 u to spare (the game's font is wider than the prototype's: no head is cut or shrunk,
-        /// owner 6k), narrower only when 15 columns would not fit the canvas. The checks use it too.</summary>
+        /// owner 6k), narrower only when all columns would not fit the canvas. The checks use it too.</summary>
         internal static float ColumnWidth(float canvasW, OzText probe, float unitW)
         {
             float need = 0f;
             if (probe != null)
                 foreach (var d in OzUeLiveStats.Defs)
                 {
-                    if ((int)d.stat >= 14) continue;
-                    probe.FontSize = 12f; probe.Tracking = 0.06f; need = Mathf.Max(need, probe.WidthAt(d.head));
+                    probe.FontSize = 12f; probe.Tracking = 0.06f; need = Mathf.Max(need, probe.WidthAt(Heading(d.stat)));
                     probe.Tracking = 0f; need = Mathf.Max(need, probe.WidthAt(d.unitLong));
                 }
             float col = Mathf.Clamp(Mathf.Max(0.04f * canvasW, Mathf.Ceil(need + 6f + 2f)), 64f, 80f);
-            if (unitW + 14 * col > canvasW - 32f) col = Mathf.Max(48f, (canvasW - 32f - unitW) / 14f);
+            if (unitW + OzUeLiveStats.StatCount * col > canvasW - 32f) col = Mathf.Max(48f, (canvasW - 32f - unitW) / OzUeLiveStats.StatCount);
             return col;
         }
 
@@ -114,7 +120,7 @@ namespace OpenZ
             UnitW = UnitWidth(probe);
             colW = ColumnWidth(cw, probe, UnitW);
             UnityEngine.Object.Destroy(probe.gameObject);
-            float tw = UnitW + 14 * colW;
+            float tw = UnitW + OzUeLiveStats.StatCount * colW;
             tableX = Mathf.Max(16f, (cw - tw) * 0.5f);
             float sh = ch - Top;
             var c0 = new Color(0, 0, 0, 0); var c1 = new Color(0, 0, 0, 0.45f);
@@ -179,7 +185,7 @@ namespace OpenZ
 
         void BuildTable(float sh)
         {
-            float tw = UnitW + 14 * colW;
+            float tw = UnitW + OzUeLiveStats.StatCount * colW;
             table = OzUeGfx.Node(sheet, "Table", tableX, HeaderH, tw, sh - HeaderH);
             headRow = OzUeGfx.Node(table, "Head", 0, 0, tw, HeadH);
             OzUeGfx.Swallow(headRow, "Swallow", 0, 0, tw, HeadH, PrioFix);
@@ -187,13 +193,13 @@ namespace OpenZ
             OzUeGfx.HLine(headRow, "Line", OzUi.GM500, 0, HeadH - OzPx.Line(1f), tw);
             OzUeGfx.Text(headRow, "Unit", "UNIT", 12, OzUi.Ink2, 0.06f, 6f, 22f, OzH.L, UnitW - 12f);
             headSub = OzUeGfx.Text(headRow, "Sub", "", 12, OzUi.Muted, 0f, 6f, 41f, OzH.L, UnitW - 12f);
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < OzUeLiveStats.StatCount; i++)
             {
                 var st = (UeStat)i; var d = OzUeLiveStats.Def(st);
                 float l = UnitW + i * colW;
                 var hot = OzUeGfx.Hot(headRow, "H_" + d.key, l, 0, colW, HeadH, PrioFix);
                 headCells[i] = hot.Rt;
-                headText[i] = OzUeGfx.Text(hot.Rt, "Name", d.head, 12, OzUi.Ink2, 0.06f, colW - 6f, 22f, OzH.R, colW - 6f);
+                headText[i] = OzUeGfx.Text(hot.Rt, "Name", Heading(st), 12, OzUi.Ink2, 0.06f, colW - 6f, 22f, OzH.R, colW - 6f);
                 headUnit[i] = OzUeGfx.Text(hot.Rt, "Unit", d.unitLong, 12, OzUi.Muted, 0f, colW - 6f, 41f, OzH.R, colW - 6f);
                 sortLine[i] = OzUeGfx.Rect(hot.Rt, "Sorted", OzUi.Amber, 0, HeadH - 2f, colW, 2f); sortLine[i].enabled = false;
                 sortTri[i] = new Image[3];
@@ -242,7 +248,7 @@ namespace OpenZ
             r.chip = Hud.Label(chipRt, "Text", "", 12, OzUeGfx.DarkInk, 0f, OzStyle.Plain).FillParent(OzH.C);
             OzUeSideTip.Add(chipRt, "On the field now", OzUeSideTip.Place.Below, Prio + 3);
             chipRt.gameObject.SetActive(false);
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < OzUeLiveStats.StatCount; i++)
             {
                 float right = UnitW + (i + 1) * colW - 6f;
                 r.vals[i] = OzUeGfx.Text(r.rt, "V" + i, "", 13, OzUi.Ink2, 0f, right, RowH * 0.5f, OzH.R, colW - 8f);
@@ -259,7 +265,7 @@ namespace OpenZ
             boxesBuilt = true;
             foreach (var r in rows)
             {
-                r.boxes = new OzUeNumberBox[14];
+                r.boxes = new OzUeNumberBox[OzUeLiveStats.StatCount];
                 for (int i = 0; i < 13; i++)
                 {
                     float l = UnitW + i * colW + 6f;
@@ -274,7 +280,7 @@ namespace OpenZ
         {
             if (p.x < UnitW) return -1;
             int i = (int)((p.x - UnitW) / colW);
-            return i >= 0 && i < 14 ? i : -1;
+            return i >= 0 && i < OzUeLiveStats.StatCount ? i : -1;
         }
 
         string Tip(Row r, int i)
@@ -378,7 +384,7 @@ namespace OpenZ
             empty.gameObject.SetActiveFast(order.Count == 0);
             if (order.Count == 0) { empty.TL(0, 0, empty.sizeDelta.x, 80f); y = 80f; }
             scroll.SetContentHeight(y);
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < OzUeLiveStats.StatCount; i++)
             {
                 bool sorted = i == sortCol;
                 sortLine[i].enabled = sorted;
@@ -432,7 +438,7 @@ namespace OpenZ
                     }
                 }
                 if (!values) continue;
-                for (int i = 0; i < 14; i++)
+                for (int i = 0; i < OzUeLiveStats.StatCount; i++)
                 {
                     var st = (UeStat)i;
                     bool box = inputs && i < 13 && OzUeSets.Editable(r.id, st) && r.boxes != null;

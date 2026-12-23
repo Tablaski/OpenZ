@@ -205,7 +205,7 @@ namespace OpenZ
                     Check(Mathf.Abs(toastY - (compact ? 102f : 106f)) < 0.01f, "E180 toast top " + toastY + " (top bar + 66) at " + at);
                     if (i == 0)
                     {
-                        Check(Mathf.Abs(p.logoH - 26f) < 0.01f && Mathf.Abs(p.crumbX - 102f) < 2f, "E002 wordmark at x 16, 26 u tall; E003 crumb at x " + p.crumbX.ToString("0.0", CultureInfo.InvariantCulture) + " (spec 102)");
+                        Check(Mathf.Abs(p.logoH - 26f) < 0.01f && Mathf.Abs(p.logoW - 100f) < 0.01f && Mathf.Abs(p.crumbX - 130f) < 0.01f, "E002 wordmark at x 16, 26 u tall; E003 crumb at x " + p.crumbX.ToString("0.0", CultureInfo.InvariantCulture) + " (VK wordmark plus gap, 130)");
                         Check(Mathf.Abs(p.help.y - 5.5f) < 0.01f && Mathf.Abs(p.menu.height - 28f) < 0.01f, "E004-E009 28 u tall at y 5.5 (spec)");
                         Check(Mathf.Abs(hr.xMax - p.help.xMax) < 0.01f && Mathf.Abs(hr.y - 41.5f) < 0.01f && Mathf.Abs(hr.width - 490f) < 0.01f, "E190 help card 490 u wide at y 41.5, right edge on \"?\" (spec 1259,41.5 with the prototype's wider link)");
                         Check(Mathf.Abs(sr.width - dialogs.ShareW) < 0.01f && dialogs.SharePlan.hasLine && dialogs.ShareHeight <= 200f, "the SHARE window " + dialogs.ShareW + " x " + dialogs.ShareHeight

@@ -1281,7 +1281,7 @@ namespace OpenZ.Multiplayer
             foreach (var row in logRows) row.label.color = row.frame == index ? OzUi.Amber : OzUi.Ink;
             previousJump?.State(false,LogCount > 0 && LogFrame(0) < index);
             nextJump?.State(false,LogCount > 0 && LogFrame(LogCount-1) > index);
-            resetView.State(false,mapZoom != 1 || focusUnit >= 0 || focusedZone >= 0 || analysisCenter != new Vector2(.5f,.5f));
+            resetView.State(false,mapZoom != 1 || selection.Count > 0 || focusUnit >= 0 || focusedZone >= 0 || analysisCenter != new Vector2(.5f,.5f));
         }
 
         void DrawAnalysisMap(int index, bool motionOnly = false)
@@ -1483,7 +1483,7 @@ namespace OpenZ.Multiplayer
                     int id = rosterMatches[index].id;
                     SelectAnalysisUnit(id,true);
                     DrawAnalysisFrame(analysisIndex);
-                },height:47,help:"Hover to highlight the unit and its route. Click to follow it. Ctrl + click toggles a unit. Shift + click selects a range in this list. Ctrl + Shift + click adds a range.");
+                },height:47,help:"Hover to highlight the unit. Click to follow it. Ctrl + click toggles a unit. Shift + click selects a range in this list. Ctrl + Shift + click adds a range.");
                 var rowHover = control.rect.gameObject.AddComponent<ReplayPointerHover>();
                 rowHover.ClearOnDisable = true;
                 rowHover.Changed = over =>
@@ -1519,10 +1519,10 @@ namespace OpenZ.Multiplayer
             DebugUnit selected = null;
             foreach (var u in frame.objects)
             {
-                if (u.destroyed || string.IsNullOrEmpty(u.type)) continue;
+                if (u.destroyed || string.IsNullOrEmpty(u.type) || u.type == "flag") continue;
                 if (u.id == focusUnit) selected = u;
                 int kind = !u.mobile ? 4 : ZBuildLists.IsRobot(u.type) ? 1 : ZBuildLists.IsCannon(u.type) ? 3 : 2;
-                if (kind == 4 && !ZBuildLists.IsProducer(u.type) && u.type is not ("radar" or "repair" or "flag")) continue;
+                if (kind == 4 && !ZBuildLists.IsProducer(u.type) && u.type is not ("radar" or "repair")) continue;
                 if (rosterTeam != 0 && !FilterActive(rosterTeam,u.owner) || rosterKind != 0 && !FilterActive(rosterKind,kind) ||
                     focusedZone >= 0 && matchAnalysis.ZoneAt(u.x,u.y) != focusedZone) continue;
                 bool found = rosterTerms.Length == 0;
@@ -1583,13 +1583,13 @@ namespace OpenZ.Multiplayer
         {
             ("Balance and stats","Open Stats to compare territories, units and the military situation over time. The military situation also weighs firepower, production sites and fort health."),
             ("Navigator","Use the small map above the unit list to find a fight. Click once to zoom in, then click elsewhere to move the camera. Reset view shows the whole battlefield and clears your selection."),
-            ("Find and track units","Filter the list by team, category or unit ID. Enable Orders in Display to trace routes. Ctrl + click toggles individual units or filters. Shift + click selects a range in the list."),
+            ("Find and track units","Filter the list by team, category or unit ID. Enable Orders in Display to trace selected units’ routes. Ctrl + click toggles individual units or filters. Shift + click selects a range in the list."),
             ("Battlefield controls","Scroll over the map to zoom around the pointer. Drag with the right or middle mouse button to pan. Drag a box with the left button to select a group. Hold Ctrl and Shift to add to it."),
             ("Timeline and speed","Press Space to play or pause. Click or drag on the timeline to seek, or use the left and right arrows to jump ten seconds. Lower Speed to watch a short exchange one move at a time."),
             ("Add a comment","Choose ADD COMMENT to pause. You can only add highlights while the comment window is open. Drag its title to move it. Double-click units to mark or unmark them."),
             ("Highlight an area","While writing a comment, left-drag on the map to mark areas. Use UNDO AREA or CLEAR ALL to make changes. SAVE keeps all unit and area highlights with your comment."),
             ("Replay comments","Open Comments and click a note to jump to it. Rings follow marked units and boxes show the areas discussed. AI reviews use the same highlights. Bookmark saves a time without a note."),
-            ("Display and overlays","Open Display to show routes to follow orders or health to check damage. If a layer is unavailable, the replay may lack the required data."),
+            ("Display and overlays","Open Display to see orders for selected units or health to check damage. If a layer is unavailable, the replay may lack the required data."),
             ("Export and AI analysis","Open AI analysis to export a ZIP for a web chat and import its commentary.json, or set up an API and generate comments directly. Both methods save the review locally.")
         };
 
@@ -1811,7 +1811,7 @@ namespace OpenZ.Multiplayer
             Pointer(EventTriggerType.PointerClick, (pointer,uv) =>
             {
                 if (pointer.button != PointerEventData.InputButton.Left || pointer.dragging) return;
-                int hit = overlayMap.Pick(uv);
+                int hit = overlayMap.Pick(uv, includeFlags: draftComment != null);
                 if (draftComment != null) { MarkUnit(hit); return; }
                 int zone = hit < 0 ? overlayMap.TerritoryAt(uv) : -1;
                 int oldZone = focusedZone;
@@ -1999,7 +1999,7 @@ namespace OpenZ.Multiplayer
                 }, height: 40, help: help);
             }
             Section("UNITS", 0);
-            Layer(MapLayer.Orders, "ORDERS", 0, 42, "Show orders, destinations and paths.");
+            Layer(MapLayer.Orders, "ORDERS", 0, 42, "Show orders, destinations and paths only for selected units.");
             Layer(MapLayer.Ranges, "RANGE RINGS", 1, 42, "Keep attack ranges visible for selected units.");
             Layer(MapLayer.Health, "HEALTH BAR (ALL)", 0, 88, "Show health even at full strength. Fort health has its own switch.");
             Layer(MapLayer.Damaged, "HEALTH BAR (DAMAGED)", 1, 88, "Show health only below full strength.");

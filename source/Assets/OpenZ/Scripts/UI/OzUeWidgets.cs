@@ -45,7 +45,7 @@ namespace OpenZ
         {
             var b = HudButton.Make(parent, name, null, new Vector2(w, h), HudButtonKind.Small, 12, 0f);
             if (b.Bg) b.Bg.enabled = false;
-            if (b.Hatch) { UnityEngine.Object.Destroy(b.Hatch.gameObject); b.Hatch = null; }
+            if (b.Hatch) { b.Hatch.enabled = false; b.Hatch = null; }
             return b;
         }
 

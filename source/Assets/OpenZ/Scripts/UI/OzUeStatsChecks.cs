@@ -165,7 +165,7 @@ namespace OpenZ
             Check(bw >= 0f, "every balance name fits (tightest " + bn + ": " + bw.ToString("0.0") + " u)" + at);
             // table
             float unitW = OzUeTable.UnitWidth(probe), colW = OzUeTable.ColumnWidth(cs.x, probe, unitW);
-            Check(unitW + 14 * colW <= cs.x - 32f + 0.01f, "the table's 15 columns fit the canvas (unit column " + unitW.ToString("0.#") + " u, stat columns " + colW.ToString("0.#") + " u)" + at);
+            Check(unitW + OzUeLiveStats.StatCount * colW <= cs.x - 32f + 0.01f, "the table's 17 columns fit the canvas (unit column " + unitW.ToString("0.#") + " u, stat columns " + colW.ToString("0.#") + " u)" + at);
             probe.FontSize = 12f; probe.Tracking = 0f;
             float chip = 6f + probe.WidthAt(OzText.Tab("88")) + 10f + 4f, un = 1e9f; string unn = "";
             foreach (var id in OzUeLiveStats.Units)
@@ -179,7 +179,7 @@ namespace OpenZ
             foreach (var d in OzUeLiveStats.Defs)
             {
                 probe.FontSize = 12f; probe.Tracking = 0.06f;
-                float a = colW - 6f - 2f - probe.WidthAt(d.head);
+                float a = colW - 6f - 2f - probe.WidthAt(OzUeTable.Heading(d.stat));
                 probe.Tracking = 0f;
                 a = Mathf.Min(a, colW - 6f - 2f - probe.WidthAt(d.unitLong));
                 if (a < th) { th = a; tn = d.head; }
@@ -189,7 +189,7 @@ namespace OpenZ
             Check(cs.y - tableTop >= 5 * OzUeTable.RowH, "the table shows its rows under its head (" + (cs.y - tableTop).ToString("0") + " u, scrolls when needed)" + at);
             // the unit card
             float cw = Mathf.Clamp(0.38f * cs.x, 600f, 720f);
-            float ch = OzUeCard.HeaderH + 8f + 15 * OzUeCard.RowH + 10f + OzUeCard.FootH;
+            float ch = OzUeCard.HeaderH + 8f + (1 + OzUeLiveStats.StatCount) * OzUeCard.RowH + 10f + OzUeCard.FootH;
             float cardRoom = cs.y - (InsetBottom + 8f + 38f) - 10f - (InsetTop + 12f);         // the card may rise to the top bar + 12 when the window is short
             Check(cw <= cs.x - 24f && ch <= cardRoom, "the unit card fits over the play bar (" + cw.ToString("0") + " x " + ch.ToString("0") + " in " + cardRoom.ToString("0") + " u)" + at);
             float cstat = (cw - Mathf.Max(210f, cw * 287.2f / 720f) - 24f) * 110.2f / 406.8f, cr = 1e9f; string cn = "";
@@ -204,7 +204,7 @@ namespace OpenZ
             float min = Mathf.Min(L.words, 11f);
             Check(min >= OzText.MinSize - 0.01f, "no text under 11 u (smallest " + min + ")" + at);
             // compact rows: the inspector fits its box
-            float need = L.bodyTop + L.strip + L.head + 3 * L.wordsLine + L.wordsPad + L.gridHead + 14 * L.gridRow + 2f + L.foot;
+            float need = L.bodyTop + L.strip + L.head + 3 * L.wordsLine + L.wordsPad + L.gridHead + ((int)UeStat.Dps + 1) * L.gridRow + 2f + L.foot;
             Check(need <= L.h + 0.5f || L.compact, "the inspector fits the box at " + (L.compact ? "compact" : "normal") + " rows (" + need.ToString("0") + " of " + L.h.ToString("0") + " u)" + at);
             // hover card cells
             float inner = OzUeHoverCard.W - 2 * OzUeHoverCard.Pad, k = (inner - 16f) / 228f;
@@ -217,7 +217,7 @@ namespace OpenZ
         static float ListNameRoom(UeBoxLayout L)
         {
             bool dps = !L.narrowList;
-            float gap = dps ? 6f : 5f, right = L.w - 12f;
+            float gap = OzUeStatsList.ColumnGap, right = L.w - 12f;
             float[] w = dps ? new[] { 46f, 50f, 56f, 48f, 42f } : new[] { 44f, 48f, 54f, 46f };
             foreach (var x in w) right -= x + gap;
             float nameX = 10f + OzUeStatsList.PicS + gap;

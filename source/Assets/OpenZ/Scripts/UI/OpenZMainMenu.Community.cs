@@ -64,7 +64,8 @@ namespace OpenZ
             foreach (var w in wiki)
             {
                 var probe = Hud.Label(creditsContent, "Probe", LinkRich(w.label, null, false), LinkSize, OzUi.Ink, 0.01f, OzStyle.Plain);
-                float pw = probe.preferredWidth; widths.Add(pw); total += pw + sep; Destroy(probe.gameObject);
+                float pw = probe.preferredWidth; widths.Add(pw); total += pw + sep;
+                if (Application.isPlaying) Destroy(probe.gameObject); else DestroyImmediate(probe.gameObject);
             }
             float x = (cw - total) * 0.5f;
             for (int i = 0; i < wiki.Count; i++)
@@ -101,7 +102,8 @@ namespace OpenZ
             var link = new CreditLink { key = key, label = label, y = y - 6f, h = LinkSize + 12f, normal = LinkRich(label, site, false), over = LinkRich(label, site, true) };
             link.text = Hud.Label(creditsContent, "Link_" + label, link.normal, LinkSize, OzUi.Ink, 0.01f, OzStyle.Plain).At(x, y, OzH.L, false, w);
             var probe = Hud.Label(creditsContent, "Probe", LinkRich(label, null, false), LinkSize, OzUi.Ink, 0.01f, OzStyle.Plain);
-            float hw = Mathf.Min(w, probe.preferredWidth + 10f); Destroy(probe.gameObject);
+            float hw = Mathf.Min(w, probe.preferredWidth + 10f);
+            if (Application.isPlaying) Destroy(probe.gameObject); else DestroyImmediate(probe.gameObject);
             link.hot = Hud.Node("LinkHot_" + label, creditsContent).Place(new OzRect(x - 6f, link.y, hw + 6f, link.h));
             var l = link;
             AddHot(link.hot, View.Main, () => OpenLink(l), h => l.text.Set(h ? l.over : l.normal), null, "ui_click", Side.Credits);

@@ -276,7 +276,7 @@ namespace OpenZ.Multiplayer
             return -1;
         }
 
-        readonly List<(Vector2 point, int id)> targets = new();
+        readonly List<(Vector2 point, int id, bool flag)> targets = new();
         readonly Dictionary<int, Vector2> points = new();
         readonly Dictionary<string, string> names = new();
         int used;
@@ -315,13 +315,14 @@ namespace OpenZ.Multiplayer
         void Symbol(Vector2 p, float diameter, Color32 color, Shape shape, float angle = 0)
             => marks.Add((p, Vector2.one * diameter, color, shape, angle));
 
-        internal int Pick(Vector2 uv)
+        internal int Pick(Vector2 uv, bool includeFlags)
         {
             float best = 14*14;
             int id = -1;
             var p = Vector2.Scale(uv, size);
             foreach (var target in targets)
             {
+                if (target.flag && !includeFlags) continue;
                 float distance = (target.point-p).sqrMagnitude;
                 if (distance > best) continue;
                 best = distance;
@@ -333,7 +334,7 @@ namespace OpenZ.Multiplayer
         internal void SelectUnits(Rect area, DebugFrame frame, HashSet<int> selected)
         {
             foreach (var target in targets)
-                if (area.Contains(new Vector2(target.point.x / size.x, target.point.y / size.y)) &&
+                if (!target.flag && area.Contains(new Vector2(target.point.x / size.x, target.point.y / size.y)) &&
                     Array.Exists(frame.objects, unit => unit.id == target.id && unit.mobile && !unit.destroyed))
                     selected.Add(target.id);
         }
@@ -749,17 +750,17 @@ namespace OpenZ.Multiplayer
                     if (Visible(badge)) Tag(badge,(i+1).ToString(),Team(owner),false,i);
                 }
             }
-            if (Show(MapLayer.Orders))
+            if (Show(MapLayer.Orders) && selection.Count > 0)
                 foreach (var u in frame.objects)
                 {
-                    if (Hidden(u) || !u.mobile) continue;
+                    if (!selection.Contains(u.id) || !u.mobile || Hidden(u)) continue;
                     int count = u.route?.Length ?? 0;
                     if (count < 2 && (string.IsNullOrEmpty(u.order) || u.order == "None")) continue;
                     var start = points[u.id];
                     for (int i = 1; i < count && marks.Count < 8000; i += 2)
                     {
                         var end = Point(u.route[i-1],u.route[i]);
-                        Line(start,end,Team(u.owner),Pinned(u.id) ? 3 : 1.5f);
+                        Line(start,end,Team(u.owner),3);
                         Symbol(end,5,Color.white,Shape.Robot);
                         start = end;
                     }
@@ -795,7 +796,7 @@ namespace OpenZ.Multiplayer
                 var color = Team(u.owner);
                 if (!prop)
                 {
-                    targets.Add((p,u.id));
+                    targets.Add((p,u.id,type == "flag"));
                     float r = diameter*.5f;
                     occupied.Add(new Rect(p.x-r,size.y-p.y-r,diameter,diameter));
                 }

@@ -486,8 +486,7 @@ namespace OpenZ
             float full = OptW - 2 * OzLayout.OptX, w = (full - OzLayout.OptSliderGap) * 0.5f;
             float x = OzLayout.OptX + col * (w + OzLayout.OptSliderGap), y = OzUiVolume.SliderY(row) - MainOptionsVolumeOffset;
             int j = row * 2 + col;
-            p = Hud.Node("Volume" + j, optionsRt);
-            var s = new Slider { panel = p, title = label, key = key, bus = bus, v = PlayerPrefs.GetFloat(key, 1f), w = w };                // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
+            var s = new Slider { panel = p, title = label, key = key, bus = bus, v = Mathf.Clamp01(PlayerPrefs.GetFloat(key, 1f)), w = w };                // 100 % = the audio track's own mix (EFFECTS: 50 % is the mix, 100 % is 6 dB over it, OzAudio.EffectsLin)
             Hud.Label(p, "Label" + j, label, 10, OzUi.Muted, 0.22f, OzStyle.Plain).At(x, y);
             s.value = Hud.Label(p, "Value" + j, "", 11, OzUi.Ink, 0f, OzStyle.Plain).At(x + w, y, OzH.R, false, 60);
             s.track = Hud.Node("Track" + j, p).Place(new OzRect(x, y + 20, w, 8));
@@ -917,7 +916,13 @@ namespace OpenZ
                 made.Insert(0, (ch.bg.transform.parent.GetComponent<RectTransform>(), ch.text.preferredWidth + 18f));
             }
             float total() { float t = 0; foreach (var m in made) t += m.w + OzMenuLayout.CardChipGap; return t - OzMenuLayout.CardChipGap; }
-            while (made.Count > 1 && cx - total() < nameRight) { Destroy(made[made.Count - 1].rt.gameObject); made.RemoveAt(made.Count - 1); }   // narrow card: drop the tile count first
+            // Keep the map name clear even if the last badge cannot fit on a narrow card.
+            while (made.Count > 0 && cx - total() < nameRight)
+            {
+                var badge = made[made.Count - 1].rt.gameObject;
+                if (Application.isPlaying) Destroy(badge); else DestroyImmediate(badge);
+                made.RemoveAt(made.Count - 1);
+            }
             for (int k = made.Count - 1; k >= 0; k--) { made[k].rt.Place(new OzRect(cx - made[k].w, ih + OzMenuLayout.CardChipsY, made[k].w, OzMenuLayout.CardChipH)); cx -= made[k].w + OzMenuLayout.CardChipGap; }
             OzBestChip.Add(c.rt, d.Id, ih);                                                              // high scores: best score and rank at the chosen difficulty (OzBestChip.cs)
             int idx = i;

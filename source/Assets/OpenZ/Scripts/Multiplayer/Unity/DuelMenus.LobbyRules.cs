@@ -44,14 +44,21 @@ namespace OpenZ.Multiplayer
             if (!logo.sprite) Label(panel, "OpenZ-VK", 630, 22, 210, 26, OzForkOptions.Brand);
             Button(panel, "CLOSE", 1325, 12, 210, () => { lobbyDialog = LobbyDialog.None; dirty = true; });
             var maps = Array.FindAll(OzLevelDef.All, level => DuelRules.IsMapAllowed(level.Id) && OzAiMapCatalog.IsPreferredOfficialSelection(level.Id));
+            if (maps.Length == 0)
+            {
+                Label(panel, "No compatible maps available.", 26, 102, 800, 21, OzUi.Muted);
+                return;
+            }
+            var selected = maps.FirstOrDefault(d => d.Id == openZMapId) ?? maps[0];
+            const float top = 102, bottom = 761, gap = 4;
+            float step = Mathf.Min(50, (bottom - top + gap) / maps.Length);
             for (int i = 0; i < maps.Length; i++)
             {
                 var level = maps[i];
-                var card = Button(panel, level.Number + " · " + level.Name, 26, 102 + i * 134, 410,
-                    () => { openZMapId = level.Id; dirty = true; }, openZMapId == level.Id, true, 115, true);
+                var card = Button(panel, level.Number + " · " + level.Name, 26, top + i * step, 410,
+                    () => { openZMapId = level.Id; dirty = true; }, selected.Id == level.Id, true, step - gap, true, fontSize: 16);
                 card.name = "MAP " + level.Id;
             }
-            var selected = maps.FirstOrDefault(d => d.Id == openZMapId) ?? maps[0];
             BuildLobbyFlyby(panel, selected.Id, new OzRect(466, 102, 1068, 600), mute: false);
             Label(panel, selected.Name + " · " + selected.Mood, 466, 724, 735, 21, OzUi.Ink);
             Button(panel, "APPLY MAP", 1224, 715, 310, () =>

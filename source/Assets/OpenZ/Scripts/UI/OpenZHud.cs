@@ -480,7 +480,7 @@ namespace OpenZ
         {
             var b = HudButton.Make(parent, name, null, r.Size, HudButtonKind.Small, 12);
             b.Rt.Place(r); b.Bg.enabled = false; b.Tooltip = tooltip;
-            if (b.Hatch) { Destroy(b.Hatch.gameObject); b.Hatch = null; }
+            if (b.Hatch) { b.Hatch.enabled = false; b.Hatch = null; }
             return b;
         }
 

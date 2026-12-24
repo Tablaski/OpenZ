@@ -1061,7 +1061,7 @@ namespace OpenZ.Multiplayer
             float top = compact ? 109 : 151;
             float toggleX = width - 148;
             Label(opening, OzBattleOptions.MapBalancingLabel, 16, top, toggleX - 24, compact ? 16 : 18, OzUi.Amber);
-            Label(opening, "Balance starting forces and neutral gear.", 16, top + 22, toggleX - 24, compact ? 13 : 15, OzUi.Muted);
+            Label(opening, "Use approved 1v1 layouts.", 16, top + 22, toggleX - 24, compact ? 13 : 15, OzUi.Muted);
             bool balanced = rules.PlayerBalancingEnabled;
             Button(opening, "OFF", toggleX, top, 66, () => SetBalance(false), !balanced, editable, 36, showSelection: true, fontSize: 15);
             Button(opening, "ON", toggleX + 66, top, 66, () => SetBalance(true), balanced, editable, 36, showSelection: true, fontSize: 15);

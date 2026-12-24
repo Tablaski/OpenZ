@@ -298,7 +298,7 @@ namespace OpenZ
             Toggle("Map balancing", "ON", "OFF", 396, OzBattleOptions.SoloPlayerBalancing,
                 enabled => OzBattleOptions.SoloPlayerBalancing = enabled);
             Hud.Label(content, "Map balancing help",
-                "Balance access to neutral equipment and limit larger AI 2026 armies while keeping their guns. Default ON for AI 2026, OFF for AI 1996.", 17, OzUi.Ink).Body(533, 398, 539);
+                "Use approved 1v1 layouts with AI 1996 or AI 2026. Head Start applies separately.", 17, OzUi.Ink).Body(533, 398, 539);
         }
 
         void SettingLabel(string name, string label, int y) =>

@@ -53,6 +53,8 @@ namespace OpenZ.Sim
                 skirmishProduction = rules.Production;
             if (replica) return;
 
+            // Explicit army settings are layered over the reviewed map.
+            if (rules.PlayerBalancingEnabled && closed.Length == 0) TryOpeningPlan(preservePortfolioFortTurrets);
             if (rules.OverrideFortTurrets)
             {
                 foreach (var gun in Objects.Where(unit => unit.IsTowerGun && unit.Owner != Team.Neutral).ToArray())
@@ -84,18 +86,11 @@ namespace OpenZ.Sim
                         .Where(type => !string.IsNullOrEmpty(type) && rules.Allows(type)));
                 PlaceSkirmishStartingUnits(team, rules.Common);
             }
-            if (rules.PlayerBalancingEnabled)
-            {
-                if (!rules.OverrideFortTurrets && !preservePortfolioFortTurrets) CompleteOpeningTurrets();
-                CompleteOpeningMobiles();
-            }
             if (applyPerPlayer)
                 for (int seat = 0; seat < skirmishAlliances.Length; seat++)
                     if (!closed.Contains(seat))
                         PlaceSkirmishStartingUnits((Team)(seat + 1), rules.Extras.Skip(seat * 4).Take(4));
 
-            if (rules.PlayerBalancingEnabled)
-                BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: true);
             ResetZoneOwnagePercentages();
             UpdateSkirmishProduction(true);
         }

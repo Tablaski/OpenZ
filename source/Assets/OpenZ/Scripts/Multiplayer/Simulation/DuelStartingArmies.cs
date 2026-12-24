@@ -61,7 +61,7 @@ namespace OpenZ.Sim
                 }
             }
             if (duelRules.PlayerBalancingEnabled)
-                BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: true);
+                TryOpeningPlan();
             Events.Clear();
         }
 

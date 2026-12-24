@@ -429,6 +429,12 @@ namespace OpenZ
             // mech), crewed, at the fort, on top of the map's start units. Only human vs bot; never in bot matches or tests.
             ApplyTechBonus();
 
+            SoloPlayerBalancingApplied = (skirmish ? OzBattleOptions.SkirmishPlayerBalancing :
+                OzBattleOptions.SoloPlayerBalancing) &&
+                !OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null && !demo && !OzUeHooks.Active &&
+                (skirmish || skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)) &&
+                World.TryOpeningPlan();
+            if (SoloPlayerBalancingApplied) BindStartingArmyViews(false);
             // choice is kept and counts again on EASY, MEDIUM and HARD. Every start path comes here (the level-start screen, quick restart, next level,
             // the scores popup's replay, a test start): ShownDifficulty is MAYHEM for a MAYHEM match. The rules only get the vehicles or not (Sim untouched).
             // duel no solo starting army
@@ -467,16 +473,6 @@ namespace OpenZ
             }
             World.EvilLastDefenseTeam = World.StartingBlueGeneral == null && World.EvilFortDefenseEnabled && ezLevel && ezHuman && player == Team.Red && blueBot ? Team.Blue : Team.Neutral;
             Debug.Log($"[OpenZ] EvilZod (DV165): retry after a defeat {(ezRetry ? "yes" : "no")}, blue's last defense {(World.EvilLastDefenseTeam == Team.Blue ? "watched from 10:00" : "off")}");
-            SoloPlayerBalancingApplied = (skirmish ? OzBattleOptions.SkirmishPlayerBalancing :
-                OzBattleOptions.SoloPlayerBalancing) &&
-                !OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null && !demo && !OzUeHooks.Active &&
-                (skirmish || skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level));
-            if (SoloPlayerBalancingApplied)
-            {
-                World.LimitModernBotStartingUnits();
-                World.BalanceNeutralStartingUnits(preserveMatchedMultiplayerPlacements: skirmish);
-                BindStartingArmyViews(false);
-            }
             StartBattlefieldViews();
         }
 
@@ -638,7 +634,7 @@ namespace OpenZ
             foreach (var source in World.Map.objects)
             {
                 if (source.Category != "robot" && source.Category != "vehicle" && source.Category != "cannon") continue;
-                if (!World.DuelAllowsUnit(source.Type) || World.RemovedStartingSources.Contains(source) ||
+                if (!World.DuelAllowsUnit(source.Type) ||
                     replaceCrewed && (source.owner == "red" || source.owner == "blue"))
                     hidden.Add($"{source.Type}_{source.x}_{source.y}");
             }

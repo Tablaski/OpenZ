@@ -504,8 +504,8 @@ namespace OpenZ.Replay
             var duel = world.DuelConfiguration;
             var skirmish = world.DebugSkirmishRules;
             bool solo = duel == null && !world.Map.skirmish;
-            bool balancingAvailable = duel != null || skirmish != null || solo;
-            bool mapBalance = duel?.PlayerBalancingEnabled ?? skirmish?.PlayerBalancingEnabled ?? game.SoloPlayerBalancingApplied;
+            bool balancingAvailable = world.IsOpeningDuel && (duel != null || skirmish != null || solo);
+            bool mapBalance = world.OpeningPlanApplied;
             var tanks = world.BehaviorProfile(ZBehaviorFamily.Tanks);
             var robots = world.BehaviorProfile(ZBehaviorFamily.Robots);
             var customStats = world.CustomStatsInUse;

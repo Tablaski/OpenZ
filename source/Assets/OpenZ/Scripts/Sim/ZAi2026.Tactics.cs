@@ -1257,10 +1257,32 @@ namespace OpenZ.Sim
             double leastExposure = double.PositiveInfinity;
             bool bestCanEscape = false;
             double retreatLength = reloadManeuver ? Math.Max(unit.AiTravelSpeed * HitAndRunReload(unit), unit.WidthPix) : 92;
-            for (int turn = -1; turn <= 1; turn++)
+            // Alternating threats on opposite sides can reverse every ordinary retreat.
+            // Try their shared exit first, keeping the normal candidates as fallbacks.
+            ZObject previous = null;
+            double sharedX = 0, sharedY = 0;
+            if (!reloadManeuver && !replaceStalled && TryGetActiveWithdrawal(unit, out previous) &&
+                previous != threat && previous.CanAttackObject(unit) && AlreadyRetreating(unit, previous) &&
+                !AlreadyRetreating(unit, threat))
+            {
+                double distance = Math.Max(1, ZAiGeometry.Distance(unit, previous));
+                sharedX = dx + (unit.CenterX - previous.CenterX) / distance;
+                sharedY = dy + (unit.CenterY - previous.CenterY) / distance;
+            }
+            double sharedLength = Math.Sqrt(sharedX * sharedX + sharedY * sharedY);
+            const int sharedExit = -2;
+            for (int turn = sharedLength > 0 && sharedLength < 1 ? sharedExit : -1; turn <= 1; turn++)
             {
                 int x = unit.CenterX + (int)((dx - dy * turn * (52d / 92)) * retreatLength);
                 int y = unit.CenterY + (int)((dy + dx * turn * (52d / 92)) * retreatLength);
+                if (turn == sharedExit)
+                {
+                    x = unit.CenterX + (int)(sharedX * retreatLength / sharedLength);
+                    y = unit.CenterY + (int)(sharedY * retreatLength / sharedLength);
+                    if (ZAiGeometry.DistanceSquared(previous, x, y) <= ZAiGeometry.DistanceSquared(previous, unit.CenterX, unit.CenterY) ||
+                        RetreatExposure(unit, threat, x, y) > 0 ||
+                        !CanEscapeAlong(unit, previous, x, y, covered: false)) continue;
+                }
                 if (replaceStalled && unit.Waypoints.Count != 0 && Math.Abs(unit.Waypoints[0].x - x) <= 16 &&
                     Math.Abs(unit.Waypoints[0].y - y) <= 16) continue;
                 bool cover = false;
@@ -1278,10 +1300,10 @@ namespace OpenZ.Sim
                 if (reloadManeuver && !CanResumeHitAndRun(unit, threat, x, y)) continue;
                 if (lastResort && !LastResortEscape(unit, threat, x, y)) continue;
                 double turnTime = anticipate ? RetreatTurnTime(unit, x, y) : 0;
-                bool canEscape = !checkEscape || CanEscapeAfterTurning(unit, threat, x, y, cover, turnTime);
+                bool canEscape = !checkEscape && turn != sharedExit || CanEscapeAfterTurning(unit, threat, x, y, cover, turnTime);
                 if (!canEscape)
                 {
-                    if (lastResort || !anticipate || bestCanEscape) continue;
+                    if (turn == sharedExit || lastResort || !anticipate || bestCanEscape) continue;
                     double eta = SalvageTravel(unit, x, y, before: reloadManeuver ? double.PositiveInfinity : 8);
                     if (!double.IsFinite(eta)) continue;
                     double damage = RouteDamage(unit, x, y, eta) +
@@ -1305,6 +1327,7 @@ namespace OpenZ.Sim
                 bestCanEscape = canEscape;
                 leastExposure = exposure;
                 best = value; bestX = x; bestY = y;
+                if (turn == sharedExit) break;
             }
 
             if (best == double.NegativeInfinity) return false;

@@ -8,37 +8,10 @@ namespace OpenZ.Sim
     public sealed partial class ZWorld
     {
         internal const int NeutralStartCostTolerance = 300;
-        internal readonly HashSet<ZMapData.Obj> RemovedStartingSources = new HashSet<ZMapData.Obj>();
+        bool openingSurveyed;
 
-        void RemoveStartingUnit(ZObject unit)
-        {
-            if (unit.Source != null) RemovedStartingSources.Add(unit.Source);
-            if (unit == PlayableShuttle) PlayableShuttle = null;
-            DeleteObject(unit);
-        }
-
-        internal void LimitModernBotStartingUnits()
-        {
-            var modern = Bots.Where(bot => ZAiDifficulty.IsModern(bot.Difficulty)).ToArray();
-            if (modern.Length == 0) return;
-
-            var botTeams = new HashSet<Team>(Bots.Select(bot => bot.Team));
-            var humans = Objects.Where(o => o.IsFort && !o.Destroyed && o.Owner != Team.Neutral && !botTeams.Contains(o.Owner))
-                .Select(o => o.Owner).Distinct().ToArray();
-            if (humans.Length == 0) return;
-
-            var counts = Objects.Where(o => o.IsUnit && !o.Destroyed && !o.IsFortDefender).ToLookup(o => o.Owner);
-            int limit = humans.Min(team => counts[team].Count());
-            foreach (var bot in modern)
-            {
-                var units = counts[bot.Team];
-                // Solo legacy cap never takes a cannon or a fort defence.
-                foreach (var unit in units.Where(o => o.Kind != ZKind.Cannon && !o.IsTowerGun).OrderByDescending(o => o.Id)
-                    .Take(Math.Max(0, units.Count() - limit)))
-                    RemoveStartingUnit(unit);
-            }
-            FortDoorGuns.RemoveAll(gun => Get(gun.Id) == null);
-        }
+#if UNITY_EDITOR || OPENZ_OPENING_REVIEW
+        // Offline proposal tools only. Runtime setup uses approved placements exclusively.
 
         // Keep authored turrets, including their facing. Complete the common inventory
         // only if every active player can fit the whole correction without a replacement.
@@ -197,7 +170,7 @@ namespace OpenZ.Sim
 
         // Opening only. A shared pickup is not a surplus, even on an odd-player map.
         // Freeze the original targets so new equipment cannot justify further additions.
-        bool openingSurveyed;
+
 #if UNITY_EDITOR
         internal Action<string> OpeningTrace;
 #endif
@@ -710,5 +683,6 @@ namespace OpenZ.Sim
                 return StartDistance(dx, dy) <= 64 * 64;
             }
         }
+#endif
     }
 }

@@ -25,7 +25,7 @@ namespace OpenZ
         internal const string SkirmishPlayerBalancingKey = "oz_vk_skirmish_player_balancing", HostedPlayerBalancingKey = "oz_vk_hosted_player_balancing";
         internal static bool SkirmishPlayerBalancing => PlayerPrefs.GetInt(SkirmishPlayerBalancingKey, 0) != 0;
         internal const string MapBalancingLabel = "MAP BALANCING";
-        internal const string MapBalancingHelp = "Automatically balance starting units and neutral equipment. Individual player adjustments are independent.";
+        internal const string MapBalancingHelp = "Load approved 1v1 layouts. Individual adjustments apply separately.";
         internal const string SoloIdleKey = "oz_vk_solo_idle_help", SoloCaptureKey = "oz_vk_solo_factory_help";
         internal static int SoloIdle => PlayerPrefs.GetInt(SoloIdleKey, 0) switch { 15 => 15, 30 => 30, _ => 0 };
         internal static int SoloCapture => PlayerPrefs.GetInt(SoloCaptureKey, 0) switch { 1 => 1, 2 => 2, _ => 0 };

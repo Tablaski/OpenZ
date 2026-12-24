@@ -6,7 +6,7 @@
 
 # OpenZ-VK
 
-**OpenZ-VK 1.7.5** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.7, the fan remake of **Z** by **The Bitmap Brothers**.
+**OpenZ-VK 1.7.6** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.7, the fan remake of **Z** by **The Bitmap Brothers**.
 
 Enable **Team Rings** in Options to identify robots, vehicles and cannons by team colour, including during tactical pause. Neutral units use dashed grey rings.
 
@@ -17,7 +17,7 @@ OpenZ-VK is a place to play with friends, explore optional rules and work with t
 - **Online multiplayer:** choose **Multiplayer → Online Games** to invite a group to a private lobby or host a game with a shareable invitation link. TCP/IP also supports direct play for up to eight players. Update together to play on the 1.7 series. Set up teams or free-for-all matches, add bots, assign starting forts and chat. Players can follow the host's setup, propose rules and return to the lobby together after the match.
 - **Teams and spectators:** allies share vision and radar information. Choose the All for One defeat rule for team matches. Eliminated players can watch as ghosts using a free camera or follow a human player.
 - **Local Skirmish and solo:** select a battlefield, arrange teams and mix 1996 and 2026 AI opponents. AI 2026 offers four difficulties. Play the full OpenZ 1.7 campaign, cross water with Hovercraft and encounter the General Bike. Skirmish and multiplayer retain the balanced versions of the final three missions.
-- **Make the match your own:** choose allowed units, including the Pyro Tank, MSLR 1996 and Heavy 1996, starting forces, fort defenses and production rules. Map Balancing defaults to off in local Skirmish and Solo with AI 1996, and on in Multiplayer and Solo with AI 2026. It adjusts starting forces and neutral equipment independently of Player Balancing. Saved choices take priority. Solo choices are independent of the host's multiplayer rules. Fork options outside the lobby are highlighted in violet.
+- **Make the match your own:** choose allowed units, including the Pyro Tank, MSLR 1996 and Heavy 1996, starting forces, fort defenses and production rules. Map Balancing defaults to off in local Skirmish and Solo with AI 1996, and on in Multiplayer and Solo with AI 2026. It loads reviewed 1v1 layouts to balance starting forces and neutral equipment. Individual Adjustments and Head Start apply separately where available. Saved choices take priority. Solo choices are independent of the host's multiplayer rules. Fork options outside the lobby are highlighted in violet.
 - **AI Maps:** choose from Z Expansion, Zod Engine and fork-exclusive maps. Find the 20 numbered campaign levels under OpenZ Maps. Browse minimaps and 3D previews before starting a match.
 - **Battle music:** each planet has a 30-second opening and eight tracks. The music builds as fighting spreads, responds to fort attacks and eases back when the fighting stops. Choose OpenZ music in the audio settings to use the original soundtrack.
 - **Replay Games:** record Solo and local Skirmish or record as the multiplayer host. Review unit movement, poses and combat on the timeline and follow human viewpoints shared by guests who enable REC. Open **Analysis** to follow units in 3D, check production timers and idle units, review AI notes and share `.br` recordings that other players can open in the game.
@@ -32,7 +32,7 @@ OpenZ-VK is an early beta: expect bugs and changing rules. Z 1996 is a unit-avai
 
 ## Download and play
 
-Get **OpenZ-VK-Installer.exe** from the [1.7.5 development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.7.5-dev) or the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
+Get **OpenZ-VK-Installer.exe** from the [1.7.6 development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.7.6-dev) or the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
 
 - **Compiled-game ZIPs** include the full game. For manual installation, extract every Windows ZIP part from the same release into a new folder. If it contains **Finish-Setup.cmd**, run it once to join and verify the large data files. When it finishes, run **openz-vk.exe**. The installer handles large files automatically.
 - **Source code** is the editable project on stable `main` or development `dev`; it must be compiled before playing. The development pre-release also provides full Windows ZIPs and an installer dedicated to the development channel.

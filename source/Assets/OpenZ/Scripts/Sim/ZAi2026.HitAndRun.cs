@@ -1167,7 +1167,9 @@ namespace OpenZ.Sim
                     TryRetreat(unit, target, false, requireEscape: true, anticipate: true, reloadManeuver: true);
 
             using var rocks = world.Path.UseKnownRocks(world.FogRockTiles(team));
-            if (!unit.TryHitAndRunWaypoint(target, out var retreat)) return false;
+            // A reload leg can outlive its target. Never leave a map-length move for the formation to follow.
+            double reverseDistance = Math.Max(unit.WidthPix, unit.AiTravelSpeed * (reload + tuning.Tactics));
+            if (!unit.TryHitAndRunWaypoint(target, reverseDistance, out var retreat)) return false;
             if (!SendHitAndRunMove(unit, target, retreat, "Reverse while reloading for hit and run"))
                 return false;
             unit.Disengage();

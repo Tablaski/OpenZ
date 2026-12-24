@@ -80,7 +80,10 @@ namespace OpenZ
         Mesh discMesh, dashMesh; float meshKey = -1f;
         readonly Material[] unitDiscs = new Material[(int)Team.Black + 1];
         readonly Material[] robotTeamDiscs = new Material[(int)Team.Black + 1];
-        Material emptyMat, emptyBuildingMat; bool matsFailed;
+        readonly MaterialPropertyBlock[] pausedUnits = new MaterialPropertyBlock[(int)Team.Black + 1];
+        readonly MaterialPropertyBlock[] pausedRobots = new MaterialPropertyBlock[(int)Team.Black + 1];
+        Material emptyMat, emptyBuildingMat;
+        float retryMaterialsAt;
         ZWorld ringWorld;
         readonly Dictionary<int, float> radii = new Dictionary<int, float>();
         readonly Dictionary<int, float> groundY = new Dictionary<int, float>();
@@ -159,13 +162,18 @@ namespace OpenZ
         bool EnsureMaterials()
         {
             if (emptyMat) return true;
-            if (matsFailed) return false;
+            if (Time.unscaledTime < retryMaterialsAt) return false;
             var so = FindAnyObjectByType<SelectionOverlay>();
             Material baseMat = so && so.overlayMaterial ? so.overlayMaterial : null;
             if (!baseMat)
             {
                 var sh = Shader.Find("OpenZ/Overlay");
-                if (!sh) { matsFailed = true; Debug.LogWarning("[TeamReadability] OpenZ/Overlay shader not found: team discs off"); return false; }
+                if (!sh)
+                {
+                    // A scene can load its selection material after the first frame, even while frozen.
+                    retryMaterialsAt = Time.unscaledTime + .25f;
+                    return false;
+                }
                 baseMat = new Material(sh);
             }
             Material Make(string n) { var m = new Material(baseMat) { name = n, renderQueue = 3049, hideFlags = HideFlags.DontSave }; m.SetFloat(ZTestId, 4f); return m; }
@@ -204,16 +212,35 @@ namespace OpenZ
             if (!EnsureMaterials()) return;
             EnsureMeshes();
             float n = NightGrade.NightK;
+            // Team rings render before the tactical pause grade. Offset its exposure and
+            // loss of colour contrast throughout the freeze and thaw, including at time scale zero.
+            float pause = teamRings ? Mathf.SmoothStep(0f, 1f, OzTacticalPause.Amount) : 0f;
+            float exposure = Mathf.Pow(2f, -pause * OzTacticalPause.VignetteExposure);
+            float saturation = Mathf.Max(.5f, 1f + pause * OzTacticalPause.VignetteSaturation * .01f);
             for (int i = 1; i < unitDiscs.Length; i++)
             {
                 var team = (Team)i;
                 float nightGain = TeamColors.Shown(team) == Team.Blue ? nightGainBlue : nightGainRed;
-                float gain = Mathf.Lerp(dayGain, nightGain, n);
-                var color = TeamColors.Disc(team);
-                unitDiscs[i].SetColor(ColorId, Lin(color, gain, 1f));
-                robotTeamDiscs[i].SetColor(ColorId, Lin(color, gain, robotAlpha));
+                float gain = Mathf.Lerp(dayGain, nightGain, n) * exposure;
+                var disc = TeamColors.Disc(team);
+                if (pause <= 0f)
+                {
+                    unitDiscs[i].SetColor(ColorId, Lin(disc, gain, 1f));
+                    robotTeamDiscs[i].SetColor(ColorId, Lin(disc, gain, robotAlpha));
+                    continue;
+                }
+                // Invert saturation around luminance. A shader Color property clips
+                // negative channels on assignment. Pass the signed correction directly instead.
+                var color = disc.linear;
+                float luma = color.r * .2126f + color.g * .7152f + color.b * .0722f;
+                float grey = luma * (1f - 1f / saturation);
+                var tint = new Vector4((color.r / saturation + grey) * gain,
+                    (color.g / saturation + grey) * gain, (color.b / saturation + grey) * gain, 1f);
+                (pausedUnits[i] ??= new MaterialPropertyBlock()).SetVector(ColorId, tint);
+                tint.w = robotAlpha;
+                (pausedRobots[i] ??= new MaterialPropertyBlock()).SetVector(ColorId, tint);
             }
-            emptyMat.SetColor(ColorId, Lin(TeamColors.DiscEmpty, Mathf.Lerp(dayGain, nightGainEmpty, n), emptyAlpha));
+            emptyMat.SetColor(ColorId, Lin(TeamColors.DiscEmpty, Mathf.Lerp(dayGain, nightGainEmpty, n) * exposure, emptyAlpha));
             emptyBuildingMat.SetColor(ColorId, Lin(TeamColors.DiscEmpty, Mathf.Lerp(dayGain, nightGainEmpty, n), emptyAlpha * buildingEmptyAlpha));
             if (discs && emptyMarkers && emptyBuildings) DrawNeutralBuildings(g);
 
@@ -252,7 +279,9 @@ namespace OpenZ
                 if (o.IsHovercraft && OzWaterLanding.OpenWaterAt(pos, out var water)) pos.y = Mathf.Max(pos.y, water);
                 OzLavaWade.Lift(ref pos, 0f);                                                                 // 1.3 level 7
                 pos.y += teamRings ? Mathf.Max(lift, .24f) : lift;
-                Graphics.DrawMesh(mesh, Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(r, 1f, r)), m, 0, null, 0, null,
+                var tintOverride = pause > 0f && o.Owner != Team.Neutral
+                    ? (robot ? pausedRobots : pausedUnits)[(int)o.Owner] : null;
+                Graphics.DrawMesh(mesh, Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(r, 1f, r)), m, 0, null, 0, tintOverride,
                                   ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
             }
         }

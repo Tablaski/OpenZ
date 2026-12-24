@@ -67,7 +67,7 @@ namespace OpenZ.Sim
             }
             var order = unit.Waypoints[0];
             if (unit.Waypoints.Count > 1 && detours.TryGetValue(unit.Id, out var detour) &&
-                ((order.mode == WpMode.Move && order.refId < 0 && order.x == detour.x && order.y == detour.y) ||
+                ((order.mode == WpMode.Move && order.refId == detour.refId && order.x == detour.x && order.y == detour.y) ||
                  (order.mode == WpMode.PickupGrenades && Equivalent(order, detour))))
                 order = unit.Waypoints[1];
             else detours.Remove(unit.Id);
@@ -92,7 +92,12 @@ namespace OpenZ.Sim
             winningEntries.Clear();
             assigned.Clear();
         }
-        internal void ObserveClaim(ZObject unit) => UpdateClaim(-1, ObjectiveClaim(unit));
+        internal void ObserveClaim(ZObject unit)
+        {
+            UpdateClaim(-1, ObjectiveClaim(unit));
+            if (detours.TryGetValue(unit.Id, out var stop) && stop.mode == WpMode.Move &&
+                world.Get(stop.refId)?.Type == "flag") UpdateClaim(-1, stop.refId);
+        }
 
         internal ZObject FlagClaim(ZObject unit) =>
             world.Get(ObjectiveClaim(unit)) is { Type: "flag" } flag ? flag : null;
@@ -260,6 +265,8 @@ namespace OpenZ.Sim
             if (!world.SendWaypoints(team, unit, detourOrders, aiPlanned: true) || unit.Waypoints.Count == 0) return false;
             if (resume && unit.Waypoints.Count > 1) detours[unit.Id] = unit.Waypoints[0];
             UpdateClaim(before, ObjectiveClaim(unit));
+            if (continuing && unit.Waypoints.Count > 1 && post.mode == WpMode.Move &&
+                world.Get(post.refId)?.Type == "flag") UpdateClaim(-1, post.refId);
             if (!continuing) RememberMission(unit, post, false, null, false, null, replaced: replaced);
             Record();
             return MarkWaypointApplied(unit, post, reason);
@@ -334,9 +341,9 @@ namespace OpenZ.Sim
             if (!formationOrder && !combatMove && !(unit.IsRobot && withdrawal && escapeConfirmed) &&
                 AllowFormationDiversion?.Invoke(unit, wp, objective, fortInterception, suicide) == false)
                 return TraceOrder(unit, wp, reason, "Keep the formation together under nearby threat");
-            bool replaceRoutineBoarding = priorityCapture && wp.mode == WpMode.Move &&
-                unit.Waypoints.Count == 1 && unit.Waypoints[0].mode == WpMode.Enter;
-            if (!CanChangeMission(unit, wp, objective, fortInterception || replaceRoutineBoarding || formationOrder ||
+            bool replaceRoutineMission = priorityCapture && wp.mode == WpMode.Move &&
+                unit.Waypoints.Count == 1 && unit.Waypoints[0].mode is WpMode.Enter or WpMode.Attack or WpMode.Agro;
+            if (!CanChangeMission(unit, wp, objective, fortInterception || replaceRoutineMission || formationOrder ||
                 withdrawal && escapeConfirmed ||
                 urgent && wp.mode == WpMode.EnterFort, productionDeadline))
                 return TraceOrder(unit, wp, reason, "Keep the committed mission");

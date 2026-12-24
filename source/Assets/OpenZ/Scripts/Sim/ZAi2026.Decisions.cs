@@ -627,6 +627,7 @@ namespace OpenZ.Sim
 
                 var route = ObjectiveRoute(runner, destination.CenterX, destination.CenterY, boarding: true);
                 if (route == null) continue;
+                if (TryNearbyFlagStop(runner, destination, route[route.Count - 1].Time)) continue;
                 ZObject nearer = null, displaced = null;
                 double bestArrival = Math.Min(route[route.Count - 1].Time, fortResponseDeadline);
                 foreach (var flag in world.Flags)
@@ -665,6 +666,40 @@ namespace OpenZ.Sim
                 }
                 orders.Stop(displaced, null);
             }
+        }
+
+        bool TryNearbyFlagStop(ZObject runner, ZObject destination, double direct)
+        {
+            if (level != ZBotDifficulty.Zod || !double.IsFinite(direct)) return false;
+            foreach (var flag in world.Flags)
+            {
+                if (flag == destination || !IsNearbyFlag(runner, flag) || assigned.ContainsKey(flag.Id) ||
+                    !CanUseFlankFlag(runner, flag) || !sight.CanSee(flag.CenterX, flag.CenterY)) continue;
+                double leg = ZAiGeometry.Distance(flag, destination);
+                double distance = ZAiGeometry.Distance(runner, destination);
+                double gap = ZAiGeometry.Distance(runner, flag);
+                if (gap > 48 && (leg >= distance || gap + leg > distance + 24 ||
+                    FlagImportance(flag) * 1.4 < FlagImportance(destination))) continue;
+                // Keep the opening race for a factory even before its queue becomes visible.
+                if (destination.LinkedObjects.Exists(site => site.IsProducer && !site.Destroyed &&
+                    (!AfterOpening || sight.CanSee(site.CenterX, site.CenterY, false) &&
+                        site.Building && site.ProductionTimeLeft <= direct + 3))) continue;
+                double eta = SalvageTravel(runner, flag.CenterX, flag.CenterY, boarding: true);
+                if (!double.IsFinite(eta) || eta >= Math.Min(direct, fortResponseDeadline) ||
+                    !CanShiftTerritorialCover(runner, flag, flag.CenterX, flag.CenterY, eta) ||
+                    !CanTakeFlagAndExit(runner, flag, eta, out var exit) || exit.mode != WpMode.None) continue;
+                // Aim inside the capture footprint on the side facing the original route.
+                double fraction = Math.Max(0, 1 - leg / Math.Max(1, distance));
+                int Offset(int start, int end, int center, int size) =>
+                    Math.Clamp((int)Math.Round(start + (end - start) * fraction) - center, -size / 3, size / 3);
+                int x = flag.CenterX + Offset(runner.CenterX, destination.CenterX, flag.CenterX, runner.WidthPix);
+                int y = flag.CenterY + Offset(runner.CenterY, destination.CenterY, flag.CenterY, runner.HeightPix);
+                if (!Reachable(runner, x, y) || RouteDamage(runner, x, y, eta + .35) > 0) continue;
+                var stop = ZWaypoint.Move(x, y);
+                stop.refId = flag.Id;
+                if (orders.SendDetour(runner, stop, resume: true, reason: "Take a free flag en route")) return true;
+            }
+            return false;
         }
 
         bool AvailableFlagRunner(ZObject unit) => CanPlanUnit(unit) && unit.AttackObject == null &&
@@ -1306,13 +1341,18 @@ namespace OpenZ.Sim
                     volley += ZAiCombat.Firepower(member) * unit.AttackSpeed;
             double shots = Math.Ceiling(site.Health / Math.Max(1, volley));
             double window = firstShot + Math.Max(0, shots - 1) * Math.Max(.2, unit.AttackSpeed);
-            if (window >= fortResponseDeadline) return false;
+            // A tank already in range can damage production without committing to the full demolition.
+            // Recheck the next shot and the time needed to disengage at every review.
+            double exposure = level == ZBotDifficulty.Zod && site.IsProducer && inRange && IsTankThreat(unit)
+                ? Math.Min(window, firstShot + tuning.Tactics + HalfTurnTime(unit) + TurnSafetyMargin)
+                : window;
+            if (exposure >= fortResponseDeadline) return false;
             if (RouteDamage(unit, fireX, fireY, firstShot) > 0 ||
                 !inRange && SquadCannonExposure(unit, fireX, fireY, margin: 0) != null) return false;
             foreach (var guard in enemies)
             {
                 if (!guard.IsUnit || guard.Stunned || !guard.CanAttackObject(unit)) continue;
-                if (TimeToThreatenPosition(guard, unit, fireX, fireY, window) <= window) return false;
+                if (TimeToThreatenPosition(guard, unit, fireX, fireY, exposure) <= exposure) return false;
             }
 
             if (flag != null)

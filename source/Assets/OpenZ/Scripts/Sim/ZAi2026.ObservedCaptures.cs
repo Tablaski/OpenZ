@@ -40,7 +40,7 @@ namespace OpenZ.Sim
 
             double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true);
             if (!double.IsFinite(eta)) return false;
-            if (CanTakeFlagAndExit(unit, flag, eta, out _)) return true;
+            if (CanTakeFlagAndExit(unit, flag, eta, out _, localOpportunity: IsNearbyFlag(unit, flag))) return true;
             if (defender == null && !temporarilyDisengaged && !target.WithinAttackRadius(unit) && !unit.WithinAttackRadius(target) &&
                 !double.IsFinite(TimeToFire(unit, target, Math.Max(eta, tuning.FightHorizon)))) return true;
             return false;
@@ -87,7 +87,11 @@ namespace OpenZ.Sim
             return null;
         }
 
-        bool CanTakeFlagAndExit(ZObject unit, ZObject flag, double eta, out ZWaypoint exit, bool interceptionChecked = false)
+        bool IsNearbyFlag(ZObject unit, ZObject flag) => level == ZBotDifficulty.Zod &&
+            ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) <= 112L * 112;
+
+        bool CanTakeFlagAndExit(ZObject unit, ZObject flag, double eta, out ZWaypoint exit,
+            bool interceptionChecked = false, bool localOpportunity = false)
         {
             exit = new ZWaypoint { mode = WpMode.None };
             double captureAt = Math.Max(eta, world.FlagChangedAt(flag) + world.FlagHoldSec - world.Time);
@@ -118,7 +122,14 @@ namespace OpenZ.Sim
                     contact = Math.Min(contact, SalvageTravel(enemy, flag.CenterX, flag.CenterY,
                         boarding: true, before: deadline));
                 if (contact <= leaveAt) return false;
-                contact = Math.Min(contact, TimeToThreatenPosition(enemy, unit, flag.CenterX, flag.CenterY, deadline));
+                // Do not assume an observed retreat instantly turns into a pursuit.
+                // Actual shots, guards in range and observed interceptions still veto the run.
+                bool departing = localOpportunity && enemy.IsMobile && !IsClosingOn(unit, enemy) &&
+                    contacts.TryGetValue(enemy.Id, out var motion) &&
+                    (enemy.CenterX - flag.CenterX) * motion.Vx + (enemy.CenterY - flag.CenterY) * motion.Vy >
+                        3 * ZAiGeometry.Distance(enemy, flag);
+                contact = Math.Min(contact, TimeToThreatenPosition(enemy, unit, flag.CenterX, flag.CenterY, deadline,
+                    requireApproach: departing));
                 if (contact <= leaveAt) return false;
                 if (contact >= firstContact) continue;
                 firstContact = contact;
@@ -212,6 +223,52 @@ namespace OpenZ.Sim
 
         static bool CanPlanUnitForFlagRace(ZObject unit) =>
             !unit.Stunned && !unit.BehaviorDodging && unit.CanOverwriteWP() && !unit.PathInBuildingStage;
+
+        // A short, uncontested capture can beat a distant runner even when the
+        // local unit has already committed to boarding or pursuing a contact.
+        void PrioritizeNearbyFreeFlags()
+        {
+            foreach (var unit in units)
+            {
+                if (!CanPlanUnit(unit) || unit.Waypoints.Count != 1 || unit.PathInBuildingStage ||
+                    IsFortGuard(unit) || unit == sortieCrew || approvedFortRush.Contains(unit.Id) ||
+                    WithdrawalInProgress(unit) || InEngagedFormation(unit)) continue;
+                var current = unit.Waypoints[0];
+                if (current.mode is not (WpMode.Enter or WpMode.Attack or WpMode.Agro or WpMode.Move)) continue;
+                var target = world.Get(current.refId);
+                if (current.mode == WpMode.Enter && (target == null || target.Owner != Team.Neutral ||
+                    HighValueRushEquipment(target) || contestedSalvage.Contains(target.Id))) continue;
+                if (current.mode == WpMode.Move && target?.Type != "flag") continue;
+                if (current.mode is WpMode.Attack or WpMode.Agro &&
+                    (target == null || !target.IsMobile || unit.WithinAttackRadius(target))) continue;
+                int zone = world.GetZoneIndex(unit.CenterX, unit.CenterY);
+                var flag = zone >= 0 ? world.Zones[zone].Flag : null;
+                if (flag == null || !IsNearbyFlag(unit, flag) ||
+                    !world.CanCaptureFlag(team, flag) || !sight.CanSee(flag.CenterX, flag.CenterY) ||
+                    InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) continue;
+                bool continuing = GoingToFlag(unit, flag);
+                if (!continuing && (current.mode == WpMode.Move ||
+                    RepeatsStoppedApproach(unit, flag.Id, flag.CenterX, flag.CenterY))) continue;
+                double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true);
+                if (!double.IsFinite(eta) || eta >= fortResponseDeadline ||
+                    !CanShiftTerritorialCover(unit, flag, flag.CenterX, flag.CenterY, eta) ||
+                    !CanTakeFlagAndExit(unit, flag, eta, out var exit, localOpportunity: true)) continue;
+                if (continuing) orders.Reserve(unit.Id);
+                else
+                {
+                    if (assigned.ContainsKey(flag.Id) && units.Exists(other => GoingToFlag(other, flag) &&
+                        SalvageTravel(other, flag.CenterX, flag.CenterY, boarding: true, before: eta + 3) <= eta + 3))
+                        continue;
+                    var move = ZWaypoint.Move(flag.CenterX, flag.CenterY);
+                    move.refId = flag.Id;
+                    if (!orders.Send(unit, move, urgent: true, priorityCapture: true,
+                        reason: "Secure a nearby free flag before continuing")) continue;
+                    unit.Disengage();
+                    foreach (var member in unit.Minions) member.Disengage();
+                }
+                if (exit.mode == WpMode.Move) flagCaptureExits[unit] = (flag, exit);
+            }
+        }
 
         void CaptureFlagAlongRoutineBoarding()
         {

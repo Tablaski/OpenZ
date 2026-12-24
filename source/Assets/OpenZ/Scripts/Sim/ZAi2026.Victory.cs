@@ -342,6 +342,78 @@ namespace OpenZ.Sim
             return offensivePower > Math.Max(1, nearbyDefense) * (sight.HasLimitedInformation ? 4 : 3);
         }
 
+        // Once the last territory is secured, avoid cycling between assembly and
+        // reload positions at the edge of a lone gun's range.
+        void PressFortGuns()
+        {
+            foreach (var fort in enemies)
+            {
+                if (!fort.IsFort || !CanPressIsolatedFort(fort) ||
+                    !fort.GetCreationMovePoint(out int gx, out int gy)) continue;
+                foreach (var gun in enemies)
+                {
+                    if (gun.Kind != ZKind.Cannon || gun.Owner != fort.Owner || !GuardsGate(gun, fort, gx, gy) ||
+                        gun.Stunned || !Alive(gun)) continue;
+                    ZObject lead = null, flank = null;
+                    foreach (var unit in units)
+                    {
+                        if (!IsTankThreat(unit) || unit.Health <= gun.Damage || !AvailableGroupShooter(unit, gun) ||
+                            unit.PathUnreachable(gun) || approvedFortRush.Contains(unit.Id) ||
+                            ZAiGeometry.Distance(unit, gun) > unit.RangeTo(gun) + FormationSeparationRadius) continue;
+                        var (x, y) = FiringApproach(unit, gun);
+                        if (world.EngageBarrierBetween(x, y, gun.CenterX, gun.CenterY) ||
+                            enemies.Exists(other => other != gun && other.IsUnit && other.CanAttackObject(unit) &&
+                                (other.Kind == ZKind.Cannon ? CannonProvidesCoverage(other, x, y) :
+                                    ZAiGeometry.DistanceSquared(other, x, y) <= (long)other.RangeTo(unit) * other.RangeTo(unit)))) continue;
+                        if (lead == null || unit.Health > lead.Health) { flank = lead; lead = unit; }
+                        else if (flank == null || unit.Health > flank.Health) flank = unit;
+                    }
+                    if (lead == null || ZAiGeometry.Distance(lead, gun) > gun.RangeTo(lead) + 48) continue;
+                    double damage = lead.Damage + (flank?.Damage ?? 0);
+                    if (damage < gun.Health && lead.Health <= gun.Damage * Math.Ceiling(gun.Health / damage)) continue;
+                    formationOrders.Clear();
+                    var attack = new ZWaypoint { mode = WpMode.Attack, refId = gun.Id, x = gun.CenterX,
+                        y = gun.CenterY, attackTo = true };
+                    formationOrders.Add((lead, attack));
+                    if (flank != null)
+                    {
+                        var flankOrder = attack;
+                        // A damaged lead needs immediate supporting fire instead of a longer flank.
+                        if (lead.Health > 2 * gun.Damage && gun.AttackObject == null &&
+                            !flank.WithinAttackRadius(gun) && !gun.WithinAttackRadius(flank) &&
+                            !EngagingGroupTarget(flank, gun) && !orders.HasMission(flank, gun))
+                        {
+                            var (lx, ly) = FiringApproach(lead, gun);
+                            var (fx, fy) = FiringApproach(flank, gun);
+                            int separation = GroupBlastClearance(gun, lead, flank);
+                            // Approach on the partner's side, outside the lead tank's splash footprint.
+                            if (SquaredDistance(lx, ly, fx, fy) < separation * separation)
+                            {
+                                double angle = Math.Atan2(ly - gun.CenterY, lx - gun.CenterX);
+                                int side = (lx - gun.CenterX) * (fy - gun.CenterY) >=
+                                    (ly - gun.CenterY) * (fx - gun.CenterX) ? 1 : -1;
+                                int radius = flank.RangeTo(gun) - 8;
+                                for (int step = 1; step <= 3; step++)
+                                {
+                                    double bearing = angle + side * step * Math.PI / 12;
+                                    int x = gun.CenterX + (int)(radius * Math.Cos(bearing));
+                                    int y = gun.CenterY + (int)(radius * Math.Sin(bearing));
+                                    if (SquaredDistance(lx, ly, x, y) < separation * separation ||
+                                        !Reachable(flank, x, y) ||
+                                        world.EngageBarrierBetween(x, y, gun.CenterX, gun.CenterY) ||
+                                        enemies.Exists(other => other != gun && CannonProvidesCoverage(other, x, y))) continue;
+                                    flankOrder = ZWaypoint.Move(x, y);
+                                    break;
+                                }
+                            }
+                        }
+                        formationOrders.Add((flank, flankOrder));
+                    }
+                    SendFormationOrders("Suppress the exposed fort gun together", objective: gun);
+                }
+            }
+        }
+
         void AssignReadyTurretFire(ZObject fort)
         {
             if (!fort.GetCreationMovePoint(out int gateX, out int gateY)) return;

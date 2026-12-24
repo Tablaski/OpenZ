@@ -83,7 +83,7 @@ namespace OpenZ.Sim
             if (!move.HasValue) nativeHitAndRunMove = null;
         }
 
-        internal bool TryHitAndRunWaypoint(ZObject enemy, out ZWaypoint retreat)
+        internal bool TryHitAndRunWaypoint(ZObject enemy, double maxTravel, out ZWaypoint retreat)
         {
             retreat = default;
             double dx = CenterX - enemy.CenterX, dy = CenterY - enemy.CenterY;
@@ -94,7 +94,7 @@ namespace OpenZ.Sim
             double scaleX = dx == 0 ? double.PositiveInfinity : ((dx > 0 ? maxX : minX) - CenterX) / dx;
             double scaleY = dy == 0 ? double.PositiveInfinity : ((dy > 0 ? maxY : minY) - CenterY) / dy;
             using var grid = World.Path.Kind(World.GridKindOf(this));
-            for (double scale = Math.Min(scaleX, scaleY); scale * distance >= 1; scale /= 2)
+            for (double scale = Math.Min(maxTravel / distance, Math.Min(scaleX, scaleY)); scale * distance >= 1; scale /= 2)
             {
                 int x = CenterX + (int)Math.Round(dx * scale);
                 int y = CenterY + (int)Math.Round(dy * scale);

@@ -102,6 +102,13 @@ namespace OpenZ.Sim
             PlanFortRush();
             if (world.UseAi2026GrenadeTactics) ReviewFallingGrenades();
             if (!EmergencyAtHome) ClearBlockedFlagApproaches();
+            if (afterOpening && level == ZBotDifficulty.Zod && !EmergencyAtHome)
+                PrioritizeNearbyFreeFlags();
+            if (level == ZBotDifficulty.Zod && world.UseAi2026TacticalGroups && !EmergencyAtHome)
+            {
+                ReviewUnsupportedRobotAdvances();
+                if (WinningEndgame && AllFlagsControlled) PressFortGuns();
+            }
             ReviewCommittedFormationAttacks();
             if (afterOpening && !EmergencyAtHome) ReviewJeepUpgrades();
 

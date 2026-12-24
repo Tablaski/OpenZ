@@ -4,7 +4,14 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Play the full 1.7 campaign, set up a local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, balance starting equipment and keep individual maps as each generator reel lands. Search settings in either options menu. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to follow units in 3D, spot idle squads, check factory timers, compare military situation over time and attach highlights to comments. Debug Mode captures an incident screenshot and diagnostic logs for reports.
 
-AI 2026 coordinates fort assaults, supports allies under pressure and weighs the risks of contested captures. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+Turn on Team Rings to track ownership during play and tactical pause. AI 2026 coordinates fort assaults, supports allies under pressure and weighs the risks of contested captures. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.7.5 (24 Dec 2026)
+
+- Team Rings stay visible during tactical pause. The rings compensate for the pause effect so team colours remain distinct as time slows, stops and resumes.
+- Zod can take a nearby undefended flag before boarding equipment or chasing an enemy. A safe stop along a capture route keeps the original destination queued.
+- Zod regroups outmatched robots before they enter enemy range and coordinates tanks against exposed fort guns. Tanks can fire at a hostile factory from safety even when they have time for only a few shots.
+- AI 2026 tanks limit their reverse move to the reload period so a brief retreat no longer sends the whole group across the map.
 
 ## OpenZ-VK 1.7.4 (24 Dec 2026)
 

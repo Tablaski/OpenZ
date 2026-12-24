@@ -1033,6 +1033,45 @@ namespace OpenZ.Sim
             return false;
         }
 
+        void ReviewUnsupportedRobotAdvances()
+        {
+            foreach (var unit in units)
+            {
+                if (!unit.IsRobot || !CanPlanUnit(unit) || unit.PathMode != WpMode.Attack ||
+                    world.Get(unit.Waypoints[0].refId) is not { IsRobot: true } enemy ||
+                    !enemies.Contains(enemy) || enemy.RangeTo(unit) <= unit.RangeTo(enemy) ||
+                    unit.WithinAttackRadius(enemy) || enemy.WithinAttackRadius(unit) ||
+                    ZAiGeometry.Distance(unit, enemy) > enemy.RangeTo(unit) + FormationRadius ||
+                    UnderActiveFire(unit) || IsFortGuard(unit) || InEngagedFormation(unit)) continue;
+                var target = enemy.Leader ?? enemy;
+                if (target.Minions.Count < unit.Minions.Count ||
+                    ExpectedCombatFirepower(unit, target) * (1 + unit.Minions.Count) >=
+                    ExpectedCombatFirepower(target, unit) * (1 + target.Minions.Count)) continue;
+                ZObject trailing = null;
+                bool supported = false;
+                double first = GroupShot(unit, enemy);
+                foreach (var ally in units)
+                {
+                    if (!ProvidesFireSupport(ally, unit, enemy)) continue;
+                    if (ally.WithinAttackRadius(enemy)) { supported = true; break; }
+                    if (!CloseFormationMembers(unit, ally) || WithdrawalInProgress(ally)) continue;
+                    double second = GroupShot(ally, enemy);
+                    if (GroupCanFight(unit, first, ally, second, enemy)) { supported = true; break; }
+                    if ((!double.IsFinite(first) || second > first) && AvailableGroupShooter(ally, enemy) &&
+                        ZAiGeometry.Distance(ally, enemy) > ZAiGeometry.Distance(unit, enemy)) trailing = ally;
+                }
+                if (trailing == null || supported) continue;
+                int x = (unit.CenterX + trailing.CenterX) / 2, y = (unit.CenterY + trailing.CenterY) / 2;
+                double travel = SalvageTravel(unit, x, y);
+                if (ZAiGeometry.DistanceSquared(unit, x, y) < 16 * 16 || !double.IsFinite(travel) ||
+                    !CanStageWithCover(unit, x, y, travel)) continue;
+                formationOrders.Clear();
+                formationOrders.Add((unit, ZWaypoint.Move(x, y)));
+                formationOrders.Add((trailing, ZWaypoint.Move(x, y)));
+                SendFormationOrders("Regroup before entering superior robot range", objective: enemy);
+            }
+        }
+
         bool TryMoveGroupToRelieve(TacticalGroup group)
         {
             if (level < ZBotDifficulty.Skilled || group.Joining != null || group.Members.Count < 2) return false;

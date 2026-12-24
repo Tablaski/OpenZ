@@ -78,11 +78,6 @@ namespace OpenZ.Replay
             }
 
             string scene = OzAiMapGallery.Definition(id)?.Scene;
-            // Retired conversions have no lobby entry but keep their scene and grid.
-            if (scene == null && (id is "SM18F" or "SM19F" or "SM20F" ||
-                id.Length == 4 && id.StartsWith("SM", StringComparison.Ordinal) &&
-                char.IsDigit(id[2]) && char.IsDigit(id[3])))
-                scene = id + "_Converted";
             if (scene == null || !Application.CanStreamedLevelBeLoaded(scene))
                 return (null, null, "The recorded map is unavailable.");
             var grid = Resources.Load<TextAsset>($"OpenZ/Maps/{id}_grid");

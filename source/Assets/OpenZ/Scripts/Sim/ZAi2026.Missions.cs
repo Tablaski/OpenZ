@@ -271,6 +271,25 @@ namespace OpenZ.Sim
                 member.AiFormationSpeedLimit = DetachedFromFormation(member) || formationReloads.ContainsKey(member) ? double.PositiveInfinity : pace;
         }
 
+        // A rally is not an assault. Leave one tile for path alignment and evasive movement
+        // when approaching a visible battery, without blocking a move away from its fire.
+        ZObject ExposedRallyPost(ZObject unit, int x, int y)
+        {
+            if (level != ZBotDifficulty.Zod) return null;
+            foreach (var gun in enemies)
+            {
+                if (gun.Kind != ZKind.Cannon || gun.Stunned || !Alive(gun) || !gun.CanAttackObject(unit)) continue;
+                int radius = gun.RangeTo(unit) + 16;
+                long gap = ZAiGeometry.DistanceSquared(gun, x, y);
+                if (gap > (long)radius * radius ||
+                    gap >= ZAiGeometry.DistanceSquared(gun, unit.CenterX, unit.CenterY)) continue;
+                if (!world.EngageBarrierBetween(gun.CenterX, gun.CenterY, x, y) &&
+                    (!gun.LosActive || world.Sight.Clear(gun.CenterX, gun.CenterY, world.Sight.ExemptOf(gun), x, y, 0)))
+                    return gun;
+            }
+            return null;
+        }
+
         bool AllowFormationDiversion(ZObject unit, ZWaypoint waypoint, ZObject objective, bool fortEmergency, bool suicide)
         {
             if (!world.UseAi2026TacticalGroups || InitialRush || !formationOf.TryGetValue(unit, out var group) ||
@@ -572,7 +591,8 @@ namespace OpenZ.Sim
                 int y = destination.y + (member.CenterY - lead.CenterY) / 3;
                 double travel = SalvageTravel(member, x, y);
                 if (ZAiGeometry.DistanceSquared(member, x, y) <= 24L * 24 ||
-                    !double.IsFinite(travel) || !CanStageWithCover(member, x, y, travel)) continue;
+                    !double.IsFinite(travel) || ExposedRallyPost(member, x, y) != null ||
+                    !CanStageWithCover(member, x, y, travel)) continue;
                 formationOrders.Add((member, ZWaypoint.Move(x, y)));
             }
             if (formationOrders.Count > 0 && SendFormationOrders("Advance with the nearby group", objective: objective))
@@ -636,6 +656,7 @@ namespace OpenZ.Sim
             ZObject runner = null, goal = null;
             WpMode bestMode = WpMode.None;
             ZWaypoint exit = ZWaypoint.Cleared;
+            double bestArrival = double.PositiveInfinity;
             double bestGain = world.UseAi2026FormationCommitment ? 0 : 1;
             foreach (var member in formationActors)
             {
@@ -647,14 +668,17 @@ namespace OpenZ.Sim
                         !sight.CanSee(flag.CenterX, flag.CenterY) || InWithdrawalArea(member, flag.CenterX, flag.CenterY)) continue;
                     if (SpreadReviews && !ReviewFlagCandidate(member, flag)) continue;
                     double grouped = SalvageTravel(member, flag.CenterX, flag.CenterY, boarding: true);
-                    if (!double.IsFinite(grouped) || grouped <= bestGain) continue;
+                    bool sameFlag = level == ZBotDifficulty.Zod && goal == flag;
+                    double minimumGain = sameFlag ? 0 : bestGain;
+                    if (!double.IsFinite(grouped) || grouped <= minimumGain) continue;
                     member.AiFormationSpeedLimit = double.PositiveInfinity;
                     try
                     {
-                        double solo = SalvageTravel(member, flag.CenterX, flag.CenterY, boarding: true, before: Math.Min(grouped - bestGain, fortResponseDeadline));
+                        double solo = SalvageTravel(member, flag.CenterX, flag.CenterY, boarding: true, before: Math.Min(grouped - minimumGain, fortResponseDeadline));
                         double gain = grouped - solo;
-                        if (gain <= bestGain || !CanTakeFlagAndExit(member, flag, solo, out var safeExit)) continue;
+                        if (gain <= minimumGain || sameFlag && solo >= bestArrival || !CanTakeFlagAndExit(member, flag, solo, out var safeExit)) continue;
                         (runner, goal, bestMode, exit, bestGain) = (member, flag, WpMode.Move, safeExit, gain);
+                        bestArrival = solo;
                     }
                     finally { member.AiFormationSpeedLimit = cap; }
                 }
@@ -753,6 +777,12 @@ namespace OpenZ.Sim
             order.mode == WpMode.Move && order.refId < 0 && unit.Waypoints.Count != 0 &&
             unit.Waypoints[0] is { mode: WpMode.Move, refId: < 0 } current &&
             Math.Abs(current.x - order.x) <= 16 && Math.Abs(current.y - order.y) <= 16;
+
+        bool CanFinishAttacker(ZObject unit, ZObject enemy) =>
+            unit.IsRobot && enemy != null && enemy.IsRobot && enemy.Health <= unit.Damage &&
+            enemy.AttackObject is ZObject victim && victim.Owner == team && enemy.WithinAttackRadius(victim) &&
+            unit.AiWeaponWait <= ZConst.TICK && unit.WithinAttackRadius(enemy) &&
+            unit.CanAttackObject(enemy) && SafeShot(unit, enemy);
 
         bool MissionThreat(ZObject unit, List<int> threats)
         {
@@ -944,6 +974,28 @@ namespace OpenZ.Sim
         void TryStageAvailableUnit(ZObject unit)
         {
             if (!unit.CanAttack() && unit.Type != "crane") return;
+            // A short reload move may have ended while the pursuing tank is still close.
+            if (level == ZBotDifficulty.Zod && unit.IsRobot && !EmergencyAtHome && !UnderActiveFire(unit))
+                foreach (var tank in enemies)
+                {
+                    if (!IsTankThreat(tank) || tank.Stunned || !tank.CanAttackObject(unit) ||
+                        !LastResortWithdrawal(unit, tank) || HasFireSupport(unit, tank) ||
+                        CanStandAndFight(unit, tank)) continue;
+                    if (TryRetreat(unit, tank, false, requireEscape: true, anticipate: true)) return;
+                    // A faster tank can catch the squad eventually. Prefer a clear opening
+                    // away from it over an unrelated rally through its firing arc.
+                    double scale = 96 / Math.Max(1, ZAiGeometry.Distance(unit, tank));
+                    int x = unit.CenterX + (int)((unit.CenterX - tank.CenterX) * scale);
+                    int y = unit.CenterY + (int)((unit.CenterY - tank.CenterY) * scale);
+                    if (!Reachable(unit, x, y) || !HasRetreatExit(unit, tank, x, y)) continue;
+                    double eta = SalvageTravel(unit, x, y, before: 10);
+                    if (!double.IsFinite(eta) || ObjectivePathDamage(unit, x, y, eta + 1, out _) > 0) continue;
+                    if (orders.SendWithdrawal(unit, ZWaypoint.Move(x, y), true, "Clear the tank before resuming the march"))
+                    {
+                        TrackWithdrawalMove(unit, tank);
+                        return;
+                    }
+                }
             var contact = committedFortApproach.Unit;
             if (EmergencyAtHome &&
                 ZAiGeometry.DistanceSquared(unit, home.CenterX, home.CenterY) <= LocalFortDefenseRadius * LocalFortDefenseRadius &&
@@ -1024,7 +1076,7 @@ namespace OpenZ.Sim
                 if (ZAiGeometry.DistanceSquared(unit, x, y) < 36L * 36 || InWithdrawalArea(unit, x, y)) return false;
                 double eta = SalvageTravel(unit, x, y, before: fortResponseDeadline);
                 if (!double.IsFinite(eta)) return false;
-                if (SquadCannonExposure(unit, x, y) is ZObject gun)
+                if ((ExposedRallyPost(unit, x, y) ?? SquadCannonExposure(unit, x, y)) is ZObject gun)
                 {
                     if (AfterOpening && blockingFire != gun && essentialCover == null &&
                         TryShelteredBuildingRaid(unit, gun)) return true;

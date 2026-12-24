@@ -199,9 +199,15 @@ namespace OpenZ.Sim
                         bool aligned = level == ZBotDifficulty.Zod && Math.Cos(bearing - approach) > Math.Cos(Math.PI / 6) &&
                             lead.CanMove && !lead.Stunned && !lead.WithinAttackRadius(enemy) && !enemy.WithinAttackRadius(lead);
                         int radius = ally.RangeTo(enemy) - (aligned ? FormationScreenPostTolerance : 8);
+                        bool splitLanes = aligned && enemy.Damage >= lead.Health / 2.0 &&
+                            !units.Exists(u => (u.IsRobot || u.Type == "jeep" && EngagingGroupTarget(u, enemy)) && CanPlanUnit(u) &&
+                                !IsFortGuard(u) && !HasMissionOtherThanCombat(u) && !WithdrawalInProgress(u) &&
+                                ZAiGeometry.Distance(u, enemy) <= enemy.RangeTo(u) + 96);
                         int spread = level == ZBotDifficulty.Zod ? 5 : 2;
                         for (int j = -spread; j <= spread; j++)
                         {
+                            // Two tanks entering on the same bearing share a shell's blast.
+                            if (splitLanes && Math.Abs(j) < 2) continue;
                             double angle = bearing + j * Math.PI / 12;
                             int x = enemy.CenterX + (int)(Math.Cos(angle) * radius);
                             int y = enemy.CenterY + (int)(Math.Sin(angle) * radius);
@@ -796,6 +802,15 @@ namespace OpenZ.Sim
                     double lost = 0, lostPower = 0;
                     for (int i = 0; i < count; i++)
                     {
+                        var participant = attack.Lanes[i].Unit;
+                        if (level == ZBotDifficulty.Zod && IsTankThreat(participant) && IsTankThreat(target))
+                        {
+                            // Shells already in flight still land after the shooter is destroyed.
+                            double remaining = health[i];
+                            for (int pending = step + 1; pending < steps; pending++)
+                                remaining -= impacts[pending * stride + i];
+                            if (RiskToArmorTooHigh(participant, target, remaining)) return false;
+                        }
                         if (health[i] > 0) continue;
                         if ((!attack.Lanes[i].Screen || attack.MobileScreen) &&
                             (attack.Interception || !CanTradeForArmor(target, attack.Lanes[i].Unit, lostPower))) return false;

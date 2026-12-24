@@ -13,6 +13,7 @@ namespace OpenZ.Sim
         readonly Func<ZObject, ZObject, bool> canSwitchToCapture;
         readonly Func<ZObject, List<int>, bool> missionThreat;
         internal Func<ZObject, bool> ProtectOpeningEquipment;
+        internal Func<ZObject, ZObject, bool> CanFinishAttacker;
         internal Func<ZObject, ZWaypoint, ZObject, bool> CheckTerritorialRoute;
         internal Func<ZObject, ZWaypoint, ZObject, bool, bool, bool> AllowFormationDiversion;
         internal Func<ZObject, bool> KeepFormationOrder;
@@ -430,6 +431,10 @@ namespace OpenZ.Sim
             if (productionDeadline && mission.Order.mode == WpMode.Move && mission.Objective == null && !mission.Guard) return true;
             if (age >= CommitmentSeconds && !(CompareClaims != null && ComparableClaims(mission, next))) return true;
             if (ReadThreats(unit) && !mission.UnderFire) return true;
+            // A known attacker can become vulnerable without changing the threat list.
+            if (!mission.Guard && mission.Order.mode == WpMode.Move && next is { mode: WpMode.Attack } shot &&
+                CanFinishAttacker?.Invoke(unit, world.Get(shot.refId)) == true)
+                return true;
             // Alternating sightings can otherwise make A and B look new on every review.
             // Fresh fire, a verified escape and an invalid assignment still take precedence.
             if (next.HasValue && mission.ReplacedGoal is { } prior && Goal(next.Value, objective) == prior &&

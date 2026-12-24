@@ -1,1 +1,1 @@
-VK 1.7.x uses the 20 official campaign levels. The active AI catalog includes 15 expansion levels. Historical campaign layouts are excluded from selection. ReplayOnly retains recorded scenes and grids.
+VK 1.7.x uses the 20 official campaign levels. The active AI catalog includes 15 expansion levels. Historical campaign layouts are excluded from selection. Retired scenes and grids are excluded from the player.

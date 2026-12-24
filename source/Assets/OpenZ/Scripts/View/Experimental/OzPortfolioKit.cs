@@ -329,12 +329,17 @@ namespace OpenZ.Experimental
             int baked = 0;
             var expected = new HashSet<string>();
             var index = new Catalog();
+            // Replay-only grids still resolve old matches, but have no selectable map card.
+            var selectable = new HashSet<string>(OzAiMapCatalog.SkirmishMaps
+                .Concat(OzAiMapCatalog.OfficialSkirmishMaps).Select(map => map.Id), StringComparer.Ordinal);
             foreach (var asset in Resources.LoadAll<TextAsset>("OpenZ/Maps").OrderBy(a => a.name))
             {
-                if (!asset.name.EndsWith("_grid",StringComparison.Ordinal) || asset.name == "UE_grid") continue;
+                if (!asset.name.EndsWith("_grid",StringComparison.Ordinal)) continue;
+                string id = asset.name.Substring(0,asset.name.Length-5);
+                if (!selectable.Contains(id)) continue;
                 var map = ZMapData.FromJson(asset.text);
                 var key = CacheKey(map);
-                index.maps.Add(new MapEntry { id = asset.name.Substring(0,asset.name.Length-5), key = key,
+                index.maps.Add(new MapEntry { id = id, key = key,
                     width = map.width, height = map.height, zones = map.zones.Count,
                     flags = map.objects.Count(o => o.kind == "map_item:flag"),
                     forts = map.objects.Count(o => o.kind is "building:fort_front" or "building:fort_back") });

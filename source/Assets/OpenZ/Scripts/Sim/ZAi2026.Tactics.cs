@@ -794,10 +794,39 @@ namespace OpenZ.Sim
 
         bool CanCommitAttack(ZObject unit, ZObject target) => CanCommitAttack(unit, target, Engagement(unit, target));
 
+        // A badly damaged mobile unit still fires at full strength. Its reduced value
+        // affects the price of pursuit, never its actual firepower or defensive threat.
+        bool DamagedWithoutRepair(ZObject unit) => DamagedWithoutRepair(unit, unit.Health);
+
+        bool DamagedWithoutRepair(ZObject unit, double health) => unit.IsMobile && health * 4 <= unit.MaxHealth &&
+            (unit.Kind != ZKind.Vehicle || !objectives.Exists(site => site.CanRepairUnit(unit.Owner)));
+
+        bool RiskToArmorTooHigh(ZObject unit, ZObject target, double remaining)
+        {
+            if (level != ZBotDifficulty.Zod || EmergencyAtHome || !IsTankThreat(unit) || !IsTankThreat(target))
+                return false;
+            // Trading away a healthy tank's future mobility to finish an already crippled tank
+            // is a poor exchange. A screen that can disengage without taking damage is still useful.
+            return remaining <= 0 || remaining < unit.Health && unit.Health * 4L > unit.MaxHealth &&
+                DamagedWithoutRepair(unit, remaining) && DamagedWithoutRepair(target);
+        }
+
+        bool AvoidUnsupportedChase(ZObject unit, ZObject target)
+        {
+            if (level != ZBotDifficulty.Zod || EmergencyAtHome || !target.IsMobile ||
+                unit.WithinAttackRadius(target) || target.WithinAttackRadius(unit) ||
+                !target.CanAttackObject(unit)) return false;
+            if (!DamagedWithoutRepair(unit) && !(IsTankThreat(unit) && DamagedWithoutRepair(target))) return false;
+            if (HasFireSupport(unit, target) || target.AttackObject is ZObject ally &&
+                ally != unit && ally.Owner == team && target.WithinAttackRadius(ally)) return false;
+            return target.RangeTo(unit) >= unit.RangeTo(target) &&
+                (target.Damage >= unit.Health || IsTankThreat(target) && target.AiWeaponWait <= tuning.Tactics);
+        }
+
         bool CanCommitAttack(ZObject unit, ZObject target, double exchange)
         {
             using var timing = ZRuleProf.ProfileAi(ZRuleProf.AiDuels);
-            if (AvoidKnownKite(unit, target)) return false;
+            if (AvoidKnownKite(unit, target) || AvoidUnsupportedChase(unit, target)) return false;
             bool control = double.IsFinite(StandoffControlTime(unit, target));
             if (!control && IsRobotAgainstTank(unit, target) && !unit.WithinAttackRadius(target)) return false;
             if (!control && level >= ZBotDifficulty.Skilled && target.IsUnit && !unit.WithinAttackRadius(target) &&

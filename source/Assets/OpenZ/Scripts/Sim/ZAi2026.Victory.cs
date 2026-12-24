@@ -973,7 +973,24 @@ namespace OpenZ.Sim
             }
 
             if (best == null) return false;
-            if (prioritizeFort && HasEarlierTerritoryCapture(unit, quickest)) return false;
+            // Leave a damaged survivor available for the safe capture pass instead of a remote chase.
+            bool preserveRunner = level == ZBotDifficulty.Zod && AfterOpening && !EmergencyAtHome &&
+                best.IsMobile && !unit.WithinAttackRadius(best) && !best.WithinAttackRadius(unit) &&
+                DamagedWithoutRepair(unit) && !IsFortGuard(unit);
+            if (level == ZBotDifficulty.Zod && !EmergencyAtHome && best.IsMobile &&
+                !unit.WithinAttackRadius(best) && !best.WithinAttackRadius(unit) &&
+                captureCircuit.TryGetValue(unit, out var flag) && GoingToFlag(unit, flag) &&
+                CanUseFlankFlag(unit, flag))
+            {
+                double travel = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: quickest);
+                if (Math.Max(travel, world.FlagChangedAt(flag) + world.FlagHoldSec - world.Time) < quickest &&
+                    CanCompleteFlagRun(unit, flag, travel, requireClearWin: true))
+                {
+                    orders.Reserve(unit.Id);
+                    return true;
+                }
+            }
+            if ((prioritizeFort || preserveRunner) && HasEarlierTerritoryCapture(unit, quickest)) return false;
             if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack &&
                 unit.Waypoints[0].refId == best.Id)
             {

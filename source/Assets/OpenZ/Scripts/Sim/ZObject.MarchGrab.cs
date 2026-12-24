@@ -7,7 +7,9 @@ namespace OpenZ.Sim
     /// OpenZ deviation DV203 "march grabs" (1.5, kit march_grab_r3; human teams, like DV84). While a robot squad walks the player's plain
     /// move (the attack-move, not a retreat), its leader looks every half second (DV84's beat, ZObject.GrabCertain.cs GrabOnTheWay):
     /// <para>(1) a flag that is not its team's within Zod's own auto_grab_flag_distance (220 px) of ANY member of the squad, or (2) an EMPTY gun
-    /// within <see cref="ZWorld.MarchGrabGunPx"/> px of any member. The ONE member nearest such a target (squared whole-pixel distance; ties:
+    /// within <see cref="ZWorld.MarchGrabGunPx"/> px of any member. By default the runner keeps its squad membership
+    /// and takes a temporary detour until the next squad order. With legacy splitting enabled the following rules apply.
+    /// The ONE member nearest such a target (squared whole-pixel distance; ties:
     /// the lower target id, then the lower robot id) that can go (moves, not stunned or holding, sees it, can reach it, nobody closer and idle
     /// takes it, not on a bridge or its approach; a gun: not on a bridge approach, may auto-enter) leaves the squad with DV98's own split
     /// (ZWorld.SquadSplit.cs: a minion simply leaves; a leader leaves the squad to the member on the road nearest the order's goal) and goes alone: a flag with a
@@ -72,15 +74,13 @@ namespace OpenZ.Sim
         ZObject marchGrabBoostTarget;
         bool marchGrabPaceApplied;
 
-        // WINZ.EXE 0x458988/0x4589d9 adds three movement steps per frame, capped at twelve (0x48b26f).
-        const double MarchGrabBoostPxPerSecond = 3 * 18, MarchGrabMaxPxPerSecond = 12 * 18;
-
         bool MarchGrabBoostNow
         {
             get
             {
+                if (OnReturnLeg || OnErrand) return true;
                 var target = marchGrabBoostTarget;
-                if (!World.MoveSpeed1996 || target == null || target.Id != grabId || IsMinion ||
+                if (!World.MoveSpeed1996 || target == null || target.Id != grabId ||
                     target.Destroyed || target.KillAt >= 0 || Waypoints.Count == 0) return false;
                 var wp = Waypoints[0];
                 if (wp.playerGiven || wp.refId != target.Id) return false;
@@ -114,10 +114,14 @@ namespace OpenZ.Sim
         /// leader walks on); 2 = this unit itself now has the grab waypoint in front.</summary>
         int MarchGrabStep(ZWaypoint wp)
         {
-            if (!MarchGrabOwnsFlags) return 0;
+            if (!MarchGrabOwnsFlags || SquadReturning || SquadErrand != null) return 0;
             var key = MgKey(Waypoints);
             var team = new List<ZObject> { this };
-            foreach (var m in Minions) if (m != null && !m.Destroyed && m.KillAt < 0 && m.World == World) team.Add(m);
+            foreach (var m in Minions) if (m != null && !m.Destroyed && m.KillAt < 0 && m.World == World)
+            {
+                if (m.SquadErrand != null || m.SquadReturning) return 0;
+                team.Add(m);
+            }
             long flagLim = (long)World.S.auto_grab_flag_distance * World.S.auto_grab_flag_distance, gunLim = (long)ZWorld.MarchGrabGunPx * ZWorld.MarchGrabGunPx;
             ZObject bt = null, br = null; long bd = long.MaxValue; bool enter = false;
             bool? flagHeld = null;
@@ -165,6 +169,16 @@ namespace OpenZ.Sim
             {
                 Waypoints.Insert(0, grab); GrabNote(bt); CloneMinionWayPoints(); UpdatedWaypoints = true;
                 return 2;
+            }
+            if (!ZWorld.SquadSplitDeviation)
+            {
+                // Keep the command tree intact. Only the runner takes this leg, even when it leads.
+                br.SquadErrand = bt;
+                br.Waypoints.Insert(0, grab);
+                br.GrabNote(bt);
+                br.StopMove();
+                br.PathReissue();
+                return br == this ? 2 : 1;
             }
             ZWorld.MarchGrabSplits++;
             if (br == this)                                                                        // the leader is the nearest: he leaves, the first other member leads on

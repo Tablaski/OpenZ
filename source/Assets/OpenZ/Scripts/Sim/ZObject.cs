@@ -226,6 +226,7 @@ namespace OpenZ.Sim
             ProcessServerLid(time);
             int rpPath = ZRuleProf.Enter(ZRuleProf.Path); World.Pathing?.PreProcess(this); ZRuleProf.Exit(rpPath);                                                                   // OpenZ pathing: deferred re-path / give-up / arrival
 
+            if (SquadErrand != null || SquadReturning) SquadRunTick(time);
             LastAttackPlayerGiven = false;
             fortRush = false;                                                                                  // boarding_nb_v1 DV34: ProcessEnterFortWP sets it again
             if (UnmannedHold(time)) return;
@@ -414,7 +415,7 @@ namespace OpenZ.Sim
             double vx = Dx, vy = Dy;
             BehaviorVelocity(dt, ref vx, ref vy);
             double pace = (Leader ?? this).AiFormationSpeedLimit;
-            if (!BehaviorDodging && PathMode is WpMode.Move or WpMode.Attack or WpMode.Agro && vx * vx + vy * vy > pace * pace)
+            if (!marchGrabBoost && !BehaviorDodging && PathMode is WpMode.Move or WpMode.Attack or WpMode.Agro && vx * vx + vy * vy > pace * pace)
             {
                 double ratio = pace / Math.Sqrt(vx * vx + vy * vy);
                 vx *= ratio;
@@ -494,7 +495,7 @@ namespace OpenZ.Sim
             double plain = MoveSpeed * BizonWadePace(tile) * DamagedSpeed();
             marchGrabPaceApplied = marchGrabBoost;
             if (marchGrabBoost)
-                RealMoveSpeed = Math.Min(plain + MarchGrabBoostPxPerSecond, MarchGrabMaxPxPerSecond);
+                RealMoveSpeed = OnReturnLeg || OnErrand ? SquadRunPace(plain) : Math.Min(plain + 54, 216);
             else
             {
                 double run = RunSpeed();
@@ -1445,12 +1446,15 @@ namespace OpenZ.Sim
         internal static bool Within(int ax, int ay, int bx, int by, double d) => Dist(ax, ay, bx, by) <= d;   // points_within_distance
 
         // ------------------------------------------------------------------ squads
-        public void CloneMinionWayPoints()
+        public void CloneMinionWayPoints(bool command = false)
         {
+            if (!command && (SquadReturning || SquadErrand != null)) return;
             foreach (var m in Minions)
             {
                 if (m == null) continue;
+                if (!command && (m.SquadReturning || m.SquadErrand != null)) continue;
                 m.Waypoints.Clear(); m.Waypoints.AddRange(Waypoints);
+                if (command) m.AfterSquadCommand();
                 m.SetVelocity();
                 m.JustLeftCannon = JustLeftCannon;
             }

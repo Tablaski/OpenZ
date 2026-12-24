@@ -11,6 +11,7 @@ Turn on Team Rings to track ownership during play and tactical pause. AI 2026 co
 - Team Rings stay visible during tactical pause. The rings compensate for the pause effect so team colours remain distinct as time slows, stops and resumes.
 - Zod can take a nearby undefended flag before boarding equipment or chasing an enemy. A safe stop along a capture route keeps the original destination queued.
 - Zod regroups outmatched robots before they enter enemy range and coordinates tanks against exposed fort guns. Tanks can fire at a hostile factory from safety even when they have time for only a few shots.
+- The Windows download excludes 36 retired AI Maps and their minimaps. Recordings on those maps can no longer be played.
 - AI 2026 tanks limit their reverse move to the reload period so a brief retreat no longer sends the whole group across the map.
 
 ## OpenZ-VK 1.7.4 (24 Dec 2026)

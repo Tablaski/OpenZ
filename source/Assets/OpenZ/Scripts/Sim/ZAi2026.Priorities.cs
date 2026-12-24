@@ -91,6 +91,7 @@ namespace OpenZ.Sim
 
             if (!supportArmor) armorSupport = default;
             if (!afterOpening && level == ZBotDifficulty.Noob) AssignOpeningCrews();
+            ResumeInterruptedCaptures();
             RefreshNearbyFormations();
             ReviewFlagExits();
             ReviewSupportedWithdrawals();

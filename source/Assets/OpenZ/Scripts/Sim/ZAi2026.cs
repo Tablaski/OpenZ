@@ -57,6 +57,7 @@ namespace OpenZ.Sim
             sight = new ZAiSight(world, team);
             orders = new ZAiOrders(world, team, tuning, CanSwitchFromCombatToCapture, MissionThreat);
             orders.ProtectOpeningEquipment = ProtectOpeningEquipment;
+            if (level == ZBotDifficulty.Zod) orders.CanFinishAttacker = CanFinishAttacker;
             orders.CheckTerritorialRoute = CanOrderTerritorialRoute;
             orders.SetTerritorialRoute = SetTerritorialRoute;
             orders.CombatOrderAccepted = TrackHitAndRunTarget;

@@ -475,6 +475,32 @@ namespace OpenZ.Sim
             }
         }
 
+        void ResumeInterruptedCaptures()
+        {
+            if (level != ZBotDifficulty.Zod || EmergencyAtHome) return;
+            foreach (var (unit, flag) in captureCircuit)
+            {
+                if (!Alive(unit) || unit.Owner != team || !CanPlanUnit(unit) || !world.CanCaptureFlag(team, flag) ||
+                    world.AreAllied(team, flag.Owner) || assigned.ContainsKey(flag.Id) || IsFortGuard(unit) ||
+                    unit.AttackObject != null || WithdrawalInProgress(unit) || unit.Waypoints.Count != 0 ||
+                    InWithdrawalArea(unit, flag.CenterX, flag.CenterY)) continue;
+                var order = ZWaypoint.Move(flag.CenterX, flag.CenterY);
+                order.refId = flag.Id;
+                double pace = unit.AiFormationSpeedLimit;
+                unit.AiFormationSpeedLimit = double.PositiveInfinity;
+                double travel = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true);
+                if (travel >= CaptureDeadline(unit) || !CanShiftTerritorialCover(unit, flag, flag.CenterX, flag.CenterY, travel) ||
+                    !CanTakeFlagAndExit(unit, flag, travel, out var exit) ||
+                    !orders.SendFormationOrder(unit, order, "Resume capture after combat"))
+                {
+                    unit.AiFormationSpeedLimit = pace;
+                    continue;
+                }
+                formationDetachedOrders[unit] = order;
+                if (exit.mode == WpMode.Move) flagCaptureExits[unit] = (flag, exit);
+            }
+        }
+
         void PlanFreeCaptures(bool scoutsOnly = false)
         {
             using var timing = ZRuleProf.ProfileAi(ZRuleProf.AiTerritory);
@@ -482,7 +508,8 @@ namespace OpenZ.Sim
             endedCircuits.Clear();
             foreach (var pair in captureCircuit)
                 if (!Alive(pair.Key) || pair.Key.Owner != team ||
-                    !GoingToFlag(pair.Key, pair.Value) && pair.Value.Owner != team)
+                    !GoingToFlag(pair.Key, pair.Value) && pair.Value.Owner != team &&
+                    !(level == ZBotDifficulty.Zod && pair.Key.AttackObject is ZObject threat && threat.WithinAttackRadius(pair.Key)))
                     endedCircuits.Add(pair.Key);
             foreach (var unit in endedCircuits) captureCircuit.Remove(unit);
 

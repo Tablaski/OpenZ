@@ -1242,7 +1242,8 @@ namespace OpenZ.Sim
             if (IsHumanTeam(team) && o.AttackObject != null && (o.Waypoints.Count == 0 || o.AttackObject.Id != o.Waypoints[0].refId) && ZWorld.OrderPriorityDeviation)
             { o.Disengage(); foreach (var m in o.Minions) m?.Disengage(); }
             Pathing?.OnOrder(o);                                                    // OpenZ pathing: group moves get their own spots
-            o.CloneMinionWayPoints();
+            o.CloneMinionWayPoints(command: true);
+            o.AfterSquadCommand();
             if (MoveSpeed1996 && replacesFirst)
             {
                 o.ApplyMoveOrder1996(move1996);

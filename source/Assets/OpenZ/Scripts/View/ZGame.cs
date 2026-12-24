@@ -86,6 +86,7 @@ namespace OpenZ
         {
             if (!OzResourcePackage.Compatible) { enabled = false; return; }
             I = this;
+            TeamReadability.Boot();
             if (level == "L10") OzFrontier.AttachWall(this);
             ZRuleProf.On = true; ZRuleProf.Reset();   // b109: rule tick timer per part, log only (Sim/ZRuleProf.cs)
             Time.maximumDeltaTime = OzSmoothFrames.FrameStep;                                   // v1.3 SMOOTH FRAMES ON SLOW PCS (Options, default OFF = MaxFrameStep as before; View/OzWeakPcOptions.cs)

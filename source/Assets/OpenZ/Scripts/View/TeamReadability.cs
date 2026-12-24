@@ -39,14 +39,14 @@ namespace OpenZ
         public bool robotDiscs = false;
         [Tooltip("Dashed grey ring under neutral (empty) vehicles and cannons")] public bool emptyMarkers = true;
         [Tooltip("Dashed grey ring around neutral factories, radars and repair stations")] public bool emptyBuildings = true;
-        [Range(0, 1)] public float fillCentre = 0.10f, fillEdge = 0.20f, ringAlpha = 0.80f, emptyAlpha = 0.8f, robotAlpha = 0.6f;
+        [Range(0, 1)] public float fillCentre = 0.10f, fillEdge = 0.20f, ringAlpha = 0.80f, emptyAlpha = 0.8f, robotAlpha = 0.9f;
         [Range(0, 1), Tooltip("Neutral building ring alpha x emptyAlpha")] public float buildingEmptyAlpha = 0.7f;
         [Tooltip("Neutral building ring radius x the building's half footprint (clamped 3..8 m)")] public float buildingRadiusScale = 1.05f;
-        [Range(0.5f, 2f), Tooltip("Disc radius x the vehicle footprint (clamped 1.7..3.3 m)")] public float radiusScale = 1.12f;
+        [Range(0.5f, 2f), Tooltip("Disc radius x the vehicle footprint (adjusted for bikes and oversized hulls)")] public float radiusScale = 1.12f;
 
         // half 2.0 m -> ring 1.4-1.8 m, base half 1.7 m) and the depth test hid almost all of it, the empty marker included
         [Range(0.5f, 2f), Tooltip("Cannons: disc radius x the half footprint (clamped 2.2..4.2 m), so the ring clears the base / sandbags")] public float cannonRadiusScale = 1.25f;
-        public float robotRadius = 0.6f, toughRadius = 0.72f;
+        public float robotRadius = 0.76f, toughRadius = 0.85f;
         public float dayGain = 0.95f, nightGainRed = 0.85f, nightGainBlue = 0.45f, nightGainEmpty = 0.4f;
         [Tooltip("Height above the walk surface (m); the selection ring sits at 0.25")] public float lift = 0.18f;
 
@@ -66,9 +66,9 @@ namespace OpenZ
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void Boot()
+        internal static void Boot()
         {
-            if (I) return;
+            if (I) { I.enabled = true; return; }
             var go = new GameObject("TeamReadability");
             DontDestroyOnLoad(go);
             go.AddComponent<TeamReadability>();
@@ -81,7 +81,7 @@ namespace OpenZ
         readonly Material[] unitDiscs = new Material[(int)Team.Black + 1];
         readonly Material[] robotTeamDiscs = new Material[(int)Team.Black + 1];
         Material emptyMat, emptyBuildingMat; bool matsFailed;
-        readonly List<UnitView> views = new List<UnitView>();
+        ZWorld ringWorld;
         readonly Dictionary<int, float> radii = new Dictionary<int, float>();
         readonly Dictionary<int, float> groundY = new Dictionary<int, float>();
         int groundCursor;
@@ -186,7 +186,19 @@ namespace OpenZ
         {
             PushGlobals();
             var g = ZGame.I;
-            if (g == null || g.World == null) return;
+            // This host survives scene changes, but unit ids and ground heights do not.
+            var world = g ? g.World : null;
+            if (ringWorld != world)
+            {
+                ringWorld = world;
+                groundCursor = 0;
+                groundY.Clear();
+                radii.Clear();
+                buildingRing.Clear();
+                neutralBuildings.Clear();
+                nextBuildingScan = 0f;
+            }
+            if (world == null) return;
             bool teamRings = OzMapReadabilityOptions.TeamRings;
             if (!discs && !teamRings) return;
             if (!EnsureMaterials()) return;
@@ -205,28 +217,28 @@ namespace OpenZ
             emptyBuildingMat.SetColor(ColorId, Lin(TeamColors.DiscEmpty, Mathf.Lerp(dayGain, nightGainEmpty, n), emptyAlpha * buildingEmptyAlpha));
             if (discs && emptyMarkers && emptyBuildings) DrawNeutralBuildings(g);
 
-            views.Clear();
-            foreach (var kv in g.Views) if (kv.Value) views.Add(kv.Value);
+            var views = g.LiveViewValues;
             // the walk surface under a unit: its own drawn y, or the render ground when that sits higher (12 raycasts a frame)
             for (int k = 0; k < 12 && views.Count > 0; k++)
             {
                 var v = views[(groundCursor + k) % views.Count];
-                if (v.Obj != null) { var p = v.transform.position; groundY[v.Obj.Id] = g.GroundY(p.x, p.z); }
+                if (v && v.Obj != null) { var p = v.transform.position; groundY[v.Obj.Id] = g.GroundY(p.x, p.z); }
             }
             groundCursor = views.Count > 0 ? (groundCursor + 12) % views.Count : 0;
 
             foreach (var v in views)
             {
-                if (!v.isActiveAndEnabled || !v.gameObject.activeInHierarchy || v.Dying || ZodBriefing.EndingHides(v)) continue;   // version 1.1: not in the level 16 ending's picture (ZodBriefing.EndingEnemies.cs)
+                if (!v || !v.isActiveAndEnabled || !v.gameObject.activeInHierarchy || v.Dying || ZodBriefing.EndingHides(v)) continue;   // version 1.1: not in the level 16 ending's picture (ZodBriefing.EndingEnemies.cs)
                 var o = v.Obj;
-                if (o == null || o.Destroyed || OzFogOfWar.Covers(o)) continue;
+                if (o == null || o.Destroyed || o.KillAt >= 0 || OzFogOfWar.Covers(o)) continue;
                 bool robot = o.Kind == ZKind.Robot;
                 if (!robot && o.Kind != ZKind.Vehicle && o.Kind != ZKind.Cannon) continue;
-                if (robot && !BoardingView.FigureShown(o)) continue;
+                var pos = v.transform.position;
+                if (robot && !BoardingView.FigureAt(o, ref pos)) continue;
                 Material m; Mesh mesh;
                 if (o.Owner == Team.Neutral)
                 {
-                    if (robot || !discs || !emptyMarkers) continue;
+                    if (!teamRings && (robot || !discs || !emptyMarkers)) continue;
                     m = emptyMat; mesh = dashMesh;
                 }
                 else
@@ -236,10 +248,10 @@ namespace OpenZ
                     mesh = discMesh;
                 }
                 float r = Radius(v);
-                var pos = v.transform.position;
-                if (groundY.TryGetValue(o.Id, out var gy) && gy > pos.y && gy - pos.y < 1.5f) pos.y = gy;
+                if (!v.OnTower && groundY.TryGetValue(o.Id, out var gy) && gy > pos.y && gy - pos.y < 1.5f) pos.y = gy;
+                if (o.IsHovercraft && OzWaterLanding.OpenWaterAt(pos, out var water)) pos.y = Mathf.Max(pos.y, water);
                 OzLavaWade.Lift(ref pos, 0f);                                                                 // 1.3 level 7
-                pos.y += lift;
+                pos.y += teamRings ? Mathf.Max(lift, .24f) : lift;
                 Graphics.DrawMesh(mesh, Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(r, 1f, r)), m, 0, null, 0, null,
                                   ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
             }
@@ -286,20 +298,18 @@ namespace OpenZ
         float Radius(UnitView v)
         {
             var o = v.Obj;
+            if (o.Kind == ZKind.Robot)
+                return (o.Type == "tough" ? toughRadius : robotRadius) * Mathf.Max(1f, OzHeroSquadView.Tall(o));
             if (radii.TryGetValue(o.Id, out var r)) return r;
-            if (o.Kind == ZKind.Robot) r = o.Type == "tough" ? toughRadius : robotRadius;
-            else
+            Bounds b = default; bool any = false;
+            foreach (var rr in v.GetComponentsInChildren<Renderer>())
             {
-                Bounds b = default; bool any = false;
-                foreach (var rr in v.GetComponentsInChildren<Renderer>())
-                {
-                    if (rr is ParticleSystemRenderer || rr is TrailRenderer || rr is LineRenderer) continue;
-                    if (!any) { b = rr.bounds; any = true; } else b.Encapsulate(rr.bounds);
-                }
-                float half = any ? Mathf.Max(b.extents.x, b.extents.z) : 2f;
-                r = o.Kind == ZKind.Cannon ? Mathf.Clamp(half * cannonRadiusScale, 2.2f, 4.2f)   // just outside the base (check fix)
-                                           : Mathf.Clamp(half * 0.8f * radiusScale, 1.7f, 3.3f);
+                if (rr is ParticleSystemRenderer || rr is TrailRenderer || rr is LineRenderer) continue;
+                if (!any) { b = rr.bounds; any = true; } else b.Encapsulate(rr.bounds);
             }
+            float half = any ? Mathf.Max(b.extents.x, b.extents.z) : 2f;
+            r = o.Kind == ZKind.Cannon ? Mathf.Clamp(half * cannonRadiusScale, 2.2f, 4.2f)   // just outside the base (check fix)
+                                       : Mathf.Clamp(half * radiusScale, o.IsGeneralBike ? 1f : 1.7f, OzBigTanks.Is(o.Type) || o.IsShuttle ? 6f : 3.3f);
             radii[o.Id] = r;
             return r;
         }

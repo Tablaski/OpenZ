@@ -6,6 +6,10 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Play 
 
 AI 2026 coordinates fort assaults, supports allies under pressure and weighs the risks of contested captures. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.7.4 (24 Dec 2026)
+
+- Team Rings — Show each visible robot, vehicle and cannon in its team colour, including the 1.7 units. Neutral units have dashed grey rings. Update the marker when crews disembark or ownership changes and reset sizes on map changes.
+
 ## OpenZ-VK 1.7.3 (23 Dec 2026)
 
 - Game options — Restore Stroke alongside Off, OpenZ Dots and VK Dots. Border Size scales both dot styles from 1x to 2x in quarter steps.

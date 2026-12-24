@@ -8,7 +8,7 @@ namespace OpenZ
     public static class OzMapReadabilityOptions
     {
         public const string TeamRingsLabel = "TEAM RINGS", TeamRingsPref = "oz_vk_team_rings";
-        public const string TeamRingsTip = TeamRingsLabel + "|Show a ring in the owner's colour under each visible robot, vehicle and cannon. Default: OFF.|";
+        public const string TeamRingsTip = TeamRingsLabel + "|Show a ring in the owner's colour under each visible robot, vehicle and cannon. Neutral units use a dashed grey ring. Default: OFF.|";
         public const string RoutePreviewLabel = "MOVE ROUTE PREVIEW", RoutePreviewPref = "oz_vk_move_route_preview";
         public const string GroupRouteLabel = "SHARED GROUP ROUTES", GroupRoutePref = "oz_vk_shared_group_routes";
         public const string RadarPref = "oz_vk_minimap_radars";

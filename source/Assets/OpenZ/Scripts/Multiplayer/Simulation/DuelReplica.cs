@@ -416,6 +416,12 @@ namespace OpenZ.Sim
                         input.Bind(data); Slots[i].ReadInto(r, o, world);
                         if (input.Position != input.Length) throw new InvalidDataException("Trailing field data.");
                     }
+                    // HeroMember is on the wire, the shared squad definition is not.
+                    if (o.IsRobot)
+                    {
+                        var squad = ZHeroSquads.Get(ZHeroSquads.AlanBrad);
+                        o.Hero = o.Type == squad.BaseType && (uint)o.HeroMember < squad.Members.Length ? squad : null;
+                    }
                     if (o.IsUnit && records.TryGetValue(id * Stride + Stride - 1, out var motionData))
                         using (var motion = Reader(motionData)) o.DuelReadMotion(motion);
                     if (records.TryGetValue(id * Stride + WinterUnitField, out var winterUnit)) ReadWinterUnit(o, winterUnit);

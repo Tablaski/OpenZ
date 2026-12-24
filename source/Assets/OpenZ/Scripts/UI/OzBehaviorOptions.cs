@@ -231,6 +231,56 @@ namespace OpenZ
             }
         }
 
+        internal static void ShowAiHelp() => Open(options =>
+        {
+            options.panel = options.Sheet();
+            options.panel.TL(410, 214, 1100, 652);
+            Hud.Label(options.panel, "Title", "AI HELP · SOLO", 30, OzForkOptions.Accent).At(275, 35, OzH.L, false, 785);
+            options.BuildAiHelp();
+        });
+
+        void BuildAiHelp()
+        {
+            if (content)
+            {
+                content.gameObject.SetActive(false);
+                Destroy(content.gameObject);
+            }
+            content = Hud.Node("Solo AI help", panel);
+            content.Fill();
+            Hud.Label(content, "Idle units", "IDLE UNITS", 20, OzUi.Amber).At(28, 113);
+            Hud.Label(content, "Idle instructions",
+                "OFF leaves units under your control. Choose 15 or 30 seconds to let the AI give idle units orders. A warning appears 5 seconds beforehand. Give your own order to take over.",
+                18, OzUi.Ink).Body(28, 151, 1044);
+            Divider(278);
+            Hud.Label(content, "Capture", "BEFORE AN ENEMY CAPTURES A FACTORY", 20, OzUi.Amber).At(28, 300);
+            Hud.Label(content, "Capture instructions",
+                "OFF leaves production unchanged. REPLACE WEAK BUILD swaps grunts, jeeps or gatlings for a stronger unit and clears the queue. CANCEL PRODUCTION stops the build and clears the queue.",
+                18, OzUi.Ink).Body(28, 338, 1044);
+            var tip = Hud.Label(content, "AI help tooltip", "", 18, OzUi.Ink).Body(28, 497, 1044);
+            string[] labels = { "OFF", "REPLACE WEAK BUILD", "CANCEL PRODUCTION" };
+            for (int i = 0; i < 3; i++)
+            {
+                int idle = i * 15;
+                Option(OzBattleOptions.SoloIdleKey, idle, idle == 0 ? "OFF" : $"AFTER {idle} s",
+                    i, 212, OzBattleOptions.SoloIdle == idle, DuelMenus.IdleTip(idle));
+                Option(OzBattleOptions.SoloCaptureKey, i, labels[i], i, 414,
+                    OzBattleOptions.SoloCapture == i, DuelMenus.CaptureTip(i));
+            }
+            MakeButton(content, "Close AI Help", "CLOSE", 28, 580, 1044, 46, Dismiss);
+            void Option(string key, int value, string label, int column, int y, bool active, string help)
+            {
+                var button = MakeButton(content, key + value, label, 28 + column * 352, y, 340, 50, () =>
+                {
+                    if (active) return;
+                    PlayerPrefs.SetInt(key, value);
+                    PlayerPrefs.Save();
+                    BuildAiHelp();
+                }, selected: active, fontSize: 17);
+                button.Rt.gameObject.AddComponent<DuelLobbyTooltip>().Configure(tip, help);
+            }
+        }
+
         void BuildMatchStart()
         {
             Hud.Label(content, "Opening orders", OzBattleOptions.OpeningOrdersLabel, 22, OzForkOptions.Accent).At(28, 200, OzH.L, false, 310);

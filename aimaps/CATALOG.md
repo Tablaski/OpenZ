@@ -2,9 +2,6 @@
 
 | Map | World | Solo | 1 vs 1 |
 | --- | --- | --- | --- |
-| 18 · Bridge Game | City | Yes | Yes |
-| 19 · Mayhem | City | Yes | Yes |
-| 20 · Z | City | Yes | Yes |
 | 21 · Just Deserts | Desert | Yes | Yes |
 | 22 · Sandy Shore | Desert | Yes | Yes |
 | 23 · Sun Kissed | Desert | Yes | Yes |

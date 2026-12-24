@@ -335,17 +335,17 @@ namespace OpenZ
                     Leg(g, pa, paDeck, pb, pbDeck, 0.7f, 1.6f, 0.1f, 0.14f, markerMat);
                     Draw(ring, pa + Vector3.up * 0.1f, 0.8f, markerMat); Draw(ring, pb + Vector3.up * 0.1f, 0.8f, markerMat);
                 }
-                bool aiOrder = o.AiHelpStatus == DuelAiStatus.Ordered;
+                bool aiOrder = o.Owner == g.player && o.AiHelpStatus == DuelAiStatus.Ordered && o.Waypoints.Count > 0;
                 bool activeMoveRoute = o == routeUnit && (o.HasActiveMoveRoute || guestRoute?.Length > 0);
-                if (!queuing && (showingPreview || (groupRoute && o != routeUnit))) continue;
+                if (!aiOrder && !queuing && (showingPreview || (groupRoute && o != routeUnit))) continue;
                 if (!showPath && !aiOrder && !activeMoveRoute) continue;
-                if (aiOrder && !aiPathMat) aiPathMat = Tinted(pathMat, Hdr(new Color(.25f, 1f, .49f, .95f), 1.3f), 4);
+                if (aiOrder && !aiPathMat) aiPathMat = Tinted(pathMat, Hdr(new Color(.02f, 1f, .23f, 1f), 2.2f), 4);
                 var routeMaterial = aiOrder ? aiPathMat : pathMat;
                 if (o.IsShuttle && ShuttleRoute(g, o, queuing)) continue;                                   // K387: in the air (or taking off, or a Shift queue) a shuttle's route runs from the ship in the sky down to its goal (SelectionOverlay.ShuttleRoute.cs)
                 // waypoint path: current target, remaining path points, then the queued waypoints
                 var prev = g.CenterWorld(o); bool prevDeck = OnDeck(prev), d;
                 var pts = legPts; pts.Clear(); legDeck.Clear();
-                if (guestRoute?.Length > 0)
+                if (o == routeUnit && guestRoute?.Length > 0)
                     foreach (var p in guestRoute) { pts.Add(Px(g, p.x, p.y, out d)); legDeck.Add(d); }
                 else if (!g.World.DuelIsReplica)
                 {

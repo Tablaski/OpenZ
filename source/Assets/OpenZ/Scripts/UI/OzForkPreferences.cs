@@ -122,6 +122,8 @@ namespace OpenZ
                 Add(OzBattleOptions.SkirmishOpeningOrdersKey, "Int");
                 Add(OzBattleOptions.HostedOpeningOrdersKey, "Int");
                 Add(OzBattleOptions.SoloPlayerBalancingKey, "Int");
+                Add(OzBattleOptions.SoloIdleKey, "Int");
+                Add(OzBattleOptions.SoloCaptureKey, "Int");
                 Add(OzBattleOptions.SkirmishPlayerBalancingKey, "Int");
                 Add(OzBattleOptions.HostedPlayerBalancingKey, "Int");
                 Add(OzBattleOptions.ClassicMissileKey, "Int");
@@ -228,6 +230,7 @@ namespace OpenZ
                 Add("oz_team_blue", "Int");
                 Add(OzTerritoryBorders.LegacyPref, "Int");
                 Add(OzTerritoryBorders.Pref, "Int");
+                Add(OzTerritoryBorders.SizePref, "Int");
                 Add(OpenZ.Multiplayer.DuelMenus.PortfolioObserverFlagPref, "Float");
                 Add(OpenZ.Multiplayer.DuelMenus.PortfolioObserverCameraPref, "String");
                 Add("oz_testmode", "Int");

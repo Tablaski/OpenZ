@@ -103,16 +103,17 @@ namespace OpenZ
             "SM10" => "L10",
             "SM16" => "L16",
             "SM17" => "L17",
-            "L18" => "SM18F",
-            "L19" => "SM19F",
-            "L20" => "SM20F",
+            "SM18" or "SM18F" => "L18",
+            "SM19" or "SM19F" => "L19",
+            "SM20" or "SM20F" => "L20",
             _ when id?.Length == 4 && id.StartsWith("SM", StringComparison.Ordinal) &&
-                int.TryParse(id.Substring(2), out int number) && number >= 18 && number <= 35 => id + "F",
+                int.TryParse(id.Substring(2), out int number) && number >= 21 && number <= 35 => id + "F",
             _ => id
         };
 
-        internal static bool IsPreferredOfficialSelection(string id) =>
-            FindOfficialMap(id) is not OzAiMap official || !All.Any(map => map.Balanced && map.Number == official.Number);
+        // Keep converted layouts addressable for old matches and replays.
+        internal static bool LobbyChoice(OzAiMap map) =>
+            map.IsOfficial || map.Number == 0 || !OfficialSkirmishMaps.Any(level => level.Number == map.Number);
 
         internal static OzAiMap FindOfficialMap(string id)
         {
@@ -121,7 +122,7 @@ namespace OpenZ
             return null;
         }
         internal static OzAiMap FindSkirmishMap(string id) =>
-            Find(id) ?? V2.FirstOrDefault(map => map.Id == id) ?? FindOfficialMap(id) ??
+            Find(id) ?? FindOfficialMap(id) ??
             PortfolioEntry(OzPortfolioLibrary.Find(id));
 
         internal static OzAiMap PortfolioEntry(OzPortfolioMap map) =>
@@ -132,7 +133,7 @@ namespace OpenZ
         internal static bool SupportsLobbySize(OzAiMap map, int players) =>
             map.Starts == players;
         public static OzAiMap[] SelectMultiplayer(int starts, string group, string world, int sort) => starts == 2
-            ? Select(false, group, world, sort)
+            ? Select(false, group, world, sort).Where(LobbyChoice).ToArray()
             : Sort(MultiplayerMaps.Where(m => m.Starts == starts && (world == "all" || m.World == world)), sort);
 
         public static OzAiMap[] Select(bool solo, string group = "ALL", string world = "all", int sort = 0)

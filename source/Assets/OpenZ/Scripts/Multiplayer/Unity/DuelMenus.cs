@@ -561,19 +561,32 @@ namespace OpenZ.Multiplayer
             else
             {
                 var content = Hud.Node("Player adjustments", panel);
-                content.TL(0, 85, 1092, 680);
+                content.TL(0, 62, 1092, 705);
                 BuildSkirmishIndividualBalancing(content, rules, editable, save);
             }
         }
 
+        internal static string IdleTip(int seconds) => seconds == 0
+            ? "Idle units wait for your orders."
+            : $"The AI can order units after {seconds} seconds of inactivity. You get a warning 5 seconds beforehand.";
+
+        internal static string CaptureTip(int choice) => choice switch
+        {
+            1 => "Before capture, the AI replaces a weak build with its preferred unit and clears the queue.",
+            2 => "Before capture, the AI stops production and clears the queue. This overrides replacement.",
+            _ => "The AI leaves current production and queued units unchanged when a factory is about to fall."
+        };
+
+        static OzText AiTipLine(RectTransform panel, int y) =>
+            Hud.Label(panel, "AI help tooltip", "", 17, OzUi.Ink).Body(24, y, 980);
+
         void BuildSkirmishIndividualBalancing(RectTransform panel, SkirmishRules rules, bool editable, Action<SkirmishRules> save)
         {
-            Label(panel, "INDIVIDUAL ADJUSTMENTS", 24, 8, 1020, 22, OzUi.Ink);
             var roster = SkirmishRoster(localSkirmish.Bots).OrderBy(member => member.Seat).ToArray();
             if (!roster.Any(member => member.Seat == roomSelectedSeat)) roomSelectedSeat = localSkirmish.HostPosition;
             int seat = roomSelectedSeat;
             DrawPlayerBalancingCards(panel, roster.Select(member => (member.Seat, member.Label, member.Level.HasValue)).ToArray(),
-                rules, seat, selected => { roomSelectedSeat = selected; dirty = true; }, 42);
+                rules, seat, selected => { roomSelectedSeat = selected; dirty = true; }, 0);
 
             var speed = Hud.Img(panel, "Construction time", OzUi.GM950).rectTransform;
             speed.TL(24, 148, 1044, 136);
@@ -587,16 +600,19 @@ namespace OpenZ.Multiplayer
             if (roster.Any(member => member.Seat == seat && member.Level.HasValue)) return;
             Label(panel, "AI HELP FOR IDLE UNITS", 30, 540, 460, 16, OzUi.Amber);
             Label(panel, "AI HELP BEFORE LOSING A FACTORY", 30, 583, 460, 16, OzUi.Amber);
+            var tip = AiTipLine(panel, 628);
             string[] captureLabels = { "OFF", "REPLACE WEAK BUILD", "CANCEL PRODUCTION" };
             for (int i = 0; i < captureLabels.Length; i++)
             {
                 int choice = i, idle = i * 15;
-                Button(panel, idle == 0 ? "OFF" : $"AFTER {idle} s", 490 + i * 192, 530, 184,
+                var idleButton = Button(panel, idle == 0 ? "OFF" : $"AFTER {idle} s", 490 + i * 192, 530, 184,
                     () => { rules.AiIdleSeconds[seat] = idle; save(rules); },
                     rules.AiIdleSeconds[seat] == idle, editable, height: 34, showSelection: true);
-                Button(panel, captureLabels[i], 490 + i * 192, 573, 184,
+                var captureButton = Button(panel, captureLabels[i], 490 + i * 192, 573, 184,
                     () => { rules.AiFactoryCapture[seat] = choice; save(rules); },
                     rules.AiFactoryCapture[seat] == choice, editable, height: 34, showSelection: true);
+                AddLobbyTip(idleButton, tip, IdleTip(idle));
+                AddLobbyTip(captureButton, tip, CaptureTip(choice));
             }
         }
 
@@ -686,7 +702,7 @@ namespace OpenZ.Multiplayer
             bool fog = rule is RadarLossRule.Fog or RadarLossRule.FogAndZoom;
             bool locked = rule is RadarLossRule.Zoom or RadarLossRule.FogAndZoom;
             Hud.Img(card, "Inset", OzUi.GM950).rectTransform.TL(4, 4, width-8, height-8);
-            float scale = compact ? .5f : 1f;
+            float scale = Mathf.Min(compact ? .59f : 1.55f, (height - (compact ? 12 : 24)) / 120f);
             float y = (height - 120 * scale) / 2;
             var field = Hud.Img(card, "Visibility", fog ? new Color32(18,32,44,255) : new Color32(38,74,76,255))
                 .rectTransform.TL(compact ? 12 : 20, y, 168, 120);
@@ -711,7 +727,7 @@ namespace OpenZ.Multiplayer
                 Hud.Img(field,"Frame",OzUi.Ink).rectTransform.TL(x-(right ? 10 : 0),v,12,2);
                 Hud.Img(field,"Frame",OzUi.Ink).rectTransform.TL(x,v-(bottom ? 10 : 0),2,12);
             }
-            float left = compact ? 108 : 208;
+            float left = (compact ? 24 : 40) + 168 * scale;
             float textWidth = width - left - 18;
             Label(card, card.name, left, y + (compact ? 0 : 6), textWidth, compact ? 16 : 19, title);
             Hud.Label(card, "Description", OzBattleOptions.RadarTip(rule), compact ? 14 : 16, OzUi.Ink)
@@ -1155,7 +1171,7 @@ namespace OpenZ.Multiplayer
             // Serve both clients from the same host-owned revision, including when a guest is preparing a draft.
             BuildPlayerCards(inLobby);
             BuildProposalBar(official);
-            string[] labels = { "MAP", "STARTING UNITS", "PRODUCTION RULES", "PLAYER BALANCING", "COMMON RULES" };
+            string[] labels = { "MAP", "STARTING UNITS", "PRODUCTION RULES", OzBattleOptions.PlayerBalancingLabel, "COMMON RULES" };
             for (int i = 0; i < labels.Length; i++)
             {
                 var next = (LobbyTab)i;
@@ -1246,7 +1262,7 @@ namespace OpenZ.Multiplayer
             var left = Panel("MAP", 80, 250, 1040, 515);
             int revision = R.View.Revision;
             bool mapEditable = inLobby && (R.IsHost || lobbyDraft == null || editable);
-            Label(left, OzAiMapGallery.Definition(rules.Map)?.Name ?? rules.Map, 24, 62, 580, 27, OzUi.Ink);
+            Label(left, OzAiMapCatalog.FindOfficialMap(rules.Map)?.Title ?? OzAiMapGallery.Definition(rules.Map)?.Name ?? rules.Map, 24, 62, 580, 27, OzUi.Ink);
             Button(left, "OPENZ MAPS", 640, 37, 176, () =>
             {
                 openZMapId = OzLevelDef.All.FirstOrDefault(d => d.Id == rules.Map)?.Id ?? OzLevelDef.All[0].Id;
@@ -1419,15 +1435,14 @@ namespace OpenZ.Multiplayer
                 Label(player, PlayerBalancingUnavailable, 24, 74, 1600, 20, OzUi.Muted);
                 return;
             }
-            Label(player, "INDIVIDUAL ADJUSTMENTS", 24, 88, 425, 17, OzUi.Amber);
-            Button(player, "NONE", 24, 168, 110, () => { rules.HandicapEnabled = false; EditLobbyRules(rules); },
+            Button(player, "NONE", 24, 76, 110, () => { rules.HandicapEnabled = false; EditLobbyRules(rules); },
                 !rules.HandicapEnabled, editable, 42);
             for (int i = 0; i < 2; i++)
             {
                 int slot = i;
-                Button(player, i == 0 ? "RED" : "BLUE", 145 + 151 * i, 168, 141,
+                Button(player, i == 0 ? "RED" : "BLUE", 145 + 151 * i, 76, 141,
                     () => { rules.EnableHandicap(slot); EditLobbyRules(rules); },
-                    rules.HandicapEnabled && rules.HandicapSlot == slot, editable, 42).name = "PLAYER BALANCING " + slot;
+                    rules.HandicapEnabled && rules.HandicapSlot == slot, editable, 42).name = OzBattleOptions.PlayerBalancingLabel + " " + slot;
             }
             var speed = Hud.Img(player, "Construction time", OzUi.GM950).rectTransform;
             speed.TL(465, 112, 345, 122);

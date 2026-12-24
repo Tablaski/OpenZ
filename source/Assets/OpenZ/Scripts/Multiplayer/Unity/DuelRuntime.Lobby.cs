@@ -65,7 +65,7 @@ namespace OpenZ.Multiplayer
         [Serializable] internal sealed class RoomSetupView
         {
             internal const float ScrollScale = 10000f;
-            public int Tab, Seat, Slot, Scroll, MapPage, MapSize, AiIdle, AiCapture, Click, TeamCount, ActivePlayers, BotGeneration, PositionSeat;
+            public int Tab, Seat, Slot, Scroll, MapPage, MapSize, MapSource, AiIdle, AiCapture, Click, TeamCount, ActivePlayers, BotGeneration, PositionSeat;
             public int ChoiceCount, ChoiceStart;
             public SetupPanel Panel;
             public int CommonTab;
@@ -78,7 +78,7 @@ namespace OpenZ.Multiplayer
             internal bool SameNavigation(RoomSetupView other) => ReferenceEquals(this, other) || other != null &&
                 Tab == other.Tab && Seat == other.Seat && Panel == other.Panel && Slot == other.Slot &&
                 AllowGhosts == other.AllowGhosts && Fort == other.Fort && Official == other.Official && CombatRules == other.CombatRules && CommonTab == other.CommonTab &&
-                MapPage == other.MapPage && MapSize == other.MapSize && World == other.World &&
+                MapSource == other.MapSource && MapPage == other.MapPage && MapSize == other.MapSize && World == other.World &&
                 Search == other.Search && Map == other.Map && Unit == other.Unit &&
                 AiIdle == other.AiIdle && AiCapture == other.AiCapture &&
                 TeamCount == other.TeamCount && AllForOne == other.AllForOne && ActivePlayers == other.ActivePlayers &&
@@ -92,7 +92,7 @@ namespace OpenZ.Multiplayer
             internal bool IsValid() => Tab >= 0 && Tab < 5 && Seat >= 0 && Seat < 8 &&
                 Panel >= SetupPanel.Rules && Panel <= SetupPanel.Position &&
                 Slot >= 0 && Slot < 4 && Scroll >= 0 && Scroll <= ScrollScale &&
-                MapPage >= 0 && MapPage < 128 && (MapSize == 0 || MapSize == 2 || MapSize == 3 || MapSize == 4 || MapSize == 6 || MapSize == 8) &&
+                MapSource >= 0 && MapSource <= 2 && MapPage >= 0 && MapPage < 128 && (MapSize == 0 || MapSize == 2 || MapSize == 3 || MapSize == 4 || MapSize == 6 || MapSize == 8) &&
                 AiIdle >= 0 && AiIdle <= 30 && AiCapture >= 0 && AiCapture <= 2 && Click >= 0 &&
                 BotGeneration >= 0 && BotGeneration <= 2 && PositionSeat >= 0 && PositionSeat < 8 &&
                 X >= 0 && X <= 1920 && Y >= 0 && Y < 766 && DialogY >= 0 && DialogY <= 990 &&

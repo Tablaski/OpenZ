@@ -346,6 +346,7 @@ namespace OpenZ
             World.UseAi2026MissionContinuity = authoritativeAi && OzBattleOptions.AiMissionContinuity;
             if (soloCampaign)
             {
+                World.ConfigureSoloAiHelp(player, OzBattleOptions.SoloIdle, OzBattleOptions.SoloCapture);
                 World.MoveSpeed1996 = OzBattleOptions.MoveSpeed1996;
                 World.ApplyFortDefense(OzBattleOptions.SoloOpenZFortDefense);
                 World.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);

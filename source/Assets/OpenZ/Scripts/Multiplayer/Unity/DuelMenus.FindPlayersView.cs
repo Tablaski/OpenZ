@@ -389,7 +389,7 @@ namespace OpenZ.Multiplayer
             Line("Fort turrets   "+(r.OverrideFortTurrets ? Units(r.FortTurrets) : "Map default"));
             Line("Shared units   "+Units(r.Common));
             Line("Map balancing   /   "+On(r.PlayerBalancingEnabled));
-            Line("PLAYER BALANCING",true);
+            Line(OzBattleOptions.PlayerBalancingLabel,true);
             bool individual = OzAiMapCatalog.FindOfficialMap(game.map) == null;
             bool standard = true;
             for (int seat=0;seat<8;seat++)

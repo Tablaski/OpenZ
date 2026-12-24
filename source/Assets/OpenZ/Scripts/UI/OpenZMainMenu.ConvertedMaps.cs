@@ -29,9 +29,28 @@ namespace OpenZ
                 .At(CW - 216, 28);
         }
 
+        HudButton missionMusic;
+
+        void RefreshMissionMusic()
+        {
+            if (missionMusic?.Label == null) return;
+            missionMusic.Label.Set(OzAdaptiveMusic.Enabled ? "ADAPTATIVE MUSIC" : "OPENZ MUSIC");
+        }
+
         void BuildConvertedMapsButton(RectTransform parent)
         {
             var back = OzMenuLayout.Back;
+            missionMusic = HudButton.Make(parent, "MissionMusic", "", new Vector2(188, 32),
+                HudButtonKind.Small, 13, .065f);
+            missionMusic.Rt.Place(new OzRect(aiCampaign ? CW - 430 : CW - 795, 25, 188, 32));
+            missionMusic.Tooltip = OzMusicMode.Tip;
+            RefreshMissionMusic();
+            AddHot(missionMusic.Rt, View.Select, () =>
+            {
+                OzAdaptiveMusic.SetEnabled(!OzAdaptiveMusic.Enabled);
+                RefreshMissionMusic();
+                musicMode?.Refresh();
+            }, null, missionMusic, "ui_menu_select");
             string caption = aiCampaign ? "‹  OPENZ CAMPAIGN" : "AI MAPS";
             var button = HudButton.Make(parent, "MapCatalog", caption, new Vector2(CatalogWidth, CatalogHeight),
                 HudButtonKind.Large, 21, 0.08f, HudButtonStyle.Primary);
@@ -56,20 +75,24 @@ namespace OpenZ
         {
             const float gap = OzDeployBar.SoloButtonGap;
             const float width = OzDeployBar.SoloButtonWidth;
-            bool stacked = deployLay.StackSoloButtons;
-            float height = stacked ? 24f : OzDeployBar.SoloButtonHeight;
+            int columns = deployLay.SoloColumns;
+            int rows = 4 / columns;
+            float height = columns == 1 ? 21f : OzDeployBar.SoloButtonHeight;
+            float rowGap = columns == 1 ? 2f : gap;
             float x = deployLay.X(0, 3) - deployLay.cardGap - deployLay.SoloButtonsWidth;
-            float y = stacked ? OzDeployBar.CardY + 1f : OzDeployBar.RowY;
+            float y = OzDeployBar.CardY + (OzDeployBar.CardH - rows * height - (rows - 1) * rowGap) * .5f;
 
             soloGamingButton = AddSetting("SoloGamingOptions", OzBattleOptions.SoloLabel, 0, OzBehaviorOptions.ShowGaming);
             soloAllowedButton = AddSetting("SoloAllowedUnits", OzSoloAllowedUnits.Label, 1, () => OzSoloAllowedUnits.Show(null));
             AddSetting("SoloFactoryTech", OzSoloMapTech.Label, 2, () => OzSoloMapTech.Show(levels[focusCard].Id));
 
+            AddSetting("SoloAiHelp", "AI HELP", 3, OzBehaviorOptions.ShowAiHelp);
+
             HudButton AddSetting(string name, string label, int index, Action open)
             {
                 var button = HudButton.Make(parent, name, label, new Vector2(width, height), HudButtonKind.Small, 13, .04f);
-                button.Rt.Place(new OzRect(x + (stacked ? 0f : index * (width + gap)),
-                    y + (stacked ? index * (height + gap) : 0f), width, height));
+                button.Rt.Place(new OzRect(x + index % columns * (width + gap),
+                    y + index / columns * (height + rowGap), width, height));
                 button.Label.FillParent(OzH.C, 5, 0, 5, 0);
                 SlidePart(button.Rt);
                 OzForkOptions.Highlight(button, label);
@@ -99,7 +122,7 @@ namespace OpenZ
         static int AiGroupOf(OzAiMap map) => map.ForkOriginal ? 0 : map.Number == 0 ? 2 : map.Number > 20 ? 1 : 0;
 
         static OzAiMap[] SoloAiGroup(int group) => OzAiMapCatalog.Select(true)
-            .Where(map => AiGroupOf(map) == group && !(map.Balanced && map.Number >= 18 && map.Number <= 20)).ToArray();
+            .Where(map => AiGroupOf(map) == group).ToArray();
 
         void SetCampaignLevels(bool converted)
         {

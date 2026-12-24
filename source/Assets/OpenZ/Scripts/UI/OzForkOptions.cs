@@ -50,7 +50,7 @@ namespace OpenZ
             return false;
         }
         public static bool IsFork(string label) => IsDynamics(label) ||
-            label == OzMapReadabilityOptions.TeamRingsLabel || label == OzMapReadabilityOptions.RadarSweepLabel || label == OzTerritoryBorders.Label ||
+            label == OzMapReadabilityOptions.TeamRingsLabel || label == OzMapReadabilityOptions.RadarSweepLabel || label == OzTerritoryBorders.Label || label == OzTerritoryBorders.SizeLabel ||
             label == OzMapReadabilityOptions.RoutePreviewLabel || label == OzMapReadabilityOptions.GroupRouteLabel ||
             label == OzBehaviorLibrary.TanksLabel || label == OzBehaviorLibrary.RobotsLabel || label == OzForceBarOption.Label ||
             label == OzLoadingMusic.Label || label == OzMusicMode.Label || label == ChatLabel || label == AiGenerationLabel || label == OzHoverSounds.Label ||

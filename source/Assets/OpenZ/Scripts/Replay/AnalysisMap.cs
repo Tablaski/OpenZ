@@ -202,7 +202,7 @@ namespace OpenZ.Multiplayer
         {
             if (!u.mobile) return u.type is "robot_factory" or "vehicle_factory" or "radar" or "repair" or "bridge_horz" or "bridge_vert"
                 ? MapLayer.Buildings : 0;
-            if (!ZBuildLists.IsCannon(u.type)) return ZBuildLists.IsRobot(u.type) ? MapLayer.Robots : MapLayer.Vehicles;
+            if (!ZBuildLists.IsCannon(u.type)) return ZBuildLists.IsRobot(u.StatsType) ? MapLayer.Robots : MapLayer.Vehicles;
             foreach (var fort in objects)
             {
                 if (!Fort(fort)) continue;
@@ -456,7 +456,7 @@ namespace OpenZ.Multiplayer
                 bool fort = u.type is "fort_front" or "fort_back";
                 if (u.destroyed) { if (fort) side.Out = true; continue; }
                 if (u.mobile && u.type != null && u.type != "crane" && !ZBuildLists.IsCannon(u.type))
-                    side.Power += Math.Max(0,data.Settings?.Unit(u.type)?.build_time ?? 0);
+                    side.Power += Math.Max(0,data.Settings?.Unit(u.StatsType)?.build_time ?? 0);
                 else if (ZBuildLists.IsProducer(u.type))
                 {
                     side.Sites++;
@@ -788,7 +788,7 @@ namespace OpenZ.Multiplayer
                 string type = u.type ?? "";
                 bool prop = type is "rock" or "hut" || type.StartsWith("map_object",StringComparison.Ordinal);
                 Shape shape =
-                    u.mobile ? ZBuildLists.IsRobot(type) ? Shape.Robot : ZBuildLists.IsCannon(type) ? Shape.Cannon : Shape.Vehicle :
+                    u.mobile ? ZBuildLists.IsRobot(u.StatsType) ? Shape.Robot : ZBuildLists.IsCannon(type) ? Shape.Cannon : Shape.Vehicle :
                     type == "flag" ? Shape.Flag : type.StartsWith("fort_",StringComparison.Ordinal) ? Shape.Fort :
                     type == "grenades" ? Shape.Supply : Shape.Building;
                 float diameter = prop ? 6 : shape switch { Shape.Robot => 16, Shape.Fort => 34, Shape.Flag => 22, _ => 19 };

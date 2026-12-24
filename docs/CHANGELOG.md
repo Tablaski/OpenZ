@@ -6,6 +6,15 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Play 
 
 AI 2026 coordinates fort assaults, supports allies under pressure and weighs the risks of contested captures. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.7.3 (23 Dec 2026)
+
+- Game options — Restore Stroke alongside Off, OpenZ Dots and VK Dots. Border Size scales both dot styles from 1x to 2x in quarter steps.
+- Solo missions — Open AI Help from the bottom bar to manage idle units and production before capture. Selected units show assisted orders in green. Switch music modes beside HQ or in the sound settings.
+- Lobbies — Choose any of the 20 numbered OpenZ levels, filter AI Maps by source and world, and turn pages with the mouse wheel. Individual Adjustments opens directly on the player list. Hover over AI Help options for details. Radar cards use larger examples.
+- Recording — Video controls stay in matches. The campaign selector remains accessible on both sides.
+- Replay and Analysis — Units and Orders open by default. Zooming with Units closed shows the minimap. The Main Menu button is yellow. Retired campaign conversions remain available for recorded matches.
+- Unit Editor — Place the hovercraft, General Bike and both light tank models. The stats lists include the new vehicles.
+
 ## OpenZ-VK 1.7.2 (23 Dec 2026)
 
 - Options — Volume sliders stay inside the Main tab. On compact screens, clicking a nearby setting no longer changes scroll speed.

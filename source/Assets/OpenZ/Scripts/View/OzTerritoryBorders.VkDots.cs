@@ -20,10 +20,17 @@ namespace OpenZ
         Shader vkShader;
         int vkZonesBuilt;
         bool vkFailed;
+        int vkSize = -1;
 
         void UpdateVkDots()
         {
             if (vkFailed) return;
+            if (vkSize != SizeIndex)
+            {
+                HideVkDots();
+                DestroyVkDots();
+                vkSize = SizeIndex;
+            }
             if (!vkRoot)
             {
                 vkShader = Shader.Find("OpenZ/Overlay");
@@ -84,6 +91,10 @@ namespace OpenZ
             if (vkRoot) Destroy(vkRoot);
             foreach (var border in vkBorders) Destroy(border.mesh);
             foreach (var material in vkMaterials.Values) Destroy(material);
+            vkBorders.Clear();
+            vkMaterials.Clear();
+            vkRoot = null;
+            vkZonesBuilt = 0;
         }
 
         Color VkBorderColor(Team shown) => shown switch
@@ -144,7 +155,7 @@ namespace OpenZ
         // A solid coloured core with a light rim and a dark outer edge, readable on both bright and dark terrain.
         void Edge(List<Vector3> v, List<Color> col, List<int> t, Vector3 a, Vector3 b, ZMapData map)
         {
-            const float radius = .12f; // The fork's x2 setting used a .06 m base radius.
+            float radius = .12f * DotScale;
             float len = Vector3.Distance(a, b);
             int count = Mathf.Max(1, Mathf.FloorToInt(len / 2.8f));
             for (int dot = 0; dot < count; dot++)

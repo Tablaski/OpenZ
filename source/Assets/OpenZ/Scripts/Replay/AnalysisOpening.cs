@@ -33,9 +33,9 @@ namespace OpenZ.Replay
                     if (zone >= 0) flags[zone] = tile;
                 }
                 if (!u.mobile || u.owner is < 1 or > 8 || u.type == null || ZBuildLists.IsCannon(u.type)) continue;
-                int speed = settings.Unit(u.type)?.move_speed ?? 0;
+                int speed = settings.Unit(u.StatsType)?.move_speed ?? 0;
                 if (speed <= 0) continue;
-                var key = (u.owner,ZBuildLists.IsRobot(u.type),speed);
+                var key = (u.owner,ZBuildLists.IsRobot(u.StatsType),speed);
                 if (!runners.TryGetValue(key,out var starts)) runners.Add(key, starts = new());
                 starts.Add(tile);
                 sides.Add(u.owner);

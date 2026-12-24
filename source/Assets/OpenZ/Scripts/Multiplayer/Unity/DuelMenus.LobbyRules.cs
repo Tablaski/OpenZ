@@ -35,7 +35,7 @@ namespace OpenZ.Multiplayer
         {
             var shade = Hud.Img(root, "OpenZ maps shade", new Color(0, 0, 0, .94f));
             shade.rectTransform.Fill(); shade.raycastTarget = true;
-            var panel = Panel("OPENZ MAPS", 180, 146, 1560, 788);
+            var panel = Panel("OPENZ MAPS", 180, 114, 1560, 852);
             panel.name = "OpenZ map picker";
             var logo = Hud.Kit(panel, "ForkWordmark", "Wordmarks/wm_openz_vk_menu",
                 new OzRect(620, 5, 230, 76), null, Image.Type.Simple);
@@ -43,14 +43,14 @@ namespace OpenZ.Multiplayer
             logo.raycastTarget = false;
             if (!logo.sprite) Label(panel, "OpenZ-VK", 630, 22, 210, 26, OzForkOptions.Brand);
             Button(panel, "CLOSE", 1325, 12, 210, () => { lobbyDialog = LobbyDialog.None; dirty = true; });
-            var maps = Array.FindAll(OzLevelDef.All, level => DuelRules.IsMapAllowed(level.Id) && OzAiMapCatalog.IsPreferredOfficialSelection(level.Id));
+            var maps = Array.FindAll(OzLevelDef.All, level => DuelRules.IsMapAllowed(level.Id));
             if (maps.Length == 0)
             {
                 Label(panel, "No compatible maps available.", 26, 102, 800, 21, OzUi.Muted);
                 return;
             }
             var selected = maps.FirstOrDefault(d => d.Id == openZMapId) ?? maps[0];
-            const float top = 102, bottom = 761, gap = 4;
+            const float top = 102, bottom = 825, gap = 4;
             float step = Mathf.Min(50, (bottom - top + gap) / maps.Length);
             for (int i = 0; i < maps.Length; i++)
             {
@@ -60,7 +60,7 @@ namespace OpenZ.Multiplayer
                 card.name = "MAP " + level.Id;
             }
             BuildLobbyFlyby(panel, selected.Id, new OzRect(466, 102, 1068, 600), mute: false);
-            Label(panel, selected.Name + " · " + selected.Mood, 466, 724, 735, 21, OzUi.Ink);
+            Label(panel, selected.Number + " · " + selected.Name + " · " + selected.Mood, 466, 724, 735, 21, OzUi.Ink);
             Button(panel, "APPLY MAP", 1224, 715, 310, () =>
             {
                 ApplyLobbyMap(rules, revision, selected.Id);
@@ -220,25 +220,27 @@ namespace OpenZ.Multiplayer
         void BuildAiHelp(DuelRules rules, bool editable)
         {
             if (!rules.AppliesPlayerBalancing) { lobbyDialog = LobbyDialog.None; return; }
-            var panel = LobbyPopup("AI HELP · PLAYER BALANCING", 490);
+            var panel = LobbyPopup("AI HELP", 490);
+            var tip = AiTipLine(panel, 416);
             Label(panel, "Applies to " + (R.View.NameForTeam(rules.HandicapSlot) ?? (rules.HandicapSlot == 0 ? "RED" : "BLUE")) + ".",
                 30, 71, 1380, 20, OzUi.Ink);
-            Check("Manage idle units · 15 s", rules.AiIdleSeconds == 15, 30, 112, 690,
+            Check("Manage idle units · 15 s", rules.AiIdleSeconds == 15, IdleTip(15), 30, 112, 690,
                 () => rules.AiIdleSeconds = rules.AiIdleSeconds == 15 ? 0 : 15);
-            Check("Manage idle units · 30 s", rules.AiIdleSeconds == 30, 740, 112, 690,
+            Check("Manage idle units · 30 s", rules.AiIdleSeconds == 30, IdleTip(30), 740, 112, 690,
                 () => rules.AiIdleSeconds = rules.AiIdleSeconds == 30 ? 0 : 30);
             Label(panel, "Warns 5 s before giving an order. Pauses after the order for 10 s or 20 s, respectively.", 30, 170, 1380, 18, OzUi.Muted);
-            Check("Manage constructions to avoid building grunts, jeeps or gatlings", rules.AiManageProduction, 30, 213, 1400,
+            Check("Manage constructions to avoid building grunts, jeeps or gatlings", rules.AiManageProduction, CaptureTip(1), 30, 213, 1400,
                 () => rules.AiManageProduction = !rules.AiManageProduction);
             Label(panel, "Before enemy capture, replaces a weak build with the AI's preferred unit. Clears the queue.", 30, 271, 1380, 18, OzUi.Muted);
-            Check("Cancel production before losing a factory", rules.AiCancelProduction, 30, 314, 1400,
+            Check("Cancel production before losing a factory", rules.AiCancelProduction, CaptureTip(2), 30, 314, 1400,
                 () => rules.AiCancelProduction = !rules.AiCancelProduction);
             Label(panel, "Stops production and clears the queue before enemy capture. Takes priority over replacement.", 30, 372, 1380, 18, OzUi.Muted);
 
-            void Check(string name, bool selected, int x, int y, int width, Action toggle)
+            void Check(string name, bool selected, string help, int x, int y, int width, Action toggle)
             {
-                Button(panel, (selected ? "[X]  " : "[ ]  ") + name, x, y, width,
+                var option = Button(panel, (selected ? "[X]  " : "[ ]  ") + name, x, y, width,
                     () => { toggle(); EditLobbyRules(rules); }, selected, editable);
+                AddLobbyTip(option, tip, help);
             }
         }
 

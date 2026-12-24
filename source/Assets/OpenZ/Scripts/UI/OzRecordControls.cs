@@ -13,7 +13,6 @@ namespace OpenZ
 #if (UNITY_STANDALONE_WIN || UNITY_STANDALONE_OSX || UNITY_STANDALONE_LINUX) && !UNITY_EDITOR
         const double FlashSeconds = .50, TailSeconds = 10;
         static OzRecordControls live;
-        OpenZMainMenu menu;
         RectTransform button, content;
         Canvas overlay;
         CanvasGroup flash;
@@ -39,7 +38,6 @@ namespace OpenZ
 
         void Loaded(Scene scene, LoadSceneMode mode)
         {
-            if (mode == LoadSceneMode.Single || !menu) menu = FindFirstObjectByType<OpenZMainMenu>();
             pressed = false;
         }
 
@@ -175,25 +173,17 @@ namespace OpenZ
             if (!waitForRelease && kb != null && kb.f1Key.wasPressedThisFrame) Toggle("F1");
         }
 
-        static bool AcceptInput => Application.isFocused
-            ;
+        static bool AcceptInput => Application.isFocused && InMatch(OpenZHud.I);
 
-        Vector2 NoticePosition()
-        {
-            // Use the hint row when the campaign header has navigation controls.
-            if(menu && menu.RecordMenuVisible && menu.RecordOnDeck)
-                return new Vector2(522f - 1080f * Screen.width / Mathf.Max(1f,Screen.height),-921f);
-            return button.anchoredPosition+Vector2.left*126f;
-        }
         void LateUpdate()
         {
             var hud = OpenZHud.I;
-            bool show = !Intro.OzIntro.Running && !OzConfirm.Blocks &&
-                ((menu && menu.RecordMenuVisible) || (hud && hud.Pause && hud.Pause.IsOpen)) &&
+            bool show = InMatch(hud) && !OzConfirm.Blocks &&
+                hud.Pause && hud.Pause.IsOpen &&
                 OzGameRecorder.Supported;
             double age = Now - flashAt;
-            bool pulse = flashAt >= 0 && age >= 0 && age < FlashSeconds;
-            bool warning=Now<messageEnds && !OzGameRecorder.Recording;
+            bool pulse = hud && flashAt >= 0 && age >= 0 && age < FlashSeconds;
+            bool warning=hud && Now<messageEnds && !OzGameRecorder.Recording;
             if (!show && !pulse && !warning)
             {
                 pressed = false;
@@ -217,12 +207,10 @@ namespace OpenZ
             if (pulse) flash.alpha = 1 - Mathf.SmoothStep(0,1,(float)(age/FlashSeconds));
             button.gameObject.SetActiveFast(show);
             strip.gameObject.SetActiveFast(warning);
-            if(show)
-                button.anchoredPosition = menu && menu.RecordMenuVisible ? menu.RecordPosition : new Vector2(-24f,-20f);
             if(warning)
             {
                 explanation.Set(message);
-                strip.anchoredPosition=show ? NoticePosition() : new Vector2(-24,-20);
+                strip.anchoredPosition=show ? button.anchoredPosition + Vector2.left * 126f : new Vector2(-24,-20);
             }
             if (!show) { pressed = false; return; }
             var m = Mouse.current;
@@ -248,7 +236,7 @@ namespace OpenZ
                 if(!string.IsNullOrEmpty(dir))
                 {
                     strip.gameObject.SetActiveFast(true);
-                    strip.anchoredPosition=NoticePosition();
+                    strip.anchoredPosition=button.anchoredPosition + Vector2.left * 126f;
                     explanation.Set(dir.Length>52 ? "..."+dir.Substring(dir.Length-49) : dir);
                 }
             }
@@ -265,59 +253,9 @@ namespace OpenZ
         public static void ResultsVisible() { }
         public static void ResultsLeaving() { }
 #endif
-    }
 
-    // The title art fills the canvas. Only replace the small tick strip by
-    // sampling the same gradient a few pixels above it. Keep the corner and
-    // the rest of the artwork pixel aligned and untouched, even at 21:9.
-    sealed class OzRecordRuler : BaseMeshEffect
-    {
-        public override void ModifyMesh(VertexHelper mesh)
-        {
-            if (!IsActive() || mesh.currentVertCount != 4) return;
-            UIVertex bl=default, tr=default;
-            mesh.PopulateUIVertex(ref bl,0); mesh.PopulateUIVertex(ref tr,2);
-            mesh.Clear();
-            void Vertex(float x,float y,float sourceY)
-            {
-                var v=bl;
-                v.position = new Vector3(Mathf.Lerp(bl.position.x,tr.position.x,x/1920f),
-                    Mathf.Lerp(tr.position.y,bl.position.y,y/1080f),bl.position.z);
-                v.uv0 = new Vector2(Mathf.Lerp(bl.uv0.x,tr.uv0.x,x/1920f),
-                    Mathf.Lerp(tr.uv0.y,bl.uv0.y,sourceY/1080f));
-                mesh.AddVert(v);
-            }
-            void Quad(float x0,float y0,float x1,float y1,bool cover=false)
-            {
-                int n=mesh.currentVertCount;
-                float bottom=cover ? y0 : y1;
-                Vertex(x0,y1,bottom);Vertex(x0,y0,y0);Vertex(x1,y0,y0);Vertex(x1,y1,bottom);
-                mesh.AddTriangle(n,n+1,n+2);mesh.AddTriangle(n+2,n+3,n);
-            }
-            Quad(0,0,1920,38);Quad(0,38,1734,54);Quad(1734,38,1834,54,true);
-            Quad(1834,38,1920,54);Quad(0,54,1920,1080);
-        }
-    }
-
-    public partial class OpenZMainMenu
-    {
-        // The menu kit contains a 12-tick ruler and a bracket drawn as a single
-        // ornament. Keep the bracket and reserve the tick row for the control.
-        internal bool RecordOnDeck => view==View.Select;
-        internal Vector2 RecordPosition
-        {
-            get
-            {
-                if (RecordOnDeck) return new Vector2(-32,-23);
-                if (view != View.Main) return new Vector2(-32,-52);
-                if (testChipText != null) return new Vector2(-32,-78);
-                if (backdrop && backdrop.enabled && !backdrop.TryGetComponent<OzRecordRuler>(out _))
-                    backdrop.gameObject.AddComponent<OzRecordRuler>();
-                float aspect = Screen.width * 1080f / Mathf.Max(1, Screen.height);
-                return new Vector2(-60.5f * aspect / 1920f - 18f, -28f);
-            }
-        }
-        internal bool RecordMenuVisible => isActiveAndEnabled && root && root.gameObject.activeInHierarchy &&
-            view != View.Loading && side == Side.None && !hsOpen;
+        internal static bool InMatch(OpenZHud hud) =>
+            hud && hud.game && hud.game.World != null && !hud.IsReplayViewer &&
+            !OzUnitEditor.Active && !Intro.OzIntro.Running;
     }
 }

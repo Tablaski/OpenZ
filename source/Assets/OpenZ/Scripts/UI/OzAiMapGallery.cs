@@ -18,7 +18,7 @@ namespace OpenZ
         int sort;
         int starts = 2;
         static readonly int[] MultiplayerCapacities = { 2, 3, 4, 8 };
-        float scrollPosition=1;
+        int page;
         readonly Dictionary<string,Texture> previews=new Dictionary<string,Texture>();
         readonly List<Texture> generatedPreviews=new List<Texture>();
         readonly LinkedList<string> largePreviews = new();
@@ -46,9 +46,9 @@ namespace OpenZ
             var entry = OzAiMapCatalog.Find(selected);
             gallery.solo=solo; gallery.editable=editable; gallery.apply=apply; gallery.closed=closed;
             gallery.entries = entries;
-            bool selectable = entries != null ? entries.Any(map => map.Id == selected) : entry != null && (solo ? entry.Solo : entry.Duel);
+            bool selectable = entries != null ? entries.Any(map => map.Id == selected) : entry != null && (solo ? entry.Solo : entry.Duel && OzAiMapCatalog.LobbyChoice(entry));
             gallery.selected = gallery.officialSelection = selectable ? selected : null;
-            gallery.group = selectable && entry != null ? entry.Group : "Z ORIGINAL";
+            gallery.group = selectable && entry != null ? entry.Group : solo ? "Z ORIGINAL" : "ALL";
             if (entries?.Length > 0) gallery.starts = selectable ? entries.First(map => map.Id == selected).Starts : entries.Min(map => map.Starts);
             var canvas=go.GetComponent<Canvas>(); canvas.renderMode=RenderMode.ScreenSpaceOverlay; // Above DuelCanvas (1000), including its full-screen input blocker.
             canvas.sortingOrder=1100;
@@ -70,7 +70,9 @@ namespace OpenZ
             foreach(var go in content) { go.SetActive(false); Destroy(go); } content.Clear();
             var shade=Hud.Img(root,"Modal background",new Color(0,0,0,.94f)); shade.rectTransform.Fill(); shade.raycastTarget=true; content.Add(shade.gameObject);
             var panel=Hud.Node("Gallery",root); panel.TL(80,70,1760,940); content.Add(panel.gameObject);
-            Hud.Img(panel,"Panel",OzUi.GM900).rectTransform.Fill();
+            var backgroundPanel = Hud.Img(panel,"Panel",OzUi.GM900);
+            backgroundPanel.rectTransform.Fill();
+            backgroundPanel.raycastTarget = true;
             var wordmark=Hud.Kit(panel,"ForkWordmark","Wordmarks/wm_openz_vk_menu",new OzRect(24,8,160,48),null,Image.Type.Simple);
             wordmark.preserveAspect=true; wordmark.enabled=wordmark.sprite!=null;
             if(!wordmark.sprite) Label(panel,"OpenZ-VK",24,20,300,26,OzForkOptions.Brand);
@@ -78,45 +80,60 @@ namespace OpenZ
             if (!officialCatalog) OzAiMapBadge.Head(panel, new OzRect(24, 72, 32, 32));
             InlineTitle(panel,"Gallery title",solo ? "AI MAPS · SOLO" : officialCatalog ? "OPENZ MAPS" : "AI MAPS · MULTIPLAYER",officialCatalog ? 24 : 64,65,1400,44,30);
             Button(panel,"CLOSE",1510,20,220,Close);
-            var groups = solo
-                ? new[] { "Z ORIGINAL", "Z EXPANSION", "MULTIPLAYER", "OPENZ-VK" }
-                : new[] { "Z ORIGINAL", "Z EXPANSION", "MULTIPLAYER", "OPENZ" };
-            float tabStep = Mathf.Min(420, 1726f / groups.Length);
-            if (entries == null && (solo || starts == 2))
-                for(int i=0;i<groups.Length;i++) { string value=groups[i]; Button(panel,value,24+i*tabStep,118,tabStep-20,()=>{group=value;scrollPosition=1;Build();},group==value); }
-            else
-                Label(panel, $"{starts} STARTING POSITIONS", 24, 132, 1100, 17, OzUi.Muted);
-            var worlds=new[]{"all","desert","volcanic","arctic","jungle","city"};
-            for(int i=0;i<worlds.Length;i++) { string value=worlds[i]; Button(panel,value.ToUpperInvariant(),24+i*222,180,210,()=>{world=value;scrollPosition=1;Build();},world==value); }
-            Button(panel,"SORT: "+new[]{"NUMBER","NAME","WORLD"}[sort],1380,180,350,()=>{sort=(sort+1)%3;scrollPosition=1;Build();});
-            if (solo) Label(panel,"Solo campaigns and OpenZ-VK maps.",24,240,1700,16,OzUi.Muted);
             var capacities = entries?.Select(map => map.Starts).Distinct().OrderBy(size => size).ToArray() ?? MultiplayerCapacities;
-            if (!solo) for (int i = 0; i < capacities.Length; i++)
+            int x = 24;
+            void Tab(string title, int width, Action action, bool active, bool enabled = true)
             {
-                int capacity = capacities[i];
-                Button(panel, $"{capacity} PLAYERS", 24 + i * 205, 234, 193, () =>
-                {
-                    if (starts == capacity) return;
-                    starts = capacity;
-                    selected = capacity == 2 ? officialSelection : null;
-                    scrollPosition = 1;
-                    Build();
-                }, starts == capacity, height: 34);
+                Button(panel, title, x, 146, width, () => { action(); page = 0; Build(); }, active, enabled);
+                x += width + 8;
             }
+            if (!solo)
+            {
+                foreach (int count in capacities)
+                    Tab(count.ToString(), 52, () =>
+                    {
+                        starts = count;
+                        selected = starts == 2 ? officialSelection : null;
+                        group = starts == 2 ? "ALL" : "MULTIPLAYER";
+                    }, starts == count);
+            }
+            if (entries == null)
+            {
+                if (solo) Tab("Z ORIGINAL", 150, () => group = "Z ORIGINAL", group == "Z ORIGINAL");
+                else Tab("ALL", 74, () => group = "ALL", group == "ALL");
+                Tab("Z EXPANSION", 160, () => group = "Z EXPANSION", group == "Z EXPANSION", starts == 2);
+                Tab("ZOD ENGINE", 150, () => group = "MULTIPLAYER", group == "MULTIPLAYER");
+                if (solo) Tab("OPENZ-VK", 140, () => group = "OPENZ-VK", group == "OPENZ-VK");
+            }
+            foreach (string value in new[] { "all", "desert", "volcanic", "arctic", "jungle", "city" })
+                Tab(value.ToUpperInvariant(), 124, () => world = value, world == value);
+            Tab("SORT: " + new[] { "NUMBER", "NAME", "WORLD" }[sort], 204, () => sort = (sort + 1) % 3, false);
             var maps = entries != null ? OzAiMapCatalog.Sort(entries.Where(map => map.Starts == starts && (world == "all" || map.World == world)), sort)
                 .Select(map => map.IsOfficial ? Definition(map.Id) : Definition(map)).ToArray()
-                : group == "OPENZ" && starts == 2 ? OzLevelDef.All.Where(d => OzAiMapCatalog.IsPreferredOfficialSelection(d.Id) &&
-                    (world == "all" || World(d.Id) == world)).ToArray()
                     : (solo ? OzAiMapCatalog.Select(true, group, world, sort) : OzAiMapCatalog.SelectMultiplayer(starts, group, world, sort)).Select(Definition).ToArray();
             Label(panel,maps.Length+" MAPS",24,278,800,15,OzUi.Muted);
             var viewport=Hud.Node("Map viewport",panel); viewport.TL(24,310,1120,ViewportHeight); viewport.gameObject.AddComponent<RectMask2D>();
             var background=viewport.gameObject.AddComponent<Image>(); background.color=OzUi.GM950;
-            var grid=Hud.Node("Cards",viewport); grid.TL(0,0,1120,Mathf.Max(ViewportHeight,Mathf.Ceil(maps.Length/4f)*RowHeight));
+            var grid=Hud.Node("Cards",viewport); grid.TL(0,0,1120,ViewportHeight);
             cardGrid = grid;
-            var scroll=viewport.gameObject.AddComponent<ScrollRect>(); scroll.viewport=viewport; scroll.content=grid; scroll.horizontal=false; scroll.vertical=true; scroll.movementType=ScrollRect.MovementType.Clamped; scroll.scrollSensitivity=40; scroll.verticalNormalizedPosition=scrollPosition; scroll.onValueChanged.AddListener(p=>scrollPosition=p.y);
-            for(int i=0;i<maps.Length;i++)
+            const int perPage = 8;
+            int last = Mathf.Max(0, (maps.Length - 1) / perPage);
+            page = Mathf.Clamp(page, 0, last);
+            void Move(int delta)
             {
-                var map=maps[i]; var entry=OzAiMapCatalog.Find(map.Id); bool active=selected==map.Id;
+                int next = Mathf.Clamp(page + delta, 0, last);
+                if (next == page) return;
+                page = next;
+                Build();
+            }
+            panel.gameObject.AddComponent<Multiplayer.MapPageWheel>().Move = Move;
+            Button(panel, "<", 24, 212, 78, () => Move(-1), enabled: page > 0);
+            Label(panel, $"Page {page + 1} / {last + 1}", 122, 227, 144, 18, OzUi.Muted);
+            Button(panel, ">", 264, 212, 78, () => Move(1), enabled: page < last);
+            var visible = maps.Skip(page * perPage).Take(perPage).ToArray();
+            for(int i=0;i<visible.Length;i++)
+            {
+                var map=visible[i]; var entry=OzAiMapCatalog.Find(map.Id); bool active=selected==map.Id;
                 float top = i / 4 * RowHeight;
                 var card=Button(grid,"",i%4*280,top,266,()=>{selected=map.Id;Build();},active,true,230);
                 card.name = "MAP " + map.Id;

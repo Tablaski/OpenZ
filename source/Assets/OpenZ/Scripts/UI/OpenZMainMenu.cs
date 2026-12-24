@@ -112,7 +112,6 @@ namespace OpenZ
             string savedLevel = PlayerPrefs.GetString(PrefLevel, "L02");
             string last = OzAiMapCatalog.RestoreSelection(savedLevel);
             // Story missions use the official scene and keep their per-side victory records.
-            if (last == "SM18F" || last == "SM19F" || last == "SM20F") last = "L" + last.Substring(2, 2);
             if (last != savedLevel) PlayerPrefs.SetString(PrefLevel, last);
             openedWithSelect = PlayerPrefs.GetInt(PrefOpenSelect, 0) == 1;
             var lastAiMap = openedWithSelect ? OzAiMapCatalog.Find(last) : null;
@@ -561,9 +560,10 @@ namespace OpenZ
 
         void RefreshOptions()
         {
+            refreshBorders?.Invoke();
             foreach (var t in toggles)
             {
-                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzMusicMode.Label || t.label == OzTerritoryBorders.Label) continue;
+                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzMusicMode.Label || t.label == OzTerritoryBorders.Label || t.label == OzTerritoryBorders.SizeLabel) continue;
                 if (t.label == OzSettings.ResLabel) { t.value.Set(OzText.Tab(OzSettings.ResolutionName)); continue; }   // 1.5 issue 8: the value alone, no arrows (the mouse button sets the way: OzSettings.ResolutionClick)
                 if (t.cycleName != null) { t.value.Set(OzText.Tab($"◀  {t.cycleName()}  ▶")); continue; }   // task_night_light_shadows
                 if (t.scale) { int pct = Mathf.RoundToInt(OzText.SavedScale * 100); t.value.Set(OzText.Tab($"◀  {pct}%  ▶")); continue; }
@@ -1267,7 +1267,7 @@ namespace OpenZ
             TickIntro();
             TickViews(dt);
             if (view == View.Main) { TickItems(dt); TickCaption(); TickSide(); TickCredits(dt); TickChanges(dt); TickRoadmap(dt); TickFeedback(); if (side == Side.Options) RefreshOptions(); TickExe(dt); }
-            else if (view == View.Select) { TickCards(dt); RefreshDeployBar(); TickHeadTip(); TickHighScores(dt); }   // menu_exe_v1: head start tooltip
+            else if (view == View.Select) { RefreshMissionMusic(); TickCards(dt); RefreshDeployBar(); TickHeadTip(); TickHighScores(dt); }   // menu_exe_v1: head start tooltip
             else if (view == View.Faction) TickFaction(dt);                                                    // k75a: the faction screen (posters, mood, tips, the pick)
             TickOptTip();                                                                                   // bundle_exe2_ui M2
             if (view == View.Select && side != Side.None) side = Side.None;

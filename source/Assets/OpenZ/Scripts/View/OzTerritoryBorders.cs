@@ -21,7 +21,7 @@ namespace OpenZ
     /// the ground (sun or moon, sky light, lamps, shadows, cloud shadows, fog), so it never glows at night.
     /// Cost: the selected renderer builds its meshes once on demand, spread over frames (BuildMsPerFrame). In the OpenZ 1.6 modes a capture
     /// changes the colours and owner weights during a FadeTime fade.
-    /// Test (never in the release exe): -ozborders off|dotted|vkdots (session only, nothing saved),
+    /// Test (never in the release exe): -ozborders off|dotted|vkdots|stroke (session only, nothing saved),
     /// -ozbordersold (the kit off: no row, nothing drawn). Checks: TestMode, TestOwners, Report().
     /// </summary>
     public sealed partial class OzTerritoryBorders : MonoBehaviour
@@ -29,9 +29,31 @@ namespace OpenZ
         // ------------------------------------------------------------------ the OPTIONS row
         public const string Label = "TERRITORY BORDERS", Pref = "oz_vk_territory_border_mode";
         internal const string LegacyPref = "oz_territory_borders";
-        public const string Tip = "TERRITORY BORDERS|OFF hides borders (default). OPENZ DOTS uses the OpenZ 1.6 dots inside each zone. VK DOTS uses the fork's outlined x2 dots along each edge.|";
-        public const string NoneName = "OFF", DottedName = "OPENZ DOTS", VkDotsName = "VK DOTS";
-        public const int None = 0, Dotted = 1, VkDots = 3;
+        public const string Tip = "TERRITORY BORDERS|OFF hides borders. OPENZ DOTS marks the inside of each zone. VK DOTS outlines the edges. STROKE draws a soft band in the owner's colour.|";
+        public const string SizeLabel = "BORDER SIZE", SizePref = "oz_vk_border_size";
+        public const string SizeTip = "BORDER SIZE|Scale OPENZ DOTS or VK DOTS. OFF and STROKE keep your choice for next time.|";
+        public const string NoneName = "OFF", DottedName = "OPENZ DOTS", VkDotsName = "VK DOTS", StrokeName = "STROKE";
+        // Keep 2 reserved for legacy VK dots. The shader treats values above 1.5 as stroke.
+        public const int None = 0, Dotted = 1, VkDots = 3, Stroke = 4;
+        public static bool UsesDots => Mode is Dotted or VkDots;
+        static int sizeIndex = -1;
+        public static int SizeIndex
+        {
+            get
+            {
+                if (sizeIndex < 0) sizeIndex = Mathf.Clamp(PlayerPrefs.GetInt(SizePref, 0), 0, 4);
+                return sizeIndex;
+            }
+            set
+            {
+                if (!UsesDots) return;
+                sizeIndex = Mathf.Clamp(value, 0, 4);
+                PlayerPrefs.SetInt(SizePref, sizeIndex);
+                PlayerPrefs.Save();
+                Retune();
+            }
+        }
+        public static float DotScale => 1f + SizeIndex * .25f;
 
         /// <summary>Kit switch: false = no row, no host, nothing drawn (the 1.5 game exactly).</summary>
         public static bool Row = true;
@@ -39,7 +61,7 @@ namespace OpenZ
         public static bool RowShown => Row && !ArgOld;
 
         static int cached = -1;
-        /// <summary>The saved choice: 0 OFF (default), 1 OPENZ DOTS, 2 retired, 3 VK DOTS.</summary>
+        /// <summary>The saved choice: 0 OFF (default), 1 OPENZ DOTS, 2 retired, 3 VK DOTS, 4 STROKE.</summary>
         public static int Saved
         {
             get
@@ -66,7 +88,7 @@ namespace OpenZ
                 Debug.Log($"[OpenZ Options] territory borders: {NameOf(cached)} ({Pref} {cached}, saved, live)");
             }
         }
-        static int Normalize(int mode) => mode == 2 ? VkDots : mode is Dotted or VkDots ? mode : None;
+        static int Normalize(int mode) => mode == 2 ? VkDots : mode is Dotted or VkDots or Stroke ? mode : None;
         /// <summary>Session-only override for checks and the test argument (-1 = none; never saved).</summary>
         public static int TestMode = -1;
         /// <summary>The mode in force now.</summary>
@@ -75,10 +97,11 @@ namespace OpenZ
         {
             Dotted => DottedName,
             VkDots => VkDotsName,
+            Stroke => StrokeName,
             _ => NoneName,
         };
         /// <summary>The checks' hook: forget the cached value.</summary>
-        public static void Reload() => cached = -1;
+        public static void Reload() => cached = sizeIndex = -1;
 
         // ------------------------------------------------------------------ look (all view-only tunables; Retune() after a change in Play)
         public static float DotStep = 1.0f, DotInset = 0.5f, DotWidth = 0.28f, DotLength = 0.28f, DotAlpha = 0.85f, DotNeutralK = 0.7f;   // proof rounds 1-2: round dots (were 0.2 x 0.36 = dashes), neutral 0.6 -> 0.7
@@ -141,6 +164,7 @@ namespace OpenZ
                     argMode = v switch
                     {
                         "dotted" => Dotted,
+                        "stroke" => Stroke,
                         "vkdots" => VkDots,
                         "off" or "none" => None,
                         _ => -1,
@@ -366,7 +390,7 @@ namespace OpenZ
             mat.SetVector(IdMap, new Vector4(W, H, FlipRows ? 1f : 0f, 0f));
             mat.SetVector(IdLook, new Vector4(m, 0f, s, show));
             float dw = LevelDotWidth.TryGetValue(lv, out var lw) ? lw : DotWidth;                                   // round 3: wider dots on busy ground
-            mat.SetVector(IdDot, new Vector4(Mathf.Max(0.1f, DotStep), DotInset, dw * 0.5f, Mathf.Max(dw, DotLength) * 0.5f));
+            mat.SetVector(IdDot, new Vector4(Mathf.Max(0.1f, DotStep), DotInset, dw * DotScale * 0.5f, Mathf.Max(dw, DotLength) * DotScale * 0.5f));
             mat.SetVector(IdDot2, new Vector4(DotAlpha, Smooth, 0f, 0f));
             mat.SetVector(IdBand, new Vector4(BandAlpha, Mathf.Max(0.1f, Mathf.Min(BandWidth, 1.95f)), BandPower, RimEdges ? 1f : 0f));   // the mesh reaches 2 m (one tile) from an edge
             mat.SetVector(IdNeutral, new Vector4(DotNeutralK, BandNeutralK, Mathf.Max(0f, feather), Mathf.Max(0f, sN)));   // round 4: w = the night strength (0 = the day's)

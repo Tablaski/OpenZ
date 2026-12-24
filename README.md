@@ -6,7 +6,7 @@
 
 # OpenZ-VK
 
-**OpenZ-VK 1.7.2** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.7, the fan remake of **Z** by **The Bitmap Brothers**.
+**OpenZ-VK 1.7.3** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.7, the fan remake of **Z** by **The Bitmap Brothers**.
 
 OpenZ-VK is a place to play with friends, explore optional rules and work with the community toward the combat tactics remembered from Z in 1996. Original OpenZ gameplay remains available: the fork's changes are optional. This is work in progress, and feedback from experienced players is welcome.
 
@@ -16,7 +16,7 @@ OpenZ-VK is a place to play with friends, explore optional rules and work with t
 - **Teams and spectators:** allies share vision and radar information. Choose the All for One defeat rule for team matches. Eliminated players can watch as ghosts using a free camera or follow a human player.
 - **Local Skirmish and solo:** select a battlefield, arrange teams and mix 1996 and 2026 AI opponents. AI 2026 offers four difficulties. Play the full OpenZ 1.7 campaign, cross water with Hovercraft and encounter the General Bike. Skirmish and multiplayer retain the balanced versions of the final three missions.
 - **Make the match your own:** choose allowed units, including the Pyro Tank, MSLR 1996 and Heavy 1996, starting forces, fort defenses and production rules. Map Balancing defaults to off in local Skirmish and Solo with AI 1996, and on in Multiplayer and Solo with AI 2026. It adjusts starting forces and neutral equipment independently of Player Balancing. Saved choices take priority. Solo choices are independent of the host's multiplayer rules. Fork options outside the lobby are highlighted in violet.
-- **AI Maps:** explore converted battlefields across five planets, including low-cost AI reproductions of original Z, expansion and multiplayer maps. Campaign map selection gives priority to the rebalanced AI Map where available. Browse minimaps and 3D previews before starting a match.
+- **AI Maps:** choose from Z Expansion, Zod Engine and fork-exclusive maps. Find the 20 numbered campaign levels under OpenZ Maps. Browse minimaps and 3D previews before starting a match.
 - **Battle music:** each planet has a 30-second opening and eight tracks. The music builds as fighting spreads, responds to fort attacks and eases back when the fighting stops. Choose OpenZ music in the audio settings to use the original soundtrack.
 - **Replay Games:** record Solo and local Skirmish or record as the multiplayer host. Review unit movement, poses and combat on the timeline and follow human viewpoints shared by guests who enable REC. Open **Analysis** to follow units in 3D, check production timers and idle units, review AI notes and share `.br` recordings that other players can open in the game.
 - **Main menu → Options → Replays** shows which matches are saved locally and which go to ValKognito. Choose no recording, private analysis, sharing only reported matches, or sharing every match. With Debug on, double-tap Tab to report an issue. New installations enable Debug and share every match by default. Local analysis history keeps the latest 100 automatic recordings and protects pending uploads. Saved choices take priority.

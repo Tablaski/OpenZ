@@ -151,6 +151,7 @@ namespace OpenZ.Multiplayer
             onlineMapSize = R.SkirmishRoom
                 ? OzAiMapCatalog.FindSkirmishMap(requestDraftMap ?? R.Game.level)?.Starts ?? 3 : 2;
             onlineWorld = "";
+            onlineSource = MapSource.All;
             onlineMapPage = 0;
             dirty = true;
         }

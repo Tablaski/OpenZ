@@ -304,7 +304,11 @@ namespace OpenZ.Multiplayer
             analysisMap.uvRect = new Rect(Mathf.Clamp(center.x-span.x/2,0,1-span.x),
                 Mathf.Clamp(center.y-span.y/2,0,1-span.y),span.x,span.y);
             analysisCenter = analysisMap.uvRect.center;
-            if (analysisNavigator) analysisNavigator.ShowArea(analysisMap.uvRect);
+            if (analysisNavigator)
+            {
+                analysisNavigator.gameObject.SetActiveFast(rosterOpen || mapZoom > 1);
+                if (rosterOpen || mapZoom > 1) analysisNavigator.ShowArea(analysisMap.uvRect);
+            }
         }
 
         void JumpEvent(int direction)
@@ -612,7 +616,8 @@ namespace OpenZ.Multiplayer
             guideStep = anchorUnit = -1;
             selection.Clear();
             overviewTexture = null;
-            rosterOpen = revealSelection = false;
+            rosterOpen = true;
+            revealSelection = false;
             rosterRows.Clear();
             rosterMatches.Clear();
             rosterInput = null;
@@ -630,7 +635,7 @@ namespace OpenZ.Multiplayer
             analysisIndex = eventPage = 0;
             analysisMotion = new();
             analysisFog.Release();
-            layers &= ~MapLayer.Fog;
+            layers = (layers & ~MapLayer.Fog) | MapLayer.Orders;
             analysisPane = AnalysisPane.None;
             focusUnit = focusedZone = -1;
             mapZoom = 1;
@@ -1222,7 +1227,7 @@ namespace OpenZ.Multiplayer
 
         AnalysisMap overlayMap;
         Texture2D symbols;
-        MapLayer availableLayers, layers = MapLayer.Labels | MapLayer.Ownership | MapLayer.Numbers |
+        MapLayer availableLayers, layers = MapLayer.Orders | MapLayer.Labels | MapLayer.Ownership | MapLayer.Numbers |
             MapLayer.Damaged | MapLayer.FortHealth | MapLayer.Ranges;
         readonly AnalysisFog analysisFog = new();
         RawImage fogImage, navigatorFog;
@@ -1521,7 +1526,7 @@ namespace OpenZ.Multiplayer
             {
                 if (u.destroyed || string.IsNullOrEmpty(u.type) || u.type == "flag") continue;
                 if (u.id == focusUnit) selected = u;
-                int kind = !u.mobile ? 4 : ZBuildLists.IsRobot(u.type) ? 1 : ZBuildLists.IsCannon(u.type) ? 3 : 2;
+                int kind = !u.mobile ? 4 : ZBuildLists.IsRobot(u.StatsType) ? 1 : ZBuildLists.IsCannon(u.type) ? 3 : 2;
                 if (kind == 4 && !ZBuildLists.IsProducer(u.type) && u.type is not ("radar" or "repair")) continue;
                 if (rosterTeam != 0 && !FilterActive(rosterTeam,u.owner) || rosterKind != 0 && !FilterActive(rosterKind,kind) ||
                     focusedZone >= 0 && matchAnalysis.ZoneAt(u.x,u.y) != focusedZone) continue;
@@ -1757,9 +1762,9 @@ namespace OpenZ.Multiplayer
             }
             navigatorEffects = null;
             navigatorFog = null;
-            if (rosterOpen)
+            // The navigator floats over the battlefield while the roster is collapsed.
             {
-                var navigatorMap = DrawPortfolioImage(panel,map.texture,10,74,rosterWidth-20,168);
+                var navigatorMap = DrawPortfolioImage(panel,map.texture,10,74,332,168);
                 navigatorMap.material = map.material;
                 navigatorMap.raycastTarget = true;
                 navigatorFog = FogImage(navigatorMap.transform);

@@ -316,7 +316,7 @@ namespace OpenZ.Multiplayer
 
         OzAiMap[] PortfolioReferenceCatalog => portfolioReferenceCatalog ??=
             OzAiMapCatalog.OfficialSkirmishMaps.Concat(OzAiMapCatalog.SkirmishMaps)
-                .Where(map => map.Starts == 2 && (!map.IsOfficial || OzAiMapCatalog.IsPreferredOfficialSelection(map.Id)) && HasSkirmishScene(map))
+                .Where(map => map.Starts == 2 && OzAiMapCatalog.LobbyChoice(map) && HasSkirmishScene(map))
                 .OrderBy(map => map.Id, StringComparer.Ordinal).ToArray();
 
         void OpenPortfolioReferenceGallery()
@@ -328,6 +328,7 @@ namespace OpenZ.Multiplayer
             onlineMapSize = 2;
             onlineMapPage = 0;
             onlineWorld = "";
+            onlineSource = MapSource.All;
         }
 
         void ClosePortfolioReferenceGallery()

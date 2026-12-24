@@ -41,6 +41,7 @@ namespace OpenZ
             [OzBehaviorLibrary.TanksLabel] = "TANK BEHAVIOR|Choose OpenZ Native, OpenZ-VK or a named behavior preset saved in Unit Editor > BEHAVIOR. Applies to the next match, independently of robots. Multiplayer uses the host's profiles for both teams.|",
             [OzFlagSizeOption.Label] = OzFlagSizeOption.Tip,
             [OzTerritoryBorders.Label] = OzTerritoryBorders.Tip,
+            [OzTerritoryBorders.SizeLabel] = OzTerritoryBorders.SizeTip,
             [OzMapReadabilityOptions.TeamRingsLabel] = OzMapReadabilityOptions.TeamRingsTip,
             [OzMapReadabilityOptions.RoutePreviewLabel] = "MOVE ROUTE PREVIEW|Show a dotted route to the ground under your cursor before you give a move order.|",
             [OzMapReadabilityOptions.GroupRouteLabel] = "SHARED GROUP ROUTES|Nearby units share the main route to an open ground destination when they can reach it. Default: ON.|",
@@ -122,7 +123,7 @@ namespace OpenZ
             ("EDGE SCROLL", TabGame), (OzFreeCam.Label, TabGame), (OzCamControls.SpeedLabel, TabGame), (OzCamControls.RightLabel, TabGame), ("HEALTH BARS ON EVERY DAMAGED UNIT", TabGame), (OzRangeRingsOption.Label, TabGame), (OzGroupedRangeOption.Label, TabGame), (MinimalLabel, TabGame), (OzHudLayout.Label, TabGame), ("YOUR TEAM COLOUR · VISUAL ONLY", TabGame),
             ("CAMERA SHAKE ON EXPLOSIONS", TabGame), (CalmLabel, TabGame), ("HIT FLASH ON DAMAGED UNITS", TabGame), (OzOverlapOption.Label, TabGame), (OzVehicleSizeOption.Label, TabGame), (OzRobotSizeOption.Label, TabGame),   // 1.5 R3.25: ROBOT SIZE right under VEHICLE SIZE
             (OzTacticalPause.Label, TabGame),                                                // 1.5 TACTICAL PAUSE: the GAME tab's last row
-            (OzForkOptions.ChatLabel, TabGame), (OzForceBarOption.Label, TabGame), (OzFlagSizeOption.Label, TabGame), (OzTerritoryBorders.Label, TabGame), (OzMapReadabilityOptions.TeamRingsLabel, TabGame),
+            (OzForkOptions.ChatLabel, TabGame), (OzForceBarOption.Label, TabGame), (OzFlagSizeOption.Label, TabGame), (OzTerritoryBorders.Label, TabGame), (OzTerritoryBorders.SizeLabel, TabGame), (OzMapReadabilityOptions.TeamRingsLabel, TabGame),
             (OzMapReadabilityOptions.RoutePreviewLabel, TabGame), (OzMapReadabilityOptions.GroupRouteLabel, TabGame),
             (OzBehaviorLibrary.TanksLabel, TabGame), (OzBehaviorLibrary.RobotsLabel, TabGame),
 
@@ -155,7 +156,7 @@ namespace OpenZ
         public static string For(string label) => label != null && Tips.TryGetValue(label, out var t) ? t : null;
 
         internal static float RowHeight(string label, float compactHeight) =>
-            label == OzTerritoryBorders.Label ? UnityEngine.Mathf.Max(compactHeight, 26f) : compactHeight;
+            label == OzTerritoryBorders.Label || label == OzTerritoryBorders.SizeLabel ? UnityEngine.Mathf.Max(compactHeight, 26f) : compactHeight;
 
         /// <summary>1.3 item 40 (review): a tab packed tighter than its rows were laid out for (GRAPHICS with 17 rows: plates 24 tall, 28 apart)
         /// gets each row's contents (label, value, switch) moved up to the plate's middle. They are laid out for an OzLayout.OptToggleH (44)

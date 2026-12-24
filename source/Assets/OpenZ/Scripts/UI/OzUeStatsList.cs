@@ -27,7 +27,7 @@ namespace OpenZ
             new[] { "ROBOTS", "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", OzUeLiveStats.Heroes, ZEvilZod.Type },
             OzUeStats.VehicleGroup,
             new[] { "GUNS", "gatling", "gun", "howitzer", "missile_cannon" },
-            new[] { "TRANSPORT", OzUeLiveStats.Shuttle },
+            new[] { "TRANSPORT", ZGeneralBike.Type, OzUeLiveStats.Shuttle },
         };
 
         UeBoxShell shell; UeBoxLayout L;

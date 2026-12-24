@@ -110,6 +110,7 @@ namespace OpenZ.Multiplayer
                 onlineMapSize = view.MapSize;
                 onlineOfficial = view.Official;
                 onlineWorld = view.World ?? "";
+                onlineSource = (MapSource)view.MapSource;
                 onlineProposedMap = view.Map;
             }
             if (view.Panel == SetupPanel.AiHelp)
@@ -224,6 +225,7 @@ namespace OpenZ.Multiplayer
                 view.MapSize = onlineMapSize;
                 view.Official = onlineOfficial;
                 view.World = onlineWorld;
+                view.MapSource = (int)onlineSource;
                 view.Map = onlineProposedMap;
                 if (panel == SetupPanel.ActivePlayers)
                 {

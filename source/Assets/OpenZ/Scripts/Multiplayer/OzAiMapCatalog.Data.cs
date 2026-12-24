@@ -5,9 +5,6 @@ namespace OpenZ
     {
         public static readonly OzAiMap[] All =
         {
-            new OzAiMap("SM18F", "Bridge Game", "city", "p02_bb_orig18_fixed.map", 18, true, true, true, false),
-            new OzAiMap("SM19F", "Mayhem", "city", "p02_bb_orig19_fixed.map", 19, true, true, true, false),
-            new OzAiMap("SM20F", "Z", "city", "p02_bb_orig20_fixed.map", 20, true, true, true, false),
             new OzAiMap("SM21F", "Just Deserts", "desert", "p02_bb_orig21_fixed.map", 21, true, true, true, false),
             new OzAiMap("SM22F", "Sandy Shore", "desert", "p02_bb_orig22_fixed.map", 22, true, true, true, false),
             new OzAiMap("SM23F", "Sun Kissed", "desert", "p02_bb_orig23_fixed.map", 23, true, true, true, false),

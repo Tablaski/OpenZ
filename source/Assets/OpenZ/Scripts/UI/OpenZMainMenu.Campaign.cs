@@ -138,8 +138,12 @@ namespace OpenZ
                 // the standard deploy console stay outside it and own their original hits.
                 var head=Node(root,"FlightDeck",0,0,w,80);
                 Hud.Plate(head,"md",0,null,null,true,false);
-                callsign=Text(head,"Callsign","",22,OzUi.Ink,margin+74,41,390,OzH.L,.085f);
-                ticker=Text(head,"Progress","",15,OzUi.Ink2,margin+484,41,Mathf.Min(610,w-margin-1101),OzH.L,.095f);
+                bool stacked = m.CW < 1660;
+                float labelWidth = (m.CW - 805) * w / m.CW - margin - 74;
+                callsign=Text(head,"Callsign","",stacked ? Mathf.Clamp(labelWidth/17,11,20) : 22,OzUi.Ink,
+                    margin+74,stacked ? 25 : 41,Mathf.Min(390,labelWidth),OzH.L,.085f);
+                ticker=Text(head,"Progress","",stacked ? Mathf.Clamp(labelWidth/24,9,14) : 15,OzUi.Ink2,
+                    margin+(stacked ? 74 : 484),stacked ? 54 : 41,stacked ? labelWidth : Mathf.Min(610,labelWidth-410),OzH.L,.095f);
                 radio=HudButton.Make(parent,"HQ","HQ",new Vector2(94,32),HudButtonKind.Small,13,.12f,HudButtonStyle.Normal,true,OzH.R);
                 radio.Rt.Place(new OzRect(m.CW-595,25,94,32));
                 radio.Label.FillParent(OzH.R,0,0,17,0);

@@ -368,10 +368,11 @@ namespace OpenZ
                 n++;
                 var hp = OzUeSets.Cell(id, UeStat.Health, UeSet.OpenZ); var bt = OzUeSets.Cell(id, UeStat.Build, UeSet.OpenZ); var sq = OzUeSets.Cell(id, UeStat.Squad, UeSet.OpenZ);
                 bool robot = Array.IndexOf(OzUePlayground.Robots, id) >= 0;
-                bool same = hp.HasNumber && Math.Abs(hp.value - u.MaxHealth) < 0.5 && bt.HasNumber && Math.Abs(bt.value - u.build_time) < 0.5 && (!robot || (sq.HasNumber && Math.Abs(sq.value - u.group_amount) < 0.5));
+                int duration = id == ZHovercraft.Type ? W.S.Unit(ZMTank.Type).build_time : ZBigTanks.ResolvedBuild(W.S, id, u.build_time);
+                bool same = hp.HasNumber && Math.Abs(hp.value - u.MaxHealth) < 0.5 && bt.HasNumber && Math.Abs(bt.value - duration) < 0.5 && (!robot || (sq.HasNumber && Math.Abs(sq.value - u.group_amount) < 0.5));
                 if (same) good++; else sb.Append(' ').Append(id).Append(": HP ").Append(hp.value).Append(" / ").Append(u.MaxHealth).Append(", build ").Append(bt.value).Append(" / ").Append(u.build_time).Append(';');
             }
-            Check(n == 21 /* 1.5 DV180 / DV181: + the Mammoth and the Bizon */ && good == n, "4 the OpenZ column = the game's own rows (health, build time, squad) for " + good + " of " + n + " units" + (good < n ? ":" + sb : ""));   // DV145: + the medium tank (7 robots, 8 vehicles, 4 guns)
+            Check(n == OzUePlayground.Robots.Length + OzUePlayground.Vehicles.Length + OzUePlayground.Guns.Length && good == n, "4 the OpenZ column = the game's own rows (health, build time, squad) for " + good + " of " + n + " units" + (good < n ? ":" + sb : ""));   // DV145: + the medium tank (7 robots, 8 vehicles, 4 guns)
             bool extra = OzUeSets.Cell(OzUePlayground.Heroes, UeStat.Health, UeSet.OpenZ).HasNumber && OzUeSets.Cell(OzUePlayground.Shuttle, UeStat.Health, UeSet.OpenZ).HasNumber;
             Check(extra, "4 the OpenZ column has the heroes' and the shuttle's health (live)");
             int shown = 0; var miss = new StringBuilder();

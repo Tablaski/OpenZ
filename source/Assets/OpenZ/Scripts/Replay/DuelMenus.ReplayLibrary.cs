@@ -102,7 +102,8 @@ namespace OpenZ.Multiplayer
         {
             refreshLibraryRows = null;
             librarySearchAt = 0;
-            LibraryButton(root, "MAIN MENU", 1610, 37, 238, () => { replayStatus = ""; CloseOverlay(); });
+            LibraryButton(root, "MAIN MENU", 1610, 37, 238, () => { replayStatus = ""; CloseOverlay(); },
+                background: new Color32(255, 224, 69, 255), ink: OzUi.GM950);
             LibraryButton(root, "REPLAYS", 640, 37, 196, () => { CloseAnalysis(); analysisTab = false; dirty = true; }, !analysisTab);
             LibraryButton(root, "ANALYSIS", 840, 37, 220, () => { analysisTab = true; ShowAnalysisFiles(); }, analysisTab);
             if (analysisTab) { BuildAnalysis(); return; }

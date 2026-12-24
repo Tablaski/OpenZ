@@ -5,18 +5,22 @@ namespace OpenZ
 {
     public partial class OpenZMainMenu
     {
+        Action refreshBorders;
         void AddBehaviorOptions(RectTransform p)
         {
             AddCycle(p, toggles.Count, OzForkOptions.ChatLabel, () => OzForkOptions.ChatName, OzForkOptions.BindChat);
-            if (OzTerritoryBorders.RowShown)
+            refreshBorders = null;
+            foreach (bool size in new[] { false, true })
             {
                 int labelHotIndex = hots.Count;
-                var row = OzTerritoryBorderButtons.Build(p, OptW - 2 * OzLayout.OptX, (button, select) =>
+                if (!OzTerritoryBorders.RowShown) break;
+                var row = OzTerritoryBorderButtons.Build(p, OptW - 2 * OzLayout.OptX, size, () => refreshBorders(), out var refresh, (button, select) =>
                 {
                     AddHot(button.Rt, View.Main, select, null, button, "ui_tab_switch", Side.Options);
                     optTips[button.Rt] = button.Tooltip;
                 });
-                toggles.Add(new Toggle { row = row, label = OzTerritoryBorders.Label, tab = OzSettingTips.TabGame });
+                refreshBorders += refresh;
+                toggles.Add(new Toggle { row = row, label = size ? OzTerritoryBorders.SizeLabel : OzTerritoryBorders.Label, tab = OzSettingTips.TabGame });
                 hots.Insert(labelHotIndex, new Hot { rt = row.Rt, view = View.Main, side = Side.Options, sfx = "" });
                 optTips[row.Rt] = row.Tooltip;
             }
@@ -28,6 +32,7 @@ namespace OpenZ
     }
     public partial class OpenZPauseMenu
     {
+        Action refreshBorders;
         void AddBehaviorOptions(RectTransform p)
         {
             if (Multiplayer.DuelRuntime.Active)
@@ -37,11 +42,14 @@ namespace OpenZ
                 chatKey.row.OnClick = c => OzForkOptions.BindChat();
                 chatKey.row.OnRightClick = c => OzForkOptions.BindChat();
             }
-            if (OzTerritoryBorders.RowShown)
+            refreshBorders = null;
+            foreach (bool size in new[] { false, true })
             {
-                var row = OzTerritoryBorderButtons.Build(p, OzLayout.PauseW - 2 * OzLayout.OptX,
+                if (!OzTerritoryBorders.RowShown) break;
+                var row = OzTerritoryBorderButtons.Build(p, OzLayout.PauseW - 2 * OzLayout.OptX, size, () => refreshBorders(), out var refresh,
                     (button, select) => button.OnClick = _ => { select(); OzSfx.Ui("ui_tab_switch"); });
-                toggles.Add(new Toggle { row = row, label = OzTerritoryBorders.Label, tab = OzSettingTips.TabGame });
+                refreshBorders += refresh;
+                toggles.Add(new Toggle { row = row, label = size ? OzTerritoryBorders.SizeLabel : OzTerritoryBorders.Label, tab = OzSettingTips.TabGame });
             }
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.TeamRingsLabel, () => OzMapReadabilityOptions.TeamRings, v => OzMapReadabilityOptions.TeamRings = v);
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.RoutePreviewLabel, () => OzMapReadabilityOptions.RoutePreview, v => OzMapReadabilityOptions.RoutePreview = v);
@@ -52,36 +60,42 @@ namespace OpenZ
 
     static class OzTerritoryBorderButtons
     {
-        static readonly (int mode, float width)[] Choices =
+        static readonly (int mode, float width)[] Modes =
         {
-            (OzTerritoryBorders.None, 36f),
-            (OzTerritoryBorders.Dotted, 83f),
-            (OzTerritoryBorders.VkDots, 66f),
+            (OzTerritoryBorders.None, 34f),
+            (OzTerritoryBorders.Dotted, 80f),
+            (OzTerritoryBorders.VkDots, 61f),
+            (OzTerritoryBorders.Stroke, 57f),
         };
+        static readonly (int mode, float width)[] Sizes = { (0, 38f), (1, 49f), (2, 49f), (3, 49f), (4, 38f) };
+        static readonly string[] ScaleNames = { "1x", "1.25x", "1.50x", "1.75x", "2x" };
 
-        internal static HudButton Build(RectTransform panel, float width, Action<HudButton, Action> bind)
+        internal static HudButton Build(RectTransform panel, float width, bool size, Action refreshBoth, out Action refresh, Action<HudButton, Action> bind)
         {
-            const float gap = 5f, rightPadding = 12f, verticalInset = 2f;
+            var choices = size ? Sizes : Modes;
+            string title = size ? OzTerritoryBorders.SizeLabel : OzTerritoryBorders.Label;
+            const float gap = 3f, rightPadding = 6f, verticalInset = 2f;
             float start = width - rightPadding + gap;
-            foreach (var choice in Choices) start -= choice.width + gap;
+            foreach (var choice in choices) start -= choice.width + gap;
 
-            var row = HudButton.Make(panel, "TerritoryBorders", null, new Vector2(width, OzLayout.OptToggleH), HudButtonKind.Small);
-            row.Tooltip = OzTerritoryBorders.Tip;
+            var row = HudButton.Make(panel, size ? "BorderSize" : "TerritoryBorders", null, new Vector2(width, OzLayout.OptToggleH), HudButtonKind.Small);
+            row.Tooltip = size ? OzTerritoryBorders.SizeTip : OzTerritoryBorders.Tip;
             row.Priority = 100;
-            Hud.Label(row.Content, "Label", OzTerritoryBorders.Label, OzLayout.OptRowText, OzUi.Ink, 0.03f, OzStyle.Plain)
-                .FillParent(OzH.L, 16f, 0f, width - start + 8f, 0f, width);
-            OzForkOptions.Highlight(row, OzTerritoryBorders.Label);
+            Hud.Label(row.Content, "Label", title, 11f, OzUi.Ink, 0.03f, OzStyle.Plain)
+                .FillParent(OzH.L, 8f, 0f, width - start + 3f, 0f, width);
+            OzForkOptions.Highlight(row, title);
 
-            var buttons = new HudButton[Choices.Length];
+            var buttons = new HudButton[choices.Length];
+            refresh = Refresh;
             float x = start;
-            for (int i = 0; i < Choices.Length; i++)
+            for (int i = 0; i < choices.Length; i++)
             {
-                var (mode, buttonWidth) = Choices[i];
-                string label = OzTerritoryBorders.NameOf(mode);
-                var button = HudButton.Make(row.Rt, "TerritoryBorder" + mode, label,
+                var (mode, buttonWidth) = choices[i];
+                string label = size ? ScaleNames[mode] : OzTerritoryBorders.NameOf(mode);
+                var button = HudButton.Make(row.Rt, (size ? "DotSize" : "TerritoryBorder") + mode, label,
                     new Vector2(buttonWidth, OzLayout.OptToggleH - 2f * verticalInset),
-                    HudButtonKind.Small, 11f, 0.04f, flat: true);
-                button.Label.FillParent(OzH.C, 5f, 0f, 5f, 0f, buttonWidth);
+                    HudButtonKind.Small, 11f, 0.01f, flat: true);
+                button.Label.FillParent(OzH.C, 2f, 0f, 2f, 0f, buttonWidth);
                 button.Rt.anchorMin = Vector2.zero;
                 button.Rt.anchorMax = Vector2.up;
                 button.Rt.offsetMin = new Vector2(x, verticalInset);
@@ -93,9 +107,10 @@ namespace OpenZ
                 buttons[i] = button;
                 bind(button, () =>
                 {
-                    if (mode == OzTerritoryBorders.Saved) return;
-                    OzTerritoryBorders.Saved = mode;
-                    Refresh();
+                    if (!button.Interactable || button.Selected) return;
+                    if (size) OzTerritoryBorders.SizeIndex = mode;
+                    else OzTerritoryBorders.Saved = mode;
+                    refreshBoth();
                 });
                 x += buttonWidth + gap;
             }
@@ -104,10 +119,11 @@ namespace OpenZ
 
             void Refresh()
             {
-                int saved = OzTerritoryBorders.Saved;
-                for (int i = 0; i < Choices.Length; i++)
+                int saved = size ? OzTerritoryBorders.SizeIndex : OzTerritoryBorders.Saved;
+                for (int i = 0; i < choices.Length; i++)
                 {
-                    buttons[i].Selected = Choices[i].mode == saved;
+                    buttons[i].Interactable = !size || OzTerritoryBorders.UsesDots;
+                    buttons[i].Selected = choices[i].mode == saved;
                     buttons[i].Refresh();
                 }
             }

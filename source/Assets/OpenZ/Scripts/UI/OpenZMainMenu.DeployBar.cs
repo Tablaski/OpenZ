@@ -31,7 +31,7 @@ namespace OpenZ
         public const float LabelY = 987f, RowY = 1001f, RowH = 34f, HintY = 1045f, LineTop = 985f, LineBottom = 1055f;
         public const float CardY = 975f, CardH = 90f, DeployY = 990f, DeployH = 60f, ErrorY = 944f;
         public const float SoloButtonWidth = 128f, SoloButtonGap = 8f, SoloButtonHeight = 34f;
-        const float SoloButtonsRowWidth = 3f * SoloButtonWidth + 2f * SoloButtonGap;
+        const float SoloButtonsRowWidth = 4f * SoloButtonWidth + 3f * SoloButtonGap;
         const float ObjectiveRoom = 228f;
         // ---- wide (16:10 and wider) / narrow (4:3) / compact (5:4) canvases
         public const float WideFrom = 1600f, CompactBelow = 1400f;
@@ -93,7 +93,9 @@ namespace OpenZ
             /// <summary>The room the card has: from the margin to the gap before DIFFICULTY in the three-block row.</summary>
             float SpaceBeforeDifficulty => X(0, 3) - cardGap - m;
             public bool StackSoloButtons => SpaceBeforeDifficulty < ObjectiveRoom + SoloButtonsRowWidth + SoloButtonGap;
-            public float SoloButtonsWidth => StackSoloButtons ? SoloButtonWidth : SoloButtonsRowWidth;
+            public int SoloColumns => !StackSoloButtons ? 4 :
+                SpaceBeforeDifficulty >= ObjectiveRoom + 2 * (SoloButtonWidth + SoloButtonGap) ? 2 : 1;
+            public float SoloButtonsWidth => SoloColumns * (SoloButtonWidth + SoloButtonGap) - SoloButtonGap;
             public float CardRoom => SpaceBeforeDifficulty - SoloButtonsWidth - SoloButtonGap;
         }
 

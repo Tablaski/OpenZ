@@ -242,7 +242,7 @@ namespace OpenZ.Multiplayer
 
         void DrawOnlineSelectedMap(OzAiMap map, SkirmishRules rules, int capacity, bool editable)
         {
-            var panel = Panel(map.Name.ToUpperInvariant(), 60, 185, 1092, 568);
+            var panel = Panel(map.Title.ToUpperInvariant(), 60, 185, 1092, 568);
             if (!map.IsOfficial) OzAiMapBadge.Head(panel, new OzRect(24, 52, 22, 22));
             Label(panel, (map.IsOfficial ? "OpenZ Maps" : "AI Maps") + $" · {capacity} players",
                 map.IsOfficial ? 24 : 53, 54, 660, 17, OzUi.Muted);
@@ -253,6 +253,7 @@ namespace OpenZ.Multiplayer
                     onlineMapSize = map.Starts;
                     onlineOfficial = map.IsOfficial;
                     onlineWorld = "";
+                    onlineSource = MapSource.All;
                     onlineProposedMap = map.Id;
                     OpenOnlinePopup(OnlinePopup.Maps);
                 },primary:editable,enabled:R.HostedRoom != null,height:39);
@@ -839,7 +840,7 @@ namespace OpenZ.Multiplayer
 
         OzAiMap[] OnlineGalleryMaps(int size, bool official)
         {
-            return DuelRuntime.RoomMaps.Where(map => map.IsOfficial == official &&
+            return DuelRuntime.RoomMaps.Where(map => map.IsOfficial == official && OzAiMapCatalog.LobbyChoice(map) &&
                 OzAiMapCatalog.SupportsLobbySize(map, size)).ToArray();
         }
 
@@ -853,27 +854,17 @@ namespace OpenZ.Multiplayer
                 : reference ? OnlineDialog("CHOOSE A REFERENCE MAP",60,41,1800,998,"BACK TO SETUP",ClosePortfolioReferenceGallery)
                 : OnlineDialog("SELECT MAP",60,41,1800,998,"BACK TO LOBBY");
             bool saved = reference && portfolioReferenceSaved;
-            Button(panel, "OPENZ MAPS", 24, 67, 180, () => SwitchCatalog(true), onlineOfficial && !saved,
-                !inMatch || Catalog(2, true).Length > 0);
-            Button(panel, "AI MAPS", 214, 67, 150, () => SwitchCatalog(false), !onlineOfficial && !saved);
-            if (reference) Button(panel, "MAPS PORTFOLIO", 374, 67, 210, () => SwitchCatalog(false, true), saved);
-            if (reference || onlineOfficial) Label(panel, "2 PLAYERS", reference ? 604 : 384, 82, 180, 17, OzUi.Muted);
-            else for (int i = 0; i < onlineMapSizes.Length; i++)
-            {
-                int size = onlineMapSizes[i];
-                Button(panel, size.ToString(), 389 + i * 70, 67, 61, () =>
-                { onlineMapSize = size; onlineMapPage = 0; dirty = true; }, onlineMapSize == size,
-                    Catalog(size, false).Length > 0);
-            }
-            string[] worlds = { "", "desert", "volcanic", "arctic", "jungle", "city" };
-            for (int i = 0; i < worlds.Length; i++)
-            {
-                string world = worlds[i];
-                Button(panel, world.Length == 0 ? "ALL WORLDS" : world.ToUpperInvariant(), 802 + i * 164, 67, 154,
-                    () => { onlineWorld = world; onlineMapPage = 0; dirty = true; }, onlineWorld == world, height: 46);
-            }
-            var maps = Catalog(onlineMapSize,onlineOfficial).Where(map =>
-                onlineWorld.Length == 0 || map.World == onlineWorld).ToArray();
+            var maps = MapFilters(panel, Catalog(onlineMapSize, onlineOfficial), onlineOfficial && !saved, saved,
+                reference ? true : (bool?)null, !inMatch || Catalog(2, true).Length > 0, onlineMapSize,
+                reference ? null : onlineMapSizes, size => Catalog(size, false).Length > 0,
+                SwitchCatalog, onlineSource, onlineWorld, (size, source, world) =>
+                {
+                    onlineMapSize = size;
+                    onlineSource = source;
+                    onlineWorld = world;
+                    onlineMapPage = 0;
+                    dirty = true;
+                });
             const int perPage = GalleryPageSize;
             int last = Math.Max(0, (maps.Length - 1) / perPage);
             onlineMapPage = Mathf.Clamp(onlineMapPage, 0, last);
@@ -887,12 +878,10 @@ namespace OpenZ.Multiplayer
                 room.Members.Where(member => member.Seat.Role != MatchSeatRole.Observer).ToArray();
             int activeCount = reference || inMatch || room != null ? active.Length : R.JoinedRoom.Humans.Count(member => !member.Observer);
             bool needsSelection = !reference && !inMatch && activeCount > onlineMapSize;
-            Button(panel, "<", 24, 921, 78, () => { onlineMapPage--; dirty = true; }, enabled: onlineMapPage > 0);
-            Label(panel, $"Page {onlineMapPage + 1} / {last + 1}", 115, 934, 142, 18, OzUi.Muted);
-            Button(panel, ">", 260, 921, 78, () => { onlineMapPage++; dirty = true; }, enabled: onlineMapPage < last);
+            MapPager(panel, onlineMapPage, last, value => onlineMapPage = value);
             if (candidate != null)
                 Label(panel, needsSelection ? $"Choose {onlineMapSize} active players. The others stay as ghosts." :
-                    $"{candidate.Name} · {onlineMapSize} active positions", 360, 935, 1010, 17, OzUi.Ink);
+                    $"{candidate.Title} · {onlineMapSize} active positions", 360, 935, 1010, 17, OzUi.Ink);
             Button(panel, reference ? "USE AS REFERENCE" : inMatch ? "CONFIRM MAP" : needsSelection ?
                 (canApply ? "CHOOSE ACTIVE PLAYERS" : "VIEW ACTIVE PLAYERS") : "SELECT MAP",
                 1406, 917, 370, () =>
@@ -936,6 +925,7 @@ namespace OpenZ.Multiplayer
             void SwitchCatalog(bool official, bool portfolio = false)
             {
                 if (reference) portfolioReferenceSaved = portfolio;
+                onlineSource = MapSource.All;
                 onlineOfficial = official;
                 onlineMapSize = reference || official ? 2 : Catalog(onlineMapSize, false).Length > 0 ? onlineMapSize :
                     inMatch ? onlineMapSizes.FirstOrDefault(size => Catalog(size, false).Length > 0) : 3;
@@ -978,7 +968,7 @@ namespace OpenZ.Multiplayer
                     Playing: followed != null && index < 32 ? (followed.ActivePlayers & (1 << index)) != 0 : !member.Observer)).ToArray();
             var panel = OnlineDialog("CHOOSE WHO PLAYS", 340, 222, 1240, 630, "BACK TO GALLERY",
                 () => OpenOnlinePopup(OnlinePopup.Maps), setup: true);
-            Label(panel, $"{map.Name} · {onlineMapSize} active positions · {members.Length} people in the lobby", 25, 67, 1190, 21, OzUi.Ink);
+            Label(panel, $"{map.Title} · {onlineMapSize} active positions · {members.Length} people in the lobby", 25, 67, 1190, 21, OzUi.Ink);
             Label(panel, "Ghosts stay connected and can watch. Only active players need to ready up.", 25, 106, 1190, 18, OzUi.Muted);
             int active = members.Count(member => member.Playing);
             Column(true, 25, $"ACTIVE PLAYERS   ·   {active} / {onlineMapSize}");
@@ -1162,7 +1152,6 @@ namespace OpenZ.Multiplayer
                 Label(panel, PlayerBalancingUnavailable, 30, 88, 1000, 20, OzUi.Muted);
                 return;
             }
-            Label(panel, "INDIVIDUAL ADJUSTMENTS", 24, 72, 1020, 20, OzUi.Amber);
             var roster = people.Where(person => person.Seat >= 0).Select(person => (person.Seat, person.Name, person.Team, Bot: false))
                 .Concat(bots.Select(bot => (Seat: bot.Position, Name: bot.DisplayName, Team: bot.Alliance, Bot: true)))
                 .OrderBy(member => member.Seat).ToArray();
@@ -1170,7 +1159,7 @@ namespace OpenZ.Multiplayer
             if (!roster.Any(member => member.Seat == onlinePlayerSeat)) onlinePlayerSeat = roster[0].Seat;
             int selected = onlinePlayerSeat;
             DrawPlayerBalancingCards(panel, roster.Select(member => (member.Seat, member.Name, member.Bot)).ToArray(),
-                rules, selected, seat => { onlinePlayerSeat = seat; dirty = true; }, 127);
+                rules, selected, seat => { onlinePlayerSeat = seat; dirty = true; }, 62);
             var chosen = roster.Single(member => member.Seat == selected);
             ClipReplayText(Label(panel, $"{chosen.Name} · Fort {selected + 1} · Team {chosen.Team + 1}", 24, 226, 556, 20, OzUi.Ink));
             if (!chosen.Bot)
@@ -1291,6 +1280,7 @@ namespace OpenZ.Multiplayer
             int captureValue = showDraft ? onlineAiCapture : rules.AiFactoryCapture[seat];
             string name = people.FirstOrDefault(person => person.Seat == seat)?.Name ?? "Fort " + (seat + 1);
             var panel = OnlineDialog("AI HELP · " + name, 440, 239, 1040, 604, setup: true);
+            var tip = AiTipLine(panel, 395);
             Label(panel, "IDLE UNITS", 24, 81, 980, 20, OzUi.Amber);
             Label(panel, "The AI can order idle units. A warning appears five seconds before it acts.", 24, 116, 980, 18, OzUi.Ink);
             Label(panel, "BEFORE AN ENEMY CAPTURES A FACTORY", 24, 235, 980, 20, OzUi.Amber);
@@ -1299,10 +1289,12 @@ namespace OpenZ.Multiplayer
             {
                 int idle = i * 15, capture = i;
                 string[] captures = { "OFF", "REPLACE WEAK BUILD", "CANCEL PRODUCTION" };
-                Button(panel, idle == 0 ? "OFF" : $"AFTER {idle} s", 24 + i * 332, 157, 318,
+                var idleButton = Button(panel, idle == 0 ? "OFF" : $"AFTER {idle} s", 24 + i * 332, 157, 318,
                     () => { onlineAiIdle = idle; dirty = true; }, idleValue == idle, editable, showSelection: true);
-                Button(panel, captures[i], 24 + i * 332, 319, 318,
+                var captureButton = Button(panel, captures[i], 24 + i * 332, 319, 318,
                     () => { onlineAiCapture = capture; dirty = true; }, captureValue == capture, editable, showSelection: true);
+                AddLobbyTip(idleButton, tip, IdleTip(idle));
+                AddLobbyTip(captureButton, tip, CaptureTip(capture));
             }
             if (editable)
                 Button(panel, "APPLY AI HELP", 685, 499, 331, () =>

@@ -25,15 +25,17 @@ namespace OpenZ.Replay
         public string type, order, wait, reason, intent;
         public bool mobile, destroyed;
         public int[] route;
+        internal string StatsType => type == "heroes" ? ZHeroSquads.Get(ZHeroSquads.AlanBrad).BaseType : type;
         internal string positioningIntent;
 
         internal static DebugUnit Read(ZObject unit, bool inspect, DebugUnit previous = null, DebugUnit remote = null,
             string aiIntent = null, bool describeTarget = true)
         {
+            string type = unit.IsHero ? "heroes" : unit.Type;
             bool mobile = unit.IsUnit, destroyed = unit.Destroyed;
             if (!mobile && previous != null && !previous.mobile && inspect &&
                 previous.owner == (int)unit.Owner && previous.hp == unit.Health && previous.maxHp == unit.MaxHealth &&
-                previous.destroyed == destroyed && previous.type == unit.Type &&
+                previous.destroyed == destroyed && previous.type == type &&
                 previous.x == unit.CenterX && previous.y == unit.CenterY) return previous;
             inspect &= mobile;
             var waypoint = mobile && unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
@@ -65,7 +67,7 @@ namespace OpenZ.Replay
             var route = inspect ? unit.DebugRoute(previous?.route) : remote?.route ?? Array.Empty<int>();
             if (previous != null && previous.x == unit.CenterX && previous.y == unit.CenterY &&
                 previous.owner == owner && previous.hp == unit.Health && previous.maxHp == unit.MaxHealth &&
-                previous.type == unit.Type && previous.mobile == mobile && previous.destroyed == destroyed && previous.radius == radius &&
+                previous.type == type && previous.mobile == mobile && previous.destroyed == destroyed && previous.radius == radius &&
                 previous.heading == heading && previous.order == order && previous.target == target && previous.intent == intent &&
                 previous.positioningIntent == positioningIntent &&
                 previous.goalX == goalX && previous.goalY == goalY && previous.wait == wait && previous.heldBy == heldBy &&
@@ -74,7 +76,7 @@ namespace OpenZ.Replay
             return new DebugUnit
             {
                 id = unit.Id, x = unit.CenterX, y = unit.CenterY, owner = owner,
-                hp = unit.Health, maxHp = unit.MaxHealth, type = unit.Type, mobile = mobile, radius = radius,
+                hp = unit.Health, maxHp = unit.MaxHealth, type = type, mobile = mobile, radius = radius,
                 destroyed = destroyed, heading = heading, order = order, target = target, intent = intent,
                 positioningIntent = positioningIntent,
                 goalX = goalX, goalY = goalY, wait = wait, heldBy = heldBy, reason = reason, replans = replans, route = route

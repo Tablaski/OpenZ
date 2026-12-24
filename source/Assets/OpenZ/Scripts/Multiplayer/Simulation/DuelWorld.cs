@@ -205,7 +205,17 @@ namespace OpenZ.Sim
         }
 
         public RadarLossRule DuelRadarLoss => duelRules?.RadarLoss ?? skirmishRules?.RadarLoss ?? RadarLossRule.Off;
-        public bool DuelAiIdleHelp => duelRules?.AppliesPlayerBalancing == true && duelRules.AiIdleSeconds > 0 ||
+        int soloIdleSeconds, soloFactoryMode;
+        internal void ConfigureSoloAiHelp(Team player, int idleSeconds, int factoryMode)
+        {
+            if (DuelIsReplica || duelRules != null || skirmishRules != null || player == Team.Neutral) return;
+            soloIdleSeconds = idleSeconds is 15 or 30 ? idleSeconds : 0;
+            soloFactoryMode = factoryMode is 1 or 2 ? factoryMode : 0;
+            duelAiHelper = soloIdleSeconds > 0 || soloFactoryMode == 1 ? new ZBot(this, player, 439) : null;
+            soloHelpTeam = player;
+        }
+        Team soloHelpTeam = Team.Neutral;
+        public bool DuelAiIdleHelp => soloIdleSeconds > 0 || duelRules?.AppliesPlayerBalancing == true && duelRules.AiIdleSeconds > 0 ||
             skirmishRules?.AiIdleSeconds.Any(seconds => seconds > 0) == true;
         readonly ZBot[] skirmishAiHelpers = new ZBot[8];
         public bool DuelAllowsUnit(string type)
@@ -314,7 +324,7 @@ namespace OpenZ.Sim
             {
                 int seat = (int)unit.Owner - 1;
                 int idleSeconds = skirmishRules != null ? (uint)seat < 8 ? skirmishRules.AiIdleSeconds[seat] : 0 :
-                    duelAiHelper != null && unit.Owner == duelAiHelper.Team ? duelRules.AiIdleSeconds : 0;
+                    duelAiHelper != null && unit.Owner == duelAiHelper.Team ? (duelRules?.AiIdleSeconds ?? soloIdleSeconds) : 0;
                 bool eligible = idleSeconds > 0 && unit.IsMobile && unit.CanMove && !unit.Destroyed &&
                     unit.KillAt < 0 && !unit.IsMinion && !unit.IsShuttle && !unit.IsFortDefender && !unit.HoldPosition && !unit.Patrolling;
                 if (!eligible)
@@ -349,7 +359,7 @@ namespace OpenZ.Sim
             {
                 duelAiReady.AddRange(team);
                 AiHelper(team.Key).AssistIdleUnits(duelAiReady);
-                int idleSeconds = skirmishRules == null ? duelRules.AiIdleSeconds : skirmishRules.AiIdleSeconds[(int)team.Key - 1];
+                int idleSeconds = skirmishRules == null ? (duelRules?.AiIdleSeconds ?? soloIdleSeconds) : skirmishRules.AiIdleSeconds[(int)team.Key - 1];
                 foreach (var unit in team)
                 {
                     unit.AiHelpStatus = unit.Waypoints.Count > 0 ? DuelAiStatus.Ordered : DuelAiStatus.None;
@@ -395,6 +405,7 @@ namespace OpenZ.Sim
 
         int FactoryCaptureMode(Team previousOwner)
         {
+            if (duelRules == null && skirmishRules == null) return previousOwner == soloHelpTeam ? soloFactoryMode : 0;
             int seat = (int)previousOwner - 1;
             return skirmishRules != null ? (uint)seat < 8 ? skirmishRules.AiFactoryCapture[seat] : 0 :
                 duelRules?.AppliesPlayerBalancing == true && previousOwner == (duelRules.HandicapSlot == 0 ? Team.Red : Team.Blue)

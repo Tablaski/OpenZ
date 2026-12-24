@@ -151,7 +151,7 @@ Each type 9 block starts with i32 entry count, tick initially 0. Per entry add S
         internal int RangeAt(DebugUnit unit, long tick)
         {
             if (!ranges.TryGetValue(unit.id, out var changes))
-                return Settings?.Unit(unit.type)?.attack_radius ?? 0;
+                return Settings?.Unit(unit.StatsType)?.attack_radius ?? 0;
             int lo = 0, hi = changes.Count;
             while (lo < hi)
             {

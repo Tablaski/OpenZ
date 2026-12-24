@@ -121,8 +121,8 @@ namespace OpenZ
         /// <summary>Units with their own stats row, in build-menu order, followed by the heroes, EvilZod and the shuttle.</summary>
         public static readonly string[] Units =
         {
-            "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", "jeep", "light", "medium", ZMTank.Type, ZFlameTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   // DV145: + the medium tank
-            "missile_launcher", "crane", "gatling", "gun", "howitzer", "missile_cannon", Heroes, ZEvilZod.Type, Shuttle,
+            "grunt", "psycho", "sniper", "tough", "pyro", "laser", "electrobot", "jeep", ZHovercraft.Type, "light", "medium", ZMTank.Type, ZFlameTank.Type, "heavy", OzBigTanks.Mammoth, OzBigTanks.Bizon, "apc",   // DV145: + the medium tank
+            "missile_launcher", "crane", "gatling", "gun", "howitzer", "missile_cannon", Heroes, ZGeneralBike.Type, ZEvilZod.Type, Shuttle,
         };
 
         public static readonly UeStatDef[] Defs =
@@ -201,7 +201,7 @@ namespace OpenZ
                 else if (id == "apc") ApcCells(s, r, c);
                 else WeaponCells(id, u, r, c);
             }
-            if (id == ZEvilZod.Type) c[(int)UeStat.Build] = UeCell.Of(UeCellKind.NotApplicable);                   // DV161: he is never built (Sim/ZEvilZod.cs)
+            if (id == ZEvilZod.Type || id == ZGeneralBike.Type) c[(int)UeStat.Build] = UeCell.Of(UeCellKind.NotApplicable);                   // DV161: he is never built (Sim/ZEvilZod.cs)
             c[(int)UeStat.Dps] = id == ZFlameTank.Type
                 ? FlameDps(s.Unit(id))
                 : DpsCell(c[(int)UeStat.Damage], c[(int)UeStat.Reload], c[(int)UeStat.Hit]);
@@ -340,6 +340,12 @@ namespace OpenZ
         {
             rule = null;
             if (st == UeStat.Dps || id == null || r == null) return UeRoute.None;
+            if (st == UeStat.Build && id == ZGeneralBike.Type) return UeRoute.None;
+            if (st == UeStat.Build && id == ZHovercraft.Type)
+            {
+                rule = "The hovercraft uses the medium tank's build time.";
+                return UeRoute.Fixed;
+            }
             if (st == UeStat.FiringDuration || st == UeStat.Cooldown)
                 return id == ZFlameTank.Type ? UeRoute.Row : UeRoute.None;
             if (id == ZEvilZod.Type)

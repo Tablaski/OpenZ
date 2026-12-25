@@ -24,6 +24,18 @@ namespace OpenZ.Sim
         /// switches it off for its Zod rows (Editor/OpenZParity.cs), like every other rule of the simulation that differs from Zod.</summary>
         public static bool CtrlAttackEmptyDeviation = true;
 
+        // A pickup click belongs to the available collectors. Other selected units keep their orders.
+        internal static bool SkipGrenadePickupOrder(ZObject unit, ZObject target, bool force,
+            System.Collections.Generic.List<ZObject> selection)
+        {
+            if (force || target == null || target.Type != "grenades" || target.Destroyed || unit.CanPickupGrenades())
+                return false;
+            foreach (var other in selection)
+                if (other.Owner == unit.Owner && !other.Destroyed && other.CanPickupGrenades()) return true;
+            return false;
+        }
+
+
         /// <summary>Checks: waiting attack orders DropQueuedAttacksOnEmptied has dropped since the program started (all worlds).
         /// Only counted, never read by a rule.</summary>
         public static int StaleEmptyOrdersDropped;

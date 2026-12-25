@@ -334,6 +334,22 @@ namespace OpenZ.Sim
 
         void ReviewInterceptableObjectiveRoutes()
         {
+            // A distant pickup does not protect a squad already under fire.
+            if (level == ZBotDifficulty.Zod && AfterOpening)
+                foreach (var unit in units)
+                {
+                    if (!unit.IsRobot || IsFortGuard(unit) || unit.PathMode != WpMode.Enter || !CanPlanUnit(unit) ||
+                        world.Get(unit.Waypoints[0].refId) is not ZObject seat ||
+                        orders.IsSuicideMission(unit, seat) || !UnderActiveFire(unit) ||
+                        BoardEta(unit, seat, hostile: false, before: 3) < 3) continue;
+                    foreach (var shooter in enemies)
+                    {
+                        if (shooter.AttackObject == null || (shooter.AttackObject.Leader ?? shooter.AttackObject) != unit ||
+                            IsTankThreat(shooter) && !unit.HasExplosives() ||
+                            !unit.CanAttackObject(shooter) || !unit.WithinAttackRadius(shooter) || !SafeShot(unit, shooter)) continue;
+                        if (StandAndFight(unit, shooter, urgent: true)) break;
+                    }
+                }
             if (confirmedApproaches.Count == 0 || tuning.WithdrawalChance <= 0 || EmergencyAtHome) return;
             foreach (var unit in units)
             {

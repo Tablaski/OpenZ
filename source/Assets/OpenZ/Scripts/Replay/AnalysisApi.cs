@@ -61,7 +61,7 @@ namespace OpenZ.Replay
 
         static string Seconds(double time) => time.ToString("0.###", CultureInfo.InvariantCulture);
 
-        internal enum Provider { OpenAI, Anthropic, Compatible, ChatGPT }
+        internal enum Provider { OpenAI, Anthropic, Compatible, ChatGPT, Claude }
 
         [Serializable] sealed class PlanRequest
         {
@@ -113,6 +113,11 @@ namespace OpenZ.Replay
             AnalysisRecording match, CancellationToken token, HttpMessageHandler handler = null, Action<string> progress = null,
             string account = null, string effort = null)
         {
+            if (provider == Provider.Claude)
+            {
+                string review = await AnalysisClaude.Review(model, prompt, token, progress).ConfigureAwait(false);
+                return ValidateReview(review, "Claude", model, match, token, progress);
+            }
             bool plan = provider == Provider.ChatGPT;
             if (plan)
             {
@@ -159,6 +164,13 @@ namespace OpenZ.Replay
                 if (string.IsNullOrEmpty(result))
                     throw new InvalidDataException("Expected a Chat Completions response. Check the URL and model.");
             }
+            string name = plan ? "ChatGPT" : compatible ? endpoint.IdnHost : claude ? "Anthropic" : "OpenAI";
+            return ValidateReview(result, name, string.IsNullOrWhiteSpace(reply.model) ? model : reply.model, match, token, progress);
+        }
+
+        static AnalysisNotes ValidateReview(string result, string provider, string model, AnalysisRecording match,
+            CancellationToken token, Action<string> progress)
+        {
             if (result.StartsWith("```") && result.EndsWith("```") && result.Contains("\n"))
                 result = result.Substring(result.IndexOf('\n') + 1).TrimEnd('`').Trim();
             token.ThrowIfCancellationRequested();
@@ -167,8 +179,8 @@ namespace OpenZ.Replay
             if (notes.comments.Any(comment => !comment.Marked))
                 throw new InvalidDataException("The provider omitted highlights. Each comment needs a unit or area.");
             notes.Validate(match);
-            notes.provider = plan ? "ChatGPT" : compatible ? endpoint.IdnHost : claude ? "Anthropic" : "OpenAI";
-            notes.model = string.IsNullOrWhiteSpace(reply.model) ? model : reply.model;
+            notes.provider = provider;
+            notes.model = model;
             return AnalysisNotes.Parse(JsonUtility.ToJson(notes));
         }
     }

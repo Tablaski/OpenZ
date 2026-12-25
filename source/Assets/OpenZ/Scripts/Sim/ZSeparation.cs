@@ -274,6 +274,20 @@ namespace OpenZ.Sim
             return false;
         }
 
+        // Keep traffic assistance from crossing a visible weapon's firing boundary.
+        bool ExposesHeldUnit(ZObject unit, int x, int y)
+        {
+            foreach (var gun in W.UnitObjects)
+            {
+                if (gun.Kind != ZKind.Cannon || gun.Owner == Team.Neutral || gun.Destroyed ||
+                    W.AreAllied(gun.Owner, unit.Owner) || !gun.CanAttackObject(unit)) continue;
+                int range = gun.RangeTo(unit);
+                if (ZAiGeometry.DistanceSquared(gun, x, y) <= (long)range * range &&
+                    !gun.WithinAttackRadius(unit) && !W.HiddenFromOrders(unit.Owner, gun) && unit.CanSee(gun)) return true;
+            }
+            return false;
+        }
+
         /// <summary>An idle unit in the way walks aside: a MOVE waypoint like Zod's ScuffleUnits (not player-given, the bot
         /// still sees the unit as idle). Candidates: its own side of our path, the other side, ahead-and-aside, ahead; out of a
         /// lane zone it walks to the lane end. Enemies that are fighting are not moved.</summary>
@@ -321,6 +335,8 @@ namespace OpenZ.Sim
                 if (c >= 0 && !Reach.PointOk(ix, iy, b.IsRobot, nr, c)) continue;
                 if (c < 0 && !BoxAllowed(b, b.LocX, b.LocY, ix - (b.WidthPix >> 1), iy - (b.HeightPix >> 1))) continue;
                 if (Occupied(ix, iy, b, a) || KeepClearAt(ix, iy) != null || WayBlocked(b, ix, iy, a) || !HelperLegOk(b, ix, iy)) continue;
+                if (b.HoldPosition && b.Owner == a.Owner && W.HasModernBot(b.Owner) &&
+                    ExposesHeldUnit(b, ix, iy)) continue;
                 b.Waypoints.Add(ZWaypoint.Move(ix, iy, false, RefStepAside));
                 b.PS.Shoves++;
                 Log(b, $"steps aside for {a.Type}#{a.Id} to ({ix},{iy})");

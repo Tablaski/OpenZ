@@ -1037,6 +1037,29 @@ namespace OpenZ.Sim
         {
             foreach (var unit in units)
             {
+                // React earlier to converging armor on separate bearings. Leave a single front
+                // to the normal withdrawal planner so a safe capture is not interrupted.
+                if (AfterOpening && world.UseAi2026ObservedApproaches && unit.IsRobot && !unit.HasExplosives() &&
+                    unit.Minions.Count > 0 && CanPlanUnit(unit) && !IsFortGuard(unit) && !WithdrawalInProgress(unit) &&
+                    unit.PathMode is WpMode.Move or WpMode.Enter && !ClosingOnProductionFlag(unit) &&
+                    (unit.PathMode != WpMode.Enter || world.Get(unit.Waypoints[0].refId) is ZObject seat &&
+                        BoardEta(unit, seat, hostile: false, before: 3) >= 3))
+                {
+                    foreach (var tank in enemies)
+                    {
+                        if (!IsTankThreat(tank) || tank.Stunned || !tank.CanAttackObject(unit) || !IsClosingOn(unit, tank) ||
+                            ZAiGeometry.Distance(unit, tank) > tank.RangeTo(unit) + 2 * FormationRadius ||
+                            tank.WithinAttackRadius(unit) || HasFireSupport(unit, tank) ||
+                            (unit.Waypoints[0].x - unit.CenterX) * (tank.CenterX - unit.CenterX) +
+                            (unit.Waypoints[0].y - unit.CenterY) * (tank.CenterY - unit.CenterY) <= 0 ||
+                            !enemies.Exists(other => other != tank && !other.Stunned && IsTankThreat(other) && other.CanAttackObject(unit) &&
+                                ZAiGeometry.Distance(other, unit) < other.RangeTo(unit) + FormationRadius &&
+                                (tank.CenterX - unit.CenterX) * (other.CenterX - unit.CenterX) +
+                                (tank.CenterY - unit.CenterY) * (other.CenterY - unit.CenterY) <
+                                .5 * ZAiGeometry.Distance(unit, tank) * ZAiGeometry.Distance(unit, other))) continue;
+                        if (TryRetreat(unit, tank, allowCover: false, anticipate: true, reduceExposure: true, urgentExit: true)) break;
+                    }
+                }
                 if (!unit.IsRobot || !CanPlanUnit(unit) || unit.PathMode != WpMode.Attack ||
                     world.Get(unit.Waypoints[0].refId) is not { IsRobot: true } enemy ||
                     !enemies.Contains(enemy) || enemy.RangeTo(unit) <= unit.RangeTo(enemy) ||
@@ -1253,6 +1276,7 @@ namespace OpenZ.Sim
 
         bool AvailableGroupShooter(ZObject unit, ZObject target, bool retarget = false) =>
             Alive(unit) && unit.Owner == team && !unit.Stunned && !unit.BehaviorDodging &&
+            !(unit.HoldPosition && LethalGunApproach(unit, target)) &&
             !IsFortGuard(unit) && unit != sortieCrew && unit != diversionUnit && unit != bridgeShooter &&
             !orders.IsReserved(unit.Id) && unit.CanOverwriteWP() && !HasMissionOtherThanCombat(unit) &&
             !ClosingOnProductionFlag(unit) && !WithdrawalInProgress(unit) &&

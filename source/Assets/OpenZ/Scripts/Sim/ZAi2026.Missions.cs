@@ -587,6 +587,9 @@ namespace OpenZ.Sim
             foreach (var member in formationActors)
             {
                 if (member == lead || TryGetActiveWithdrawal(member, out _) || member.AttackObject != null) continue;
+                // A routine group move must not restart a committed advance on every review.
+                if (level == ZBotDifficulty.Zod && !EmergencyAtHome && WinningEndgame && units.Count >= 3 * MaxGroupUnits &&
+                    (AllFlagsControlled || member.PathMode == WpMode.Move && member.IsMoving)) continue;
                 int x = destination.x + (member.CenterX - lead.CenterX) / 3;
                 int y = destination.y + (member.CenterY - lead.CenterY) / 3;
                 double travel = SalvageTravel(member, x, y);

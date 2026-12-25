@@ -314,9 +314,9 @@ namespace OpenZ.Sim
             if (!DuelAllowsUnit(type)) return null;
             if (ZBuildLists.IsCannon(type))
             {
-                if (CannonsInZone(b) < ZObject.MAX_STORED_CANNONS && b.StoredCannons.Count < ZObject.MAX_STORED_CANNONS)
-                { b.StoredCannons.Add(type); Emit(ZEventType.CannonStored, b, null, 0, 0, (float)(Time - b.BInit)); }
-                return null;                                                                                // else silently discarded
+                b.StoredCannons.Add(type);
+                Emit(ZEventType.CannonStored, b, null, 0, 0, (float)(Time - b.BInit));
+                return null;
             }
             if (!b.GetCreationPoint(out int cx, out int cy)) return null;
             ZObject u;
@@ -384,10 +384,16 @@ namespace OpenZ.Sim
             if (o.BuildUnitType != null)
             {
                 var type = o.BuildUnitType; o.BuildUnitType = null;
-                var u = BuildingCreateUnit(o, type);
-                o.ResetProduction();
-                Emit(ZEventType.ProductionChanged, o);
-                if (u != null) { foreach (var r in o.RallyPoints) u.Waypoints.Add(r); u.CloneMinionWayPoints(); }
+                // A finished cannon waits for a slot. The original queue mode discards overflow.
+                bool full = ZBuildLists.IsCannon(type) && (o.StoredCannons.Count >= ZObject.MAX_STORED_CANNONS ||
+                    CannonsInZone(o) >= ZObject.MAX_STORED_CANNONS);
+                if (!full || !FifoQueueDeviation)
+                {
+                    var u = full ? null : BuildingCreateUnit(o, type);
+                    o.ResetProduction();
+                    Emit(ZEventType.ProductionChanged, o);
+                    if (u != null) { foreach (var r in o.RallyPoints) u.Waypoints.Add(r); u.CloneMinionWayPoints(); }
+                }
             }
             if (o.RepairUnitReady) { o.RepairUnitReady = false; BuildingRepairUnit(o); }
             if (o.EnteredRepairId >= 0) UnitEnterRepairBuilding(o, Get(o.EnteredRepairId));

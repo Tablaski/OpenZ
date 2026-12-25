@@ -242,6 +242,7 @@ namespace OpenZ
                     bool added = false;
                     foreach (var u in Selection)
                     {
+                        if (ZWorld.SkipGrenadePickupOrder(u, Hover, ctrl, Selection)) continue;
                         var wp = BuildWaypoint(u, Hover, pt.x, pt.y, ctrl, alt);
                         if (wp.mode == WpMode.None) continue;
                         if (directMove && wp.mode == WpMode.Move && !u.IsShuttle) wp.directMove = true;

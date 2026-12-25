@@ -10,7 +10,7 @@ namespace OpenZ
     /// </summary>
     public sealed class AdaptiveMusicMixer
     {
-        const int LongPhraseBars = 4;
+        internal const int PhraseBars = 2;
         readonly float[][] tracks;
         readonly int frames, barFrames;
         int fadeFrames;
@@ -66,7 +66,7 @@ namespace OpenZ
             current = (int)(interrupted ? AdaptiveMusicTrack.Combat : AdaptiveMusicTrack.Mobilization);
             previous = (int)AdaptiveMusicTrack.Mobilization;
             fadePosition = remaining == 0 && interrupted ? 0 : fadeFrames;
-            nextGate = barFrames;
+            nextGate = PhraseBars * barFrames;
         }
 
         internal void JoinOpeningTail(float[] output, int firstFrame, int position, int count)
@@ -143,10 +143,10 @@ namespace OpenZ
                 if (clock == nextGate)
                 {
                     // Consider a brief crest from this Battle phrase only if the heavy
-                    // engagement still warrants Battle when the four-bar phrase ends.
+                    // engagement still warrants Battle when the two-bar phrase ends.
                     if (current == (int)AdaptiveMusicTrack.Battle && demand == AdaptiveMusicTrack.Battle &&
-                        Interlocked.Read(ref peakRequestFrame) > clock - LongPhraseBars * (long)barFrames &&
-                        clock >= LongPhraseBars * (long)barFrames)
+                        Interlocked.Read(ref peakRequestFrame) > clock - PhraseBars * (long)barFrames &&
+                        clock >= PhraseBars * (long)barFrames)
                         demand = AdaptiveMusicTrack.TotalWar;
                     bool longPhraseEntrance = ((clock + phaseOffset) / barFrames & 1) == 0;
                     int next = (int)policy.Next((AdaptiveMusicTrack)current, demand, longPhraseEntrance);
@@ -160,7 +160,7 @@ namespace OpenZ
                         fadePosition = 0;
                         entry = hasBeds && next >= 6 ? clock : -1;
                     }
-                    nextGate = clock + (current >= (int)AdaptiveMusicTrack.Battle ? LongPhraseBars : 1L) * barFrames;
+                    nextGate = clock + PhraseBars * barFrames;
                 }
                 int remaining = (int)(nextGate - clock);
                 if (hasBeds && current >= 6 && fadePosition >= fadeFrames)
@@ -240,10 +240,11 @@ namespace OpenZ
             if (!scoreStarted && position < openingFrames)
             {
                 interrupted |= demand >= AdaptiveMusicTrack.Combat;
+                int phraseFrames = AdaptiveMusicMixer.PhraseBars * barFrames;
                 while (first < frameCount && position < openingFrames)
                 {
-                    if (score != null && interrupted && position % barFrames == 0) break;
-                    int count = Math.Min(frameCount - first, Math.Min(openingFrames - position, barFrames - position % barFrames));
+                    if (score != null && interrupted && position % phraseFrames == 0) break;
+                    int count = Math.Min(frameCount - first, Math.Min(openingFrames - position, phraseFrames - position % phraseFrames));
                     Array.Copy(opening, position * 2, output, first * 2, count * 2);
                     int tail = Math.Max(0, openingFrames - fadeFrames - position);
                     if (score != null && tail < count)

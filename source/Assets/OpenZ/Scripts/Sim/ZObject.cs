@@ -1115,6 +1115,12 @@ namespace OpenZ.Sim
             if (IsRobot && IsMoving && !LayerShuffle) { if (!FiresOnMove) return; engageOnly = true; }   // bundle_bugs_ai_combat (13): OpenZ's pathing shuffles are not orders; DV57: a walking light robot engages in range (no new waypoint)
             if (RamFirstPassive(engageOnly)) return;   // 1.5 DV189 (kit ram_first): Sim/ZObject.RamFirst.cs: an idle big tank takes the nearest RAM-FIRST target first and drives in
             if (AttackObject != null && !HeavyRockYields()) { if (!WithinAttackRadius(AttackObject)) Disengage(); else if (PrefersExposed) SwitchToExposed(); return; }   // combat_nb_v1 DV27
+            // Save a classic salvo for the player's target when closing the last reload's worth of distance.
+            if (UsesClassicMissileLauncher && IsMoving && HumanDirectOrder && PathMode == WpMode.Attack &&
+                World.Get(Waypoints[0].refId) is ZObject priority && CanAttackObject(priority) &&
+                !World.HiddenFromOrders(Owner, priority) && !PathUnreachable(priority) &&
+                InWeaponReach(priority, AttackRadius + (int)(MoveSpeed * AttackSpeed)) &&
+                (priority.CenterX - CenterX) * Dx + (priority.CenterY - CenterY) * Dy > 0) return;
             List<ZObject> agro = null, enter = null, flags = null, crates = null;
             ZObject inRange = null;                                                     // combat_nb_v1 DV27: first enemy in range (an exposed driver goes first)
             bool idle = Waypoints.Count == 0 && Kind != ZKind.Cannon && !engageOnly && !HoldPosition &&

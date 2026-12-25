@@ -29,6 +29,49 @@ namespace OpenZ.Multiplayer
         Task<AnalysisChatGPT.State> planTask;
         System.Threading.CancellationTokenSource planCancel;
         bool UsingPlan => apiProvider == AnalysisApi.Provider.ChatGPT;
+        bool UsingClaude => apiProvider == AnalysisApi.Provider.Claude;
+        Task<string> claudeSession;
+        string claudeStatus = "";
+        string claudeModel = "sonnet";
+
+        void CheckClaude(bool login)
+        {
+            if (planCancel != null || apiTask != null) return;
+            apiModel = "";
+            claudeStatus = login ? "Complete sign-in in Claude Code and your browser." : "Checking Claude Code...";
+            planCancel = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(login ? 180 : 20));
+            var token = planCancel.Token;
+            claudeSession = Task.Run(() => AnalysisClaude.Connect(login, token));
+            dirty = true;
+        }
+
+        void BuildClaude(RectTransform panel)
+        {
+            Label(panel, claudeStatus, 36, 224, 1680, 21, OzUi.Ink);
+            if (claudeSession != null)
+            {
+                LibraryButton(panel, "CANCEL", 36, 696, 230, () => planCancel.Cancel());
+                return;
+            }
+            LibraryButton(panel, "SIGN IN WITH CLAUDE CODE", 36, 282, 362, () => CheckClaude(true));
+            LibraryButton(panel, "CHECK SESSION", 414, 282, 256, () => CheckClaude(false));
+            LibraryButton(panel, "INSTALL GUIDE", 686, 282, 230,
+                () => Application.OpenURL("https://code.claude.com/docs/en/setup"));
+            Label(panel, "Use the native Windows installer. Claude Code manages your account and subscription.", 36, 345, 1680, 19, OzUi.Muted);
+            void Model(string name, int x) => Button(panel, name.ToUpperInvariant(), x, 418, 240, () =>
+            {
+                claudeModel = name;
+                if (apiModel.Length > 0) apiModel = name;
+                dirty = true;
+            }, claudeModel == name);
+            Model("sonnet", 36);
+            Model("opus", 292);
+            Model("haiku", 548);
+            Label(panel, $"GENERATE COMMENTS sends {apiPrompt.Length:N0} characters to Claude, including rules, events and 15-second snapshots.",
+                36, 504, 1680, 20, OzUi.Ink);
+            Label(panel, "Model availability and usage limits depend on your Claude plan.", 36, 554, 1680, 19, OzUi.Muted);
+            LibraryButton(panel, "DONE", 36, 696, 212, () => { apiSettings = false; dirty = true; }, true);
+        }
 
         void BeginPlan(AnalysisChatGPT.ActionType action)
         {
@@ -44,6 +87,20 @@ namespace OpenZ.Multiplayer
 
         void TickPlan()
         {
+            if (claudeSession?.IsCompleted == true)
+            {
+                var error = claudeSession.Exception?.GetBaseException();
+                if (claudeSession.IsCompletedSuccessfully && !planCancel.IsCancellationRequested)
+                {
+                    apiModel = claudeModel;
+                    claudeStatus = "Connected to your Claude subscription.";
+                }
+                else claudeStatus = error is IOException ? error.Message : "Session check failed or cancelled. Try CHECK SESSION.";
+                claudeSession = null;
+                planCancel.Dispose();
+                planCancel = null;
+                dirty = true;
+            }
             if (planTask?.IsCompleted != true) return;
             planState = planTask.IsCompletedSuccessfully ? planTask.Result : new AnalysisChatGPT.State { Status = "Connection cancelled." };
             planTask = null;
@@ -138,14 +195,16 @@ namespace OpenZ.Multiplayer
             var panel = Panel("AI COMMENTARY", 72, 131, 1776, 810);
             Label(panel, matchAnalysis.Info.map + "   " + matchAnalysis.Info.id, 36, 82, 1550, 20, OzUi.Ink);
             bool custom = apiProvider == AnalysisApi.Provider.Compatible;
-            bool edit = apiTask == null && planTask == null;
+            bool edit = apiTask == null && planCancel == null;
             void ProviderButton(string title, int x, int width, AnalysisApi.Provider provider) =>
                 Button(panel, title, x, 137, width, () => ChangeProvider(provider), apiProvider == provider, enabled: edit);
-            ProviderButton("OPENAI", 36, 245, AnalysisApi.Provider.OpenAI);
-            ProviderButton("ANTHROPIC", 300, 248, AnalysisApi.Provider.Anthropic);
-            ProviderButton("OPENAI COMPATIBLE", 567, 430, AnalysisApi.Provider.Compatible);
+            ProviderButton("OPENAI", 36, 196, AnalysisApi.Provider.OpenAI);
+            ProviderButton("ANTHROPIC API", 248, 240, AnalysisApi.Provider.Anthropic);
+            ProviderButton("OPENAI COMPATIBLE", 504, 340, AnalysisApi.Provider.Compatible);
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-            ProviderButton("CHATGPT SUBSCRIPTION", 1016, 565, AnalysisApi.Provider.ChatGPT);
+            ProviderButton("CHATGPT SUBSCRIPTION", 860, 414, AnalysisApi.Provider.ChatGPT);
+            ProviderButton("CLAUDE SUBSCRIPTION", 1290, 430, AnalysisApi.Provider.Claude);
+            if (UsingClaude) { BuildClaude(panel); return; }
             if (UsingPlan) { BuildPlan(panel); return; }
 #endif
             InputField apiAddress = null;
@@ -273,8 +332,9 @@ namespace OpenZ.Multiplayer
             if (apiProvider == provider && (url == "" || apiBase == url)) return;
             apiProvider = provider;
             showModels = false;
-            PlayerPrefs.SetInt("oz_vk_review_subscription", UsingPlan ? 1 : 0);
+            PlayerPrefs.SetInt("oz_vk_review_subscription", UsingClaude ? 2 : UsingPlan ? 1 : 0);
             if (UsingPlan) BeginPlan(AnalysisChatGPT.ActionType.Refresh);
+            if (UsingClaude) CheckClaude(false);
             apiBase = url;
             analysisNotice = "";
             apiKey = apiModel = "";
@@ -891,7 +951,9 @@ namespace OpenZ.Multiplayer
             if (!planInitialized)
             {
                 planInitialized = true;
-                if (PlayerPrefs.GetInt("oz_vk_review_subscription", 0) == 1) ChangeProvider(AnalysisApi.Provider.ChatGPT);
+                int subscription = PlayerPrefs.GetInt("oz_vk_review_subscription", 0);
+                if (subscription == 1) ChangeProvider(AnalysisApi.Provider.ChatGPT);
+                if (subscription == 2) ChangeProvider(AnalysisApi.Provider.Claude);
             }
 #endif
             if (apiSettings) { BuildApiSettings(); return; }
@@ -2225,12 +2287,14 @@ namespace OpenZ.Multiplayer
             Hud.Img(panel, "Alternative left", LibraryMuted).rectTransform.TL(0, 366, 162, 1);
             LibraryText(panel, "OR", 162, 351, 54, 30, 15, LibraryMuted, OzH.C);
             Hud.Img(panel, "Alternative right", LibraryMuted).rectTransform.TL(216, 366, 162, 1);
-            LibraryText(panel, UsingPlan ? "AUTOMATED REVIEW  /  PLAN" : "AUTOMATED REVIEW  /  API", 0, 381, 378, 26, 17, OzUi.Amber);
+            LibraryText(panel, UsingPlan || UsingClaude ? "AUTOMATED REVIEW  /  PLAN" : "AUTOMATED REVIEW  /  API", 0, 381, 378, 26, 17, OzUi.Amber);
             string provider = apiProvider == AnalysisApi.Provider.Compatible ? apiBase : apiProvider.ToString();
             bool ready = planTask == null && !string.IsNullOrWhiteSpace(apiModel) && !string.IsNullOrWhiteSpace(provider);
             LibraryText(panel, ready ? provider + "  /  " + apiModel : "Choose a provider and model in AI Settings.",
                 0, 408, 378, 28, 16, LibraryInk);
-            Detail(UsingPlan ? "Sends rules, events and snapshots to OpenAI using your ChatGPT plan." : "Generation sends rules, events and periodic snapshots to the provider. Charges may apply.", 443, 64, LibraryMuted);
+            Detail(UsingClaude ? "Sends rules, events and snapshots through Claude Code using your Claude plan." :
+                UsingPlan ? "Sends rules, events and snapshots to OpenAI using your ChatGPT plan." :
+                "Generation sends rules, events and periodic snapshots to the provider. Charges may apply.", 443, 64, LibraryMuted);
             LibraryButton(panel, "AI SETTINGS", 0, 512, 154, () =>
             {
                 analysisPlaying = false;

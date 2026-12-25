@@ -1018,8 +1018,23 @@ namespace OpenZ.Sim
                 IssueMove(unit, x, y, "Keep firing while backing out of enemy range");
         }
 
+        // A finishing shot still requires reaching firing range before the gun neutralizes the tank.
+        bool LethalGunApproach(ZObject unit, ZObject threat) =>
+            level == ZBotDifficulty.Zod && threat.Kind == ZKind.Cannon && IsTankThreat(unit) &&
+            threat.CanAttackObject(unit) && !unit.WithinAttackRadius(threat) &&
+            threat.RangeTo(unit) >= unit.RangeTo(threat) && !EmergencyAtHome &&
+            !threat.WithinAttackRadius(unit) && TimeBeforeNeutralized(unit, threat) <
+                TimeToFire(unit, threat, tuning.FightHorizon, allowFinishingApproach: true, rangeMargin: 0);
+
         bool StandAndFight(ZObject unit, ZObject threat, bool urgent = false)
         {
+            if (LethalGunApproach(unit, threat))
+            {
+                if (TryRetreat(unit, threat, allowCover: true, anticipate: true)) return true;
+                if (!unit.HoldPosition && !orders.Stop(unit, threat, hold: true)) return false;
+                orders.Reserve(unit.Id);
+                return true;
+            }
             if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack &&
                 unit.Waypoints[0].refId == threat.Id) return true;
             if (!Issue(unit, threat, WpMode.Attack, urgent: urgent)) return false;

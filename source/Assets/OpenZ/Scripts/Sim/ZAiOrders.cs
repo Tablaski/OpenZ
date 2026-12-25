@@ -163,10 +163,10 @@ namespace OpenZ.Sim
             Actions++;
         }
 
-        internal bool Stop(ZObject unit, ZObject previousTarget)
+        internal bool Stop(ZObject unit, ZObject previousTarget, bool hold = false)
         {
             if (unit.IsMinion || KeepFormationOrder?.Invoke(unit) == true || !CanChangeMission(unit)) return false;
-            return StopOrder(unit, previousTarget);
+            return StopOrder(unit, previousTarget, hold);
         }
 
         internal bool CancelFortEntry(ZObject unit, ZObject fort) =>
@@ -185,14 +185,14 @@ namespace OpenZ.Sim
             return true;
         }
 
-        bool StopOrder(ZObject unit, ZObject previousTarget)
+        bool StopOrder(ZObject unit, ZObject previousTarget, bool hold = false)
         {
             if (winningEntries.Contains(unit.Id)) return false;
-            if (unit.Waypoints.Count == 0 && unit.AttackObject == null && !unit.IsMoving &&
+            if (!hold && unit.Waypoints.Count == 0 && unit.AttackObject == null && !unit.IsMoving &&
                 !unit.Minions.Exists(member => member.Waypoints.Count != 0 || member.IsMoving || member.AttackObject != null))
                 return false;
             int before = ObjectiveClaim(unit);
-            if (!world.SendStop(team, unit)) return false;
+            if (!(hold ? world.SendHold(team, unit) : world.SendStop(team, unit))) return false;
             missions.Remove(unit.Id);
             UpdateClaim(before, ObjectiveClaim(unit));
             if (unit.AttackObject == previousTarget) unit.Disengage();

@@ -4,13 +4,16 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Play the full 1.7 campaign, set up a local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, load reviewed 1v1 openings with Map Balancing and keep individual maps as each generator reel lands. Search settings in either options menu. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to follow units in 3D, spot idle squads, check factory timers, compare military situation over time and attach highlights to comments. Debug Mode captures an incident screenshot and diagnostic logs for reports.
 
-Turn on Team Rings to track ownership during play and tactical pause. AI 2026 coordinates fort assaults, supports allies under pressure and weighs the risks of contested captures. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+Turn on Team Rings to track ownership during play and tactical pause. AI 2026 coordinates fort assaults, supports allies under pressure and weighs the risks of contested captures. Replay reviews can include optional commentary through ChatGPT, Claude or an API provider. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
 ## OpenZ-VK 1.7.7 (25 Dec 2026)
 
-- Solo — Place AI Maps immediately to the left of Back on the campaign screen.
-- Solo + Multiplayer — AI 2026 can clear a blocked approach before attempting a nearby capture, withdraw unsupported infantry before an approaching tank closes in, and divert a fort guard to reinforce an urgent defense.
-- Analysis — Add an optional ChatGPT connection and improve replay analysis controls.
+- Solo + Multiplayer — Zod sends reinforcements to attack the last fort sooner and spends less time regrouping. Wounded tanks avoid gun positions they cannot reach in time to fire.
+- Solo + Multiplayer — AI 2026 clears blocked approaches to nearby flags. Unsupported infantry can pull back before tanks surround them, and squads under fire can fight back on the way to distant equipment.
+- Solo + Multiplayer — Mixed robot selections no longer shoot a grenade crate when a squad can collect it. The classic Mobile Missile saves its salvo for your selected target as it comes into range.
+- Solo + Multiplayer — A finished cannon waits for a free slot in a full zone before production moves on to the next unit.
+- Analysis — Generate replay comments with a ChatGPT or Claude subscription. On Windows, the Claude option uses your local Claude Code installation.
+- Music — Adaptive music can change intensity every two bars.
 
 ## OpenZ-VK 1.7.6 (24 Dec 2026)
 

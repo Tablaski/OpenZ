@@ -8,7 +8,7 @@ namespace OpenZ
     /// <summary>Versioned local history of presentation/game preferences. Never changes upstream storage identity or resets existing keys.</summary>
     public sealed class OzForkPreferences : MonoBehaviour
     {
-        public const int Schema = 64;
+        public const int Schema = 65;
         // This preference can contain a personal or network path. Keep it local and outside preference snapshots.
         internal const string DebugReportFolderKey = "oz_vk_debug_report_folder";
         internal static string AnalysisTutorialKey => "oz_vk_analysis_tutorial_seen_" + DebugInstallId;
@@ -43,6 +43,9 @@ namespace OpenZ
                         : kind == "Float" ? PlayerPrefs.GetFloat(key).ToString("R", System.Globalization.CultureInfo.InvariantCulture) : PlayerPrefs.GetString(key);
                     data.preferences.Add(new Entry { key = key, kind = kind, value = value });
                 }
+                Add("oz_vk_review_subscription", "Int");
+                Add("oz_vk_review_model", "String");
+                Add("oz_vk_review_effort", "String");
                 Add("oz_announcer", "Int");
                 Add("oz_apc_crew", "Int");
                 Add("oz_armour_chip", "Int");

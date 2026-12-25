@@ -595,8 +595,8 @@ namespace OpenZ.Multiplayer
                 duration => { rules.BuildPercent[seat] = duration; save(rules); });
             Label(panel, "ADDITIONAL UNITS NEAR THE FORT", 30, 298, 800, 18, OzUi.Amber);
             BuildRoomArmyCards(panel, rules.Extras, 2, seat * 4, 30, 327, 1040, editable, rules.UseHeavy1996);
-            Label(panel, "MAP ARMY · SQUADS AND VEHICLES BEFORE BALANCING AND EXTRAS", 30, 444, 1030, 16, OzUi.Amber);
-            Hud.Label(panel, "Map army", MapArmySummary(seat, rules), 17, OzUi.Ink).Body(30, 470, 1030);
+            Label(panel, "STARTING ARMY · MAP UNITS AND ADDITIONS BEFORE MAP BALANCING", 30, 444, 1030, 16, OzUi.Amber);
+            Hud.Label(panel, "Starting army", StartingArmySummary(seat, rules), 17, OzUi.Ink).Body(30, 470, 1030);
             if (roster.Any(member => member.Seat == seat && member.Level.HasValue)) return;
             Label(panel, "AI HELP FOR IDLE UNITS", 30, 540, 460, 16, OzUi.Amber);
             Label(panel, "AI HELP BEFORE LOSING A FACTORY", 30, 583, 460, 16, OzUi.Amber);
@@ -616,7 +616,7 @@ namespace OpenZ.Multiplayer
             }
         }
 
-        string MapArmySummary(int seat, SkirmishRules rules)
+        string StartingArmySummary(int seat, SkirmishRules rules)
         {
             if (roomGrid?.objects == null) return "Map units unavailable";
             var team = (Team)(seat + 1);
@@ -626,6 +626,8 @@ namespace OpenZ.Multiplayer
             if (OzPortfolioMap.HasArmySlots(slots) && (seat < 2 || slots.Length == 4))
                 units = units.Concat(OzPortfolioMap.TeamSlots(slots, team == Team.Blue)
                     .Where(type => !string.IsNullOrEmpty(type) && rules.Allows(type)));
+            units = units.Concat(rules.Common).Concat(rules.Extras.Skip(seat * 4).Take(4))
+                .Where(type => !string.IsNullOrEmpty(type));
             return string.Join(", ", units.GroupBy(type => HeavyDisplay(type, rules.UseHeavy1996))
                 .Select(group => group.Count() + " × " + UnitName(group.Key)).DefaultIfEmpty("None"));
         }
@@ -1052,8 +1054,8 @@ namespace OpenZ.Multiplayer
             var opening = Hud.Img(panel, "Opening orders", OzUi.GM950).rectTransform;
             opening.TL(x, y, width, compact ? 156 : 215);
             Label(opening, "OPENING ORDERS", 16, compact ? 12 : 18, width - 125, compact ? 17 : 20, OzUi.Amber);
-            Label(opening, "Queue orders before units move. Set 0 s to skip.", 16, compact ? 34 : 49,
-                width - 130, compact ? 13 : 15, OzUi.Muted);
+            Label(opening, "Match start only. Queue orders before units move. 0 s to skip.", 16, compact ? 34 : 49,
+                width - 32, compact ? 13 : 15, OzUi.Muted);
             LobbySlider(opening, "Opening orders seconds", 16, compact ? 50 : 75, width - 32, 0, DuelRules.MaxPlanningSeconds,
                 rules.PlanningSeconds, "Off · 0 s", "20 s", value => value + " s", width - 104, editable,
                 value => { rules.PlanningSeconds = value; save(rules); });
@@ -1061,7 +1063,7 @@ namespace OpenZ.Multiplayer
             float top = compact ? 109 : 151;
             float toggleX = width - 148;
             Label(opening, OzBattleOptions.MapBalancingLabel, 16, top, toggleX - 24, compact ? 16 : 18, OzUi.Amber);
-            Label(opening, "Use approved 1v1 layouts.", 16, top + 22, toggleX - 24, compact ? 13 : 15, OzUi.Muted);
+            MapBalancingDescription(opening, 16, top + (compact ? 18 : 23), toggleX - 24, compact ? 12 : 15);
             bool balanced = rules.PlayerBalancingEnabled;
             Button(opening, "OFF", toggleX, top, 66, () => SetBalance(false), !balanced, editable, 36, showSelection: true, fontSize: 15);
             Button(opening, "ON", toggleX + 66, top, 66, () => SetBalance(true), balanced, editable, 36, showSelection: true, fontSize: 15);
@@ -1292,7 +1294,7 @@ namespace OpenZ.Multiplayer
             Label(tech, "Fort tech follows the vehicle override.", 24, 278, 630, 16, OzUi.Muted);
 
             var opening = Panel("OPENING ORDERS", 1140, 574, 680, 191);
-            Label(opening, "Queue unit orders before the battle starts.", 24, 64, 630, 18, OzUi.Ink);
+            Label(opening, "Queue orders during a countdown that runs only at match start.", 24, 64, 630, 18, OzUi.Ink);
             Label(opening, "Units move when the timer reaches zero.", 24, 91, 630, 16, OzUi.Muted);
             LobbySlider(opening, "Opening orders seconds", 24, 130, 625, 0, DuelRules.MaxPlanningSeconds, rules.PlanningSeconds,
                 "OFF · 0 s", "20 s", value => value == 0 ? "OFF" : value + " s", 560, editable,
@@ -1470,7 +1472,7 @@ namespace OpenZ.Multiplayer
             BuildHowitzerUnprecision(units, 24, 352, 24, rules.HowitzerUnprecision, editable,
                 value => { rules.HowitzerUnprecision = value; EditLobbyRules(rules); });
             if (R.IsHost) Button(units, "SWAP RED / BLUE", 24, 442, 310, R.SwapTeams, false, R.Connected && R.View.GuestName != null, 40);
-            BuildMapBalancingSwitch(units, 24, 495, 450, rules.PlayerBalancingEnabled, editable,
+            BuildMapBalancingSwitch(units, 24, 488, 450, rules.PlayerBalancingEnabled, editable,
                 enabled => { rules.PlayerBalancingEnabled = enabled; EditLobbyRules(rules); });
 
             var battle = Panel("COMMON RULES", 778, 250, 1042, 544);
@@ -1501,10 +1503,20 @@ namespace OpenZ.Multiplayer
             profileChoices?.SetAsLastSibling();
         }
 
-        void BuildMapBalancingSwitch(Transform panel, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save,
-            string help = OzBattleOptions.MapBalancingHelp)
-            => BuildBattleSwitch(panel, OzBattleOptions.MapBalancingLabel, help,
-                x, y, switchX, enabled, editable, value => { if (value != enabled) save(value); });
+        static void MapBalancingDescription(Transform panel, float x, float y, float width, int size)
+        {
+            Label(panel, OzBattleOptions.MapBalancingHelpFirst, x, y, width, size, OzUi.Muted);
+            Label(panel, OzBattleOptions.MapBalancingHelpLast, x, y + size + 2, width, size, OzUi.Muted);
+        }
+
+        void BuildMapBalancingSwitch(Transform panel, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save)
+        {
+            int width = switchX - x - 25;
+            Label(panel, OzBattleOptions.MapBalancingLabel, x, y, width, 20, OzUi.Amber);
+            MapBalancingDescription(panel, x, y + 20, width, 13);
+            Button(panel, "OFF", switchX, y, 97, () => { if (enabled) save(false); }, !enabled, editable, 38, showSelection: true);
+            Button(panel, "ON", switchX + 108, y, 97, () => { if (!enabled) save(true); }, enabled, editable, 38, showSelection: true);
+        }
 
         void BuildMoveSpeed1996(Transform panel, int x, int y, int switchX, bool enabled, bool editable, Action<bool> save)
             => BuildBattleSwitch(panel, OzBattleOptions.MoveSpeed1996Label, OzBattleOptions.MoveSpeed1996Help,

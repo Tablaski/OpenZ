@@ -22,17 +22,132 @@ namespace OpenZ.Multiplayer
         Task<AnalysisNotes> apiTask;
         System.Threading.CancellationTokenSource apiCancellation;
 
+        bool planInitialized, showModels;
+        int modelPage;
+        string planEffort = "auto";
+        AnalysisChatGPT.State planState = new();
+        Task<AnalysisChatGPT.State> planTask;
+        System.Threading.CancellationTokenSource planCancel;
+        bool UsingPlan => apiProvider == AnalysisApi.Provider.ChatGPT;
+
+        void BeginPlan(AnalysisChatGPT.ActionType action)
+        {
+            if (planTask != null || apiTask != null) return;
+            showModels = false;
+            planCancel = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(3));
+            var token = planCancel.Token;
+            var context = System.Threading.SynchronizationContext.Current;
+            planTask = Task.Run(() => AnalysisChatGPT.Update(action,
+                url => context.Post(_ => { if (!token.IsCancellationRequested) Application.OpenURL(url); }, null), token));
+            dirty = true;
+        }
+
+        void TickPlan()
+        {
+            if (planTask?.IsCompleted != true) return;
+            planState = planTask.IsCompletedSuccessfully ? planTask.Result : new AnalysisChatGPT.State { Status = "Connection cancelled." };
+            planTask = null;
+            planCancel.Dispose();
+            planCancel = null;
+            if (UsingPlan)
+            {
+                string saved = PlayerPrefs.GetString("oz_vk_review_model", "");
+                var model = planState.Models.FirstOrDefault(m => m.slug == saved) ?? planState.Models.FirstOrDefault();
+                apiModel = model?.slug ?? "";
+                string effort = PlayerPrefs.GetString("oz_vk_review_effort", "auto");
+                planEffort = model != null && model.slug == saved && model.Levels.Contains(effort) ? effort : "auto";
+            }
+            dirty = true;
+        }
+
+        void BuildPlan(RectTransform panel)
+        {
+            void Control(string title, int x, int w, AnalysisChatGPT.ActionType action) =>
+                Button(panel, title, x, 218, w, () => BeginPlan(action), centered: true);
+            void Done() { apiSettings = false; showModels = false; dirty = true; }
+            if (planTask != null)
+            {
+                Label(panel, "Connecting to ChatGPT. Complete any sign-in request in your browser.", 36, 302, 1620, 22, OzUi.Ink);
+                LibraryButton(panel, "CANCEL", 36, 696, 230, () => planCancel.Cancel());
+                return;
+            }
+            string Short(string value) => new string((value ?? "").Where(c => !char.IsControl(c) && c != '<' && c != '>').Take(52).ToArray());
+            Control(planState.Connected ? "RECONNECT" : "CONTINUE WITH CHATGPT", 36, 416, AnalysisChatGPT.ActionType.Connect);
+            if (planState.Connected) Control("REFRESH LIST", 468, 290, AnalysisChatGPT.ActionType.Refresh);
+            if (planState.Client != null) Control("ADD ACCOUNT", 774, 278, AnalysisChatGPT.ActionType.Add);
+            if (planState.Multiple) Control("NEXT ACCOUNT", 1068, 310, AnalysisChatGPT.ActionType.Next);
+            if (planState.Connected) Control("SIGN OUT", 1394, 279, AnalysisChatGPT.ActionType.Logout);
+            Label(panel, "ACCOUNT    " + Short(planState.Name), 36, 292, 1640, 20, OzUi.Ink);
+            var models = planState.Models;
+            var current = models.FirstOrDefault(m => m.slug == apiModel);
+            string Name(AnalysisChatGPT.Model m) => Short(string.IsNullOrEmpty(m.display_name) ? m.slug : m.display_name);
+            if (current != null)
+            {
+                Button(panel, "MODEL    " + Name(current) + (showModels ? "    [-]" : "    [+]"), 36, 345, 1020, () =>
+                {
+                    showModels = !showModels;
+                    modelPage = Array.IndexOf(models, current) / 8;
+                    dirty = true;
+                }, centered: true);
+                if (showModels)
+                {
+                    int i = 0;
+                    foreach (var m in models.Skip(modelPage * 8).Take(8))
+                    {
+                        Button(panel, Name(m), 36 + i%2*842, 413 + i/2*60, 810, () =>
+                        {
+                            if (apiModel != m.slug) planEffort = "auto";
+                            apiModel = m.slug;
+                            PlayerPrefs.SetString("oz_vk_review_model", apiModel);
+                            PlayerPrefs.SetString("oz_vk_review_effort", planEffort);
+                            showModels = false;
+                            dirty = true;
+                        }, m == current, centered: true);
+                        i++;
+                    }
+                    LibraryButton(panel, "PREVIOUS", 1080, 696, 255, () => { modelPage--; dirty = true; }, enabled: modelPage > 0);
+                    LibraryButton(panel, "NEXT", 1350, 696, 255, () => { modelPage++; dirty = true; }, enabled: models.Length > (modelPage+1)*8);
+                    LibraryButton(panel, "BACK", 36, 696, 215, () => { showModels = false; dirty = true; });
+                    return;
+                }
+                var levels = current.Levels;
+                Label(panel, "REASONING EFFORT", 36, 440, 325, 19, OzUi.Ink);
+                int width = Math.Min(205, 1310 / levels.Length);
+                int x = 363;
+                foreach (string level in levels)
+                {
+                    Button(panel, level.ToUpperInvariant(), x, 426, width - 8, () =>
+                    {
+                        planEffort = level;
+                        PlayerPrefs.SetString("oz_vk_review_model", apiModel);
+                        PlayerPrefs.SetString("oz_vk_review_effort", level);
+                        dirty = true;
+                    }, level == planEffort, centered: true);
+                    x += width;
+                }
+            }
+            Label(panel, planState.Status ?? "", 36, 508, 1660, 20, OzUi.Amber);
+            Label(panel, $"GENERATE COMMENTS sends {apiPrompt.Length:N0} characters to OpenAI including rules, events and 15-second snapshots.",
+                36, 560, 1660, 19, OzUi.Ink);
+            Label(panel, "Your session is encrypted for this Windows user. No automatic fallback to API billing.", 36, 605, 1660, 19, OzUi.Muted);
+            LibraryButton(panel, "DONE", 36, 696, 215, Done, true);
+        }
+
         void BuildApiSettings()
         {
             var panel = Panel("AI COMMENTARY", 72, 131, 1776, 810);
             Label(panel, matchAnalysis.Info.map + "   " + matchAnalysis.Info.id, 36, 82, 1550, 20, OzUi.Ink);
             bool custom = apiProvider == AnalysisApi.Provider.Compatible;
-            bool edit = apiTask == null;
+            bool edit = apiTask == null && planTask == null;
             void ProviderButton(string title, int x, int width, AnalysisApi.Provider provider) =>
                 Button(panel, title, x, 137, width, () => ChangeProvider(provider), apiProvider == provider, enabled: edit);
             ProviderButton("OPENAI", 36, 245, AnalysisApi.Provider.OpenAI);
             ProviderButton("ANTHROPIC", 300, 248, AnalysisApi.Provider.Anthropic);
             ProviderButton("OPENAI COMPATIBLE", 567, 430, AnalysisApi.Provider.Compatible);
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            ProviderButton("CHATGPT SUBSCRIPTION", 1016, 565, AnalysisApi.Provider.ChatGPT);
+            if (UsingPlan) { BuildPlan(panel); return; }
+#endif
             InputField apiAddress = null;
             if (custom)
             {
@@ -105,12 +220,13 @@ namespace OpenZ.Multiplayer
             var match = matchAnalysis;
             var provider = apiProvider;
             string url = apiBase, model = apiModel.Trim(), key = apiKey;
+            string account = UsingPlan ? planState.Client : null, effort = planEffort;
             apiTask = Task.Run(async () =>
             {
                 string prompt = AnalysisApi.Prepare(match);
                 token.ThrowIfCancellationRequested();
                 return await AnalysisApi.Request(provider, url, model, key, prompt, match, token,
-                    progress: stage => progress.Stage = stage).ConfigureAwait(false);
+                    progress: stage => progress.Stage = stage, account: account, effort: effort).ConfigureAwait(false);
             }, token);
             dirty = true;
         }
@@ -156,6 +272,9 @@ namespace OpenZ.Multiplayer
         {
             if (apiProvider == provider && (url == "" || apiBase == url)) return;
             apiProvider = provider;
+            showModels = false;
+            PlayerPrefs.SetInt("oz_vk_review_subscription", UsingPlan ? 1 : 0);
+            if (UsingPlan) BeginPlan(AnalysisChatGPT.ActionType.Refresh);
             apiBase = url;
             analysisNotice = "";
             apiKey = apiModel = "";
@@ -602,6 +721,7 @@ namespace OpenZ.Multiplayer
 
         void CloseAnalysis()
         {
+            planCancel?.Cancel();
             apiCancellation?.Cancel();
             apiCancellation?.Dispose();
             apiCancellation = null;
@@ -767,6 +887,13 @@ namespace OpenZ.Multiplayer
 
         void BuildAnalysis()
         {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            if (!planInitialized)
+            {
+                planInitialized = true;
+                if (PlayerPrefs.GetInt("oz_vk_review_subscription", 0) == 1) ChangeProvider(AnalysisApi.Provider.ChatGPT);
+            }
+#endif
             if (apiSettings) { BuildApiSettings(); return; }
             var panel = LibrarySurfaceAt(root, "GAME ANALYSIS", 72, 117, 1776, 852);
             bool canExport = analysisLoad == null && libraryExport == null && exportTask == null;
@@ -889,6 +1016,7 @@ namespace OpenZ.Multiplayer
 
         void TickAnalysis()
         {
+            TickPlan();
             if (libraryExport?.IsCompleted == true)
             {
                 analysisNotice = libraryExport.IsCompletedSuccessfully ? libraryExport.Result : libraryExport.Exception?.GetBaseException().Message;
@@ -929,6 +1057,8 @@ namespace OpenZ.Multiplayer
             {
                 if (apiSettings)
                 {
+                    planCancel?.Cancel();
+                    showModels = false;
                     apiSettings = false;
                     dirty = true;
                     return;
@@ -1517,6 +1647,19 @@ namespace OpenZ.Multiplayer
             foreach (var hover in sidebar.GetComponentsInChildren<ReplayPointerHover>(true)) hover.HelpRightOf = sidebar;
         }
 
+        string AnalysisOrderSummary(DebugUnit unit)
+        {
+            if (!unit.mobile || analysisFog.Hidden.Contains(unit.id) || (layers & MapLayer.Orders) == 0) return "";
+            if (string.IsNullOrEmpty(unit.order) || unit.order == "None")
+                return unit.route?.Length >= 2 ? "\nRecorded path" :
+                    unit.order == "None" ? "\nNo queued order" : "\nOrder unavailable";
+            string action = unit.order == "Agro" ? "Auto attack" :
+                Enum.TryParse<WpMode>(unit.order, out var mode) ? ReplayOrderName(mode) : unit.order;
+            if (unit.target >= 0)
+                return analysisFog.Hidden.Contains(unit.target) ? $"\n{action}" : $"\n{action}  #{unit.target}";
+            return $"\n{action}  ({unit.goalX}, {unit.goalY})";
+        }
+
         void UpdateRoster(DebugFrame frame)
         {
             if (rosterRows.Count == 0) return;
@@ -1553,7 +1696,7 @@ namespace OpenZ.Multiplayer
             rosterCount.Set($"Units  {total}    {rosterPage+1} / {pages}" + (focusedZone >= 0 ? $"    Zone {focusedZone+1}" : ""));
             rosterDecision.Set(selected == null ? (focusUnit >= 0 ? $"#{focusUnit} absent at this time" :
                 "Select a unit or click a territory number to filter this list.") :
-                $"#{selected.id}  {UnitName(selected.type)}");
+                $"#{selected.id}  {UnitName(selected.type)}{AnalysisOrderSummary(selected)}");
             for (int i = 0; i < count; i++)
             {
                 var (button,portrait,health,teamName) = rosterRows[i];
@@ -2082,13 +2225,13 @@ namespace OpenZ.Multiplayer
             Hud.Img(panel, "Alternative left", LibraryMuted).rectTransform.TL(0, 366, 162, 1);
             LibraryText(panel, "OR", 162, 351, 54, 30, 15, LibraryMuted, OzH.C);
             Hud.Img(panel, "Alternative right", LibraryMuted).rectTransform.TL(216, 366, 162, 1);
-            LibraryText(panel, "AUTOMATED REVIEW  /  API", 0, 381, 378, 26, 17, OzUi.Amber);
+            LibraryText(panel, UsingPlan ? "AUTOMATED REVIEW  /  PLAN" : "AUTOMATED REVIEW  /  API", 0, 381, 378, 26, 17, OzUi.Amber);
             string provider = apiProvider == AnalysisApi.Provider.Compatible ? apiBase : apiProvider.ToString();
-            bool ready = !string.IsNullOrWhiteSpace(apiModel) && !string.IsNullOrWhiteSpace(provider);
-            LibraryText(panel, ready ? provider + "  /  " + apiModel : "Choose a provider and model in API Settings.",
+            bool ready = planTask == null && !string.IsNullOrWhiteSpace(apiModel) && !string.IsNullOrWhiteSpace(provider);
+            LibraryText(panel, ready ? provider + "  /  " + apiModel : "Choose a provider and model in AI Settings.",
                 0, 408, 378, 28, 16, LibraryInk);
-            Detail("Generation sends rules, events and periodic snapshots to the provider. Charges may apply.", 443, 64, LibraryMuted);
-            LibraryButton(panel, "API SETTINGS", 0, 512, 154, () =>
+            Detail(UsingPlan ? "Sends rules, events and snapshots to OpenAI using your ChatGPT plan." : "Generation sends rules, events and periodic snapshots to the provider. Charges may apply.", 443, 64, LibraryMuted);
+            LibraryButton(panel, "AI SETTINGS", 0, 512, 154, () =>
             {
                 analysisPlaying = false;
                 apiPrompt = AnalysisApi.Prepare(matchAnalysis);

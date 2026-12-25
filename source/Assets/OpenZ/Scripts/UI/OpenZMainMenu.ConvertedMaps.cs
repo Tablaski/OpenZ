@@ -35,6 +35,7 @@ namespace OpenZ
         {
             if (missionMusic?.Label == null) return;
             missionMusic.Label.Set(OzAdaptiveMusic.Enabled ? "ADAPTATIVE MUSIC" : "OPENZ MUSIC");
+            missionMusic.Refresh();
         }
 
         void BuildConvertedMapsButton(RectTransform parent)
@@ -43,6 +44,7 @@ namespace OpenZ
             missionMusic = HudButton.Make(parent, "MissionMusic", "", new Vector2(188, 32),
                 HudButtonKind.Small, 13, .065f);
             missionMusic.Rt.Place(new OzRect(aiCampaign ? CW - 430 : CW - 795, 25, 188, 32));
+            missionMusic.LabelColor = OzForkOptions.Accent;
             missionMusic.Tooltip = OzMusicMode.Tip;
             RefreshMissionMusic();
             AddHot(missionMusic.Rt, View.Select, () =>
@@ -57,8 +59,7 @@ namespace OpenZ
             catalogButton = button;
             if (!aiCampaign)
             {
-                button.Rt.sizeDelta = new Vector2(138, 40);
-                button.Rt.Place(new OzRect(CW - 151, 21, 138, 40));
+                button.Rt.Place(CampaignMapsRect);
                 button.Label.FontSize = 14;
             }
             else button.Rt.Place(new OzRect(OzAnchor.TR, back.x - HsBtnGap - CatalogWidth,
@@ -86,7 +87,7 @@ namespace OpenZ
             soloAllowedButton = AddSetting("SoloAllowedUnits", OzSoloAllowedUnits.Label, 1, () => OzSoloAllowedUnits.Show(null));
             AddSetting("SoloFactoryTech", OzSoloMapTech.Label, 2, () => OzSoloMapTech.Show(levels[focusCard].Id));
 
-            AddSetting("SoloAiHelp", "AI HELP", 3, OzBehaviorOptions.ShowAiHelp);
+            AddSetting("SoloAiHelp", OzForkOptions.AiHelpLabel, 3, OzBehaviorOptions.ShowAiHelp);
 
             HudButton AddSetting(string name, string label, int index, Action open)
             {

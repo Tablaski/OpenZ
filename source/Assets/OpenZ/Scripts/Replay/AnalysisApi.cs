@@ -61,7 +61,43 @@ namespace OpenZ.Replay
 
         static string Seconds(double time) => time.ToString("0.###", CultureInfo.InvariantCulture);
 
-        internal enum Provider { OpenAI, Anthropic, Compatible }
+        internal enum Provider { OpenAI, Anthropic, Compatible, ChatGPT }
+
+        [Serializable] sealed class PlanRequest
+        {
+            public string model;
+            public Message[] input;
+            public bool stream = true, store = false;
+        }
+        [Serializable] sealed class PlanEvent { public string type; public Reply response; }
+
+        internal static string PlanBody(string model, string prompt, string effort)
+        {
+            string json = JsonUtility.ToJson(new PlanRequest { model = model,
+                input = new[] { new Message { role = "user", content = prompt } } });
+            if (string.IsNullOrEmpty(effort) || effort == "auto") return json;
+            return json.TrimEnd('}') + @",""reasoning"":" + JsonUtility.ToJson(new AnalysisChatGPT.Effort { effort = effort }) + "}";
+        }
+
+        static async Task<Reply> ReadPlan(HttpContent content, CancellationToken token)
+        {
+            using var stream = await content.ReadAsStreamAsync().ConfigureAwait(false);
+            using var stop = token.Register(stream.Dispose);
+            using var reader = new StreamReader(stream);
+            while (await reader.ReadLineAsync().ConfigureAwait(false) is string line)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                string data = line.Substring(5).Trim();
+                if (data == "[DONE]") break;
+                var item = JsonUtility.FromJson<PlanEvent>(data);
+                if (item.type == "response.completed" && item.response?.output != null) return item.response;
+                if (item.type is "response.failed" or "response.incomplete" or "error")
+                    throw new IOException(data.Contains("subscription_sharing_usage_") ?
+                        "ChatGPT plan quota unavailable. Check your limits in ChatGPT." : "ChatGPT could not complete this review.");
+            }
+            throw new IOException("ChatGPT stream interrupted. No comments saved.");
+        }
 
         static Uri ChatEndpoint(string url)
         {
@@ -74,14 +110,21 @@ namespace OpenZ.Replay
         }
 
         internal static async Task<AnalysisNotes> Request(Provider provider, string url, string model, string key, string prompt,
-            AnalysisRecording match, CancellationToken token, HttpMessageHandler handler = null, Action<string> progress = null)
+            AnalysisRecording match, CancellationToken token, HttpMessageHandler handler = null, Action<string> progress = null,
+            string account = null, string effort = null)
         {
+            bool plan = provider == Provider.ChatGPT;
+            if (plan)
+            {
+                if (string.IsNullOrEmpty(account) || string.IsNullOrWhiteSpace(model)) throw new IOException("Select a ChatGPT account and model.");
+                key = await AnalysisChatGPT.Access(account, token).ConfigureAwait(false);
+            }
             bool claude = provider == Provider.Anthropic, compatible = provider == Provider.Compatible;
             var endpoint = compatible ? ChatEndpoint(url) : new Uri(claude
                 ? "https://api.anthropic.com/v1/messages" : "https://api.openai.com/v1/responses");
             if (string.IsNullOrWhiteSpace(model) || !endpoint.IsLoopback && string.IsNullOrWhiteSpace(key))
                 throw new InvalidDataException("Enter a model ID and API key. The key is optional on localhost.");
-            string body = claude || compatible
+            string body = plan ? PlanBody(model, prompt, effort) : claude || compatible
                 ? JsonUtility.ToJson(new ChatRequest { model = model, messages = new[] { new Message { role = "user", content = prompt } } })
                 : JsonUtility.ToJson(new OpenAIRequest { model = model, input = prompt });
             using var client = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
@@ -95,13 +138,19 @@ namespace OpenZ.Replay
             else if (!string.IsNullOrWhiteSpace(key)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Trim());
             request.Content = new StringContent(body, Encoding.UTF8, "application/json");
             progress?.Invoke("Waiting for the provider");
-            using var response = await client.SendAsync(request, token).ConfigureAwait(false);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromMinutes(5));
+            using var response = await client.SendAsync(request, plan ? HttpCompletionOption.ResponseHeadersRead :
+                HttpCompletionOption.ResponseContentRead, deadline.Token).ConfigureAwait(false);
+            if (plan && !response.IsSuccessStatusCode)
+                throw new IOException((int)response.StatusCode == 429 ? "ChatGPT limit reached. Try later." :
+                    $"ChatGPT HTTP {(int)response.StatusCode}. Check plan access, model and match size.");
             if (!response.IsSuccessStatusCode)
                 throw new IOException($"Provider returned HTTP {(int)response.StatusCode}. Check model, key, context size and quota.");
             token.ThrowIfCancellationRequested();
             progress?.Invoke("Reading the response");
-            string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-            var reply = JsonUtility.FromJson<Reply>(json);
+            var reply = plan ? await ReadPlan(response.Content, deadline.Token).ConfigureAwait(false) :
+                JsonUtility.FromJson<Reply>(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
             var parts = claude ? reply.content : reply.output?.SelectMany(o => o.content ?? Array.Empty<Part>()).ToArray();
             string result = string.Concat((parts ?? Array.Empty<Part>()).Where(p => p.type is "text" or "output_text").Select(p => p.text)).Trim();
             if (compatible)
@@ -118,7 +167,7 @@ namespace OpenZ.Replay
             if (notes.comments.Any(comment => !comment.Marked))
                 throw new InvalidDataException("The provider omitted highlights. Each comment needs a unit or area.");
             notes.Validate(match);
-            notes.provider = compatible ? endpoint.IdnHost : claude ? "Anthropic" : "OpenAI";
+            notes.provider = plan ? "ChatGPT" : compatible ? endpoint.IdnHost : claude ? "Anthropic" : "OpenAI";
             notes.model = string.IsNullOrWhiteSpace(reply.model) ? model : reply.model;
             return AnalysisNotes.Parse(JsonUtility.ToJson(notes));
         }

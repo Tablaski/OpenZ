@@ -365,6 +365,22 @@ namespace OpenZ.Sim
             return TryOrdinaryEngagement(unit, micro);
         }
 
+        // A vehicle overlapping blocked ground has no route preview. Take only the
+        // escape step, then let normal capture and combat checks reassess the route.
+        bool TryClearFlagApproach(ZObject unit, ZReach reach)
+        {
+            int zone = world.GetZoneIndex(unit.CenterX, unit.CenterY);
+            if (zone < 0 || world.Zones[zone].Flag is not { } flag || !IsNearbyFlag(unit, flag) ||
+                world.AreAllied(team, flag.Owner) || !world.CanCaptureFlag(team, flag) ||
+                !sight.CanSee(flag.CenterX, flag.CenterY) || UnderActiveFire(unit)) return false;
+            int component = reach.UnitComp(unit, false);
+            return component >= 0 &&
+                reach.Nearest(unit.CenterX, unit.CenterY, false, false, component, out int px, out int py, 2) &&
+                ZAiGeometry.DistanceSquared(flag, px, py) < ZAiGeometry.DistanceSquared(flag, unit.CenterX, unit.CenterY) &&
+                !InWithdrawalArea(unit, px, py) &&
+                IssueMove(unit, px, py, "Clear a blocked approach to a nearby flag");
+        }
+
         bool TryOrdinaryEngagement(ZObject unit, bool micro)
         {
             ZObject closest = null;
@@ -420,7 +436,11 @@ namespace OpenZ.Sim
             if (distance > unit.AttackRadius && !Reachable(unit, closest.CenterX, closest.CenterY, 6)) return false;
             if (micro && distance > unit.AttackRadius * .75 && exchange > 1.1 && TryCrossfire(unit, closest)) return true;
             if (AfterOpening && closest.Kind == ZKind.Cannon && !unit.WithinAttackRadius(closest) &&
-                TryShelteredBuildingRaid(unit, closest)) return true;
+                TryShelteredBuildingRaid(unit, closest, allowWithdrawal: true)) return true;
+            if (AfterOpening && !EmergencyAtHome && unit.Waypoints.Count == 0 && closest.IsRobot &&
+                IsTankThreat(unit) && !unit.WithinAttackRadius(closest) && world.Pathing?.Reach is { } reach &&
+                !reach.BoxFree(unit.LocX, unit.LocY, unit.WidthPix, unit.HeightPix, false, false) &&
+                TryClearFlagApproach(unit, reach)) return true;
             return Issue(unit, closest, WpMode.Attack, reason: nameof(HandleTactics));
         }
 

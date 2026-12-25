@@ -713,15 +713,19 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool TryShelteredBuildingRaid(ZObject unit, ZObject cannon)
+        bool TryShelteredBuildingRaid(ZObject unit, ZObject cannon, bool allowWithdrawal = false)
         {
             if (unit.Minions.Count == 0 || EmergencyAtHome || unit == fortReserve || !cannon.CanAttackObject(unit))
                 return false;
             var (x, y) = FiringApproach(unit, cannon);
             if (SquadCannonExposure(unit, x, y) != cannon) return false;
             var target = PickObjective(unit, out _, nearbyBuildingsOnly: true);
-            return target != null && Issue(unit, target, WpMode.Attack,
-                reason: "Attack the exposed building without crossing cannon fire");
+            if (target != null && Issue(unit, target, WpMode.Attack,
+                reason: "Attack the exposed building without crossing cannon fire")) return true;
+            // A follower can enter cannon range before the leader reaches its firing position.
+            return allowWithdrawal && !cannon.WithinAttackRadius(unit) && cannon.Health > unit.Damage &&
+                !HasFireSupport(unit, cannon) && SquadCannonExposure(unit, x, y, margin: 0) == cannon &&
+                TryRetreat(unit, cannon, allowCover: true, anticipate: true);
         }
 
         void PlanAdjacentBuildingRaids()

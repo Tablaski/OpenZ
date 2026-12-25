@@ -82,19 +82,22 @@ namespace OpenZ
         }
         internal void EndWelcome() { welcomeLive=false; }
 
+        OzRect CampaignBackRect => new OzRect(CW - 13 - 150, 21, 150, 40);
+        OzRect CampaignMapsRect => new OzRect(CampaignBackRect.x - 8 - 138, CampaignBackRect.y, 138, CampaignBackRect.h);
+
         void BuildSelect()
         {
             ClearRadio();
             var p=selectRoot;
             deck=new FlightDeck(this,p);
-            var br = new OzRect(CW-309,21,150,40);
+            var br = CampaignBackRect;
             backBtn=HudButton.Make(p,"Back","BACK",new Vector2(br.w,br.h),HudButtonKind.Large,13,.16f,HudButtonStyle.Normal,true,OzH.L);
             backBtn.Rt.Place(br);
             Hud.Keycap(backBtn.Content,"Esc","ESC",br.w-10,(br.h-14)*.5f);
             AddHot(backBtn.Rt,View.Select,BackFromSelect,null,backBtn,"ui_menu_back");
             BuildDeployBar(p);
             BuildHighScores(p);
-            hsBtn.Rt.Place(new OzRect(br.x-HsBtnGap-HsBtnW,41-HsBtnH*.5f,HsBtnW,HsBtnH));
+            hsBtn.Rt.Place(new OzRect(CampaignMapsRect.x-HsBtnGap-HsBtnW,41-HsBtnH*.5f,HsBtnW,HsBtnH));
         }
 
         // A mission is identified by its number. Array indices only identify live scenes.

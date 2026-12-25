@@ -145,6 +145,16 @@ namespace OpenZ.Sim
 
         void OrderFortReserve()
         {
+            // Use a Grunt as mobile support when a committed approach needs it at another post.
+            if (standingFortReserve && fortReserve?.Type == "grunt" && CanPlanUnit(fortReserve) &&
+                TryEmergencyFortSupport(fortReserve))
+            {
+                standingFortReserve = false;
+                fortApproach = committedFortApproach;
+                fortReserveOrder = fortReserve.Waypoints[0];
+                orders.Reserve(fortReserve.Id);
+                return;
+            }
             if (fortReserve != null && standingFortReserve && fortApproaches.Count == 0 &&
                 fortReserve.Waypoints.Count > 1 && fortReserve.PathMode == WpMode.PickupGrenades &&
                 fortReserve.Waypoints[1].mode == WpMode.Move && fortReserve.Waypoints[1].x == fortReserveOrder.x &&

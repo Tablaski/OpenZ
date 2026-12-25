@@ -90,7 +90,7 @@ namespace OpenZ
             int height = closeY + 69;
             panel.TL(410, (1080 - height) / 2, 1100, height);
             Tab(GamingTab.Combat, "COMBAT");
-            Tab(GamingTab.Profiles, "PROFILES");
+            Tab(GamingTab.Profiles, "DODGING");
             Tab(GamingTab.Radar, "RADAR");
             Tab(GamingTab.MatchStart, "MATCH START");
             MakeButton(content, "CLOSE", "CLOSE", 28, closeY, 1044, 46, Dismiss);
@@ -285,7 +285,7 @@ namespace OpenZ
         {
             Hud.Label(content, "Opening orders", OzBattleOptions.OpeningOrdersLabel, 22, OzForkOptions.Accent).At(28, 200, OzH.L, false, 310);
             Hud.Label(content, "Opening orders help",
-                "Give orders before the battle begins. Units stay still and the match clock waits until the countdown ends.",
+                "This countdown runs only at match start. Queue orders while units and the match clock are paused.",
                 18, OzUi.Ink).Body(355, 196, 717);
             var opening = Hud.Node("Opening orders slider", content);
             opening.TL(355, 245, 717, 100);
@@ -298,7 +298,7 @@ namespace OpenZ
             Toggle("Map balancing", "ON", "OFF", 396, OzBattleOptions.SoloPlayerBalancing,
                 enabled => OzBattleOptions.SoloPlayerBalancing = enabled);
             Hud.Label(content, "Map balancing help",
-                "Use approved 1v1 layouts with AI 1996 or AI 2026. Head Start applies separately.", 17, OzUi.Ink).Body(533, 398, 539);
+                OzBattleOptions.MapBalancingHelp, 17, OzUi.Ink).Body(533, 398, 539);
         }
 
         void SettingLabel(string name, string label, int y) =>

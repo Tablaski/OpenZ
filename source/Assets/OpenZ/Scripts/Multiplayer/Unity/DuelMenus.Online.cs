@@ -141,7 +141,11 @@ namespace OpenZ.Multiplayer
                 DrawOnlineStartingArmies(rules, editable);
             }
             else if (roomTab == 2) DrawRoomBalance(rules, editable, R.SetRoomRules);
-            else if (roomTab == 3) DrawOnlinePlayerBalancing(people, bots, rules, editable, map.IsOfficial);
+            else if (roomTab == 3)
+            {
+                if (roomTechMap != map.Id) UpdateRoomMapData(map.Id);
+                DrawOnlinePlayerBalancing(people, bots, rules, editable, map.IsOfficial);
+            }
             else if (roomTab == AllowedUnitsTab) BuildRoomUnitRoster(Panel("ALLOWED UNITS", 220, 185, 1480, 780), rules, R.SetRoomRules, editable);
             else BuildRoomRules(editable, rules, R.SetRoomRules);
 
@@ -1161,6 +1165,8 @@ namespace OpenZ.Multiplayer
             DrawPlayerBalancingCards(panel, roster.Select(member => (member.Seat, member.Name, member.Bot)).ToArray(),
                 rules, selected, seat => { onlinePlayerSeat = seat; dirty = true; }, 62);
             var chosen = roster.Single(member => member.Seat == selected);
+            Hud.Label(panel, "Starting army", "Starting army before map balancing: " + StartingArmySummary(selected, rules),
+                16, OzUi.Ink).Body(24, 164, 1044);
             ClipReplayText(Label(panel, $"{chosen.Name} · Fort {selected + 1} · Team {chosen.Team + 1}", 24, 226, 556, 20, OzUi.Ink));
             if (!chosen.Bot)
             {

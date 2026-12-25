@@ -43,9 +43,9 @@ enum MapSource { All, Expansion, ZodEngine }
         {
             bool ai = !official && !saved;
             int x = 24;
-            void Tab(string name, int width, Action click, bool selected, bool enabled = true)
+            void Tab(string name, int width, Action click, bool selected, bool enabled = true, int top = 67)
             {
-                Button(panel, name, x, 67, width, click, selected, enabled, height: 46, fontSize: 16);
+                Button(panel, name, x, top, width, click, selected, enabled, height: 46, fontSize: 16);
                 x += width + 6;
             }
             Tab("OPENZ MAPS", 134, () => catalog(true, false), official, officialEnabled);
@@ -55,8 +55,12 @@ enum MapSource { All, Expansion, ZodEngine }
             x += 8;
             if (ai && sizes != null)
             {
+                int left = x;
                 foreach (int count in sizes)
-                    Tab(count.ToString(), 40, () => change(count, MapSource.All, world), size == count, hasSize(count));
+                    Tab(count.ToString(), 40, () => change(count, MapSource.All, world), size == count, hasSize(count), top: 52);
+                int span = x - left - 6;
+                Hud.Label(panel, "Player count", "Players", 14, OzUi.Muted)
+                    .At(left + span * 0.5f, 112, OzH.C, true, span).graphic.raycastTarget = false;
             }
             else
             {
@@ -75,7 +79,7 @@ enum MapSource { All, Expansion, ZodEngine }
             x += 12;
             int width = (1776 - x + 6) / 6 - 6;
             foreach (string value in new[] { "", "desert", "volcanic", "arctic", "jungle", "city" })
-                Tab(value == "" ? "ALL WORLDS" : value.ToUpperInvariant(), width,
+                Tab(value == "" ? "ALL PLANETS" : value.ToUpperInvariant(), width,
                     () => change(size, source, value), world == value);
             return available.Where(m => (!ai || MatchesSource(m, source)) &&
                 (world.Length == 0 || m.World == world)).ToArray();
@@ -282,7 +286,7 @@ enum MapSource { All, Expansion, ZodEngine }
             else
             {
                 ReleaseLobbyFlyby();
-                if (roomTab == 1)
+                if (roomTab == 1 || roomTab == 3)
                 {
                     if (roomTechMap != map.Id) UpdateRoomMapData(map.Id);
                     if (map.IsPortfolio)

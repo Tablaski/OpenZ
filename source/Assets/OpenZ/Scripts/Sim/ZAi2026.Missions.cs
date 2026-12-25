@@ -1100,6 +1100,17 @@ namespace OpenZ.Sim
                     blockingFire ??= stopped.Threat;
                     return false;
                 }
+                // Do not start an unsupported rally toward armor already closing on this squad.
+                if (world.UseAi2026ObservedApproaches && unit.IsRobot && !EmergencyAtHome &&
+                    tuning.WithdrawalChance > 0 && !UnderActiveFire(unit))
+                    foreach (var tank in enemies)
+                    {
+                        double arrival = VisibleArmorArrival(tank, unit);
+                        if (arrival >= eta || tank.WithinAttackRadius(unit) || HasFireSupport(unit, tank) ||
+                            (x - unit.CenterX) * (tank.CenterX - unit.CenterX) +
+                            (y - unit.CenterY) * (tank.CenterY - unit.CenterY) <= 0) continue;
+                        if (TryRetreat(unit, tank, allowCover: true, anticipate: true)) return true;
+                    }
                 if (IssueMissionRally(unit, ZWaypoint.Move(x, y), objective, "Advance along a safe route toward the objective")) return true;
                 declinedOrder = true;
                 return false;

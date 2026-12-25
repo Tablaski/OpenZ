@@ -10,6 +10,7 @@ namespace OpenZ
         public static readonly Color Brand = new Color32(200, 90, 32, 255);
         public const string ChatLabel = "CHAT SHORTCUT";
         internal const string AiGenerationLabel = "AI GENERATION";
+        internal const string AiHelpLabel = "AI HELP";
         internal const string ProjectileAvoidanceLabel = "Measure projectile avoidance";
         internal const string InfiniteCombatTestingLabel = "VK Infinite Combat Testing Mode";
         public const string RestartProductionLabel = "Stop + produce hovered unit";
@@ -54,7 +55,7 @@ namespace OpenZ
             label == OzMapReadabilityOptions.RoutePreviewLabel || label == OzMapReadabilityOptions.GroupRouteLabel ||
             label == OzBehaviorLibrary.TanksLabel || label == OzBehaviorLibrary.RobotsLabel || label == OzForceBarOption.Label ||
             label == OzLoadingMusic.Label || label == OzMusicMode.Label || label == ChatLabel || label == AiGenerationLabel || label == OzHoverSounds.Label ||
-            label == OzSoloAllowedUnits.Label || label == OzSoloMapTech.Label || label == RestartProductionLabel || label == OzBuildKeys.Label ||
+            label == OzSoloAllowedUnits.Label || label == OzSoloMapTech.Label || label == AiHelpLabel || label == RestartProductionLabel || label == OzBuildKeys.Label ||
             label == OzBattleOptions.SoloLabel || label == OzBattleOptions.ClassicMissileLabel ||
             label == OzBattleOptions.RadarLabel || label == OzBattleOptions.AiCombatTablesLabel ||
             label == OzBattleOptions.AiIsolationLabel || label == OzBattleOptions.AiInitialRushLabel ||
@@ -77,6 +78,11 @@ namespace OpenZ
         public static void Highlight(HudButton row, string label)
         {
             if (!IsFork(label)) return;
+            if (row.Label != null)
+            {
+                row.LabelColor = row.SelectedLabelColor = row.SelectedColor = Accent;
+                row.Refresh();
+            }
             var stripe = Hud.Img(row.Rt, "OpenZ-VK", Accent); stripe.rectTransform.Fill(0, 3, 0, 3);
             stripe.rectTransform.anchorMax = new Vector2(0, 1); stripe.rectTransform.sizeDelta = new Vector2(3, -6);
             stripe.raycastTarget = false;

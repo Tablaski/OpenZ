@@ -6,6 +6,12 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Play 
 
 Turn on Team Rings to track ownership during play and tactical pause. AI 2026 coordinates fort assaults, supports allies under pressure and weighs the risks of contested captures. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.7.7 (25 Dec 2026)
+
+- Solo — Place AI Maps immediately to the left of Back on the campaign screen.
+- Solo + Multiplayer — AI 2026 can clear a blocked approach before attempting a nearby capture, withdraw unsupported infantry before an approaching tank closes in, and divert a fort guard to reinforce an urgent defense.
+- Analysis — Add an optional ChatGPT connection and improve replay analysis controls.
+
 ## OpenZ-VK 1.7.6 (24 Dec 2026)
 
 - Map Balancing loads reviewed layouts on 49 maps authored for 1v1, covering 150 variants. The layouts balance starting squads, fort turrets and access to neutral equipment. Apply Individual Adjustments and Head Start separately where available.

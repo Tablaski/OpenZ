@@ -764,11 +764,17 @@ namespace OpenZ.Multiplayer
                         Symbol(end,5,Color.white,Shape.Robot);
                         start = end;
                     }
-                    if (count < 2)
+                    // The path can end at firing range, well short of the actual target.
+                    bool targeted = u.target >= 0 && points.ContainsKey(u.target);
+                    if (targeted && fog.Hidden.Contains(u.target)) continue;
+                    if (targeted || count < 2)
                     {
-                        var goal = u.target >= 0 && points.TryGetValue(u.target, out var targetPoint)
-                            ? targetPoint : Point(u.goalX, u.goalY);
-                        Line(start, goal, Team(u.owner), 1.5f);
+                        var goal = targeted ? points[u.target] : Point(u.goalX, u.goalY);
+                        if ((goal-start).sqrMagnitude > 1)
+                        {
+                            Line(start, goal, Ink, 4);
+                            Line(start, goal, Team(u.owner), 2);
+                        }
                         start = goal;
                     }
                     if (Visible(start))

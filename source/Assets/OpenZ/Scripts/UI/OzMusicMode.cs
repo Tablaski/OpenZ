@@ -42,6 +42,7 @@ namespace OpenZ
                 button.Rt.offsetMin = new Vector2(x, 5f);
                 button.Rt.offsetMax = new Vector2(x + size, -5f);
                 button.Priority = 101;
+                button.LabelColor = OzForkOptions.Accent;
                 button.SelectedColor = OzForkOptions.Accent;
                 button.SelectedLabelColor = OzForkOptions.Accent;
                 button.Tooltip = Tip;

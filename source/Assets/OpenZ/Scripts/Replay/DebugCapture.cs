@@ -39,6 +39,11 @@ namespace OpenZ.Replay
                 previous.x == unit.CenterX && previous.y == unit.CenterY) return previous;
             inspect &= mobile;
             var waypoint = mobile && unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
+            // Stationary fire can run without a waypoint. Keep explicit orders first and
+            // never add enemy coordinates to the restricted guest route stream.
+            if (inspect && describeTarget && !destroyed && waypoint.mode == WpMode.None &&
+                unit.AttackObject is { Destroyed: false } enemy)
+                waypoint = new ZWaypoint { mode = WpMode.Agro, refId = enemy.Id, x = enemy.CenterX, y = enemy.CenterY };
             int owner = (int)unit.Owner;
             float heading = unit.Dx == 0 && unit.Dy == 0 && previous != null ? previous.heading :
                 mobile ? Mathf.Atan2(unit.Dx, -unit.Dy) * Mathf.Rad2Deg : 0f;

@@ -12,9 +12,12 @@ namespace OpenZ.Sim
 
     internal static partial class ZAi2026CombatTables
     {
-        internal const int GroupRoster = 21;
+        internal const int MobileRoster = 19, GroupRoster = MobileRoster + 4;
         internal const int Missing = 255;
-        const int SoloRoster = 31, PairCount = 231, SoloAgainstPairCount = 4851, GroupMatchCount = 31647;
+        const int SoloRoster = GroupRoster + 10;
+        const int PairCount = GroupRoster * (GroupRoster + 1) / 2;
+        const int SoloAgainstPairCount = GroupRoster * PairCount;
+        const int GroupMatchCount = SoloAgainstPairCount + PairCount * (PairCount + 1) / 2;
         const int EscapeOffset = 3 * 2 * SoloRoster * SoloRoster;
         const int GroupOffset = EscapeOffset + 2 * 3 * 3 * GroupRoster * GroupRoster;
         static readonly Lazy<byte[]> data = new(Decode);
@@ -26,7 +29,7 @@ namespace OpenZ.Sim
         {
             using var input = new MemoryStream(Convert.FromBase64String(Payload));
             using var stream = new DeflateStream(input, CompressionMode.Decompress);
-            var bytes = new byte[GroupOffset + 2 * GroupMatchCount * 6];
+            var bytes = new byte[GroupOffset + 3 * GroupMatchCount * 6];
             int offset = 0;
             while (offset < bytes.Length)
             {
@@ -53,9 +56,8 @@ namespace OpenZ.Sim
 
         internal static int Group(int terrain, int reference, int opponent, bool solo, int placement)
         {
-            if (terrain == 1) return Missing;
             int matchup = solo ? reference * PairCount + opponent : SoloAgainstPairCount + PairIndex(reference, opponent, PairCount);
-            return data.Value[GroupOffset + ((terrain == 0 ? 0 : GroupMatchCount) + matchup) * 6 + placement];
+            return data.Value[GroupOffset + (terrain * GroupMatchCount + matchup) * 6 + placement];
         }
 
         internal static int PairIndex(int first, int second, int count)
@@ -136,7 +138,7 @@ namespace OpenZ.Sim
                 ally != null && !MatchesFreshReference(ally) || hostile != null && !MatchesFreshReference(hostile))
                 return ZAi2026CombatTables.Missing;
             int terrain = ReferenceTerrain(own, enemy, firingX, firingY);
-            if (terrain < 0 || terrain == 1 || ally != null && ReferenceTerrain(ally, enemy, firingX, firingY) != terrain ||
+            if (terrain < 0 || ally != null && ReferenceTerrain(ally, enemy, firingX, firingY) != terrain ||
                 hostile != null && ReferenceTerrain(hostile, own, firingX, firingY) != terrain) return ZAi2026CombatTables.Missing;
             int a = DuelUnitIndex(own), b = DuelUnitIndex(enemy);
             int c = ally == null ? -1 : DuelUnitIndex(ally), d = hostile == null ? -1 : DuelUnitIndex(hostile);
@@ -212,7 +214,7 @@ namespace OpenZ.Sim
             int own = NativeReferenceUnit(unit), enemy = NativeReferenceUnit(threat);
             double dx = unit.CenterX - threat.CenterX, dy = unit.CenterY - threat.CenterY;
             double length = Math.Sqrt(dx * dx + dy * dy);
-            if (own < 0 || own >= 17 || enemy < 0 || enemy >= ZAi2026CombatTables.GroupRoster || unit.IsMinion ||
+            if (own < 0 || own >= ZAi2026CombatTables.MobileRoster || enemy < 0 || enemy >= ZAi2026CombatTables.GroupRoster || unit.IsMinion ||
                 threat.IsMinion || !MatchesFreshReference(threat) || !MatchesEscapeLoadout(unit) ||
                 !MatchesEscapeLoadout(threat) || !threat.CanAttackObject(unit) ||
                 length <= threat.RangeTo(unit) || length > threat.RangeTo(unit) + 32)

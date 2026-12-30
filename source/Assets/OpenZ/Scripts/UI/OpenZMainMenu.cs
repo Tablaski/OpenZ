@@ -48,7 +48,7 @@ namespace OpenZ
         public int sortingOrder = 100;
 
         enum View { Main, Select, Loading, Faction }                                                           // k75a: + Faction, the faction screen between PLAY and the level selection (UI/OpenZMainMenu.Faction.cs)
-        enum Side { None, Options, Controls, Credits, Changes, Roadmap, Any = 99 }   // task_menu_changes_updates: + Changes (OpenZMainMenu.Changes.cs)
+        enum Side { None, Options, Controls, Credits, Changes, Roadmap, Reports, Any = 99 }   // task_menu_changes_updates: + Changes (OpenZMainMenu.Changes.cs)
 
         // ------------------------------------------------------------------ state
         View view = View.Main; Side side = Side.None, sideClosing = Side.None;
@@ -307,7 +307,7 @@ namespace OpenZ
             AddItem("CHANGES & UPDATES", "OPENZ AND OPENZ-VK", () => ToggleSide(Side.Changes));
             AddItem("ROADMAP", "WHERE OPENZ IS HEADED", () => ToggleSide(Side.Roadmap));
             AddItem("CREDITS", "TRIBUTE · ORIGINAL CONTENT", () => ToggleSide(Side.Credits));
-            AddItem(OzFeedback.Button, "IDEAS · BUGS · FEATURES  ↗", () => OzFeedback.Open("main menu"));
+            AddItem(OzFeedback.Button, "IN-GAME REPORTS · DEBUG", () => ToggleSide(Side.Reports));
             AddItem("QUIT", "BACK TO THE DESKTOP", () => OzConfirm.Ask("QUIT OPENZ-VK?", "BACK TO THE DESKTOP.", Quit, Sfx, canvas.sortingOrder + 50));
             rail = Hud.Img(p, "RailMarker", OzUi.Amber);
             rail.rectTransform.Place(new OzRect(OzMenuLayout.RailX * CW / OzLayout.RefW, OzMenuLayout.ItemY0 + OzMenuLayout.RailDY, OzMenuLayout.RailW, OzMenuLayout.RailH));
@@ -346,6 +346,7 @@ namespace OpenZ
             BuildControls();
             BuildCredits();
             BuildChanges();                                                                                   // task_menu_changes_updates
+            BuildReportMenu();
             BuildRoadmap();                                                                                   // task_menu_roadmap
         }
 
@@ -1072,6 +1073,7 @@ namespace OpenZ
 
 
             }
+            if (s == Side.Reports) RefreshReportMenu();
             if (s == Side.Credits) { creditsScroll = creditsScrollTarget = 0f; }
             if (s == Side.Changes) { cuScroll = cuTarget = 0f; cuDrag = 0; }                                 // task_menu_changes_updates
             if (s == Side.Roadmap) { rmScroll = rmTarget = 0f; }                                             // task_menu_roadmap
@@ -1089,8 +1091,8 @@ namespace OpenZ
             PlayerPrefs.Save();
         }
 
-        RectTransform SideRt(Side s) => s == Side.Options ? optionsRt : s == Side.Controls ? controlsRt : s == Side.Credits ? creditsRt : s == Side.Changes ? changesRt : s == Side.Roadmap ? roadmapRt : null;
-        CanvasGroup SideCg(Side s) => s == Side.Options ? optionsCg : s == Side.Controls ? controlsCg : s == Side.Credits ? creditsCg : s == Side.Changes ? changesCg : s == Side.Roadmap ? roadmapCg : null;
+        RectTransform SideRt(Side s) => s == Side.Options ? optionsRt : s == Side.Controls ? controlsRt : s == Side.Credits ? creditsRt : s == Side.Changes ? changesRt : s == Side.Roadmap ? roadmapRt : s == Side.Reports ? reportsRt : null;
+        CanvasGroup SideCg(Side s) => s == Side.Options ? optionsCg : s == Side.Controls ? controlsCg : s == Side.Credits ? creditsCg : s == Side.Changes ? changesCg : s == Side.Roadmap ? roadmapCg : s == Side.Reports ? reportsCg : null;
 
         void FocusCard(int i, bool force, bool silent = false)
         {
@@ -1340,7 +1342,7 @@ namespace OpenZ
             if (view == View.Main)
             {
                 if (side == Side.Options) { if (esc) CloseSide(); else if (left || right) StepOptTab(right ? 1 : -1); return; }
-                if (side == Side.Controls || side == Side.Changes) { if (esc) CloseSide(); return; }
+                if (side == Side.Controls || side == Side.Changes || side == Side.Reports) { if (esc) CloseSide(); return; }
                 if (side == Side.Credits && (up || down)) { ScrollCredits(up ? -56f : 56f); return; }
                 if (side == Side.Credits && (kb.pageUpKey.wasPressedThisFrame || kb.pageDownKey.wasPressedThisFrame)) { ScrollCredits(kb.pageUpKey.wasPressedThisFrame ? -400f : 400f); return; }
                 if (side == Side.Roadmap && (up || down)) { ScrollRoadmap(up ? -56f : 56f); return; }                                     // task_menu_roadmap
@@ -1468,7 +1470,7 @@ namespace OpenZ
             else captionSub.Set(live ? "PLANET FEED · LOOPING" : "PLANET FEED");
         }
 
-        static readonly Side[] SidePanels = { Side.Options, Side.Controls, Side.Credits, Side.Changes, Side.Roadmap };
+        static readonly Side[] SidePanels = { Side.Options, Side.Controls, Side.Credits, Side.Changes, Side.Roadmap, Side.Reports };
         void TickSide()
         {
             float k = OzEase.OutCubic(OzMotion.T(sideAt, OzMotion.Dur(OzMotion.Short, true)));

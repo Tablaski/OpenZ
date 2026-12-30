@@ -107,7 +107,7 @@ namespace OpenZ.Multiplayer
         void BuildFindPeople(float top, float height, OzText hint)
         {
             var left = Panel("Available players", 60, top, 1150, height);
-            Label(left, "DM ONLY = no game invites", 873, 20, 251, 17, OzUi.Muted);
+            Label(left, "Click a name to open a private chat.", 801, 20, 325, 17, OzUi.Muted);
             Label(left, "PLAYER", 30, 70, 258, 16, OzUi.Muted);
             Label(left, "ACTIVITY", 325, 70, 235, 16, OzUi.Muted);
             Label(left, "BUILD", 549, 70, 109, 16, OzUi.Muted);
@@ -139,14 +139,19 @@ namespace OpenZ.Multiplayer
                         ? "Measure latency to this player over Epic Online Services. Match latency is measured after joining."
                         : "Set yourself available to check a player's ping.");
                 }
-                var selection = Button(row, !compatible && !invited ? (player.crossVersionDm || player.compatibility == findCompatibility ? "DM ONLY" : "UPDATE") : selected ? "REMOVE" : invited ? "CANCEL" : "INVITE", 801, 12, 122,
-                    () => { if (invited) CancelFindInvitation(player.id); else ToggleFindSelection(player.id, inviteSlots); },
-                    enabled: selected || invited || compatible && player.CanInvite && findSelected.Count < inviteSlots, height: 43);
-                if (!compatible && !invited) AddLobbyTip(selection, hint, "Invitations require matching game rules. Older builds cannot confirm their rules.");
-                if (invited) AddLobbyTip(selection, hint, "Cancel the invitation and release its reservation.");
-                var messageButton = Button(row, "MESSAGE", 933, 12, 151, () => OpenFindChat(player.id),
+                bool showInvite = compatible || invited;
+                if (showInvite)
+                {
+                    var selection = Button(row, invited ? "CANCEL" : selected ? "REMOVE" : "INVITE", 801, 12, 122,
+                        () => { if (invited) CancelFindInvitation(player.id); else ToggleFindSelection(player.id, inviteSlots); },
+                        enabled: selected || invited || player.CanInvite && findSelected.Count < inviteSlots, height: 43);
+                    if (invited) AddLobbyTip(selection, hint, "Cancel the invitation and release its reservation.");
+                }
+                string action = showInvite ? "MESSAGE" : player.InMatch ? "VIEW CHAT" :
+                    player.SupportsMessages(findCompatibility) ? "MESSAGE (DM ONLY)" : "DM REQUIRES UPDATE";
+                var messageButton = Button(row, action, showInvite ? 933 : 801, 12, showInvite ? 151 : 283, () => OpenFindChat(player.id),
                     primary: findChatTarget == player.id, height: 43);
-                AddLobbyTip(messageButton, hint, FindChatHelp);
+                AddLobbyTip(messageButton, hint, showInvite ? FindChatHelp : "Open private chat. Game invitations require matching game rules.");
             }
             Label(left, findSelected.Count + " selected / " + inviteSlots + (inviteSlots == 1 ? " invitation slot" : " invitation slots"),
                 28, height - 84, 700, 20, OzUi.Ink);
@@ -216,23 +221,25 @@ namespace OpenZ.Multiplayer
             string blocked =
                 FindChatTargetBusy(findState) ? "This player is in a multiplayer match." :
                 !findState.players.Any(p => p.id == findChatTarget && p.available) ? "This player is offline." :
-                !findState.CanMessage(findChatTarget, findCompatibility) ? "This player needs an update for cross-version DMs." : null;
+                !findState.CanMessage(findChatTarget, findCompatibility) ? "Chat locked. This player must update to receive DMs." : null;
             if (blocked != null)
             {
-                Label(dm, blocked, 24, dmHeight - 51, 585, 18, OzUi.Muted);
+                Label(dm, blocked, 24, dmHeight - 51, 585, 18, OzUi.Amber);
                 return;
             }
             var input = Input(dm, "", 24, dmHeight - 58, 445, findChatDraft, value => findChatDraft = value, 160);
-            if (focusFindChat)
+            findChatInput = input;
+            if (focusFindChat && findDialog == FindDialog.None)
             {
                 focusFindChat = false;
-                input.Select();
+                EventSystem.current.SetSelectedGameObject(input.gameObject);
                 input.ActivateInputField();
             }
-            input.onEndEdit.AddListener(_ => { if (Keyboard.current?.enterKey.wasPressedThisFrame == true) SendFindMessage(); });
+            input.onSubmit.AddListener(_ => SendFindMessage());
             Button(dm, "SEND", 481, dmHeight - 58, 128, SendFindMessage);
         }
 
+        InputField findChatInput;
         RectTransform findDirectLog;
         float findDirectLogHeight;
 
@@ -256,7 +263,7 @@ namespace OpenZ.Multiplayer
         void DrawFindLog(RectTransform log, float logHeight, FindMessage[] conversation, OzText hint, bool all)
         {
             if (conversation.Length == 0)
-                Label(log, all ? "Select player(s) to filter the chat on this/these player(s)." : "No messages yet.", 12, 18, 555, 17, OzUi.Muted);
+                Label(log, all ? "Click a player name or MESSAGE to start a private chat." : "No messages yet.", 12, 18, 555, 17, OzUi.Muted);
             float messageTop = 7;
             foreach (var message in conversation)
             {
@@ -379,6 +386,7 @@ namespace OpenZ.Multiplayer
             Line($"Opening orders  {r.PlanningSeconds} s     /     Radar loss  {OzBattleOptions.RadarName(r.RadarLoss)}");
             if (!r.FreeForAll) Line($"Friendly fire  {On(r.FriendlyFire)}     /     All for one  {On(r.AllForOne)}");
             Line($"Fort defense  {On(r.OpenZFortDefense)}     /     Replace turrets  {On(r.ReplaceFortTurrets)}");
+            Line($"No missile turrets on fort territory  {On(r.NoFortMissiles)}");
             Line($"1996 movement  {On(!r.DisableMoveSpeed1996)}     /     Howitzer spread  {DuelRules.HowitzerSpreadName(r.HowitzerUnprecision)}");
             Line("ALLOWED UNITS",true);
             Line(Units(DuelUnitRoster.Lobby.Where(r.Allows)));
@@ -386,8 +394,8 @@ namespace OpenZ.Multiplayer
             Line($"Vehicle tech  {Tech(r.VehicleTech)}     /     Robot tech  {Tech(r.RobotTech)}");
             Line($"Territory cap  {r.TerritoryCap}%  ({(r.ProgressiveTerritory ? "progressive" : "fixed")})     /     Fort speedup  {r.FortSpeedup}%  ({(r.ProgressiveFort ? "progressive" : "fixed")})");
             Line("STARTING UNITS",true);
-            Line("Fort turrets   "+(r.OverrideFortTurrets ? Units(r.FortTurrets) : "Map default"));
-            Line("Shared units   "+Units(r.Common));
+            Line("Fort turrets   "+(r.OverrideFortTurrets ? Units(r.FortTurrets.Select(t => DuelRules.StartingAtFort(t, r.NoFortMissiles, r.Allows))) : "Map default"));
+            Line("Shared units   "+Units(r.Common.Select(t => DuelRules.StartingAtFort(t, r.NoFortMissiles, r.Allows))));
             Line("Map balancing   /   "+On(r.PlayerBalancingEnabled));
             Line(OzBattleOptions.PlayerBalancingLabel,true);
             bool individual = OzAiMapCatalog.FindOfficialMap(game.map) == null;
@@ -398,7 +406,7 @@ namespace OpenZ.Multiplayer
                 standard = false;
                 string capture = new[]{"Off","Replace weak build","Cancel production"}[r.AiFactoryCapture[seat]];
                 Line($"Fort {seat+1}     /     Build time  {r.BuildPercent[seat]:0.#}%     /     Idle AI  {r.AiIdleSeconds[seat]} s     /     Capture  {capture}");
-                Line("Extra units   "+Units(r.Extras.Skip(seat*4).Take(4)));
+                Line("Extra units   "+Units(r.Extras.Skip(seat*4).Take(4).Select(t => DuelRules.StartingAtFort(t, r.NoFortMissiles, r.Allows))));
             }
             if (standard) Line("No individual adjustments active.");
             body.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,Mathf.Max(708,y+16));
@@ -541,6 +549,8 @@ namespace OpenZ.Multiplayer
             }, true);
         }
 
+        readonly OzText[] findAlertDetails = new OzText[FindAlertTitles.Length];
+
         void BuildPvPStatus()
         {
             bool local = findPausedGame, replay = FindReplayStatus;
@@ -548,11 +558,20 @@ namespace OpenZ.Multiplayer
             findPanelLayer.Fill();
             var backdrop = Hud.Img(findPanelLayer, "PvP input blocker", Color.clear);
             backdrop.rectTransform.Fill(); backdrop.raycastTarget = !replay;
+            if (!replay)
+            {
+                var dismiss = backdrop.gameObject.AddComponent<Button>();
+                dismiss.navigation = new Navigation { mode = Navigation.Mode.None };
+                dismiss.transition = Selectable.Transition.None;
+                dismiss.onClick.AddListener(CloseFindPage);
+            }
             findPanelRail = FindResults && !local && !replay
                 ? Hud.Img(findPanelLayer, "PvP side column", OzUi.GM950).rectTransform : null;
             float height = FindTracksAlerts ? 478 : 318;
             var panel = findPanel = Panel("PvP", 0, 0, 340, height);
             panel.SetParent(findPanelLayer, false);
+            Button(findPanelLayer, "PvP", findPvPPosition.x, findPvPPosition.y, PvPButtonWidth,
+                CloseFindPage, true, height: PvPButtonHeight, fontSize: 13);
             Label(panel, replay ? "REPLAY PAUSED" : local ? FindHeldMode.ToUpperInvariant() + " PAUSED" : FindActivity.ToUpperInvariant(),
                 136, 22, 188, 14, OzUi.Muted);
             Label(panel, "My status", 20, 58, 260, 15, OzUi.Ink);
@@ -569,7 +588,16 @@ namespace OpenZ.Multiplayer
                     FindIndicator(row, 11, 9, 10, FindAlertColors[category], false);
                     Hud.Label(row, "Alert title", FindAlertTitles[category], 15, OzUi.Ink).At(32, 14, OzH.L, true, 266);
                     var detail = Label(row, FindAlertText(category), 32, 26, 266, 13, OzUi.Muted);
+                    findAlertDetails[category] = detail;
                     ClipReplayText(detail);
+                    if (category == 2)
+                    {
+                        var background = row.GetComponent<Image>();
+                        background.raycastTarget = true;
+                        var messages = row.gameObject.AddComponent<Button>();
+                        messages.targetGraphic = background;
+                        messages.onClick.AddListener(OpenPvPMessages);
+                    }
                     cursor += 52;
                 }
             }

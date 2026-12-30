@@ -612,6 +612,7 @@ namespace OpenZ.Sim
                 if (!o.IsUnit || o.Owner == Team.Neutral || World.AreAllied(Owner, o.Owner) || o.Destroyed) continue;
                 if (ZAi2026.IsRobotAgainstTank(this, o) && !WithinAttackRadius(o) && World.HasModernBot(Owner)) continue;
                 if (!WithinAgroRadius(o) || !CalmMayFight(o) || !CanAutomaticallyApproachTowerGun(o)) continue;
+                if (DeferredApproach(WpMode.Agro, o)) continue;
                 if (assist && (o.KillAt >= 0 || !CanAttackObject(o))) continue;
                 var ally = o.AttackObject;
                 if (assist && ally != null && World.AreAllied(Owner, ally.Owner) && ally.IsUnit &&
@@ -1018,6 +1019,12 @@ namespace OpenZ.Sim
             if (fortRush || FortRunOn) return DebugDodgeRefused("Fort transition");                                   // boarding_nb_v1 DV34: through the fort door, no sidestep; DV102: nor in the wide ring (ZObject.FortRun.cs)
             if (IsRobot && AttackObject != null) return DebugDodgeRefused("Robot engaged");
             if (Owner == Team.Neutral) return DebugDodgeRefused("Neutral unit");
+            // A random step can restart the attack path on every shell before the first shot.
+            if (Kind == ZKind.Vehicle && PathMode is WpMode.Attack or WpMode.Agro &&
+                Waypoints[0].refId == attacker && AiWeaponWait <= ZConst.TICK &&
+                World.Get(attacker) is { Kind: ZKind.Cannon } gun && World.HasModernBot(Owner) &&
+                CanAttackObject(gun) && !WithinAttackRadius(gun) && !PathUnreachable(gun) && !HasOtherGunAttacker(gun))
+                return DebugDodgeRefused("Keep the firing approach against the gun");
             if (CalmHoldsDodge(timeTillExplode)) return DebugDodgeRefused("Native stand-and-fire or dodge timing restriction");
             double dps = UnderFirePlanSpeed(DodgePlanSpeed);
             double dist = timeTillExplode > Stamina ? timeTillExplode * dps : timeTillExplode * dps * World.S.run_unit_speed;
@@ -1034,6 +1041,18 @@ namespace OpenZ.Sim
             if (Waypoints.Count > 0 && Waypoints[0].mode == WpMode.Dodge) { var w = Waypoints[0]; w.x = nx; w.y = ny; Waypoints[0] = w; }
             else Waypoints.Insert(0, new ZWaypoint { mode = WpMode.Dodge, refId = -1, x = nx, y = ny });
             return true;
+        }
+
+        // A second attacker can use the opening while the targeted vehicle dodges.
+        internal bool HasOtherGunAttacker(ZObject gun)
+        {
+            foreach (var ally in World.UnitObjects)
+                if (ally != this && ally.Owner == Owner && !ally.Destroyed && !ally.Stunned &&
+                    (ally.AttackObject == gun || ally.PathMode is WpMode.Attack or WpMode.Agro &&
+                        ally.Waypoints[0].refId == gun.Id) && ally.CanAttackObject(gun) &&
+                    ZAiGeometry.Distance(ally, gun) <= ally.RangeTo(gun) + ZAiOrders.SynchronizedAttackSeconds * ally.AiTravelSpeed)
+                    return true;
+            return false;
         }
 
         // ------------------------------------------------------------------ engagement
@@ -1137,7 +1156,7 @@ namespace OpenZ.Sim
                 {
                     if (WithinAttackRadius(o)) { if (!PrefersExposed || o.CanBeSniped()) { Engage(o); return; } inRange ??= o; }   // combat_nb_v1 DV27
                     if (idle && !startHold && WithinAgroRadius(o) && !PathUnreachable(o) && CanAutomaticallyApproachTowerGun(o) &&
-                        (!ZAi2026.IsRobotAgainstTank(this, o) || !World.HasModernBot(Owner)))
+                        (!ZAi2026.IsRobotAgainstTank(this, o) || !World.HasModernBot(Owner)) && !DeferredApproach(WpMode.Agro, o))
                         (agro ??= new List<ZObject>()).Add(o);   // DV69: no chase in the calm start
                 }
                 if (idle && !startHold && !IsMinion && agro == null && IsRobot && !NoAutoEnter && (!grabHold || CloseGrab(o)) && o.CanBeEntered() && Within(CenterX, CenterY, o.CenterX, o.CenterY, World.S.auto_grab_vehicle_distance) && !(grabOne && GrabClaimed(o))
@@ -1152,7 +1171,8 @@ namespace OpenZ.Sim
             {
                 if (CanMove && !startHold) foreach (var f in World.Flags)
                         if (!World.AreAllied(Owner, f.Owner) && (!grabHold || CloseGrabFlag(f)) && Within(CenterX, CenterY, f.CenterX, f.CenterY, World.S.auto_grab_flag_distance) && !(grabOne && GrabClaimed(f)) && !CrocSwampWay(f) && !PathUnreachable(f) && CanSee(f)
-                            && !(grabOne && CloserGrabber(f, false))) (flags ??= new List<ZObject>()).Add(f);   // DV55: player-ordered units take a flag within ZWorld.CloseGrabFlagPx; the closest unit goes
+                            && !(grabOne && CloserGrabber(f, false)) && !DeferredApproach(WpMode.Move, f))
+                            (flags ??= new List<ZObject>()).Add(f);
                 if (!grabHold && !startHold && CanPickupGrenades() && !World.UsesMissionGrenadeStops(Owner)) foreach (var g in World.GrenadeCratesOr(World.Objects))
                         if (g.Type == "grenades" && !g.Destroyed && g.KillAt < 0 && Within(CenterX, CenterY, g.CenterX, g.CenterY, World.S.auto_grab_vehicle_distance) && !(grabOne && GrabClaimed(g)) && !CrocSwampWay(g) && !PathUnreachable(g) && !TeammateEntering(g) && CanSee(g)) (crates ??= new List<ZObject>()).Add(g);
             }

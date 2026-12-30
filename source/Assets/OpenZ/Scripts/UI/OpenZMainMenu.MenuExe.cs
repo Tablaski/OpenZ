@@ -27,7 +27,7 @@ namespace OpenZ
         OzControlsTable controlsTable;
         bool headTipOn; RectTransform headTip; CanvasGroup headTipCg; float headTipK; OzText headTipBody;
 
-        float SideScale(Side s) => s == Side.Options ? optionsScale : s == Side.Controls ? controlsScale : s == Side.Changes ? changesScale : 1f;
+        float SideScale(Side s) => s == Side.Reports ? Mathf.Min(1f, CW * .96f / ReportMenuWidth) : s == Side.Options ? optionsScale : s == Side.Controls ? controlsScale : s == Side.Changes ? changesScale : 1f;
 
         /// <summary>End of BuildOptions: the two new rows, the tab strip, then the modal beside the menu list.</summary>
         void ExeOptions(RectTransform p)
@@ -152,7 +152,7 @@ namespace OpenZ
         /// <summary>Update, main view: the scrim, the key capture.</summary>
         void TickExe(float dt)
         {
-            bool modal = side == Side.Options || side == Side.Controls || side == Side.Changes;   // task_menu_changes_updates
+            bool modal = side == Side.Options || side == Side.Controls || side == Side.Changes || side == Side.Reports;   // task_menu_changes_updates
             if (modalScrim)
             {
                 float target = modal ? 0.62f : 0f, dur = Mathf.Max(0.01f, OzMotion.Dur(OzMotion.Short, true));
@@ -214,7 +214,7 @@ namespace OpenZ
         }
 
         // ---------------------------------------------------------------- proof hooks (MenuExeProof, Play only)
-        public void ProofOpen(string which) { var s = which == "options" ? Side.Options : which == "controls" ? Side.Controls : which == "changes" ? Side.Changes : which == "roadmap" ? Side.Roadmap : Side.None; if (s == Side.None) CloseSide(); else OpenSide(s); }
+        public void ProofOpen(string which) { var s = which == "options" ? Side.Options : which == "controls" ? Side.Controls : which == "changes" ? Side.Changes : which == "roadmap" ? Side.Roadmap : which == "reports" ? Side.Reports : Side.None; if (s == Side.None) CloseSide(); else OpenSide(s); }
         public RectTransform ProofPanel(string which) => which == "options" ? optionsRt : which == "controls" ? controlsRt : which == "changes" ? changesRt : which == "roadmap" ? roadmapRt : null;
         public OzControlsTable ProofTable => controlsTable;
         public void ProofSelect() { if (side != Side.None) CloseSide(); GoSelect(); }

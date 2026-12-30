@@ -18,7 +18,9 @@ namespace OpenZ.Sim
             if (level >= ZBotDifficulty.Alright) CountProductionForce();
             foreach (var factory in producers)
             {
-                if (AfterOpening && suspendedProduction.TryGetValue(factory, out double resume) && world.Time < resume) continue;
+                bool suspended = (AfterOpening || level == ZBotDifficulty.Zod) &&
+                    suspendedProduction.TryGetValue(factory, out double resume) && world.Time < resume;
+                if (AfterOpening && suspended) continue;
                 bool advanced = AllowsTactic(Tactic.ProductionResponse, factory.Id);
                 ZObject enemy = null, capturer = null;
                 long closest = 240L * 240;
@@ -56,12 +58,16 @@ namespace OpenZ.Sim
                     }
                 }
                 if (factory == home && fortCannonOrder != null) continue;
+                bool replaceRepeat = false;
+                if (!suspended &&
+                    (level == ZBotDifficulty.Zod || Occasion(factory.Id, (int)factory.BInit, 7) >= tuning.MissProduction) &&
+                    PlanHoverProduction(factory, enemy, out replaceRepeat)) continue;
                 if (level == ZBotDifficulty.Zod)
                 {
-                    PlanZodFactory(factory, enemy, advanced);
+                    PlanZodFactory(factory, enemy, advanced, replaceRepeat);
                     continue;
                 }
-                if (factory.Building && factory.CurUnit != "grunt" && factory.CurUnit != "jeep") continue;
+                if (!replaceRepeat && factory.Building && factory.CurUnit != "grunt" && factory.CurUnit != "jeep") continue;
                 if (factory.Building && factory.BFinal - world.Time <= 4) continue;
                 if (level >= ZBotDifficulty.Skilled && factory.Building && factory.ProductionProgress >= .55) continue;
                 if (Occasion(factory.Id, (int)factory.BInit, 7) < tuning.MissProduction) continue;
@@ -69,6 +75,7 @@ namespace OpenZ.Sim
                 double bestValue = double.NegativeInfinity;
                 foreach (string type in world.ProductionUnits(factory))
                 {
+                    if (replaceRepeat && type == ZHovercraft.Type) continue;
                     if (factory == home && ZBuildLists.IsCannon(type)) continue;
                     var stats = world.S.Unit(type);
                     if (stats == null) continue;
@@ -270,7 +277,7 @@ namespace OpenZ.Sim
                 double first = Math.Max(hold, At(enter));
                 if (first <= horizon && (first <= At(exit) || i == route.Count - 1 && exit == 1)) return first;
 
-                double At(double fraction) => from.Time + RushLegTime(from.X, from.Y,
+                double At(double fraction) => from.Time + RushLegTime(unit, from.X, from.Y,
                     from.X + (int)Math.Round((to.X - from.X) * fraction),
                     from.Y + (int)Math.Round((to.Y - from.Y) * fraction), NaturalRushSpeed(unit),
                     unit.AiFormationSpeedLimit);
@@ -294,7 +301,7 @@ namespace OpenZ.Sim
             }
         }
 
-        void PlanZodFactory(ZObject factory, ZObject enemy, bool advanced)
+        void PlanZodFactory(ZObject factory, ZObject enemy, bool advanced, bool replaceRepeat)
         {
             if (!factory.IsFort && factory.StoredCannons.Count != 0) DeployFactoryCannon(factory, enemy);
             if (!AfterOpening && suspendedProduction.TryGetValue(factory, out double resume) && world.Time < resume) return;
@@ -323,7 +330,15 @@ namespace OpenZ.Sim
                 if (!LowTechProduction(type) && type != "apc") better = true;
             }
             bool boarding = gruntAvailable && NeedsBoardingCrews(factory);
-            bool Excluded(string type) => type == "gatling" && (mobile || betterCannon) || better && type == "grunt" && !boarding;
+            // Stun provides a firing window for the escort. Raw damage per build second
+            // omits that contribution. Use one legal fort slot without scrapping progress.
+            if (factory.IsFort && factory.Building && factory.CurUnit == ZElectro.Type &&
+                remaining > 9 && !homeThreatened && !EmergencyAtHome) return;
+            if (!boarding && factory.IsFort && remaining <= 9 && NeedsElectrobotCover())
+                foreach (string type in available)
+                    if (type == ZElectro.Type && RecordZodProduction(factory, type, queue: factory.Building)) return;
+            bool Excluded(string type) => replaceRepeat && type == ZHovercraft.Type ||
+                type == "gatling" && (mobile || betterCannon) || better && type == "grunt" && !boarding;
             bool cannonOnly = !mobile && !factory.IsFort && factory.StoredCannons.Count == 0 &&
                 world.CannonsInZone(factory) < ZObject.MAX_STORED_CANNONS;
 
@@ -385,6 +400,26 @@ namespace OpenZ.Sim
                 RecordZodProduction(factory, bestRestart, queue: false);
             else if (remaining <= 9 && bestNext != null && bestNext != current.name)
                 RecordZodProduction(factory, bestNext, queue: true);
+        }
+
+        bool NeedsElectrobotCover()
+        {
+            if (!AfterOpening || EmergencyAtHome || homeThreatened || !world.UseAi2026TacticalGroups ||
+                !ZWorld.ElectrobotDeviation || !world.DuelAllowsUnit(ZElectro.Type) ||
+                !enemies.Exists(e => IsTankThreat(e) && e.CanBeStunned())) return false;
+            foreach (var producer in producers)
+                if (producer.Building && producer.CurUnit == ZElectro.Type ||
+                    producer.Queue.Contains(ZElectro.Type)) return false;
+            int escorts = 0;
+            bool armor = false;
+            foreach (var ally in units)
+            {
+                if (ally.IsElectroWeapon) return false;
+                if (!ally.CanAttack() || IsFortGuard(ally) || ally.Health < ally.MaxHealth / 3) continue;
+                if (IsTankThreat(ally)) armor = true;
+                else if (ally.IsRobot && ally.HasExplosives()) escorts++;
+            }
+            return escorts >= 2 && (armor || producers.Exists(p => !p.Destroyed && p.Type == "vehicle_factory"));
         }
 
         bool PlanOpeningFortVehicle(ZObject fort)

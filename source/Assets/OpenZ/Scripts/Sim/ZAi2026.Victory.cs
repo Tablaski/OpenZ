@@ -74,7 +74,12 @@ namespace OpenZ.Sim
                         closestFort = distance;
                     }
                     bool encircle = onlyFortLeft || advantage && world.Time >= 120 && CanSpreadAroundFort(fort);
-                    if (encircle) AssignReadyTurretFire(fort);
+                    if (encircle)
+                    {
+                        AssignReadyTurretFire(fort);
+                        if (level == ZBotDifficulty.Zod)
+                            AssignCoveredTurretApproach(fort, beforeBombardment: true);
+                    }
                     Consider(fort, fort, advantage || flank ? 240 : 42, advantage || flank,
                         extendedApproach: encircle || flank, wholeArmy: onlyFortLeft);
                     if (!fort.GetCreationMovePoint(out int gx, out int gy)) continue;
@@ -158,50 +163,30 @@ namespace OpenZ.Sim
             return true;
         }
 
-        // Against an isolated fort, commit a group when no lone shooter can
-        // finish a turret. This estimates firepower, not simultaneous arrival.
+        // A gate assault needs separate lanes and a shared firing window. Summing damage
+        // from everyone within walking distance lets the turret kill them one at a time.
         void TryGateVolley(ZObject fort)
         {
-            if (!fort.GetCreationMovePoint(out int gx, out int gy)) return;
+            if (units.Count < 2 * MaxGroupUnits || !fort.GetCreationMovePoint(out int gx, out int gy)) return;
             foreach (var gun in enemies)
             {
                 if (gun.Kind != ZKind.Cannon || !world.AreAllied(gun.Owner, fort.Owner) ||
                     !GuardsGate(gun, fort, gx, gy) || synchronizedAttacks.Exists(a => a.Target == gun)) continue;
-                formationOrders.Clear();
-                double volley = 0, largest = 0;
-                foreach (var unit in units)
-                {
-                    if (unit.IsMinion || !unit.CanMove || !AvailableGroupShooter(unit, gun) ||
-                        hitAndRunAssignments.ContainsKey(unit.Id) ||
-                        synchronizedAttacks.Exists(a => a.Lanes.Exists(l => l.Unit == unit)) ||
-                        ZAiGeometry.Distance(unit, gun) > unit.RangeTo(gun) + GroupAttackHorizon * unit.AiTravelSpeed) continue;
-                    var (x, y) = unit.WithinAttackRadius(gun) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, gun);
-                    var route = ObjectiveRoute(unit, x, y);
-                    if (route == null || route.Count == 0 || route[route.Count - 1].Time > GroupAttackHorizon ||
-                        world.EngageBarrierBetween(x, y, gun.CenterX, gun.CenterY) ||
-                        unit.LosActive && !world.Sight.Clear(x, y, 0, gun.CenterX, gun.CenterY, world.Sight.ExemptOf(gun))) continue;
-                    formationOrders.Add((unit, new ZWaypoint { mode = WpMode.Attack, refId = gun.Id,
-                        x = gun.CenterX, y = gun.CenterY, attackTo = true }));
-                    double shot = ExpectedCombatFirepower(unit, gun) * unit.AttackSpeed;
-                    volley += shot;
-                    largest = Math.Max(largest, shot);
-                    if (formationOrders.Count >= 2 * MaxGroupUnits) break;
-                }
-                // Retain a reserve and enough fire to finish even if the strongest lane is lost.
-                if (formationOrders.Count < MaxGroupUnits || units.Count < 2 * formationOrders.Count ||
-                    volley - largest < gun.Health) continue;
-                if (!SendFormationOrders("Focus siege fire on a gate turret", objective: gun)) continue;
-                foreach (var (member, _) in formationOrders) siegeCrew.Add(member);
+                int previews = level == ZBotDifficulty.Zod ? int.MaxValue : 4;
+                if (!TrySynchronizedAttack(gun, ref previews, gateVolley: true)) continue;
+                foreach (var lane in synchronizedAttacks[synchronizedAttacks.Count - 1].Lanes)
+                    siegeCrew.Add(lane.Unit);
                 return;
             }
         }
 
-        void AssignCoveredTurretApproach(ZObject fort)
+        void AssignCoveredTurretApproach(ZObject fort, bool beforeBombardment = false)
         {
             if (sight.HasLimitedInformation || !fort.GetCreationMovePoint(out int gx, out int gy)) return;
-            foreach (var enemy in enemies)
-                if (enemy.Owner == fort.Owner && ZWorld.CountsForElimination(enemy) &&
-                    !GuardsGate(enemy, fort, gx, gy)) return;
+            if (!beforeBombardment)
+                foreach (var enemy in enemies)
+                    if (enemy.Owner == fort.Owner && ZWorld.CountsForElimination(enemy) &&
+                        !GuardsGate(enemy, fort, gx, gy)) return;
 
             foreach (var gun in enemies)
             {
@@ -210,6 +195,11 @@ namespace OpenZ.Sim
                 double finish = double.PositiveInfinity;
                 foreach (var unit in units)
                 {
+                    // Open a lane with one shot before committing to the fort. Do not
+                    // interrupt an existing bombardment or defer a lethal fort shot.
+                    if (beforeBombardment && (unit.Damage < gun.Health || unit.Damage >= fort.Health ||
+                        unit.AttackObject == fort || SalvageOrder(unit, fort, WpMode.Attack) ||
+                        unit.WithinAttackRadius(gun))) continue;
                     if (orders.IsReserved(unit.Id) || unit == fortReserve || unit == sortieCrew || unit.Stunned ||
                         unit.BehaviorDodging || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
                         HoldingSalvageOrder(unit) || ClosingOnProductionFlag(unit) || WithdrawalInProgress(unit) ||
@@ -224,7 +214,7 @@ namespace OpenZ.Sim
                         world.EngageBarrierBetween(x, y, gun.CenterX, gun.CenterY) ||
                         unit.LosActive && !world.Sight.ClearFrom(x, y, world.Sight.ExemptOf(unit), gun)) continue;
                     double arrival = step > 0 ? SalvageTravel(unit, x, y, before: finish) : 0;
-                    if (!double.IsFinite(arrival)) continue;
+                    if (!double.IsFinite(arrival) || beforeBombardment && arrival > unit.AttackSpeed) continue;
 
                     double flight = unit.DamageIsMissile ?
                         Math.Sqrt(ZAiGeometry.DistanceSquared(gun, x, y)) / Math.Max(1, unit.MissileSpeed) : 0;
@@ -585,7 +575,12 @@ namespace OpenZ.Sim
             releasedSiegeUnits.Clear();
             foreach (var (unit, move) in siegeMoves)
             {
-                if (world.Time - move.CheckedAt >= 6) releasedSiegeUnits.Add(unit);
+                // A completed move is discarded at the end of this review. Check a short
+                // landing now, before reassignment can reset the progress timer.
+                if (world.Time - move.CheckedAt >= 6 ||
+                    move.Target != null && unit.Waypoints.Count == 0 &&
+                    unit.CenterX == move.X && unit.CenterY == move.Y)
+                    releasedSiegeUnits.Add(unit);
             }
             foreach (var unit in releasedSiegeUnits)
             {

@@ -95,7 +95,10 @@ namespace OpenZ.Sim
             counterattackOrders.Clear();
             foreach (var unit in members)
             {
-                if (!Alive(unit) || unit.Owner != team || IsFortGuard(unit) || !CanPlanUnit(unit) || unit.PathHeld ||
+                // This pass only validates the existing attack. An earlier reservation
+                // of that very order does not make the shooter unavailable to its pair.
+                if (!Alive(unit) || unit.Owner != team || IsFortGuard(unit) || unit.Stunned ||
+                    unit.BehaviorDodging || !unit.CanOverwriteWP() || unit.PathHeld ||
                     !SalvageOrder(unit, target, WpMode.Attack) || !unit.CanAttackObject(target) ||
                     !SafeShot(unit, target)) continue;
                 double launch = TimeToFire(unit, target, remaining, allowFinishingApproach: true,
@@ -134,6 +137,21 @@ namespace OpenZ.Sim
         {
             foreach (var plan in localCounterattacks)
                 if (plan.Target == target) return true;
+            return false;
+        }
+
+        // Spacing runs before counterattack validation. Let the joint plan decide
+        // whether its shooters still have a viable approach during this pass.
+        bool CommittedToCounterfire(ZObject unit)
+        {
+            foreach (var plan in localCounterattacks)
+            {
+                if (world.Time >= plan.FinishBy || !Alive(plan.Target) || !enemies.Contains(plan.Target) ||
+                    !SalvageOrder(unit, plan.Target, WpMode.Attack) || Array.IndexOf(plan.Members, unit) < 0) continue;
+                foreach (var other in plan.Members)
+                    if (other != unit && Alive(other) && !other.Stunned &&
+                        SalvageOrder(other, plan.Target, WpMode.Attack)) return true;
+            }
             return false;
         }
 
@@ -237,16 +255,27 @@ namespace OpenZ.Sim
                     (pair || Array.IndexOf(previous, third.Unit) >= 0) ? previous :
                     pair ? new[] { first.Unit, second.Unit } : new[] { first.Unit, second.Unit, third.Unit };
                 counterattackOrders.Clear();
+                const string reason = "Counterattack with nearby allies in a shared firing window";
+                bool coordinated = level == ZBotDifficulty.Zod && WinningEndgame && !sight.HasLimitedInformation &&
+                    IsTankThreat(target) && target == LastMobileOpponent() &&
+                    Array.TrueForAll(chosen, u => !formationOf.TryGetValue(u, out var group) ||
+                        (group.CombatTarget == null || group.CombatTarget == target) &&
+                        (group.Threat == null || group.Threat == target));
                 foreach (var unit in chosen)
                 {
                     var waypoint = order;
                     if (!world.ValidateAiWaypoint(unit, ref waypoint)) return false;
+                    // A veto on a later lane must not cancel an earlier shooter's active mission.
+                    if (!preview && !SalvageOrder(unit, target, WpMode.Attack) &&
+                        !(coordinated ? orders.SendFormationOrder(unit, order, reason, validateOnly: true, objective: target)
+                            : orders.CanSendWaypoint(unit, order, reason, urgent: true))) return false;
                 }
                 if (preview) return true;
                 foreach (var unit in chosen)
                 {
                     if (SalvageOrder(unit, target, WpMode.Attack)) continue;
-                    if (orders.Send(unit, order, urgent: true, reason: "Counterattack with nearby allies in a shared firing window"))
+                    if (coordinated ? orders.SendFormationOrder(unit, order, reason, objective: target)
+                        : orders.Send(unit, order, urgent: true, reason: reason))
                         counterattackOrders.Add(unit);
                     else
                     {
@@ -303,6 +332,8 @@ namespace OpenZ.Sim
                 if (!pair) support = Math.Max(support, SupportingFire(enemy, third));
                 losses += support * Math.Max(0, finish - enemy.AiWeaponWait);
             }
+            if (level == ZBotDifficulty.Zod && !EmergencyAtHome && losses >= Math.Min(first.Health, second.Health) &&
+                CanReachRepairBefore(target, finish)) return false;
             double reference = pair ? CalibrateForecast(first.Unit, target, 1, expectedPartner: second.Unit) : 1;
             return losses <= health * (level <= ZBotDifficulty.Alright ? .63 : .72) * reference;
 

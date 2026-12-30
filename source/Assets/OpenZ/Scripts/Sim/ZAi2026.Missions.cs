@@ -7,7 +7,7 @@ namespace OpenZ.Sim
     internal sealed partial class ZAi2026
     {
         const double AvailabilityInterval = 5;
-        const double AssignmentRetryInterval = 4;
+        internal const double AssignmentRetryInterval = 4;
         const double UnassignedReservationGrace = 1;
         const int FormationRadius = 100;
         const int FormationSeparationRadius = 150;
@@ -290,6 +290,53 @@ namespace OpenZ.Sim
             return null;
         }
 
+        // A formation offset or an independent rally can enter armor contact before support arrives.
+        // Waiting for a pair only makes sense if another serviceable tank can reach this front.
+        bool HasReliefPartner(ZObject unit)
+        {
+            if (unit.Health * 4 <= unit.MaxHealth) return false;
+            foreach (var ally in units)
+            {
+                if (ally == unit || !IsTankThreat(ally) || !ally.CanMove || ally.Stunned || IsFortGuard(ally) ||
+                    ally.Health * 4 <= ally.MaxHealth || HasMissionOtherThanCombat(ally)) continue;
+                double reach = ally.AttackRadius + ally.AiTravelSpeed * SupportHorizon;
+                if (ZAiGeometry.DistanceSquared(ally, unit.CenterX, unit.CenterY) <= reach * reach) return true;
+            }
+            return false;
+        }
+
+        bool ArrivesBeforeArmorSupport(ZObject member, ZObject lead, int x, int y, double travel)
+        {
+            if (level < ZBotDifficulty.Skilled || !IsTankThreat(member) || lead != null && member.MoveSpeed <= lead.MoveSpeed) return false;
+            bool solo = lead == null && level == ZBotDifficulty.Zod && !sight.HasLimitedInformation && HasReliefPartner(member);
+            double exposure = solo ? Math.Min(SupportHorizon, travel + member.AttackSpeed + HalfTurnTime(member)) : 0;
+            foreach (var enemy in enemies)
+            {
+                if (!IsTankThreat(enemy) || enemy.Stunned || !enemy.CanAttackObject(member) ||
+                    enemy.WithinAttackRadius(member)) continue;
+                // A lone advance can bring two mobile guns to bear before the advancing tank can fire and turn back.
+                if (solo &&
+                    ZAiGeometry.DistanceSquared(enemy, x, y) < ZAiGeometry.DistanceSquared(enemy, member.CenterX, member.CenterY) &&
+                    AdditionalArmorNear(enemy) && TimeToThreatenPosition(enemy, member, x, y, exposure) <= exposure &&
+                    enemies.Exists(other => other != enemy && IsTankThreat(other) && !other.Stunned &&
+                        other.CanAttackObject(member) && TimeToThreatenPosition(other, member, x, y, exposure) <= exposure) &&
+                    !HasTimelyFireCover(member, enemy, travel)) return true;
+                double reach = enemy.RangeTo(member) + ContactLeadDistance(member, enemy);
+                if (ZAiGeometry.DistanceSquared(enemy, x, y) > reach * reach ||
+                    ZAiGeometry.DistanceSquared(enemy, member.CenterX, member.CenterY) <= reach * reach ||
+                    world.EngageBarrierBetween(x, y, enemy.CenterX, enemy.CenterY) ||
+                    ZAiCombat.Exchange(member, enemy, true) >= tuning.HoldRatio) continue;
+                if ((lead == null ? AdditionalArmorNear(enemy) :
+                        !lead.CanAttackObject(enemy) || TimeToFire(lead, enemy, travel + tuning.Tactics) > travel + tuning.Tactics) &&
+                    !units.Exists(ally => ally != member && IsTankThreat(ally) && !ally.Stunned &&
+                        !WithdrawalInProgress(ally) && ally.CanAttackObject(enemy) && !HasMissionOtherThanCombat(ally) &&
+                        ZAiGeometry.DistanceSquared(ally, x, y) <= ally.RangeTo(enemy) * ally.RangeTo(enemy) &&
+                        ZAiGeometry.Distance(ally, enemy) < ZAiGeometry.Distance(member, enemy)) &&
+                    !HasTimelyFireCover(member, enemy, travel)) return true;
+            }
+            return false;
+        }
+
         bool AllowFormationDiversion(ZObject unit, ZWaypoint waypoint, ZObject objective, bool fortEmergency, bool suicide)
         {
             if (!world.UseAi2026TacticalGroups || InitialRush || !formationOf.TryGetValue(unit, out var group) ||
@@ -297,6 +344,11 @@ namespace OpenZ.Sim
             bool committed = IsCommittedFormation(group);
             if (!committed && group.NearbyThreats.Count == 0) return true;
             var target = objective ?? world.Get(waypoint.refId);
+            // The assigned guard can fire from its post without breaking the formation.
+            if (level == ZBotDifficulty.Zod && !sight.HasLimitedInformation && waypoint.mode == WpMode.Attack &&
+                unit == flagDefense.Unit && target != null && target == flagDefense.Enemy &&
+                flagDefense.Flag.Owner == team && ApproachingCapture(target, flagDefense.Flag) &&
+                unit.WithinAttackRadius(target) && SafeShot(unit, target) && !WithdrawalInProgress(unit)) return true;
             // Cover a partner immediately when the shot requires no pursuit or change of position.
             if (waypoint.mode == WpMode.Attack && target != null && target.IsMobile &&
                 group.NearbyThreats.Contains(target) && unit.WithinAttackRadius(target) && SafeShot(unit, target) &&
@@ -432,6 +484,37 @@ namespace OpenZ.Sim
                 opposition += hostile;
             }
             return power >= 1.30 * Math.Max(1, opposition);
+        }
+
+        // A formation offset can land across a tile edge that the follower cannot traverse.
+        // On the ordinary idle review, try at most two closer tiles along the same lane.
+        double RetryFormationPost(ZObject member, NearbyFormation group, ref int x, ref int y)
+        {
+            // Once every flag is held, leave the final approach to the active siege plan.
+            if (level != ZBotDifficulty.Zod || AssaultReady && AllFlagsControlled ||
+                member.Waypoints.Count != 0 || member.PathInBuildingStage ||
+                !nextIdleAssignment.TryGetValue(member, out double retry) || world.Time + 1e-6 < retry ||
+                !IsFormationFollower(member) || group.NearbyThreats.Count != 0 || UnderActiveFire(member))
+                return double.PositiveInfinity;
+            foreach (var enemy in enemies)
+                if (IsTankThreat(enemy) && Alive(enemy) && !enemy.Stunned && enemy.CanAttackObject(member) &&
+                    (ZAiGeometry.DistanceSquared(enemy, member.CenterX, member.CenterY) <= FormationThreatRadius * FormationThreatRadius ||
+                     ZAiGeometry.DistanceSquared(enemy, x, y) <= FormationThreatRadius * FormationThreatRadius))
+                    return double.PositiveInfinity;
+
+            int dx = x - member.CenterX, dy = y - member.CenterY;
+            double distance = Math.Sqrt((double)dx * dx + (double)dy * dy);
+            for (int step = 16; step <= 32 && distance > step + 24; step += 16)
+            {
+                int px = x - (int)Math.Round(dx * step / distance);
+                int py = y - (int)Math.Round(dy * step / distance);
+                double travel = SalvageTravel(member, px, py);
+                if (!double.IsFinite(travel)) continue;
+                x = px;
+                y = py;
+                return travel;
+            }
+            return double.PositiveInfinity;
         }
 
         void PlanFormationOrders(NearbyFormation formation)
@@ -592,10 +675,16 @@ namespace OpenZ.Sim
                     (AllFlagsControlled || member.PathMode == WpMode.Move && member.IsMoving)) continue;
                 int x = destination.x + (member.CenterX - lead.CenterX) / 3;
                 int y = destination.y + (member.CenterY - lead.CenterY) / 3;
+                // Routine formation spacing must not replace a covered firing approach between siege reviews.
+                if (member.IsMoving && !member.PathHeld && siegeMoves.TryGetValue(member, out var siege) &&
+                    siege.Target != null && Alive(siege.Target) && MaintainsDefense(member, siege.Order)) continue;
                 double travel = SalvageTravel(member, x, y);
+                if (!double.IsFinite(travel) && lead.IsMoving && Alive(objective) && formation.Objective == objective)
+                    travel = RetryFormationPost(member, formation, ref x, ref y);
                 if (ZAiGeometry.DistanceSquared(member, x, y) <= 24L * 24 ||
                     !double.IsFinite(travel) || ExposedRallyPost(member, x, y) != null ||
-                    !CanStageWithCover(member, x, y, travel)) continue;
+                    !CanStageWithCover(member, x, y, travel) ||
+                    ArrivesBeforeArmorSupport(member, lead, x, y, travel)) continue;
                 formationOrders.Add((member, ZWaypoint.Move(x, y)));
             }
             if (formationOrders.Count > 0 && SendFormationOrders("Advance with the nearby group", objective: objective))
@@ -904,18 +993,31 @@ namespace OpenZ.Sim
                     continue;
                 }
                 if (!nextIdleAssignment.TryGetValue(unit, out double deadline))
-                    nextIdleAssignment[unit] = deadline = world.Time + (OpeningIdle(unit) ? AssignmentRetryInterval :
+                    nextIdleAssignment[unit] = deadline = world.Time + (OpeningIdle(unit) || IsFormationFollower(unit) ? AssignmentRetryInterval :
                         orders.IsReserved(unit.Id) ? UnassignedReservationGrace : 0);
+                // Repeated stops and idle recovery share one deadline, measured from the first stop.
+                nextIdleAssignment[unit] = deadline = unit.LimitIdleDeadline(deadline);
                 bool blockedByDefeatedEnemy = routeHolds.TryGetValue(unit, out var hold) &&
                     hold.Reason == "blocked_fire" && hold.Objective != null && !Alive(hold.Objective);
                 bool due = world.Time + 1e-6 >= deadline || blockedByDefeatedEnemy;
                 if (due && orders.IsReserved(unit.Id) && ReportAvailableUnitMission(unit).Kind == null &&
                     !unit.Stunned && !unit.BehaviorDodging && unit.CanOverwriteWP()) orders.ReleaseReservation(unit.Id);
                 if (!CanPlanUnit(unit) || !due && (!reviewAvailable || OpeningIdle(unit))) continue;
+                bool follower = IsFormationFollower(unit);
+                if (follower && !due) continue;
                 nextIdleAssignment[unit] = world.Time + AssignmentRetryInterval;
                 routeHolds.Remove(unit);
                 if (TryEmergencyFortSupport(unit)) continue;
-                if (IsFormationFollower(unit)) continue;
+                if (follower)
+                {
+                    // Following a slower member is not a mission if the formation has no orders.
+                    // Keep the volley and defensive waits intact. Only seek a covered staging post.
+                    if (!HasCommittedFormation(unit) && ReportAvailableUnitMission(unit).Kind == null &&
+                        !formationOf[unit].Members.Exists(other => other != unit && !DetachedFromFormation(other) &&
+                            (other.IsMoving || other.AttackObject != null || other.Waypoints.Count != 0)))
+                        TryStageAvailableUnit(unit);
+                    continue;
+                }
                 var objective = PickObjective(unit, out var mode);
                 if (objective != null && Issue(unit, objective, mode, reason: "Assign an available unit")) continue;
                 if (TryExploreFlag(unit) || TryScout(unit)) continue;
@@ -1007,7 +1109,7 @@ namespace OpenZ.Sim
                 KeepPosition("blocked_fire", contact ?? localThreat);
                 return;
             }
-            ZObject blockingFire = null, essentialCover = null;
+            ZObject blockingFire = null, essentialCover = null, unreachable = null;
             bool reachablePost = false, declinedOrder = false;
             availableObjectives.Clear();
             foreach (var flag in objectives)
@@ -1017,9 +1119,24 @@ namespace OpenZ.Sim
             if (unit.CanAttack())
                 foreach (var enemy in enemies)
                     if (enemy.IsFort) AddObjective(enemy);
+            // At a tile edge a vehicle can fit yet have no valid first leg. Recenter only
+            // when the new origin demonstrably opens a route and the short step is safe.
+            if (availableObjectives.Count == 0 && unreachable != null && unit.Kind == ZKind.Vehicle && !EmergencyAtHome &&
+                world.Pathing?.Reach is { } reach && !UnderActiveFire(unit) && !HasCommittedFormation(unit))
+            {
+                int component = reach.UnitComp(unit, false);
+                if (component >= 0 && reach.Nearest(unit.CenterX, unit.CenterY, false, false, component,
+                    out int px, out int py, 2) && (unit.CenterX != px || unit.CenterY != py) &&
+                    !InWithdrawalArea(unit, px, py) && Reachable(unit, px, py) &&
+                    ExposedRallyPost(unit, px, py) == null && CanStageWithCover(unit, px, py, 1) &&
+                    PreviewRouteFrom(unit, unit.CenterX, unit.CenterY, px, py) != null &&
+                    PreviewRouteFrom(unit, px, py, unreachable.CenterX, unreachable.CenterY, boarding: true) != null &&
+                    IssueMove(unit, px, py, "Align with a reachable route before resuming the mission")) return;
+            }
             void AddObjective(ZObject target)
             {
                 double travel = SalvageTravel(unit, target.CenterX, target.CenterY, boarding: true);
+                if (!double.IsFinite(travel)) unreachable ??= target;
                 if (double.IsFinite(travel)) availableObjectives.Add((target,
                     TerritorySteps(unit.CenterX, unit.CenterY, target.CenterX, target.CenterY), travel));
             }
@@ -1045,6 +1162,17 @@ namespace OpenZ.Sim
                 if (route == null || route.Count < 2) continue;
                 int segment = route.Count - 1;
                 double horizon = Math.Min(fortResponseDeadline, route[segment].Time);
+                // Long rallies can take a different first turn when the route is issued.
+                // Reassess at a local post before passing a pair of mobile guns alone.
+                if (horizon > SupportHorizon && level == ZBotDifficulty.Zod && world.UseAi2026TacticalGroups &&
+                    !sight.HasLimitedInformation && !EmergencyAtHome && IsTankThreat(unit) && HasReliefPartner(unit) &&
+                    !units.Exists(ally => ally != unit && IsTankThreat(ally) && !ally.Stunned &&
+                        !WithdrawalInProgress(ally) && !HasMissionOtherThanCombat(ally) &&
+                        ZAiGeometry.DistanceSquared(unit, ally.CenterX, ally.CenterY) <= 85L * 85) &&
+                    enemies.Exists(t => IsTankThreat(t) && !t.Stunned && t.CanAttackObject(unit) &&
+                        ZAiGeometry.Distance(unit, t) <= 2 * t.RangeTo(unit) && AdditionalArmorNear(t) &&
+                        !HasTimelyFireCover(unit, t, SupportHorizon)))
+                    horizon = SupportHorizon;
                 int stride = sample ? Math.Max(1, (int)Math.Ceiling(horizon / 12)) : 1;
                 int probe = 0;
                 for (double time = horizon; time >= 2; time -= 3, probe++)
@@ -1114,6 +1242,12 @@ namespace OpenZ.Sim
                             (y - unit.CenterY) * (tank.CenterY - unit.CenterY) <= 0) continue;
                         if (TryRetreat(unit, tank, allowCover: true, anticipate: true)) return true;
                     }
+                if (world.UseAi2026TacticalGroups && !EmergencyAtHome &&
+                    ArrivesBeforeArmorSupport(unit, null, x, y, eta) && !UnderActiveFire(unit))
+                {
+                    KeepPosition("blocked_fire", objective);
+                    return true;
+                }
                 if (IssueMissionRally(unit, ZWaypoint.Move(x, y), objective, "Advance along a safe route toward the objective")) return true;
                 declinedOrder = true;
                 return false;

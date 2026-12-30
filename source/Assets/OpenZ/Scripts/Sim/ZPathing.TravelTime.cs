@@ -102,9 +102,12 @@ namespace OpenZ.Sim
         readonly Dictionary<((int, int) Start, (int, int) End, int Grid, bool Robot, int Pace),
             List<(int x, int y)>> previewTiles = new();
         (int left, int top, int right, int bottom) previewBounds;
-        readonly Dictionary<((int, int) Start, (int, int) End, int Grid, bool Robot, int Pace),
+        Dictionary<((int, int) Start, (int, int) End, int Grid, bool Robot, int Pace),
             (int version, (int left, int top, int right, int bottom) bounds, long work,
              List<(int x, int y)> route)> regionalPreviews = new();
+        Dictionary<((int, int) Start, (int, int) End, int Grid, bool Robot, int Pace),
+            (int version, (int left, int top, int right, int bottom) bounds, long work,
+             List<(int x, int y)> route)> previousPreviews = new();
         readonly Dictionary<(int SX, int SY, int EX, int EY, int Grid, bool Robot),
             List<(int x, int y)>> previewDetours = new();
 
@@ -180,7 +183,23 @@ namespace OpenZ.Sim
                 return adjusted;
             }
             long before = layerWork;
-            var route = SearchW(unit, x, y, null, out found, out _, travelOrder: true, timeLimit: timeLimit,
+            List<(int x, int y)> route;
+            // Keep the scheduler's logical work and both cache insertion sequences unchanged.
+            if (!direct && startComponent >= 0 && previousPreviews.TryGetValue(key, out var old) &&
+                old.version == W.Path.Version)
+            {
+                layerSearches++;
+                layerWork += old.work;
+                previewBounds = old.bounds;
+                route = old.route;
+                found = route != null;
+                if (found && route[^1] != (x, y))
+                {
+                    route = new List<(int x, int y)>(route);
+                    route[^1] = (x, y);
+                }
+            }
+            else route = SearchW(unit, x, y, null, out found, out _, travelOrder: true, timeLimit: timeLimit,
                 expansionLimit: direct ? ClearSearchLimit : BlockedSearchLimit, startAt: origin, estimateOnly: !direct);
             if (!direct)
             {
@@ -188,7 +207,11 @@ namespace OpenZ.Sim
                 previewTiles[key] = found ? route : null;
                 if (startComponent >= 0 && layerWork - before >= 128 * PopWork)
                 {
-                    if (regionalPreviews.Count >= AiRouteCacheCapacity) regionalPreviews.Clear();
+                    if (regionalPreviews.Count >= AiRouteCacheCapacity)
+                    {
+                        (previousPreviews, regionalPreviews) = (regionalPreviews, previousPreviews);
+                        regionalPreviews.Clear();
+                    }
                     regionalPreviews[key] = (W.Path.Version, previewBounds, layerWork - before, found ? route : null);
                 }
             }

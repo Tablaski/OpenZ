@@ -4,7 +4,19 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Play the full 1.7 campaign, set up a local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and share them from Maps Portfolio. Choose production and fort rules, load reviewed 1v1 openings with Map Balancing and keep individual maps as each generator reel lands. Search settings in either options menu. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to follow units in 3D, spot idle squads, check factory timers, compare military situation over time and attach highlights to comments. Debug Mode captures an incident screenshot and diagnostic logs for reports.
 
-Turn on Team Rings to track ownership during play and tactical pause. AI 2026 coordinates fort assaults, supports allies under pressure and weighs the risks of contested captures. Replay reviews can include optional commentary through ChatGPT, Claude or an API provider. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+Turn on Team Rings to track ownership during play and tactical pause. AI 2026 coordinates firing lanes during fort assaults, supports allies under pressure and weighs the risks of contested captures. Replay reviews can include optional commentary through ChatGPT, Claude or an API provider. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.7.8 (30 Dec 2026)
+
+- Windows — Download all volumes together and extract only .zip.001 with 7-Zip. Start openz-vk.exe without a separate setup step.
+- Rendering — Moving units could cause white flashes across the battlefield. This release includes the OpenZ 1.7.1 fix.
+- Linux — The game no longer checks an interrupted session through the process API that could crash on startup.
+- Solo + Multiplayer — AI 2026 tanks keep a clear approach to a lone gun when ready to fire. Hit-and-run movement during a reload now requires a shot at the current opponent.
+- Solo + Multiplayer — Units reconsider repeated stops sooner. Vehicles can move clear of a tile edge to recover a blocked route.
+- Solo + Multiplayer — Zod makes better use of its opening squads, claims reachable neutral guns and coordinates firing positions during a siege.
+- Solo + Multiplayer — Zod squads give enemy tanks a wider berth and can call on nearby armor for cover. Forts can train an Electrobot to stop a pursuit when the unit roster allows it.
+- Game Analysis — Highlighting a unit or an area in a Debug report shows the available recorded paths.
+- Multiplayer — Open private messages from the PvP alert panel. The chat keeps keyboard focus during refreshes.
 
 ## OpenZ-VK 1.7.7 (25 Dec 2026)
 

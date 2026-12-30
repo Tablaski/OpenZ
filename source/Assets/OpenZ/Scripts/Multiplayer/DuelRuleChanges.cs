@@ -20,6 +20,7 @@ namespace OpenZ.Multiplayer
             add(DuelRules.HowitzerUnprecisionLabel, DuelRules.HowitzerSpreadName(current.HowitzerUnprecision),
                 DuelRules.HowitzerSpreadName(next.HowitzerUnprecision));
             add(DuelRules.FortDefenseLabel, DuelRules.FortDefenseName(current.OpenZFortDefense), DuelRules.FortDefenseName(next.OpenZFortDefense));
+            add("No missile turrets on fort territory", current.NoFortMissiles, next.NoFortMissiles);
             add("Fort turret replacement", current.ReplaceFortTurrets, next.ReplaceFortTurrets);
             add(DuelRules.MoveSpeed1996Label, !current.DisableMoveSpeed1996, !next.DisableMoveSpeed1996);
             add("Territory bonus", current.TerritoryBonus, next.TerritoryBonus);

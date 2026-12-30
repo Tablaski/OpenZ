@@ -93,6 +93,7 @@ Shader "OpenZ/FxAdditive"
         _FireOpacity ("fx_v2 fire: opacity at heat 0 (x) / heat 1 (y); x < 0 = use _Opaqueness", Vector) = (-1, 0, 0, 0)
         _SmokeAtlas ("Smoke flipbook 8x8 (normal xy, height, density; linear)", 2D) = "black" {}
         _SmokeDetail ("Smoke detail erosion (tileable billow noise; linear)", 2D) = "grey" {}
+        [HideInInspector] _WakeDust ("Non-emissive movement dust", Float) = 0
         _AtlasOn ("Puff: 0 procedural (old), 1 flipbook + detail", Range(0, 1)) = 0
         _DetailAmt ("Puff detail erosion", Range(0, 1)) = 0.35
         _DetailScale ("Puff detail repeats across a puff", Float) = 3
@@ -171,6 +172,7 @@ Shader "OpenZ/FxAdditive"
                 half _BandProfile;
                 float4 _FireOpacity;
                 half _AtlasOn;
+                float _WakeDust;
                 half _DetailAmt;
                 float _DetailScale;
                 half _Dissolve;
@@ -337,7 +339,9 @@ Shader "OpenZ/FxAdditive"
                 T *= invmax;
                 B *= invmax;
                 // q = uv * 2 - 1 so d(q)/d(uv) = 2: the quad half-extent maps to 1
-                return (half3)normalize(T * q.x + B * q.y + N * z);
+                float3 facing = T * q.x + B * q.y + N * z;
+                float len2 = dot(facing, facing);
+                return (half3)(len2 > 1e-12 ? facing * rsqrt(max(len2, 1e-12)) : N);
             }
 
             half FxSoftParticle(float3 positionWS, float2 screenUV)
@@ -680,9 +684,6 @@ Shader "OpenZ/FxAdditive"
                     }
                     float3 frameWS = i.smearA.w > 0.5 ? i.smearA.xyz : positionWS;      // the frame of the puff as it stands, not of the widened quad (its light stays its own)
                     half3 n = FxImpostorNormal(frameWS, i.uv.xy, qn, z);
-                    // Preserve derivatives and all motion coverage taps. Zero alpha
-                    // contributes zero to both premultiplied passes, including fog.
-                    UNITY_BRANCH if (cover == 0.0h) return half4(0.0h, 0.0h, 0.0h, 0.0h);
                     half3 light = FxLightingSS(positionWS, n, screenUV, wrapE, ssE);
                     half3 albedo = tint * lerp(half3(1.0, 1.0, 1.0), _AgeColor.rgb, (half)smoothstep(0.08, 1.0, age)) * detShade;
                     half heat = (half)((1.0 - smoothstep(0.0, max(_HeatTime, 1e-3), age)) * hz * hz);
@@ -797,7 +798,18 @@ Shader "OpenZ/FxAdditive"
                 half fogVis = MixFog(half3(1.0, 1.0, 1.0), fogFactor).r - MixFog(half3(0.0, 0.0, 0.0), fogFactor).r;
                 half alpha = cover * opq;
                 half3 outRgb = rgb * cover * fogVis + unity_FogColor.rgb * ((1.0 - fogVis) * alpha);
-                return half4(outRgb, alpha);
+                // Forward colour and smoke depth must agree. Discard a broken sample
+                // before blending so the terrain underneath remains intact.
+                half4 result = half4(outRgb, alpha);
+                if (_WakeDust > 0.5)
+                {
+                    if (AnyIsNaN(result) || AnyIsInf(result)) return half4(0,0,0,0);
+                    // Non-emissive dust only. Always premultiply the brightness limit
+                    // by coverage, even at subpixel edges or near a blast light.
+                    result.a = saturate(result.a);
+                    result.rgb = clamp(result.rgb, 0.0h, 2.0h * result.a);
+                }
+                return result;
             }
             ENDHLSL
 

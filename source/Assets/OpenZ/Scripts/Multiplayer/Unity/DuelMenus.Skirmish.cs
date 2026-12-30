@@ -231,11 +231,12 @@ enum MapSource { All, Expansion, ZodEngine }
                 var initialRules = localSkirmish.Rules;
                 initialRules.DisableMoveSpeed1996 = PlayerPrefs.GetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, 1) == 0;
                 initialRules.OpenZFortDefense = OzBattleOptions.ReadFortDefense(OzBattleOptions.SkirmishOpenZFortDefenseKey);
+                initialRules.NoFortMissiles = PlayerPrefs.GetInt(OzBattleOptions.SkirmishNoFortMissilesKey, 0) != 0;
                 initialRules.ReplaceFortTurrets = PlayerPrefs.GetInt(OzBattleOptions.SkirmishReplaceFortTurretsKey, 0) != 0;
                 initialRules.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey);
                 initialRules.PlanningSeconds = OzBattleOptions.ReadOpeningOrders(OzBattleOptions.SkirmishOpeningOrdersKey);
                 initialRules.PlayerBalancingEnabled = OzBattleOptions.SkirmishPlayerBalancing;
-                if (initialRules.DisableMoveSpeed1996 || initialRules.OpenZFortDefense || initialRules.ReplaceFortTurrets ||
+                if (initialRules.DisableMoveSpeed1996 || initialRules.OpenZFortDefense || initialRules.NoFortMissiles || initialRules.ReplaceFortTurrets ||
                     initialRules.HowitzerUnprecision != HowitzerSpread.Off || initialRules.PlayerBalancingEnabled || initialRules.PlanningSeconds != 0)
                     localSkirmish.SetRules(LocalSkirmishHost, initialRules);
                 SelectSkirmishMap(initial, initial.Starts);

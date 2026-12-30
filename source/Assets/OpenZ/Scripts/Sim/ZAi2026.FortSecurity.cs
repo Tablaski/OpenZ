@@ -396,9 +396,18 @@ namespace OpenZ.Sim
         bool NeedsStandingGuard(int gateX, int gateY)
         {
             // A lone scout cannot discover the first flag while permanently guarding the gate.
-            if (!InitialRush || units.Count > 3 || (sight.HasLimitedInformation && units.Count > 1) ||
+            if (!InitialRush || (sight.HasLimitedInformation && units.Count > 1) ||
                 fortApproaches.Count != 0)
                 return true;
+            if (units.Count > 3 && (!ProactiveCombat || !units.Exists(u => IsTankThreat(u) &&
+                u.CanMove && u.CanAttack() && !u.Stunned && !u.ShowsCriticalTankDamage)))
+            {
+                int guns = 0;
+                foreach (var cannon in fortCover)
+                    if (cannon.IsTowerGun && cannon.Owner == team && Alive(cannon) && !cannon.Stunned &&
+                        IsEntranceMount(home, cannon.LocX, cannon.LocY) && cannon.CanAttack()) guns++;
+                if (guns < 2) return true;
+            }
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsMobile || enemy.IsMinion) continue;
@@ -897,7 +906,7 @@ namespace OpenZ.Sim
                         zone.X + zone.W - 1, zone.Y + zone.H - 1);
                     if (!double.IsFinite(entry)) continue;
                     int px = from.X + (int)((to.X - from.X) * entry), py = from.Y + (int)((to.Y - from.Y) * entry);
-                    seconds = from.Time + RushLegTime(from.X, from.Y, px, py,
+                    seconds = from.Time + RushLegTime(enemy, from.X, from.Y, px, py,
                         NaturalRushSpeed(enemy), enemy.AiFormationSpeedLimit);
                 }
                 if (seconds >= perimeterArrival || seconds > 20) continue;

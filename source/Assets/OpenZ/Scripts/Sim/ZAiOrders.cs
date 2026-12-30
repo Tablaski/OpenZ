@@ -4,6 +4,71 @@ using System.Runtime.CompilerServices;
 
 namespace OpenZ.Sim
 {
+    public partial class ZObject
+    {
+        // A stop removes the mission. Keep just the last cancelled approach across planning
+        // passes so passive acquisition and the planner cannot immediately undo each other.
+        sealed class CancelledApproach
+        {
+            public WpMode Mode;
+            public Team Team, TargetTeam;
+            public int Target, X, Y, StartX, StartY, Health, TargetHealth;
+            public double ReviewBy;
+            public bool Repeated, Reviewed;
+        }
+
+        CancelledApproach cancelledApproach;
+
+        internal double LimitIdleDeadline(double deadline)
+        {
+            if (cancelledApproach is not { Repeated: true, Reviewed: false } last ||
+                last.Team != Owner) return deadline;
+            if (World.Time + 1e-6 >= last.ReviewBy) last.Reviewed = true;
+            return Math.Min(deadline, last.ReviewBy);
+        }
+
+        bool SameCancelledApproach(WpMode mode, ZObject target, int x, int y)
+        {
+            var last = cancelledApproach;
+            if (last == null || last.Team != Owner || last.Health != Health ||
+                last.Mode != (mode == WpMode.Agro ? WpMode.Attack : mode) ||
+                last.Target != (target?.Id ?? -1)) return false;
+            if (target != null && (last.TargetTeam != target.Owner || last.TargetHealth != target.Health))
+                return false;
+            // A capture run that is actually gaining ground is not an idle loop.
+            int tolerance = target?.Type == "flag" ? 0 : 4;
+            if (Math.Abs(CenterX - last.StartX) > tolerance || Math.Abs(CenterY - last.StartY) > tolerance)
+                return false;
+            return Math.Abs(last.X - x) <= 16 && Math.Abs(last.Y - y) <= 16;
+        }
+
+        internal void RememberCancelledApproach(ZWaypoint step)
+        {
+            if (step.mode is not (WpMode.Move or WpMode.Attack or WpMode.Agro)) return;
+            var target = World.Get(step.refId);
+            int x = target?.CenterX ?? step.x, y = target?.CenterY ?? step.y;
+            if (!SameCancelledApproach(step.mode, target, x, y) ||
+                World.Time >= cancelledApproach.ReviewBy)
+            {
+                cancelledApproach = new CancelledApproach {
+                    Team = Owner, Health = Health, Target = target?.Id ?? -1, TargetTeam = target?.Owner ?? Team.Neutral,
+                    TargetHealth = target?.Health ?? 0, Mode = step.mode == WpMode.Agro ? WpMode.Attack : step.mode,
+                    X = x, Y = y, StartX = CenterX, StartY = CenterY,
+                    ReviewBy = World.Time + ZAi2026.AssignmentRetryInterval
+                };
+                return;
+            }
+            cancelledApproach.Repeated = true;
+            World.DebugDecision?.Invoke(this, "AI 2026", $"Repeated cancellation: defer {step.mode} {step.refId} at ({x},{y})");
+        }
+
+        internal bool DeferredApproach(WpMode mode, ZObject target, int x = 0, int y = 0) =>
+            cancelledApproach is { Repeated: true } && World.Time < cancelledApproach.ReviewBy &&
+            SameCancelledApproach(mode, target, target?.CenterX ?? x, target?.CenterY ?? y) &&
+            !(target != null && mode is WpMode.Attack or WpMode.Agro && WithinAttackRadius(target)) &&
+            World.HasModernBot(Owner);
+    }
+
     /// <summary>Submits legal orders and counts accepted actions. Routine waypoint changes are paced per unit.</summary>
     internal sealed class ZAiOrders
     {
@@ -192,7 +257,9 @@ namespace OpenZ.Sim
                 !unit.Minions.Exists(member => member.Waypoints.Count != 0 || member.IsMoving || member.AttackObject != null))
                 return false;
             int before = ObjectiveClaim(unit);
-            if (!(hold ? world.SendHold(team, unit) : world.SendStop(team, unit))) return false;
+            ZWaypoint? cancelled = !hold && unit.Waypoints.Count != 0 ? unit.Waypoints[0] : null;
+            if (LeavingColdWater(unit) || !(hold ? world.SendHold(team, unit) : world.SendStop(team, unit))) return false;
+            if (cancelled.HasValue) unit.RememberCancelledApproach(cancelled.Value);
             missions.Remove(unit.Id);
             UpdateClaim(before, ObjectiveClaim(unit));
             if (unit.AttackObject == previousTarget) unit.Disengage();
@@ -312,12 +379,20 @@ namespace OpenZ.Sim
             return accepted;
         }
 
+        // A thermal retreat is issued by the world. The AI has no new mission record for it.
+        bool LeavingColdWater(ZObject unit) =>
+            world.ColdSwimLive && unit.IsRobot && unit.PathMode == WpMode.Move &&
+            world.TickIndex - unit.ColdRetreatTick < OzColdSwim.RetreatEveryTicks &&
+            (unit.ColdTicks >= OzColdSwim.RetreatTicks ||
+                unit.Minions.Exists(m => !m.Destroyed && m.ColdTicks >= OzColdSwim.RetreatTicks));
+
         bool CanReplaceWaypoint(ZObject unit, bool replaceReservation = false) =>
+            !LeavingColdWater(unit) &&
             unit.Owner == team && !unit.IsMinion && unit.CanOverwriteWP() && !winningEntries.Contains(unit.Id) &&
             (replaceReservation || !reserved.Contains(unit.Id));
 
-        internal bool CanSendWaypoint(ZObject unit, ZWaypoint waypoint, string reason) =>
-            Apply(unit, waypoint, urgent: false, reason, validateOnly: true);
+        internal bool CanSendWaypoint(ZObject unit, ZWaypoint waypoint, string reason, bool urgent = false) =>
+            Apply(unit, waypoint, urgent, reason, validateOnly: true);
 
         internal bool SendFormationOrder(ZObject unit, ZWaypoint waypoint, string reason, bool validateOnly = false,
             bool withdrawal = false, ZObject objective = null)
@@ -339,7 +414,16 @@ namespace OpenZ.Sim
                 ProtectOpeningEquipment?.Invoke(unit) == true)
                 return TraceOrder(unit, wp, reason, "Keep the reachable high-value opening equipment claim");
             bool fortInterception = urgent && guard && objective is { IsFort: true } && objective.Owner == team;
-            if (!formationOrder && !combatMove && !(unit.IsRobot && withdrawal && escapeConfirmed) &&
+            // A renewed tactical capture still goes through canSwitchToCapture below.
+            // Passive auto-grab has no such review and must respect the cancellation.
+            if (!withdrawal && !guard && !combatMove && !suicide && !synchronizedInterception && !formationOrder &&
+                !productionDeadline && !priorityCapture && unit.DeferredApproach(wp.mode, world.Get(wp.refId), wp.x, wp.y) &&
+                !(wp.mode == WpMode.Move && canSwitchToCapture != null && world.Get(wp.refId)?.Type == "flag"))
+                return TraceOrder(unit, wp, reason, "Repeated cancellation of the same approach");
+            bool automaticGunPursuit = withdrawal && escapeConfirmed && unit.Waypoints.Count == 1 &&
+                unit.PathMode == WpMode.Agro && world.Get(unit.Waypoints[0].refId) is { Kind: ZKind.Cannon } gun &&
+                gun.Damage >= unit.Health && !unit.WithinAttackRadius(gun);
+            if (!formationOrder && !combatMove && !automaticGunPursuit && !(unit.IsRobot && withdrawal && escapeConfirmed) &&
                 AllowFormationDiversion?.Invoke(unit, wp, objective, fortInterception, suicide) == false)
                 return TraceOrder(unit, wp, reason, "Keep the formation together under nearby threat");
             bool replaceRoutineMission = priorityCapture && wp.mode == WpMode.Move &&

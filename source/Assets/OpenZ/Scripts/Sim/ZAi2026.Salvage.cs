@@ -348,7 +348,7 @@ namespace OpenZ.Sim
                     reach.Nearest(endX, endY, unit.IsRobot, false, component, out int nearX, out int nearY, 2))
                     (endX, endY) = (nearX, nearY);
             }
-            return estimate && LargeMatch ? world.Pathing.EstimateAiRoute(unit, endX, endY, (x, y))
+            return estimate && EstimateStrategicRoutes ? world.Pathing.EstimateAiRoute(unit, endX, endY, (x, y))
                 : world.Pathing.PreviewAiRoute(unit, endX, endY, (x, y));
         }
 
@@ -361,7 +361,7 @@ namespace OpenZ.Sim
             double elapsed = 0, speed = NaturalRushSpeed(unit);
             foreach (var point in points)
             {
-                elapsed += RushLegTime(x, y, point.x, point.y, speed, unit.AiFormationSpeedLimit);
+                elapsed += RushLegTime(unit, x, y, point.x, point.y, speed, unit.AiFormationSpeedLimit);
                 (x, y) = point;
                 route.Add((x, y, elapsed));
             }
@@ -393,7 +393,7 @@ namespace OpenZ.Sim
                 double fraction = (-dot - Math.Sqrt(discriminant)) / lengthSquared;
                 if (fraction < 0 || fraction > 1) continue;
                 int px = from.X + (int)Math.Round(fraction * dx), py = from.Y + (int)Math.Round(fraction * dy);
-                return from.Time + RushLegTime(from.X, from.Y, px, py, NaturalRushSpeed(unit),
+                return from.Time + RushLegTime(unit, from.X, from.Y, px, py, NaturalRushSpeed(unit),
                     unit.AiFormationSpeedLimit);
             }
             return double.PositiveInfinity;
@@ -502,7 +502,7 @@ namespace OpenZ.Sim
             foreach (var point in detour)
             {
                 var previous = bypass[bypass.Count - 1];
-                elapsed += RushLegTime(previous.X, previous.Y, point.x, point.y, speed, unit.AiFormationSpeedLimit);
+                elapsed += RushLegTime(unit, previous.X, previous.Y, point.x, point.y, speed, unit.AiFormationSpeedLimit);
                 bypass.Add((point.x, point.y, elapsed));
             }
             if (Survey(bypass)) return (double.PositiveInfinity, 0, null, null);
@@ -605,7 +605,7 @@ namespace OpenZ.Sim
             if (boarding && component >= 0 && !reach.PointOk(x, y, unit.IsRobot, false, component) &&
                 reach.Nearest(x, y, unit.IsRobot, false, component, out int nearX, out int nearY, 2))
                 (tx, ty) = (nearX, nearY);
-            var points = !precise && LargeMatch ? world.Pathing?.EstimateAiRoute(unit, tx, ty)
+            var points = !precise && EstimateStrategicRoutes ? world.Pathing?.EstimateAiRoute(unit, tx, ty)
                 : world.Pathing?.PreviewAiRoute(unit, tx, ty);
             if (points == null) return null;
             foreach (var point in points) Add(point);
@@ -613,7 +613,7 @@ namespace OpenZ.Sim
 
             void Add((int x, int y) point)
             {
-                elapsed += RushLegTime(sx, sy, point.x, point.y, speed, unit.AiFormationSpeedLimit);
+                elapsed += RushLegTime(unit, sx, sy, point.x, point.y, speed, unit.AiFormationSpeedLimit);
                 (sx, sy) = point;
                 route.Add((sx, sy, elapsed));
             }
@@ -643,7 +643,7 @@ namespace OpenZ.Sim
                 route = new List<(int X, int Y, double Time)> { (sx, sy, time) };
                 foreach (var (ex, ey) in assessment.Detour)
                 {
-                    time += RushLegTime(sx, sy, ex, ey, speed, unit.AiFormationSpeedLimit);
+                    time += RushLegTime(unit, sx, sy, ex, ey, speed, unit.AiFormationSpeedLimit);
                     route.Add((ex, ey, time));
                     (sx, sy) = (ex, ey);
                 }

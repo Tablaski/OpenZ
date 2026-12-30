@@ -164,7 +164,7 @@ namespace OpenZ.Sim
                 {
                     if (!entry || !world.DefeatingFortEndsMatch(team, fort.Owner) ||
                         !fort.GetCreationPoint(out int ix, out int iy)) continue;
-                    double finish = arrival + RushLegTime(gx, gy, ix, iy, NaturalRushSpeed(runner), runner.AiFormationSpeedLimit);
+                    double finish = arrival + RushLegTime(runner, gx, gy, ix, iy, NaturalRushSpeed(runner), runner.AiFormationSpeedLimit);
                     if (finish + 1 >= homeLimit) continue;
                 }
                 // Prefer a fixed gate weapon to chasing a passing mobile unit.

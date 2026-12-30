@@ -403,7 +403,13 @@ namespace OpenZ.Multiplayer
                 int waiting = state.invitations.Count(i => i.from == findId && i.response == 0 && i.until >= FindPlayersDirectory.Now);
                 if (waiting != displayedLobbyInvites) dirty = true;
             }
-            if ((FindDirectoryOpen || page == Page.PvP) && !IsTyping) dirty = true;
+            // Keep the pressed button alive between pointer down and pointer up.
+            if (page == Page.PvP && findPanelLayer && FindTracksAlerts)
+            {
+                for (int i = 0; i < findAlertDetails.Length; i++)
+                    findAlertDetails[i]?.Set(FindAlertText(i));
+            }
+            if (FindDirectoryOpen && !IsTyping) dirty = true;
         }
 
         void TickFindPlayers()
@@ -638,6 +644,18 @@ namespace OpenZ.Multiplayer
             if (game == null) { findBanner = "Waiting for lobby details. Use Retry Join in Lobbies."; return; }
             if (game.playing || game.connected >= 8) { findBanner = "This lobby is full or the match has started."; return; }
             JoinFindGame(game, invited:true);
+        }
+
+        void OpenPvPMessages()
+        {
+            if (page != Page.PvP || R.InMatch) return;
+            var senders = findState.messages
+                .Where(m => m.to == findId && !m.read && findState.CanMessage(m.from, findCompatibility))
+                .Select(m => m.from).Distinct().Take(2).ToArray();
+            OpenFindPlayers();
+            if (page != Page.FindPlayers) return;
+            findGames = false;
+            OpenFindChat(senders.Length == 1 ? senders[0] : null);
         }
 
         void OpenFindChat(string target)

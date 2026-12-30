@@ -62,6 +62,7 @@ namespace OpenZ.Sim
             }
             if (duelRules.PlayerBalancingEnabled)
                 TryOpeningPlan();
+            ApplyStartingMissileRule();
             Events.Clear();
         }
 
@@ -70,6 +71,8 @@ namespace OpenZ.Sim
 
         void PlaceFortTurrets(ZObject fort, string[] types, int budget)
         {
+            if (NoFortMissiles && Array.IndexOf(types, "missile_cannon") >= 0)
+                types = Array.ConvertAll(types, type => DuelRules.StartingAtFort(type, true, DuelAllowsUnit));
             var turrets = OrderedFortTurrets(types).Take(budget).ToArray();
             if (turrets.Length == 0) return;
             fort.GetCreationMovePoint(out _, out int gateY);

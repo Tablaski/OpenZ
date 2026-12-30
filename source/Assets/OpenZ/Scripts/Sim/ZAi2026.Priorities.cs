@@ -84,13 +84,22 @@ namespace OpenZ.Sim
             if (afterOpening || level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
             AssessWinningEndgame();
+            ProtectGateColumn();
+            ReviewRangeControl();
             // With territory to spare, evaluate supporting fire before committing tanks to a bridge raid.
             bool supportArmor = afterOpening && !EmergencyAtHome && world.UseAi2026TacticalGroups &&
                 world.TeamFlagFraction(team) > .5 && enemies.Exists(IsTankThreat);
             prioritizeArmor = supportArmor && level >= ZBotDifficulty.Skilled;
 
             if (!supportArmor) armorSupport = default;
+            if (level == ZBotDifficulty.Zod && world.UseAi2026TacticalGroups && world.UseAi2026ObservedApproaches)
+                PrepareRobotCounterfire();
             if (!afterOpening && level == ZBotDifficulty.Noob) AssignOpeningCrews();
+            if (level == ZBotDifficulty.Zod && !sight.HasLimitedInformation && !EmergencyAtHome &&
+                (flagDefense.Enemy != null || enemies.Exists(e => e.Waypoints.Count != 0 &&
+                    e.PathMode is WpMode.Move or WpMode.ForceMove &&
+                    world.Get(e.Waypoints[0].refId) is { Type: "flag" } flag && flag.Owner == team)))
+                DefendThreatenedFlag();
             ResumeInterruptedCaptures();
             RefreshNearbyFormations();
             ReviewFlagExits();
@@ -105,8 +114,18 @@ namespace OpenZ.Sim
             if (!EmergencyAtHome) ClearBlockedFlagApproaches();
             if (afterOpening && level == ZBotDifficulty.Zod && !EmergencyAtHome)
                 PrioritizeNearbyFreeFlags();
+            // Give viable firing lanes priority over a transit detour around the last tank.
+            var lastArmor = prioritizeArmor && level == ZBotDifficulty.Zod && units.Exists(u => u.IsRobot && u.HasExplosives())
+                ? LastMobileOpponent() : null;
+            if (lastArmor != null)
+            {
+                ReviewSynchronizedAttacks();
+                ReviewClosingVolley(lastArmor);
+            }
             if (level == ZBotDifficulty.Zod && world.UseAi2026TacticalGroups && !EmergencyAtHome)
             {
+                if (afterOpening) ReviewProductionGuns();
+                if (afterOpening && world.UseAi2026ObservedApproaches) ReviewRobotTransit();
                 ReviewUnsupportedRobotAdvances();
                 if (WinningEndgame && AllFlagsControlled) PressFortGuns();
             }
@@ -119,7 +138,7 @@ namespace OpenZ.Sim
                 ReviewArmorSupport();
                 if (armorSupport.Target != null) StageArmorSupport();
             }
-            if (prioritizeArmor) ReviewSynchronizedAttacks();
+            if (prioritizeArmor && lastArmor == null) ReviewSynchronizedAttacks();
             if (!supportArmor)
             {
                 ReviewFlankInterception();
@@ -131,6 +150,7 @@ namespace OpenZ.Sim
                 RecoverStalledPickups();
             ReviewInterceptableObjectiveRoutes();
 
+            ReviewHunting();
             ReviewActiveHitAndRun();
             if (afterOpening) PlanMiddleGamePriorities();
 

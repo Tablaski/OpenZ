@@ -268,8 +268,8 @@ namespace OpenZ
             {
                 if (debug.RecordedSelectionFrame is Replay.DebugFrame frame)
                     foreach (var unit in frame.objects)
-                        if (unit.mobile && !unit.destroyed && debug.IsRecordedSelected(unit.id))
-                            DrawRecordedSelection(g, unit);
+                        if (unit.mobile && !unit.destroyed && debug.ShowRecordedRoute(unit))
+                            DrawRecordedSelection(g, debug.InspectedUnit(frame, unit));
                 return;
             }
             float now = Time.unscaledTime;

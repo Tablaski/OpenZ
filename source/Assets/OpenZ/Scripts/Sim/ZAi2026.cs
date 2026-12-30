@@ -88,8 +88,9 @@ namespace OpenZ.Sim
         // Bound speculative comparisons by simulation work, never by wall time.
         // Leave current orders, local captures and emergency responses on their normal cadence.
         int reviewSearchStart, flagReview;
-        // Use occupied starting seats, including humans, independent of eliminations or frame rate.
-        bool LargeMatch => level == ZBotDifficulty.Zod && world.SkirmishPlayerCount > 4;
+        // Staggered candidate filtering is only enabled by an explicit simulation probe.
+        bool LargeMatch => EstimateStrategicRoutes && world.LargeMatchReviewStride > 1;
+        bool EstimateStrategicRoutes => level == ZBotDifficulty.Zod && world.SkirmishPlayerCount >= 4;
         bool SpreadReviews => LargeMatch && AfterOpening;
         double nextFortReaction;
         bool spacedReviews;
@@ -154,16 +155,79 @@ namespace OpenZ.Sim
             if (level >= ZBotDifficulty.Skilled && (world.Time >= nextStrategy || productionObservationChanged)) RefreshEnemyProduction();
             orders.ExpireOrderCooldowns();
             ReviewPursuitShots();
+            AvoidLethalGunPursuits();
             StopWithdrawalsUnderFire();
             BeginIsolationCycle();
 
             ResolveRedundantFlagRuns();
+            if (ReviewCrowdedField()) { ReviewProduction(); return; }
             PlanUnitOrders();
             ResolveRedundantFlagRuns();
             AssignAvailableUnits(reviewAvailable);
             if (level == ZBotDifficulty.Zod) PlanGrenadeStops();
             ReviewProduction();
         }
+
+        double nextFieldAssignment;
+
+        bool ReviewCrowdedField()
+        {
+            if ((!InitialRush && !AfterOpening) || !EstimateStrategicRoutes || world.UnitObjects.Count < 40) return false;
+            int mobile = 0;
+            foreach (var actor in world.UnitObjects)
+                if (actor.IsMobile && (!AfterOpening || !actor.IsMinion) && !actor.IsShuttle && !actor.IsFortDefender &&
+                    actor.Owner != Team.Neutral && Alive(actor) && ++mobile == 40) break;
+            if (mobile < 40) return false;
+
+            if (AfterOpening)
+            {
+                AssessWinningEndgame();
+                if (WinningEndgame) return false;
+            }
+            ChooseDefense();
+            if (homeThreatened) PlanFortSecurity();
+            StopProductionBeforeCapture();
+            ReviewRangeControl();
+            TakeImmediateFortOpening();
+            if (world.UseAi2026GrenadeTactics) ReviewFallingGrenades();
+            if (defenseThreat != null) RespondToDefense();
+            if (AfterOpening)
+            {
+                ReviewActiveHitAndRun();
+                ReviewCommittedAssaults();
+                ReviewLocalArmorContact();
+                PlanFortRush();
+            }
+            if (world.Time + 1e-6 < nextFieldAssignment) return true;
+            nextFieldAssignment = world.Time + 1;
+            PlanHoverCrossings();
+            foreach (var unit in units)
+            {
+                if (!CanPlanUnit(unit) || unit.AttackObject != null ||
+                    unit.Waypoints.Count != 0 && !IsHeadingToCapturedFlag(unit) || OpeningIdle(unit)) continue;
+                ZObject best = null;
+                long nearest = long.MaxValue;
+                int fewest = int.MaxValue;
+                foreach (var target in objectives)
+                {
+                    bool flag = target.Type == "flag";
+                    if (flag ? world.AreAllied(team, target.Owner) :
+                        !RushObjective(target) || !CanRushClaim(unit, target)) continue;
+                    orders.Assigned.TryGetValue(target.Id, out int sent);
+                    if (!flag && sent > 0 || sent > fewest) continue;
+                    long distance = ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY);
+                    if (sent == fewest && distance >= nearest ||
+                        !Reachable(unit, target.CenterX, target.CenterY)) continue;
+                    best = target;
+                    nearest = distance;
+                    fewest = sent;
+                }
+                if (best != null && Issue(unit, best, RushClaimMode(best), reason: "Cover an open objective")) continue;
+                if (unit.Waypoints.Count == 0) TryExploreFlag(unit);
+            }
+            return true;
+        }
+
 
         void PlanCoordinatedCombat()
         {
@@ -228,6 +292,7 @@ namespace OpenZ.Sim
             using var timing = ZRuleProf.ProfileAi(ZRuleProf.AiTerritory);
             if (level != ZBotDifficulty.Noob) PlanRepairCapture();
             PlanFrontDefense();
+            PlanHoverCrossings();
             PlanFront();
             if (level != ZBotDifficulty.Noob) PlanOpeningClaims();
         }

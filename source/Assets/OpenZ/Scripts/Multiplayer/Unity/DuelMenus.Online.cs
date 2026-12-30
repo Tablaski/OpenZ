@@ -1227,7 +1227,7 @@ namespace OpenZ.Multiplayer
             {
                 int index = offset + i;
                 int x = 24 + 263 * i;
-                string unit = slots[index];
+                string unit = DuelRules.StartingAtFort(slots[index], rules.NoFortMissiles, rules.Allows);
                 Action<string> choose = value =>
                 {
                     if (fort && !SetRoomFortTurret(rules, slots, index, value)) return;
@@ -1273,7 +1273,7 @@ namespace OpenZ.Multiplayer
             {
                 OpenOnlinePopup(OnlinePopup.None);
                 if (OnlineEditing && R.HostedRoom.Revision == revision) choose(type);
-            }, () => OpenOnlinePopup(OnlinePopup.None), editable);
+            }, () => OpenOnlinePopup(OnlinePopup.None), editable, noFortMissiles: rules.NoFortMissiles);
         }
 
         void DrawOnlineAiHelp(OnlinePerson[] people, SkirmishRules rules, bool editable)

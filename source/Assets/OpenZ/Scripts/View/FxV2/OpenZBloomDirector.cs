@@ -54,7 +54,7 @@ namespace OpenZ
         public float flashEv = 2.2f, flashBloom = 2.2f, flashDecay = 6f;
 
         Volume vol, flashVol; VolumeProfile prof, flashProf; Bloom bloom; ColorAdjustments flashCa;
-        float boost, flashW, sustain, sustainDrop, calmFlash; bool loggedCam;
+        float boost, flashW, sustain, sustainDrop, calmFlash; bool loggedCam, disableBloom;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot() { SceneManager.sceneLoaded -= OnSceneLoaded; SceneManager.sceneLoaded += OnSceneLoaded; }
@@ -71,9 +71,14 @@ namespace OpenZ
             if (I && I != this) { Destroy(gameObject); return; }
             I = this;
             prof = ScriptableObject.CreateInstance<VolumeProfile>(); prof.name = "OZ_BloomDirector (runtime)"; prof.hideFlags = HideFlags.DontSave;
+            // Session-only diagnostic. Keep the rest of the camera stack and saved settings intact.
+            disableBloom = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oz-no-bloom") >= 0;
             bloom = prof.Add<Bloom>(false);
-            bloom.threshold.Override(dayThreshold); bloom.intensity.Override(dayIntensity); bloom.scatter.Override(dayScatter); bloom.tint.Override(dayTint);
+            bloom.threshold.Override(dayThreshold); bloom.intensity.Override(disableBloom ? 0f : dayIntensity); bloom.scatter.Override(dayScatter); bloom.tint.Override(dayTint);
             bloom.highQualityFiltering.Override(true);
+            // StopNaN removes invalid samples. Finite HDR outliers also need a ceiling
+            // in the bloom prefilter. Base colour and exposure stay untouched.
+            bloom.clamp.Override(64f);
             vol = gameObject.AddComponent<Volume>(); vol.isGlobal = true; vol.priority = 30f; vol.weight = 1f; vol.sharedProfile = prof;
 
             var fgo = new GameObject("OZ_NukeFlashVolume"); fgo.transform.SetParent(transform, false);
@@ -132,7 +137,7 @@ namespace OpenZ
             else flashW *= Mathf.Exp(-(OzMotion.Reduced ? 0.6f : flashDecay) * dt);
             if (flashW < 0.002f) flashW = 0f;
             bloom.threshold.value = Mathf.Max(0.3f, Mathf.Lerp(dayThreshold, nightThreshold, n) - sustainDrop);   // nuke_fx_v3: + the nuke sustain
-            bloom.intensity.value = Mathf.Lerp(dayIntensity, nightIntensity, n) + boost + sustain;
+            bloom.intensity.value = disableBloom ? 0f : Mathf.Lerp(dayIntensity, nightIntensity, n) + boost + sustain;
             sustain = sustainDrop = 0f;
             bloom.scatter.value = Mathf.Lerp(dayScatter, nightScatter, n);
             bloom.tint.value = Color.Lerp(dayTint, nightTint, n);
@@ -149,7 +154,7 @@ namespace OpenZ
             var data = cam.GetUniversalAdditionalCameraData();
             var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             bool hdr = cam.allowHDR && urp && urp.supportsHDR, post = data && data.renderPostProcessing;
-            Debug.Log($"[OpenZ] bloom director: camera HDR {hdr}, post-processing {post}, day threshold {dayThreshold:F2} (linear " +
+            Debug.Log($"[OpenZ] bloom director: camera HDR {hdr}, post-processing {post}, Stop NaN {data && data.stopNaN}, bloom disabled {disableBloom}, day threshold {dayThreshold:F2} (linear " +
                       $"{Mathf.GammaToLinearSpace(dayThreshold):F2}), night {nightThreshold:F2} (linear {Mathf.GammaToLinearSpace(nightThreshold):F2}), " +
                       $"intensity {dayIntensity:F2} / {nightIntensity:F2}");
             if (!cam.allowHDR) { cam.allowHDR = true; Debug.LogWarning("[OpenZ] bloom director: the game camera had HDR off (no bloom): turned on"); }

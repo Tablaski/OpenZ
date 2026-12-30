@@ -85,7 +85,9 @@ namespace OpenZ
                     if (lens) Object.Destroy(lens);
                     source = feature.passMaterial;
                     lens = new Material(source) { hideFlags = HideFlags.HideAndDontSave };
-                    lens.SetFloat("_OzThinAir", 1f);
+                    // On Radeon keep the native resolve, but integrate haze independently
+                    // per pixel. Do not share derivatives across moving depth boundaries.
+                    lens.SetFloat("_OzThinAir", SystemInfo.graphicsDeviceVendorID == 0x1002 ? 0f : 1f);
                 }
                 air.lens = lens;
                 data.scriptableRenderer.EnqueuePass(air);

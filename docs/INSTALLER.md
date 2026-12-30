@@ -8,7 +8,7 @@ Start by confirming the game folder. The installer shows the installed version a
 
 Choose a release and review its changes, then install or update without Unity. The installer checks for updates after folder confirmation and every 30 minutes while open. It verifies downloads and stages the replacement inside the game folder before replacing game files. Close the game and Unit Editor first. The game folder must be writable.
 
-For a manual installation, extract all numbered Windows ZIP parts of the same version into one folder. Part 1 includes **OpenZ-VK-Installer.exe** alongside the game. Run it there to update the extracted copy. GitHub source archives do not include a playable build.
+For a split Windows ZIP, download every volume from the same release into one folder. In 7-Zip, extract only **.zip.001** into a new folder. 7-Zip reads the other volumes automatically. Run **openz-vk.exe** to play or **OpenZ-VK-Installer.exe** to update. For older independent ZIPs, extract each into the same folder and run **Finish-Setup.cmd** if supplied. GitHub source archives do not include a playable build.
 
 After a successful installation, click **Play** to start the game, **Unit Editor** to open the playground, or **Open game folder** to find the installed files.
 

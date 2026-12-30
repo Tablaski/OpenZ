@@ -293,7 +293,7 @@ namespace OpenZ
                 }
                 // ring pressure: a quad must have dissolved before the ring comes back to it, so under heavy traffic new prints
                 // live shorter (capacity / write rate, 10 % margin) instead of popping out while still visible
-                writeRate = Mathf.Lerp(writeRate, (cursor - before) / dt, 1f - Mathf.Exp(-dt / 2f));
+                if (dt > 0f) writeRate = Mathf.Lerp(writeRate, (cursor - before) / dt, 1f - Mathf.Exp(-dt / 2f));
                 lifeCap = writeRate > 1f ? Mathf.Max(4f, 0.9f * capacity / writeRate) : float.MaxValue;
                 if ((cleanT += dt) > 3f) Clean();                                                           // game time: a pause never drops runners
             }

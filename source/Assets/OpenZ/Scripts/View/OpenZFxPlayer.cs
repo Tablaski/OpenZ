@@ -115,7 +115,7 @@ namespace OpenZ
             BuildOverChannels();
             BuildSightChannels();
             foreach (var tn in TrailChannels) if (channels.TryGetValue(tn, out var trCh) && trCh.mat && trCh.mat.HasProperty("_SmallFade")) { trCh.mat.SetFloat("_SmallFade", OpenZFxCatalog.TrailSmallFade); trCh.mat.SetColor("_Color", OpenZFxCatalog.TrailTint); }   // 1.5 pass 6a: shell / rocket-trail smoke keeps the flipbook's lobes, grey
-            if (channels.TryGetValue(WakeChannelName, out var wkCh) && wkCh.mat && wkCh.mat.HasProperty("_SmallFade")) { wkCh.mat.SetFloat("_SmallFade", OpenZFxCatalog.WakeSmallFade); wkCh.mat.SetColor("_Color", OpenZFxCatalog.WakeTint); }   // 1.5 pass 6b: the vehicle wake keeps the flipbook's lobes (no round balls)
+            if (channels.TryGetValue(WakeChannelName, out var wkCh) && wkCh.mat && wkCh.mat.HasProperty("_SmallFade")) { wkCh.mat.SetFloat("_WakeDust", 1f); wkCh.mat.SetFloat("_SmallFade", OpenZFxCatalog.WakeSmallFade); wkCh.mat.SetColor("_Color", OpenZFxCatalog.WakeTint); }   // 1.5 pass 6b: the vehicle wake keeps the flipbook's lobes (no round balls)
             ground = new GroundCache();
             BuildDecalPools();
             BuildLights();

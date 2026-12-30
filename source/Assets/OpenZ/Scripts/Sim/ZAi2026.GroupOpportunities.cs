@@ -27,7 +27,7 @@ namespace OpenZ.Sim
 
             var map = world.Map;
             int terrain = (int)map.ClassAt(targetX >> 4, targetY >> 4);
-            if (terrain > (int)ZClass.Water || terrain == 1 ||
+            if (terrain > (int)ZClass.Water ||
                 (int)map.ClassAt(x >> 4, y >> 4) != terrain ||
                 (int)map.ClassAt(secondX >> 4, secondY >> 4) != terrain) return -1;
             int a = DuelUnitIndex(first), b = DuelUnitIndex(second), enemy = DuelUnitIndex(target);

@@ -60,6 +60,55 @@ namespace OpenZ.Sim
             }
             nextFlagDefense = world.Time + Math.Max(.75, tuning.Tactics);
             ReviewFlagThreats();
+            // Keep the accepted interception while the same runner is still on course.
+            var (guard, objective, runner, route) = flagDefense;
+            // A defender can be just outside the planned post after path correction.
+            // Reassess the runner from the gun's actual position, even while firing at its escort.
+            if (level == ZBotDifficulty.Zod && !sight.HasLimitedInformation && runner != null &&
+                route.mode == WpMode.Move && Alive(guard) && guard.Owner == team &&
+                (guard.Waypoints.Count == 0 || MaintainsDefense(guard, route)) &&
+                AvailableTerritorialDefender(guard) && Alive(runner) && enemies.Contains(runner) &&
+                flagThreats.ContainsKey(objective) && ApproachingCapture(runner, objective) &&
+                guard.CanAttackObject(runner) && SafeShot(guard, runner) && !ShouldWithdraw(guard, runner) &&
+                ZAiGeometry.Distance(guard, runner) <= guard.RangeTo(runner) + runner.AiTravelSpeed * guard.AttackSpeed)
+            {
+                double remaining = FlagThreatArrival(runner, objective);
+                if (double.IsFinite(remaining) && guard.AiWeaponWait < remaining && !CanStopFlagRunner(runner, remaining) &&
+                    !world.EngageBarrierBetween(guard.CenterX, guard.CenterY, runner.CenterX, runner.CenterY) &&
+                    RouteDamage(guard, guard.CenterX, guard.CenterY, guard.AttackSpeed + tuning.Tactics) < guard.Health * .35)
+                {
+                    if (guard.WithinAttackRadius(runner) &&
+                        Issue(guard, runner, WpMode.Attack, urgent: true, reason: "Cover a runner from the actual intercept position"))
+                        flagDefense = (guard, objective, runner, guard.Waypoints[0]);
+                    orders.Reserve(guard.Id);
+                    return;
+                }
+            }
+            // The first runner may change while this guard is already covering another approach.
+            double deadlineForRunner = double.PositiveInfinity;
+            if (runner != null && !sight.HasLimitedInformation && level >= ZBotDifficulty.Skilled &&
+                flagThreats.TryGetValue(objective, out var current) && Alive(runner) && enemies.Contains(runner) &&
+                ApproachingCapture(runner, objective) && route.mode == WpMode.Move &&
+                Alive(guard) && guard.Owner == team && CanRespondToContact(guard, runner) && MaintainsDefense(guard, route))
+                deadlineForRunner = current.Enemy == runner ? current.Arrival :
+                    level == ZBotDifficulty.Zod ? FlagThreatArrival(runner, objective) : double.PositiveInfinity;
+            if (double.IsFinite(deadlineForRunner) && !CanStopFlagRunner(runner, deadlineForRunner))
+            {
+                if (guard.WithinAttackRadius(runner) && !ShouldWithdraw(guard, runner) &&
+                    Issue(guard, runner, WpMode.Attack, urgent: true, reason: "Fire at the approaching flag runner"))
+                {
+                    flagDefense = (guard, objective, runner, guard.Waypoints[0]);
+                    orders.Reserve(guard.Id);
+                    return;
+                }
+                if (guard.IsMoving && !UnderActiveFire(guard) &&
+                    SalvageTravel(guard, route.x, route.y) < deadlineForRunner &&
+                    RouteDamage(guard, route.x, route.y, deadlineForRunner) < guard.Health * .35)
+                {
+                    orders.Reserve(guard.Id);
+                    return;
+                }
+            }
             ZObject defender = null, threatened = null, intruder = null;
             ZWaypoint defense = default;
             double best = 0;
@@ -70,25 +119,40 @@ namespace OpenZ.Sim
                 double importance = FlagImportance(flag);
                 if (flag.Owner == team)
                 {
-                    if (!flagThreats.TryGetValue(flag, out var risk) || CanStopFlagRunner(risk.Enemy, risk.Arrival)) continue;
-                    var (enemy, arrival) = risk;
+                    if (!flagThreats.TryGetValue(flag, out var risk)) continue;
                     double output = atCapacity ? 0 : ImminentFlagOutput(flag);
-                    foreach (var unit in units)
+                    // An earlier approach can be covered already or unreachable from this side of the front.
+                    if (!ReviewRunner(risk.Enemy, risk.Arrival) && level == ZBotDifficulty.Zod && !sight.HasLimitedInformation)
+                        foreach (var other in enemies)
+                            if (other != risk.Enemy && ApproachingCapture(other, flag))
+                            {
+                                double eta = FlagThreatArrival(other, flag);
+                                if (double.IsFinite(eta)) ReviewRunner(other, eta);
+                            }
+
+                    bool ReviewRunner(ZObject enemy, double arrival)
                     {
-                        bool emergencyRedirect = arrival <= 3 && reservedAdvanceRallies.Contains(unit.Id) &&
-                            unit.WithinAttackRadius(enemy) && CanCommitAttack(unit, enemy);
-                        if (!CanRespondToContact(unit, enemy, emergencyRedirect) ||
-                            !TryFlagDefenseOrder(unit, enemy, flag, arrival, out var order, out double eta)) continue;
-                        if (emergencyRedirect && (order.mode != WpMode.Attack || eta > arrival ||
-                            ExpectedCombatFirepower(unit, enemy) * (arrival - eta + unit.AttackSpeed) < enemy.Health * .85)) continue;
-                        var (x, y) = order.mode == WpMode.Move ? (order.x, order.y) : FiringApproach(unit, enemy);
-                        if (!CanShiftTerritorialCover(unit, flag, x, y, eta)) continue;
-                        double late = Math.Max(0, eta - arrival);
-                        double value = importance * (1 + output) *
-                            (1 + Math.Min(1, unit.Damage / (double)Math.Max(1, enemy.Health))) /
-                            (1 + .18 * eta + .08 * arrival + .12 * late);
-                        if (unit == flagDefense.Unit && flag == flagDefense.Flag) value *= 1.35;
-                        Consider(unit, flag, enemy, order, value);
+                        if (CanStopFlagRunner(enemy, arrival)) return false;
+                        bool viable = false;
+                        foreach (var unit in units)
+                        {
+                            bool emergencyRedirect = arrival <= 3 && reservedAdvanceRallies.Contains(unit.Id) &&
+                                unit.WithinAttackRadius(enemy) && CanCommitAttack(unit, enemy);
+                            if (!CanRespondToContact(unit, enemy, emergencyRedirect) ||
+                                !TryFlagDefenseOrder(unit, enemy, flag, arrival, out var order, out double eta)) continue;
+                            if (emergencyRedirect && (order.mode != WpMode.Attack || eta > arrival ||
+                                ExpectedCombatFirepower(unit, enemy) * (arrival - eta + unit.AttackSpeed) < enemy.Health * .85)) continue;
+                            var (x, y) = order.mode == WpMode.Move ? (order.x, order.y) : FiringApproach(unit, enemy);
+                            if (!CanShiftTerritorialCover(unit, flag, x, y, eta)) continue;
+                            double late = Math.Max(0, eta - arrival);
+                            double value = importance * (1 + output) *
+                                (1 + Math.Min(1, unit.Damage / (double)Math.Max(1, enemy.Health))) /
+                                (1 + .18 * eta + .08 * arrival + .12 * late);
+                            if (unit == flagDefense.Unit && flag == flagDefense.Flag) value *= 1.35;
+                            viable = true;
+                            Consider(unit, flag, enemy, order, value);
+                        }
+                        return viable;
                     }
                     continue;
                 }
@@ -132,6 +196,16 @@ namespace OpenZ.Sim
             }
             if (defender == null)
             {
+                // Clearing a blocking object temporarily puts Attack ahead of the accepted move.
+                // Keep the assignment for reassessment without reserving the unit or reissuing the move.
+                if (runner != null && route.mode == WpMode.Move && Alive(guard) && guard.Owner == team &&
+                    guard.Waypoints.Count > 1 && guard.Waypoints[0].mode == WpMode.Attack &&
+                    world.Get(guard.Waypoints[0].refId) is { IsDestroyableImpass: true } &&
+                    guard.Waypoints[1] is { mode: WpMode.Move } next && next.refId == route.refId &&
+                    next.x == route.x && next.y == route.y && AvailableTerritorialDefender(guard) &&
+                    flagThreats.TryGetValue(objective, out var threat) && threat.Enemy == runner &&
+                    !CanStopFlagRunner(runner, threat.Arrival))
+                    return;
                 ReleaseFlagDefense();
                 return;
             }
@@ -149,6 +223,11 @@ namespace OpenZ.Sim
             if (redirecting) advanceRallies.Remove(defender);
             if (defender != flagDefense.Unit) ReleaseFlagDefense();
             flagDefense = (defender, threatened, intruder, defense);
+            if (intruder != null && defense.mode == WpMode.Move && IndependentFlagIntercept(defender, intruder, threatened))
+            {
+                formationDetachedOrders[defender] = defense;
+                defender.AiFormationSpeedLimit = double.PositiveInfinity;
+            }
             orders.Reserve(defender.Id);
 
             void Consider(ZObject unit, ZObject flag, ZObject enemy, ZWaypoint order, double value)
@@ -247,7 +326,7 @@ namespace OpenZ.Sim
                 enemy.IsFortDefender || enemy.IsMinion || enemy.Stunned || !world.CanCaptureFlag(enemy.Owner, flag))
                 return double.PositiveInfinity;
             double dx = flag.CenterX - enemy.CenterX, dy = flag.CenterY - enemy.CenterY;
-            if (AfterOpening && ApproachingCapture(enemy, flag))
+            if ((AfterOpening || level >= ZBotDifficulty.Skilled && !sight.HasLimitedInformation) && ApproachingCapture(enemy, flag))
                 return SalvageTravel(enemy, flag.CenterX, flag.CenterY, boarding: true);
             double observed = ObservedApproachArrival(enemy, flag, out double confidence, capture: true);
             if (double.IsFinite(observed) && confidence >= .72) return observed;
@@ -270,14 +349,50 @@ namespace OpenZ.Sim
             return !world.UseAi2026ObservedApproaches || visualArrival <= 10 ? visualArrival : double.PositiveInfinity;
         }
 
+        // Keep ordinary group pacing for a single advance. A second runner may need
+        // an independent defender if no one can intercept the primary approach.
+        bool IndependentFlagIntercept(ZObject unit, ZObject enemy, ZObject flag) =>
+            level == ZBotDifficulty.Zod && !sight.HasLimitedInformation && ApproachingCapture(enemy, flag) &&
+            (flagThreats.TryGetValue(flag, out var risk) && risk.Enemy != enemy ||
+                flagDefense.Unit == unit && flagDefense.Enemy == enemy && formationDetachedOrders.ContainsKey(unit));
+
         bool TryFlagDefenseOrder(ZObject unit, ZObject enemy, ZObject flag, double arrival, out ZWaypoint order, out double eta)
+        {
+            bool independent = IndependentFlagIntercept(unit, enemy, flag);
+            // Estimate an independent interception at the same pace that will apply on dispatch.
+            double cap = unit.AiFormationSpeedLimit;
+            if (independent)
+                unit.AiFormationSpeedLimit = double.PositiveInfinity;
+            try { return PlanFlagDefenseOrder(unit, enemy, flag, arrival, independent, out order, out eta); }
+            finally { unit.AiFormationSpeedLimit = cap; }
+        }
+
+        bool CanStopAtIntercept(ZObject unit, ZObject runner, ZWaypoint post, double meet, double deadline)
+        {
+            double damage = ExpectedCombatFirepower(unit, runner) * (deadline - Math.Max(meet, unit.AiWeaponWait));
+            if (damage >= runner.Health) return true;
+            if (level != ZBotDifficulty.Zod || !unit.IsRobot) return false;
+            foreach (var member in unit.Minions)
+            {
+                if (!Alive(member) || member.Stunned || !member.CanAttackObject(runner) ||
+                    member.RangeTo(runner) < unit.RangeTo(runner) || member.AiWeaponWait >= deadline) continue;
+                double travel = SalvageTravel(member, post.x, post.y, before: deadline);
+                if (!double.IsFinite(travel)) continue;
+                double ready = Math.Max(meet, Math.Max(travel, member.AiWeaponWait));
+                damage += ExpectedCombatFirepower(member, runner) * (deadline - ready);
+                if (damage >= runner.Health) return true;
+            }
+            return false;
+        }
+
+        bool PlanFlagDefenseOrder(ZObject unit, ZObject enemy, ZObject flag, double arrival, bool independent, out ZWaypoint order, out double eta)
         {
             order = default;
             eta = TimeToFire(unit, enemy, double.PositiveInfinity);
             if (double.IsFinite(eta) &&
                 (unit.WithinAttackRadius(enemy) && !ShouldWithdraw(unit, enemy) &&
                     (!AfterOpening || CanCommitAttack(unit, enemy)) ||
-                eta <= arrival && !enemy.IsMoving && CanCommitAttack(unit, enemy)) &&
+                eta <= arrival && !enemy.IsMoving && (sight.HasLimitedInformation || !ApproachingCapture(enemy, flag)) && CanCommitAttack(unit, enemy)) &&
                 TimeBeforeNeutralized(unit, enemy) > eta + unit.AttackSpeed)
             {
                 var (x, y) = unit.WithinAttackRadius(enemy) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, enemy);
@@ -287,6 +402,20 @@ namespace OpenZ.Sim
                         y = enemy.CenterY, attackTo = true };
                     return true;
                 }
+            }
+            // A runner can cross the firing arc long before a defender reaches the flag.
+            if (level >= ZBotDifficulty.Skilled && !sight.HasLimitedInformation && enemy.IsMoving &&
+                ApproachingCapture(enemy, flag) && !unit.WithinAttackRadius(enemy) &&
+                TryRendezvousAlongRoute(unit, enemy, true, arrival, out var intercept, out double meet, out _, out _, checkSides: independent) &&
+                Math.Max(meet, unit.AiWeaponWait) + tuning.Tactics < arrival &&
+                ZAiCombat.Exchange(unit, enemy, true) >= tuning.HoldRatio &&
+                CanStopAtIntercept(unit, enemy, intercept, meet, arrival) &&
+                CanStageWithCover(unit, intercept.x, intercept.y, meet) &&
+                RouteDamage(unit, intercept.x, intercept.y, meet) < unit.Health * .35)
+            {
+                order = intercept;
+                eta = meet;
+                return true;
             }
             int range = unit.RangeTo(enemy);
             double dx = enemy.CenterX - flag.CenterX, dy = enemy.CenterY - flag.CenterY;
@@ -343,7 +472,7 @@ namespace OpenZ.Sim
 
         bool CanMeetFlagAttacker(ZObject unit, ZObject enemy, ZObject flag, int x, int y, double travel, double arrival)
         {
-            if (!AfterOpening)
+            if (!AfterOpening && (level < ZBotDifficulty.Skilled || sight.HasLimitedInformation || !ApproachingCapture(enemy, flag)))
             {
                 if (!world.UseAi2026TacticalGroups || !IsTankThreat(enemy) || !enemy.CanAttackObject(unit)) return true;
                 int rushReach = enemy.RangeTo(unit) + Math.Min(18, enemy.DamageRadius / 3);

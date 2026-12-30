@@ -120,7 +120,7 @@ namespace OpenZ.Replay
             sampler = new ReplayPoseSampler(OzBattleOptions.ReplayFps);
             var header = new ReplayHeader(Guid.NewGuid(), DateTime.UtcNow, game.level, mapName, mapHash,
                 DuelReplica.ReplaySchema(game.level), OzForkVersion.Number, mode, (byte)game.player,
-                world.DisableFortMegaMortar, world.ReplaceFortTurrets, world.OpenZFortDefense, (byte)sampler.FramesPerSecond);
+                world.DisableFortMegaMortar, world.ReplaceFortTurrets, world.OpenZFortDefense, (byte)sampler.FramesPerSecond, world.NoFortMissiles);
             notes = new ReplayEntry { Path = Path.Combine(DirectoryPath, header.MatchId.ToString("N") + ".ozreplay"),
                 Details = new ReplayDetails { session = DuelRuntime.Active ? DuelRuntime.I.DebugMatchId : null } };
             writer = new ReplayWriter(notes.Path, header, compact: true, brotliDirectory: BrotliDirectory);

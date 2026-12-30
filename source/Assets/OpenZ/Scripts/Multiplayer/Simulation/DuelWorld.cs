@@ -272,6 +272,7 @@ namespace OpenZ.Sim
             ApplyFortDefense(rules.OpenZFortDefense);
             HowitzerUnprecision = rules.HowitzerUnprecision;
             ReplaceFortTurrets = rules.ReplaceFortTurrets;
+            NoFortMissiles = rules.NoFortMissiles;
             UseHeavy1996 = rules.UseHeavy1996 && rules.Allows(DuelUnitRoster.Heavy);
             ClassicMissileLauncher = rules.ClassicMissileLauncher && rules.Allows(DuelUnitRoster.MissileLauncher);
             Bots.Clear(); Array.Clear(TechBonus, 0, TechBonus.Length);

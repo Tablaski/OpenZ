@@ -1420,6 +1420,48 @@ namespace OpenZ.Sim
             wg[start] = 0; wCame[start] = -1; wTouched.Add(start); WPush(start, bestH);
             int expansions = 0, limit = Math.Min(n * 2, expansionLimit);
             int minX = sx, maxX = sx, minY = sy, maxY = sy;
+            if (estimateOnly && steps != null && timeLimit == int.MaxValue && limit <= BlockedSearchLimit)
+            {
+                // A preview never consumes the partial path on failure. Keep the same
+                // priority, tile tie break, stale pops and expansion limit as SearchW.
+                wHeapN = 0;
+                PreviewPush(start, bestH);
+                while (previewMin != int.MaxValue && expansions < limit)
+                {
+                    int cur = PreviewPop();
+                    if (wDone[cur]) continue;
+                    wDone[cur] = true;
+                    expansions++;
+                    if (cur == goal) { found = true; best = cur; break; }
+                    int cy = cur / w, cx = cur - cy * w, cg = wg[cur];
+                    minX = Math.Min(minX, cx); maxX = Math.Max(maxX, cx);
+                    minY = Math.Min(minY, cy); maxY = Math.Max(maxY, cy);
+                    int hc = TravelHeuristic(cx, cy, gx, gy);
+                    if (hc < bestH || (hc == bestH && cg < wg[best])) { bestH = hc; best = cur; }
+                    int mask = edges[cur];
+                    if (mask == 0)
+                    {
+                        mask = 1 << 9;
+                        for (int i = 0; i < 9; i++)
+                            if (i != 4 && pf.StepOk(cx, cy, cx + i % 3 - 1, cy + i / 3 - 1, robot, nr))
+                                mask |= 1 << i;
+                        edges[cur] = (ushort)mask;
+                    }
+                    for (int moves = mask & NeighbourBits; moves != 0; moves &= moves - 1)
+                    {
+                        int index = firstNeighbour[moves];
+                        int ni = cur + stepOffsets[index];
+                        int ng = cg + steps[cur * 9 + index];
+                        if (ng >= wg[ni]) continue;
+                        if (wg[ni] == int.MaxValue) wTouched.Add(ni);
+                        wg[ni] = ng;
+                        wCame[ni] = cur;
+                        PreviewPush(ni, ng + 2 * TravelHeuristic(cx + index % 3 - 1, cy + index / 3 - 1, gx, gy));
+                    }
+                }
+                ClearPreviewQueue();
+            }
+            else
             while (wHeapN > 0 && expansions < limit)
             {
                 if ((wHeap[0] >> 32) >= timeLimit) break;
@@ -1557,6 +1599,46 @@ namespace OpenZ.Sim
 
         // The signed estimate and the nonnegative tile index have the same ordering
         // in one 64-bit key. Move each parent or child once along the sift path.
+        // A priority bucket holds a sorted list of tile IDs. The low word is
+        // the next link, zero terminates a list. Reuse the search heap as storage.
+        int[] previewHeads = Array.Empty<int>();
+        int previewMin = int.MaxValue, previewMax;
+        int previewEntries;
+
+        void PreviewPush(int tile, int priority)
+        {
+            if (priority >= previewHeads.Length) Array.Resize(ref previewHeads, (priority + 1) * 2);
+            if (priority < previewMin) previewMin = priority;
+            if (priority > previewMax) previewMax = priority;
+            int link = previewHeads[priority], prev = 0;
+            while (link != 0 && (int)(wHeap[link] >> 32) < tile)
+            {
+                prev = link;
+                link = unchecked((int)wHeap[link]);
+            }
+            int slot = ++previewEntries;
+            wHeap[slot] = ((long)tile << 32) | (uint)link;
+            if (prev == 0) previewHeads[priority] = slot;
+            else wHeap[prev] = (wHeap[prev] & ~0xffffffffL) | (uint)slot;
+        }
+
+        int PreviewPop()
+        {
+            long item = wHeap[previewHeads[previewMin]];
+            previewHeads[previewMin] = unchecked((int)item);
+            while (previewMin <= previewMax && previewHeads[previewMin] == 0) previewMin++;
+            if (previewMin > previewMax) previewMin = int.MaxValue;
+            layerWork += PopWork;
+            return (int)(item >> 32);
+        }
+
+        void ClearPreviewQueue()
+        {
+            if (previewMin <= previewMax) Array.Clear(previewHeads, previewMin, previewMax - previewMin + 1);
+            previewMin = int.MaxValue;
+            previewEntries = previewMax = 0;
+        }
+
         void WPush(int node, int key)
         {
             if (wHeapN >= wHeap.Length) return;

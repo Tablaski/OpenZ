@@ -86,7 +86,7 @@ namespace OpenZ
             }
             content = Hud.Node("Gaming options", panel);
             content.Fill();
-            int closeY = tab == GamingTab.Combat ? 654 : 542;
+            int closeY = tab == GamingTab.Combat ? 774 : 542;
             int height = closeY + 69;
             panel.TL(410, (1080 - height) / 2, 1100, height);
             Tab(GamingTab.Combat, "COMBAT");
@@ -138,7 +138,11 @@ namespace OpenZ
             Toggle("Fort turret replacement", "OFF", "ON", y, !OzBattleOptions.SoloReplaceFortTurrets,
                 off => OzBattleOptions.SoloReplaceFortTurrets = !off);
 
-            y = RuleRow(3, "Howitzer unprecision setting", DuelRules.HowitzerUnprecisionLabel, OzBattleOptions.HowitzerUnprecisionHelp);
+            y = RuleRow(3, "Fort missile restriction", OzBattleOptions.NoFortMissilesLabel, OzBattleOptions.NoFortMissilesHelp);
+            Toggle("Fort missile restriction", "OFF", "ON", y, !OzBattleOptions.SoloNoFortMissiles,
+                off => OzBattleOptions.SoloNoFortMissiles = !off);
+
+            y = RuleRow(4, "Howitzer unprecision setting", DuelRules.HowitzerUnprecisionLabel, OzBattleOptions.HowitzerUnprecisionHelp);
             var spread = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);
             for (int i = 0; i < OzBattleOptions.HowitzerLevels.Length; i++)
             {

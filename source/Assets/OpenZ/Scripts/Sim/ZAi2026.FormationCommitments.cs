@@ -315,6 +315,32 @@ namespace OpenZ.Sim
             }
             bool incoming = attack.Lanes.Exists(lane => BelongsToAttack(lane.Unit) &&
                 (target.AttackObject == lane.Unit && target.WithinAttackRadius(lane.Unit) || UnderActiveFire(lane.Unit)));
+            // A moving tank can leave every planned arc while the relief group is still crossing.
+            // Only abandon a post once its lane has started. An unassigned waiting
+            // member can already be at its initial position when the plan is adopted.
+            if (!incoming && !attack.FormationVolleyStarted && !attack.MobileScreen &&
+                level >= ZBotDifficulty.Skilled && IsTankThreat(target) && ready < shooters &&
+                world.Time >= attack.StartedAt + tuning.Tactics &&
+                attack.Lanes.Exists(l => l.Started && IsTankThreat(l.Unit) && BelongsToAttack(l.Unit) &&
+                    !l.Unit.WithinAttackRadius(target) && MaintainsDefense(l.Unit, l.Post) &&
+                    !l.Unit.IsMoving && !l.Unit.InPlannedReach(target, l.Post.x, l.Post.y, l.Unit.RangeTo(target)) &&
+                    !PursuerEnteringLane(l)))
+                return false;
+
+            // A waiting interceptor can reach its post before the pursuer enters the planned arc.
+            bool PursuerEnteringLane(AttackLane lane)
+            {
+                if (attack.HostileRoute == null || world.Time >= attack.Deadline) return false;
+                // Waiting for a predicted crossing cannot cover an exposed partner
+                // when nobody can fire and no screen protects the approach.
+                if (ready == 0 && screen == null) return false;
+                int range = lane.Unit.RangeTo(target);
+                double dx = lane.Post.x - target.CenterX, dy = lane.Post.y - target.CenterY;
+                return SquaredDistance(lane.Post.x, lane.Post.y, attack.TargetX, attack.TargetY) <= range * range &&
+                    dx * target.Dx + dy * target.Dy > 0 &&
+                    Math.Sqrt(dx * dx + dy * dy) <= range + target.AiTravelSpeed * (attack.Deadline - world.Time);
+            }
+
             bool volley = screenReady && (ready == shooters || screen != null && ScreenHasFollowUp(attack, screen)) ||
                 attack.FormationVolleyStarted || incoming;
             formationOrders.Clear();

@@ -259,6 +259,8 @@ namespace OpenZ.Multiplayer
                     Add("Howitzer Unprecision", DuelRules.HowitzerUnprecisionLabel + " → " + DuelRules.HowitzerSpreadName(rules.HowitzerUnprecision));
                 if (rules.OpenZFortDefense != old.OpenZFortDefense)
                     Add("Fort Defense", DuelRules.FortDefenseLabel + " → " + DuelRules.FortDefenseName(rules.OpenZFortDefense));
+                if (rules.NoFortMissiles != old.NoFortMissiles)
+                    Add("No missile turrets on fort territory", OzBattleOptions.NoFortMissilesLabel + (rules.NoFortMissiles ? " → On" : " → Off"));
                 if (rules.ReplaceFortTurrets != old.ReplaceFortTurrets)
                     Add("Fort turret replacement", OzBattleOptions.ReplaceFortTurretsLabel + (rules.ReplaceFortTurrets ? " → On" : " → Off"));
                 if (rules.PlanningSeconds != old.PlanningSeconds) Add("Planning", $"Opening orders → {rules.PlanningSeconds} s");

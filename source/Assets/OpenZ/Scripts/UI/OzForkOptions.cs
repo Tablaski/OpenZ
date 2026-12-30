@@ -63,7 +63,7 @@ namespace OpenZ
             label == OzBattleOptions.AnalysisTab || label == OzBattleOptions.ReplayFpsLabel ||
             label == OzBattleOptions.AutoDebugLabel || label == OzBattleOptions.AnalysisLabel ||
             label == OzBattleOptions.MapBalancingLabel ||
-            label == OpenZ.Multiplayer.DuelRules.HowitzerUnprecisionLabel || label == OpenZ.Multiplayer.DuelRules.FortDefenseLabel || label == OzBattleOptions.ReplaceFortTurretsLabel ||
+            label == OpenZ.Multiplayer.DuelRules.HowitzerUnprecisionLabel || label == OpenZ.Multiplayer.DuelRules.FortDefenseLabel || label == OzBattleOptions.NoFortMissilesLabel || label == OzBattleOptions.ReplaceFortTurretsLabel ||
             label == OzBattleOptions.MoveSpeed1996Label || label == OzBattleOptions.OpeningOrdersLabel ||
             label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
             label == DuelDiagnosticsLabel || label == DuelSnapshotRateLabel || label == DuelReceiveBudgetLabel ||

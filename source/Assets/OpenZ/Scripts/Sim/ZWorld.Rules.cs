@@ -9,6 +9,7 @@ namespace OpenZ.Sim
     {
         public int Id, X, Y, W, H;
         public Team Owner = Team.Neutral;
+        internal bool HasFort;
         public ZObject Flag;                                   // null = fort zone (no flag)
         public bool Contains(int px, int py) => X <= px && px <= X + W && Y <= py && py <= Y + H;   // inclusive (zmap.cpp:1656-1669)
     }
@@ -66,6 +67,7 @@ namespace OpenZ.Sim
                 var z = ZoneOf(o); if (z == null) continue;
                 if (o.IsFort)
                 {
+                    z.HasFort = true;
                     z.Owner = o.Owner;
                     foreach (var b in Objects) if (b.Kind == ZKind.Building && b.ZoneIndex == o.ZoneIndex) SetOwnerZod(b, o.Owner, false);
                 }
@@ -309,9 +311,34 @@ namespace OpenZ.Sim
             return n;
         }
 
+        internal bool NoFortMissiles { get; set; }
+        internal bool BlocksMissiles(ZObject obj) =>
+            NoFortMissiles && (obj.IsFort || ZoneOf(obj)?.HasFort == true);
+
+        // Run after all map, balancing and player overrides. Keep the saved loadout intact.
+        internal bool ApplyStartingMissileRule()
+        {
+            if (!NoFortMissiles) return false;
+            bool changed = false;
+            foreach (var gun in Objects.Where(o => o.Type == "missile_cannon" && BlocksMissiles(o)).ToArray())
+            {
+                changed = true;
+                bool door = FortDoorGuns.Remove(gun);
+                DeleteObject(gun);
+                if (!DuelAllowsUnit("howitzer")) continue;
+                var replacement = CreateObject("cannon", "howitzer", gun.LocX, gun.LocY, gun.Owner,
+                    healthPercent: gun.Destroyed ? 0 : 100, src: gun.Source);
+                if (!gun.Destroyed)
+                    replacement.Health = Math.Max(1, (int)Math.Round((double)gun.Health * replacement.MaxHealth / gun.MaxHealth));
+                replacement.Ejectable = gun.Ejectable;
+                if (door) FortDoorGuns.Add(replacement);
+            }
+            return changed;
+        }
+
         ZObject BuildingCreateUnit(ZObject b, string type)
         {
-            if (!DuelAllowsUnit(type)) return null;
+            if (!DuelAllowsUnit(type) || type == "missile_cannon" && BlocksMissiles(b)) return null;
             if (ZBuildLists.IsCannon(type))
             {
                 b.StoredCannons.Add(type);
@@ -734,7 +761,7 @@ namespace OpenZ.Sim
             // OpenZ duel command: PlaceCannon
             if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.PlaceCannon, X = tx, Y = ty, Index = index }) ? b : null;
             if (!Owns(team, b) || index < 0 || index >= b.StoredCannons.Count) return null;
-            if (!DuelAllowsUnit(b.StoredCannons[index])) return null;
+            if (!DuelAllowsUnit(b.StoredCannons[index]) || b.StoredCannons[index] == "missile_cannon" && BlocksMissiles(b)) return null;
             if (!CannonPlacable(b, tx, ty, true, out var fort, out var outgoing)) return null;
             if (outgoing != null) ReplaceFortTurret(fort, outgoing);
             var type = b.StoredCannons[index]; b.StoredCannons.RemoveAt(index);

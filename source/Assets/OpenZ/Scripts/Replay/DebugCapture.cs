@@ -238,6 +238,7 @@ namespace OpenZ.Replay
         public bool classicMissileLauncher, heavy1996, nerfedHowitzers, friendlyFire, allForOne, tankDamageEffects, disableFortMegaMortar;
         public string fortDefense, howitzerUnprecision;
         public bool replaceFortTurrets;
+        public bool noFortMissiles;
         public bool playerBalancingAvailable, playerBalancingEnabled;
         // The legacy pair above describes automatic map balancing.
         public bool balancingRecorded, mapBalancingEnabled, individualPlayerBalancingEnabled;

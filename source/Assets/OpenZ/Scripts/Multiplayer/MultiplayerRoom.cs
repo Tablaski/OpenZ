@@ -11,6 +11,7 @@ namespace OpenZ.Multiplayer
         public int TerritoryCap = 50, FortSpeedup, VehicleTech, RobotTech, PlanningSeconds;
         public bool ProgressiveTerritory, ProgressiveFort, ClassicUnits, NerfedHowitzers, FriendlyFire, ClassicDynamics;
         public bool FreeForAll, AllForOne, DisableMoveSpeed1996, OpenZFortDefense;
+        public bool NoFortMissiles;
         public bool ReplaceFortTurrets;
         // Legacy wire name for automatic Map Balancing only.
         public bool PlayerBalancingEnabled;

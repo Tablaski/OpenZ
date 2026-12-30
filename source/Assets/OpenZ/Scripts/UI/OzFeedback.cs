@@ -3,11 +3,7 @@ using UnityEngine;
 namespace OpenZ
 {
 
-    /// <summary>
-    /// The one link: main menu entry
-    /// BUG REPORTS &amp; SUGGESTIONS, the line + button at the end of ROADMAP and of CHANGES &amp; UPDATES, and the pause menu's
-    /// REPORT A BUG. Application.OpenURL = the player's default system browser, never an in-game view.
-    /// </summary>
+    /// <summary>External form shared by suggestions, roadmap, updates and the pause menu.</summary>
     public static class OzFeedback
     {
         public static string Url => OzLinks.Get(OzLinks.FeedbackForm);                                    // the one links file holds the address

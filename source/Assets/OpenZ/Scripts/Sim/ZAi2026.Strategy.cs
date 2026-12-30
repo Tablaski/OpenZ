@@ -217,7 +217,7 @@ namespace OpenZ.Sim
             if (level == ZBotDifficulty.Zod && SalvageOrder(unit, assaultFort, WpMode.Attack) &&
                 assaultFort.GetCreationPoint(out int insideX, out int insideY))
             {
-                double entry = arrival + RushLegTime(x, y, insideX, insideY, NaturalRushSpeed(unit),
+                double entry = arrival + RushLegTime(unit, x, y, insideX, insideY, NaturalRushSpeed(unit),
                     unit.AiFormationSpeedLimit);
                 // Changing course must beat the current shot by more than the path estimate's margin.
                 if (TryFinishOpposition(unit, VictoryTarget.Fort, fortHorizon: entry + 2)) return true;

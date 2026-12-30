@@ -13,6 +13,7 @@ namespace OpenZ.Multiplayer
         public bool available, crossVersionDm;
         internal const string MultiplayerMatch = "Playing Multiplayer";
         internal bool InMatch => activity == MultiplayerMatch;
+        internal bool SupportsMessages(string protocol) => compatibility == protocol || crossVersionDm;
         internal bool MatchesGame(string protocol, string rules) =>
             compatibility == protocol && !string.IsNullOrEmpty(core) && core == rules;
         internal bool CanInvite => available && !InMatch && activity != "In Multiplayer";
@@ -31,7 +32,7 @@ namespace OpenZ.Multiplayer
         {
             using var stream = new MemoryStream();
             using var w = new BinaryWriter(stream);
-            w.Write((byte)2);
+            w.Write((byte)(r.NoFortMissiles ? 3 : 2));
             w.Write((byte)r.TerritoryCap);
             w.Write((ushort)r.FortSpeedup);
             w.Write((byte)r.VehicleTech);
@@ -61,10 +62,10 @@ namespace OpenZ.Multiplayer
             {
                 using var input = new BinaryReader(new MemoryStream(Convert.FromBase64String(settings)));
                 int version = input.ReadByte();
-                if (version != 1 && version != 2) return null;
+                if (version != 1 && version != 2 && version != 3) return null;
                 int rosterSize = DuelUnitRoster.Lobby.Length - (version == 1 ? 2 : 0);
                 var r = new SkirmishRules {
-                    TerritoryCap=input.ReadByte(), FortSpeedup=input.ReadUInt16(), VehicleTech=input.ReadByte(),
+                    NoFortMissiles=version == 3, TerritoryCap=input.ReadByte(), FortSpeedup=input.ReadUInt16(), VehicleTech=input.ReadByte(),
                     RobotTech=input.ReadByte(), PlanningSeconds=input.ReadByte(), RadarLoss=(RadarLossRule)input.ReadByte(),
                     HowitzerUnprecision=(HowitzerSpread)input.ReadByte(), ProgressiveTerritory=input.ReadBoolean(),
                     ProgressiveFort=input.ReadBoolean(), FriendlyFire=input.ReadBoolean(), AllForOne=input.ReadBoolean(),
@@ -160,7 +161,7 @@ namespace OpenZ.Multiplayer
 
         internal bool CanMessage(string id, string compatibility) =>
             players.Exists(player => player.id == id && player.available && !player.InMatch &&
-                (player.compatibility == compatibility || player.crossVersionDm));
+                player.SupportsMessages(compatibility));
 
         internal bool Compatible(string id, string compatibility, string core) =>
             players.Exists(player => player.id == id && player.MatchesGame(compatibility, core));

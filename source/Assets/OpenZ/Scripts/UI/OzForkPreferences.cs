@@ -8,7 +8,7 @@ namespace OpenZ
     /// <summary>Versioned local history of presentation/game preferences. Never changes upstream storage identity or resets existing keys.</summary>
     public sealed class OzForkPreferences : MonoBehaviour
     {
-        public const int Schema = 65;
+        public const int Schema = 66;
         // This preference can contain a personal or network path. Keep it local and outside preference snapshots.
         internal const string DebugReportFolderKey = "oz_vk_debug_report_folder";
         internal static string AnalysisTutorialKey => "oz_vk_analysis_tutorial_seen_" + DebugInstallId;
@@ -117,8 +117,11 @@ namespace OpenZ
                 Add(OzBattleOptions.SkirmishOpenZFortDefenseKey, "Int");
                 Add(OzBattleOptions.HostedOpenZFortDefenseKey, "Int");
                 Add(OzBattleOptions.SoloReplaceFortTurretsKey, "Int");
+                Add(OzBattleOptions.SoloNoFortMissilesKey, "Int");
                 Add(OzBattleOptions.SkirmishReplaceFortTurretsKey, "Int");
+                Add(OzBattleOptions.SkirmishNoFortMissilesKey, "Int");
                 Add(OzBattleOptions.HostedReplaceFortTurretsKey, "Int");
+                Add(OzBattleOptions.HostedNoFortMissilesKey, "Int");
                 Add(OzBattleOptions.SkirmishMoveSpeed1996Key, "Int");
                 Add(OzBattleOptions.HostedMoveSpeed1996Key, "Int");
                 Add(OzBattleOptions.SoloOpeningOrdersKey, "Int");

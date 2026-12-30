@@ -83,8 +83,6 @@ namespace OpenZ
             analysisPage = Hud.Node("Replays", panel);
             analysisPage.Fill();
             var accent = OzForkOptions.Accent;
-            var rows = new HudButton[4];
-            var markers = new GameObject[rows.Length];
             var rates = new[] { 24, 30, 60 };
             var fps = new HudButton[rates.Length];
             const float x = OzLayout.OptX, width = OptW - 2 * x;
@@ -102,28 +100,10 @@ namespace OpenZ
                 return b;
             }
 
-            void Mode(int index, string saved, string sent)
-            {
-                var row = rows[index] = Choice("Analysis mode " + index, null, x, 178 + 36 * index, width,
-                    () => OzBattleOptions.AnalysisMode = index);
-                var marker = Hud.Img(row.Content, "Selected mode", accent);
-                marker.rectTransform.Place(new OzRect(4, 5, 4, 22));
-                markers[index] = marker.gameObject;
-                Text(row.Content, index >= 2 ? "ON" : "OFF", 15, 16, 65, 13, OzUi.Ink);
-                Text(row.Content, saved, 90, 16, 175, 13, OzUi.Ink);
-                Text(row.Content, sent, 272, 16, 274, 13, OzUi.Ink);
-            }
-
             Text(analysisPage, "MATCH ANALYSIS & BUG REPORTS", x, 96, width, 16, accent);
             Text(analysisPage, "Choose one row. With Debug on, double-tap Tab to report a bug.", x, 120, width, 13, OzUi.Ink);
             Text(analysisPage, "Review saved matches in Replay Games > Analysis.", x, 138, width, 13, OzUi.Ink2);
-            Text(analysisPage, "DEBUG", x + 15, 163, 65, 11, OzUi.Ink2);
-            Text(analysisPage, "SAVED ON THIS DEVICE", x + 90, 163, 175, 11, OzUi.Ink2);
-            Text(analysisPage, "SENT TO VALKOGNITO", x + 272, 163, 274, 11, OzUi.Ink2);
-            Mode(0, "No matches", "Nothing");
-            Mode(1, "Every match", "Nothing");
-            Mode(2, "Every match", "Only matches you report");
-            Mode(3, "Every match", "Every match, even without a report");
+            var refreshModes = BuildAnalysisModes(analysisPage, Side.Options, x, 178, out var firstMode);
 
             const string fpsTip = "REPLAY RECORDING FPS|Estimated storage per minute of play\n" +
                 "24 FPS     0.1 to 0.7 MB\n30 FPS     0.1 to 0.8 MB\n60 FPS     0.2 to 1.6 MB\n" +
@@ -141,16 +121,12 @@ namespace OpenZ
             Text(analysisPage, "24 saves space. 30 balances size and motion. 60 is smoother with larger files.", x, 394, width, 13, OzUi.Ink);
             Text(analysisPage, "Only new REC replays change. Debug keeps up to 30 seconds for review.", x, 416, width, 13, OzUi.Ink2);
 
-            optionSearch.Add(OzSettingTips.TabNames.Length, rows[0].Rt, "Debug analysis bug reports save matches");
+            optionSearch.Add(OzSettingTips.TabNames.Length, firstMode, "Debug analysis bug reports save matches");
             optionSearch.Add(OzSettingTips.TabNames.Length, caption.rectTransform, "Replay recording FPS frame rate");
             refreshAnalysis = () =>
             {
-                int mode = OzBattleOptions.AnalysisMode, rate = OzBattleOptions.ReplayFps;
-                for (int i = 0; i < rows.Length; i++)
-                {
-                    SetSelected(rows[i], i == mode);
-                    markers[i].SetActiveFast(i == mode);
-                }
+                refreshModes();
+                int rate = OzBattleOptions.ReplayFps;
                 for (int i = 0; i < rates.Length; i++) SetSelected(fps[i], rates[i] == rate);
             };
         }

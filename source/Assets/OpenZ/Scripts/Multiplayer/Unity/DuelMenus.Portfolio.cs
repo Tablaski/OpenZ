@@ -1261,10 +1261,11 @@ namespace OpenZ.Multiplayer
             {
                 bool fort = portfolioDefaultTab == "FORT TURRETS";
                 var production = active.ProductionChoices();
+                bool restricted = fort && PlayerPrefs.GetInt(OzBattleOptions.SkirmishNoFortMissilesKey, 0) != 0;
                 var red = fort ? active.FortTurretChoices() : active.StartingVehicleChoices();
                 var blue = fort ? active.FortTurretChoices(true) : active.StartingVehicleChoices(true);
                 var choices = red.Concat(blue).ToArray();
-                Label(defaults, fort ? "Choose up to four turrets per fort. Only turrets unlocked by map tech are available." :
+                Label(defaults, restricted ? MissileSummary(production.Contains("howitzer")) : fort ? "Choose up to four turrets per fort. Only turrets unlocked by map tech are available." :
                     "Choose up to four squads or vehicles per team. Only units unlocked by map tech are available.",
                     24, 67, 1170, 19, OzUi.Ink2);
                 Label(defaults, "RED", 24, 107, 240, 18, OzUi.TeamText(Team.Red));
@@ -1275,7 +1276,7 @@ namespace OpenZ.Multiplayer
                 for (int i = 0; i < choices.Length; i++)
                 {
                     int slot = i;
-                    string type = choices[i];
+                    string type = DuelRules.StartingAtFort(choices[i], restricted, production.Contains);
                     var card = PortfolioButton(defaults, UnitName(type), 24 + (i % 4) * (cardWidth + 12), i < 4 ? 134 : 308, cardWidth,
                         () => portfolioDefaultSlot = slot, height: 110, selectedChoice: portfolioDefaultSlot == i);
                     Portrait(card, type, (cardWidth - 66) / 2f, 9, 66);
@@ -1301,7 +1302,7 @@ namespace OpenZ.Multiplayer
                             updated[slot] = type;
                             Store(map, updated);
                         });
-                    }), () => { portfolioDefaultSlot = -1; dirty = true; });
+                    }), () => { portfolioDefaultSlot = -1; dirty = true; }, noFortMissiles: restricted);
                 }
 
                 void Store(OzPortfolioMap map, string[] slots)

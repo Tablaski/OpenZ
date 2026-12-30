@@ -261,6 +261,7 @@ namespace OpenZ.Sim
         {
             if (!CanFireWhileWithdrawing(unit) || !unit.WithinAttackRadius(target) || !SafeShot(unit, target) ||
                 !unit.CanAttackObject(target) || !target.CanAttackObject(unit)) return false;
+            if (!ReloadingAfterShotAt(unit, target)) return false;
 
             double dx = unit.CenterX - target.CenterX, dy = unit.CenterY - target.CenterY;
             double gap = Math.Sqrt(dx * dx + dy * dy);
@@ -512,7 +513,8 @@ namespace OpenZ.Sim
                         damage) > 0;
                     if (favorable && plan.Phase == IsolationPhase.Fire)
                     {
-                        bool fired = unit.AiReloadUntil > plan.ReloadUntil;
+                        bool fired = unit.AiLastVolley.ReloadUntil > plan.ReloadUntil &&
+                            unit.AiLastVolley.Target == (target.Leader ?? target).Id;
                         if (!fired && world.Time < plan.Until) return true;
                         if (fired && !CanCoverIsolationPoint(target, unit, unit.CenterX, unit.CenterY,
                             reload + tuning.Tactics, clearance: 0))
@@ -701,6 +703,11 @@ namespace OpenZ.Sim
             return escape == ZAi2026CombatTables.Missing || escape < CombatReferenceBand || RecedingFrom(unit, target);
         }
 
+        // A cooldown can come from a blocked shot or a previous target. Neither authorizes a reload leg.
+        static bool ReloadingAfterShotAt(ZObject unit, ZObject target) =>
+            unit.AiWeaponReloading && unit.AiLastVolley.Target == (target.Leader ?? target).Id &&
+            unit.AiLastVolley.ReloadUntil == unit.AiReloadUntil;
+
         void ReactToStandoffShots(int firstEvent)
         {
             if (home == null) return;
@@ -716,13 +723,20 @@ namespace OpenZ.Sim
                 if (target == null) continue;
                 if (shooter.Owner != team)
                 {
-                    if (target.Owner == team) ObservePursuitShot(target.Leader ?? target, shooter);
+                    if (target.Owner == team)
+                    {
+                        ObservePursuitShot(target.Leader ?? target, shooter);
+                        ReturnArmorFire(shooter, target.Leader ?? target);
+                    }
                     if (world.MoveSpeed1996 && level == ZBotDifficulty.Zod && target.Owner == team)
                         TryBoostedEngagement(target.Leader ?? target, shooter);
                     continue;
                 }
                 // A Heavy's already queued second barrel does not restart its withdrawal.
-                if (!HitAndRunEligible(shooter) || shot.type == ZEventType.MissileFired && shot.flag2) continue;
+                if (shot.type == ZEventType.MissileFired && shot.flag2) continue;
+                shooter.AiLastVolley = ((target.Leader ?? target).Id, shooter.AiReloadUntil);
+                if (!HitAndRunEligible(shooter)) continue;
+                if (MakeRoomDuringReload(shooter, target) || ReverseAfterMediumVolley(shooter, target)) continue;
                 if (!PrefersHitAndRun(shooter, target) || CurrentHitAndRunTarget(shooter) is ZObject engaged &&
                     engaged != target && (engaged.Leader ?? engaged) != (target.Leader ?? target)) continue;
                 TrackHitAndRunTarget(shooter, target);
@@ -806,7 +820,7 @@ namespace OpenZ.Sim
                 double reload = HitAndRunReload(unit);
                 if (reload <= ZConst.TICK && hitAndRunAssignments.TryGetValue(unit.Id, out var active) && active.Withdrawing)
                     continue;
-                if (target != null && PrefersHitAndRun(unit, target) &&
+                if (target != null && ReloadingAfterShotAt(unit, target) && PrefersHitAndRun(unit, target) &&
                     (TrySplitStandoff(unit, reload) || TryStandoffReload(unit, target, reload)))
                 {
                     TrackHitAndRunTarget(unit, target);
@@ -1129,7 +1143,11 @@ namespace OpenZ.Sim
             }
             if (assignment.Withdrawing && reload > ZConst.TICK &&
                 unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move) return true;
-            if (continuing && !assignment.Withdrawing && TryKeepDuelAngle(unit, target)) return true;
+            if (continuing && !assignment.Withdrawing)
+            {
+                if (TryKeepDuelAngle(unit, target)) return true;
+                if (!hitAndRunAssignments.ContainsKey(unit.Id)) return false;
+            }
             bool firing = !assignment.Withdrawing && target != null && Alive(target) && FiringAtGroup(unit, target) &&
                 unit.CanAttackObject(target) && unit.WithinAttackRadius(target) && SafeShot(unit, target);
             if (!continuing)
@@ -1141,7 +1159,8 @@ namespace OpenZ.Sim
             }
             bool alreadyAttacking = unit.Waypoints.Count > 0 && unit.Waypoints[0].mode is (WpMode.Attack or WpMode.Agro) &&
                 unit.Waypoints[0].refId == target.Id;
-            bool dodgeOnReload = reload > ZConst.TICK && FiringAtGroup(unit, target);
+            bool dodgeOnReload = reload > ZConst.TICK && FiringAtGroup(unit, target) &&
+                ReloadingAfterShotAt(unit, target);
             if (firing && (!alreadyAttacking || dodgeOnReload) &&
                 !IsIsolatedDuel(unit, target, unit.CenterX, unit.CenterY, expert ? 16 : 32))
             {
@@ -1178,6 +1197,7 @@ namespace OpenZ.Sim
 
         bool FireForHitAndRun(ZObject unit, ZObject target, bool resume)
         {
+            if (UnsupportedGunApproach(unit, target)) return false;
             if (!resume) return Issue(unit, target, WpMode.Attack, reason: "Engage for hit and run");
             if (!CanAttackObjective(unit, target, target.CenterX, target.CenterY, urgent: true)) return false;
             var attack = new ZWaypoint { mode = WpMode.Attack, refId = target.Id, x = target.CenterX,
@@ -1210,6 +1230,17 @@ namespace OpenZ.Sim
                 !HasIsolationInterference(unit, target, x, y, HitAndRunReload(unit) + 1)) return false;
             if (FindIsolationAngle(unit, target, reengaging: true, keepFocus: true)) return true;
             if (unit.WithinAttackRadius(target) && SafeShot(unit, target)) return false;
+            // A failed angle on the old opponent must not cancel a different fight every review.
+            if (unit.Waypoints.Count != 0 && unit.PathMode is WpMode.Attack or WpMode.Agro &&
+                world.Get(unit.Waypoints[0].refId) is { Kind: ZKind.Cannon } gun && gun != target &&
+                Alive(gun) && unit.CanAttackObject(gun) && unit.Health > gun.Damage &&
+                !UnsupportedGunApproach(unit, gun))
+            {
+                hitAndRunAssignments.Remove(unit.Id);
+                isolationOrders.Remove(unit.Id);
+                unit.SetNativeHitAndRunTarget(null);
+                return false;
+            }
             if (unit.Waypoints.Count != 0 && orders.Stop(unit, target)) orders.Reserve(unit.Id);
             return true;
         }

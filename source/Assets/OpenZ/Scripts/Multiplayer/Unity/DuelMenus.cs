@@ -357,6 +357,10 @@ namespace OpenZ.Multiplayer
             if (chatNotices && OpenZHud.I) OpenZHud.I.RemoveBlocker(chatNotices);
             chatNotices = null;
             matchChatObstacles.Clear();
+            if (page == Page.FindPlayers && findDialog == FindDialog.None && findChatTarget != null &&
+                findChatInput && findChatInput.isFocused)
+                focusFindChat = true;
+            findChatInput = null;
             if (overlayRoot) { overlayRoot.gameObject.SetActive(false); Destroy(overlayRoot.gameObject); }
             if (page != Page.Lobby && page != Page.Skirmish) ReleaseLobbyFlyby();
             lobbyFlybyImage = null;
@@ -594,7 +598,7 @@ namespace OpenZ.Multiplayer
             DrawConstructionTimeSlider(speed, 17, 48, 1000, 925, rules.BuildPercent[seat], editable,
                 duration => { rules.BuildPercent[seat] = duration; save(rules); });
             Label(panel, "ADDITIONAL UNITS NEAR THE FORT", 30, 298, 800, 18, OzUi.Amber);
-            BuildRoomArmyCards(panel, rules.Extras, 2, seat * 4, 30, 327, 1040, editable, rules.UseHeavy1996);
+            BuildRoomArmyCards(panel, rules, rules.Extras, 2, seat * 4, 30, 327, 1040, editable, rules.UseHeavy1996);
             Label(panel, "STARTING ARMY · MAP UNITS AND ADDITIONS BEFORE MAP BALANCING", 30, 444, 1030, 16, OzUi.Amber);
             Hud.Label(panel, "Starting army", StartingArmySummary(seat, rules), 17, OzUi.Ink).Body(30, 470, 1030);
             if (roster.Any(member => member.Seat == seat && member.Level.HasValue)) return;
@@ -627,6 +631,7 @@ namespace OpenZ.Multiplayer
                 units = units.Concat(OzPortfolioMap.TeamSlots(slots, team == Team.Blue)
                     .Where(type => !string.IsNullOrEmpty(type) && rules.Allows(type)));
             units = units.Concat(rules.Common).Concat(rules.Extras.Skip(seat * 4).Take(4))
+                .Select(type => DuelRules.StartingAtFort(type, rules.NoFortMissiles, rules.Allows))
                 .Where(type => !string.IsNullOrEmpty(type));
             return string.Join(", ", units.GroupBy(type => HeavyDisplay(type, rules.UseHeavy1996))
                 .Select(group => group.Count() + " × " + UnitName(group.Key)).DefaultIfEmpty("None"));
@@ -674,11 +679,14 @@ namespace OpenZ.Multiplayer
                             value => { rules.FriendlyFire = value; save(rules); });
                     break;
                 case CommonSection.FortDefense:
-                    BuildFortDefense(panel, 30, solo ? 228 : 188, 851, rules.OpenZFortDefense, editable,
+                    BuildFortDefense(panel, 30, solo ? 195 : 158, 851, rules.OpenZFortDefense, editable,
                         openZ => { rules.OpenZFortDefense = openZ; save(rules); });
                     BuildBattleSwitch(panel, OzBattleOptions.ReplaceFortTurretsLabel, OzBattleOptions.ReplaceFortTurretsHelp,
-                        30, solo ? 486 : 368, 851, rules.ReplaceFortTurrets, editable,
+                        30, solo ? 385 : 293, 851, rules.ReplaceFortTurrets, editable,
                         enabled => { rules.ReplaceFortTurrets = enabled; save(rules); });
+                    BuildBattleSwitch(panel, OzBattleOptions.NoFortMissilesLabel, OzBattleOptions.NoFortMissilesHelp,
+                        30, solo ? 575 : 428, 851, rules.NoFortMissiles, editable,
+                        enabled => { rules.NoFortMissiles = enabled; save(rules); });
                     break;
             }
         }
@@ -756,7 +764,7 @@ namespace OpenZ.Multiplayer
                 Array.Clear(rules.FortTurrets, 0, rules.FortTurrets.Length);
                 save(rules);
             }, enabled: editable && rules.OverrideFortTurrets, height: 40);
-            BuildRoomArmyCards(turrets, DisplayedFortTurrets(rules), 0, 0, 18, 119, 1008, editable);
+            BuildRoomArmyCards(turrets, rules, DisplayedFortTurrets(rules), 0, 0, 18, 119, 1008, editable);
 
             var units = Hud.Img(panel, "Additional units", OzUi.GM950).rectTransform;
             units.TL(24, 400, 1044, 332);
@@ -764,17 +772,17 @@ namespace OpenZ.Multiplayer
             Label(units, "Each participant receives these units beside their starting fort.", 18, 50, 690, 17, OzUi.Muted);
             Button(units, "LOAD / SAVE UNIT PRESET", 712, 12, 313, () => { roomPresets = true; presetStatus = presetName = ""; dirty = true; },
                 enabled: editable, height: 40);
-            BuildRoomArmyCards(units, rules.Common, 1, 0, 18, 116, 1008, editable, rules.UseHeavy1996);
+            BuildRoomArmyCards(units, rules, rules.Common, 1, 0, 18, 116, 1008, editable, rules.UseHeavy1996);
             Label(units, "One robot slot adds one squad.", 18, 262, 850, 16, OzUi.Muted);
         }
 
-        void BuildRoomArmyCards(RectTransform parent, string[] slots, int group, int offset, float x, float y, float width, bool editable, bool heavy1996 = false)
+        void BuildRoomArmyCards(RectTransform parent, SkirmishRules rules, string[] slots, int group, int offset, float x, float y, float width, bool editable, bool heavy1996 = false)
         {
             float step = (width + 8) / 4;
             for (int i = 0; i < 4; i++)
             {
                 int slot = offset + i;
-                string unit = HeavyDisplay(slots[slot] ?? "", heavy1996);
+                string unit = HeavyDisplay(DuelRules.StartingAtFort(slots[slot] ?? "", rules.NoFortMissiles, rules.Allows), heavy1996);
                 var card = Button(parent, UnitName(unit), x + i * step, y, step - 8,
                     () => OpenArmyPicker(group, slot), enabled: editable, height: 102);
                 if (unit != "") Portrait(card, unit, (step - 8 - 58) / 2, 8, 58);
@@ -783,7 +791,7 @@ namespace OpenZ.Multiplayer
 
         void BuildRoomArmyPresets(SkirmishRules rules, Action<SkirmishRules> save, bool editable = true)
         {
-            var starting = new DuelRules();
+            var starting = new DuelRules { NoFortMissiles = rules.NoFortMissiles, AllowedUnits = DuelUnitRoster.All.Where(rules.Allows).ToList() };
             starting.Common.StartingUnits.AddRange(rules.Common);
             BuildArmyPresets(starting, editable, next =>
             {
@@ -908,17 +916,19 @@ namespace OpenZ.Multiplayer
             bool moveRuleChanged = previous.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
             bool fortDefenseChanged = previous.OpenZFortDefense != rules.OpenZFortDefense;
             bool howitzerChanged = previous.HowitzerUnprecision != rules.HowitzerUnprecision;
+            bool missilesChanged = previous.NoFortMissiles != rules.NoFortMissiles;
             bool turretRuleChanged = previous.ReplaceFortTurrets != rules.ReplaceFortTurrets;
             bool planningChanged = previous.PlanningSeconds != rules.PlanningSeconds;
             bool balancingChanged = previous.PlayerBalancingEnabled != rules.PlayerBalancingEnabled;
             localSkirmish.SetRules(LocalSkirmishHost, rules);
             if (moveRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
             if (fortDefenseChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishOpenZFortDefenseKey, rules.OpenZFortDefense ? 1 : 0);
+            if (missilesChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishNoFortMissilesKey, rules.NoFortMissiles ? 1 : 0);
             if (turretRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishReplaceFortTurretsKey, rules.ReplaceFortTurrets ? 1 : 0);
             if (howitzerChanged) OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey, rules.HowitzerUnprecision);
             if (balancingChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishPlayerBalancingKey, rules.PlayerBalancingEnabled ? 1 : 0);
             if (planningChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishOpeningOrdersKey, rules.PlanningSeconds);
-            if (moveRuleChanged || fortDefenseChanged || turretRuleChanged || howitzerChanged || balancingChanged || planningChanged) PlayerPrefs.Save();
+            if (moveRuleChanged || fortDefenseChanged || missilesChanged || turretRuleChanged || howitzerChanged || balancingChanged || planningChanged) PlayerPrefs.Save();
             dirty = true;
         }
 
@@ -999,7 +1009,11 @@ namespace OpenZ.Multiplayer
         bool DifferentMapTurrets => mapFortTurrets.Length > 1 &&
             mapFortTurrets.Any(fort => !fort.Slots.SequenceEqual(mapFortTurrets[0].Slots));
 
-        string FortTurretSummary(SkirmishRules rules) => rules.OverrideFortTurrets
+        static string MissileSummary(bool howitzers) => howitzers
+            ? "Fort rule active. Starting Missile Turrets become Howitzers."
+            : "Missile slots stay empty. Howitzers are disabled too.";
+
+        string FortTurretSummary(SkirmishRules rules) => rules.NoFortMissiles ? MissileSummary(rules.Allows("howitzer")) : rules.OverrideFortTurrets
             ? "All players receive the same turrets."
             : DifferentMapTurrets ? "Map defaults vary. Editing sets a new loadout for all players."
             : "Map defaults. Changes apply to all players.";
@@ -1010,7 +1024,7 @@ namespace OpenZ.Multiplayer
 
         static bool SetRoomFortTurret(SkirmishRules rules, string[] displayed, int slot, string type)
         {
-            if ((displayed[slot] ?? "") == type) return false;
+            if (DuelRules.BlockedAtFort(type, rules.NoFortMissiles) || (displayed[slot] ?? "") == type) return false;
             if (!rules.OverrideFortTurrets)
                 rules.FortTurrets = displayed.Select(unit => rules.Allows(unit) ? unit : "").ToArray();
             rules.FortTurrets[slot] = type;
@@ -1372,24 +1386,24 @@ namespace OpenZ.Multiplayer
         void BuildArmy(DuelRules rules, bool editable)
         {
             var turrets = Panel("FORT TURRETS", 80, 250, 1740, 230);
-            Label(turrets, "Both forts receive the same turrets. Mounts are assigned automatically.", 24, 62, 1660, 18, OzUi.Muted);
-            ArmySlots(turrets, rules.Common.FortTurrets, 0, 24, 104, 1694, editable);
+            Label(turrets, rules.NoFortMissiles ? MissileSummary(rules.Allows("howitzer")) : "Both forts receive the same turrets. Mounts are assigned automatically.", 24, 62, 1660, 18, OzUi.Muted);
+            ArmySlots(turrets, rules, rules.Common.FortTurrets, 0, 24, 104, 1694, editable);
             var units = Panel("ADDITIONAL UNITS NEAR THE FORT", 80, 496, 1740, 269);
             Label(units, "Both teams receive these units near their fort at the start of the match.", 24, 65, 1660, 18, OzUi.Muted);
             Button(units, "LOAD / SAVE UNIT PRESET", 1426, 15, 290, () =>
             {
                 lobbyDialog = LobbyDialog.ArmyPresets; presetName = presetStatus = ""; dirty = true;
             });
-            ArmySlots(units, rules.Common.StartingUnits, 1, 24, 110, 1694, editable, rules.UseHeavy1996);
+            ArmySlots(units, rules, rules.Common.StartingUnits, 1, 24, 110, 1694, editable, rules.UseHeavy1996);
             Label(units, "One robot slot adds one squad. Unit presets apply to these four slots.", 24, 216, 1660, 17, OzUi.Muted);
         }
 
-        void ArmySlots(Transform parent, IList<string> units, int group, float x, float y, float width, bool editable, bool heavy1996 = false)
+        void ArmySlots(Transform parent, DuelRules rules, IList<string> units, int group, float x, float y, float width, bool editable, bool heavy1996 = false)
         {
             float step = width / 4;
             for (int i = 0; i < 4; i++)
             {
-                int slot = i; string type = HeavyDisplay(i < units.Count ? units[i] : "", heavy1996);
+                int slot = i; string type = HeavyDisplay(DuelRules.StartingAtFort(i < units.Count ? units[i] : "", rules.NoFortMissiles, rules.Allows), heavy1996);
                 var button = Button(parent, UnitName(type), x + i * step, y, step - 10, () => OpenArmyPicker(group, slot), false, editable, 76);
                 button.name = "ARMY SLOT " + group + ":" + slot;
                 Portrait(button, type, (step - 54) / 2, 2, 44);
@@ -1455,7 +1469,7 @@ namespace OpenZ.Multiplayer
             Label(player, "EXTRA STARTING UNITS" + (rules.HandicapEnabled ? (rules.HandicapSlot == 0 ? " FOR RED" : " FOR BLUE") : ""),
                 825, 120, 670, 17, OzUi.Amber);
             Button(player, "AI HELP", 1505, 110, 209, () => { lobbyDialog = LobbyDialog.AiHelp; dirty = true; }, false, rules.AppliesPlayerBalancing, 36);
-            ArmySlots(player, rules.Handicap.StartingUnits, 2, 825, 154, 890, editable && rules.HandicapEnabled, rules.UseHeavy1996);
+            ArmySlots(player, rules, rules.Handicap.StartingUnits, 2, 825, 154, 890, editable && rules.HandicapEnabled, rules.UseHeavy1996);
         }
 
         void BuildLobbyBattleRules(DuelRules rules, bool editable)
@@ -1475,7 +1489,7 @@ namespace OpenZ.Multiplayer
             BuildMapBalancingSwitch(units, 24, 488, 450, rules.PlayerBalancingEnabled, editable,
                 enabled => { rules.PlayerBalancingEnabled = enabled; EditLobbyRules(rules); });
 
-            var battle = Panel("COMMON RULES", 778, 250, 1042, 544);
+            var battle = Panel("COMMON RULES", 778, 250, 1042, 556);
             string tanks = ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
             string robots = ZWorld.DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots).id;
             var profileChoices = BuildCombatProfileChoices(battle, 24, 62, 990, tanks, robots, editable, (profile, kind) =>
@@ -1489,17 +1503,20 @@ namespace OpenZ.Multiplayer
             {
                 var option = (RadarLossRule)i;
                 bool selected = rules.RadarLoss == option;
-                var card = Button(battle, "", 24 + 500 * (i % 2), 210 + 90 * (i / 2), 490,
-                    () => { rules.RadarLoss = option; EditLobbyRules(rules); }, selected, editable, 82, showSelection: true);
-                DrawRadarExample(card, option, 490, 82, selected ? OzUi.Amber : OzUi.Ink, compact: true);
+                var card = Button(battle, "", 24 + 500 * (i % 2), 208 + 66 * (i / 2), 490,
+                    () => { rules.RadarLoss = option; EditLobbyRules(rules); }, selected, editable, 62, showSelection: true);
+                DrawRadarExample(card, option, 490, 62, selected ? OzUi.Amber : OzUi.Ink, compact: true);
             }
-            BuildMoveSpeed1996(battle, 24, 391, 811, !rules.DisableMoveSpeed1996, editable,
+            BuildMoveSpeed1996(battle, 24, 344, 811, !rules.DisableMoveSpeed1996, editable,
                 enabled => { rules.DisableMoveSpeed1996 = !enabled; EditLobbyRules(rules); });
-            BuildFortDefense(battle, 24, 452, 811, rules.OpenZFortDefense, editable,
+            BuildFortDefense(battle, 24, 405, 811, rules.OpenZFortDefense, editable,
                 openZ => { rules.OpenZFortDefense = openZ; EditLobbyRules(rules); });
             BuildBattleSwitch(battle, OzBattleOptions.ReplaceFortTurretsLabel, OzBattleOptions.ReplaceFortTurretsHelp,
-                24, 496, 811, rules.ReplaceFortTurrets, editable,
+                24, 456, 811, rules.ReplaceFortTurrets, editable,
                 enabled => { rules.ReplaceFortTurrets = enabled; EditLobbyRules(rules); });
+            BuildBattleSwitch(battle, OzBattleOptions.NoFortMissilesLabel, OzBattleOptions.NoFortMissilesHelp,
+                24, 507, 811, rules.NoFortMissiles, editable,
+                enabled => { rules.NoFortMissiles = enabled; EditLobbyRules(rules); });
             profileChoices?.SetAsLastSibling();
         }
 
@@ -1552,7 +1569,7 @@ namespace OpenZ.Multiplayer
 
         void BuildMapPreview(Transform parent, DuelRules rules)
         {
-            string key = JsonUtility.ToJson(DuelArmyData.From(rules.Common)) + JsonUtility.ToJson(DuelArmyData.From(rules.Handicap)) + rules.Map + rules.PlayerBalancingEnabled + rules.HandicapEnabled + rules.HandicapSlot + string.Join(",", rules.AllowedUnits)
+            string key = JsonUtility.ToJson(DuelArmyData.From(rules.Common)) + JsonUtility.ToJson(DuelArmyData.From(rules.Handicap)) + rules.Map + rules.NoFortMissiles + rules.PlayerBalancingEnabled + rules.HandicapEnabled + rules.HandicapSlot + string.Join(",", rules.AllowedUnits)
                 + "|red:" + string.Join(",", rules.FortTurretsFor(0)) + "|blue:" + string.Join(",", rules.FortTurretsFor(1));
             if (!mapPreview || previewKey != key)
             {
@@ -1582,7 +1599,7 @@ namespace OpenZ.Multiplayer
             var slots = fort ? (IList<string>)rules.Common.FortTurrets :
                 pickerGroup == 1 ? rules.Common.StartingUnits : rules.Handicap.StartingUnits;
             BuildArmyGallery(fort, pickerSlot, slots.ElementAtOrDefault(pickerSlot), rules.Allows,
-                type => SetArmySlot(rules, type), CloseArmyPicker, heavy1996: rules.UseHeavy1996);
+                type => SetArmySlot(rules, type), CloseArmyPicker, heavy1996: rules.UseHeavy1996, noFortMissiles: rules.NoFortMissiles, duel: true);
         }
 
         void OpenArmyPicker(int group, int slot)
@@ -1609,11 +1626,11 @@ namespace OpenZ.Multiplayer
                 if (fort && !SetRoomFortTurret(rules, slots, slot, type)) return;
                 if (!fort) slots[slot] = type;
                 SaveLocalRules(rules);
-            }, CloseArmyPicker, heavy1996: rules.UseHeavy1996);
+            }, CloseArmyPicker, heavy1996: rules.UseHeavy1996, noFortMissiles: rules.NoFortMissiles);
         }
 
         void BuildArmyGallery(bool fort, int slot, string selected, Func<string, bool> allows, Action<string> choose, Action close,
-            bool editable = true, bool heavy1996 = false, bool vehiclesOnly = false)
+            bool editable = true, bool heavy1996 = false, bool vehiclesOnly = false, bool noFortMissiles = false, bool duel = false)
         {
             var shade = Hud.Img(root, "UnitPickerShade", new Color(0, 0, 0, .85f));
             shade.rectTransform.Fill();
@@ -1628,6 +1645,13 @@ namespace OpenZ.Multiplayer
             Button(panel, "CLOSE", 1030, 14, 180, close);
             Label(panel, fort ? "Strongest turrets go at the gate first. Each row fills from the side nearest a road or bridge." : vehiclesOnly ? "Choose one vehicle or leave the slot empty." :
                 "One squad, vehicle or cannon per slot.", 24, 72, 1150, 18, OzUi.Muted);
+            if (noFortMissiles)
+            {
+                selected = DuelRules.StartingAtFort(selected, true, allows);
+                Label(panel, "Missile Turrets are blocked on fort territory. To unlock them, set", 406, 625, 810, 17, OzUi.Amber);
+                string path = duel ? "COMMON RULES" : "COMMON RULES > FORT DEFENSE";
+                Label(panel, path + " > " + OzBattleOptions.NoFortMissilesLabel + " to OFF.", 406, 649, 810, 17, OzUi.Ink);
+            }
             float categoryY = 112;
             if (fort) Category("TURRETS", DuelRules.AllowedFortTurrets.Where(allows).ToArray());
             else if (vehiclesOnly) Category("VEHICLES", OzPortfolioMap.StartingVehicleTypes);
@@ -1658,11 +1682,17 @@ namespace OpenZ.Multiplayer
                 for (int i = 0; i < types.Length; i++)
                 {
                     string type = types[i];
+                    bool blocked = DuelRules.BlockedAtFort(type, noFortMissiles);
                     string displayType = HeavyDisplay(type, heavy1996);
                     var button = Button(category, UnitName(displayType), i % columns * pitch, headerHeight + i / columns * rowPitch,
-                        cardWidth, () => choose(type), type == selected, editable, height: rowPitch - gap, showSelection: true);
+                        cardWidth, () => { if (!blocked) choose(type); }, type == selected, editable && !blocked, height: rowPitch - gap, showSelection: true);
                     button.name = "SELECT " + type;
                     Portrait(button, displayType, (cardWidth - portraitSize) / 2, 4, portraitSize);
+                    if (blocked)
+                    {
+                        var group = button.GetComponent<CanvasGroup>() ?? button.gameObject.AddComponent<CanvasGroup>();
+                        group.alpha = .45f;
+                    }
                 }
             }
         }
@@ -1712,7 +1742,7 @@ namespace OpenZ.Multiplayer
         }
         void BuildLobbyChat()
         {
-            int offset = lobbyTab == LobbyTab.BattleRules ? 22 : 0;
+            int offset = lobbyTab == LobbyTab.BattleRules ? 36 : 0;
             var panel = Panel("LOBBY CHAT", 80, 776 + offset, 1740, 211 - offset);
             var content = Scroll(panel, 24, 52, 1692, 86 - offset, false, 86 - offset);
             lobbyChatScroll = content.parent.GetComponent<ScrollRect>();
@@ -1804,7 +1834,7 @@ namespace OpenZ.Multiplayer
         {
             var panel = Hud.Node(title, root); panel.TL(x, y, w, h);
             var plate = Hud.Plate(panel, "lg", 0, AmberMenuStyle ? (Color)OzUi.AmberLo : OzForkOptions.Accent);
-            if (page == Page.ReplayViewer) plate.raycastTarget = true;
+            if (page is Page.ReplayViewer or Page.PvP) plate.raycastTarget = true;
             Label(panel, title, 24, 20, w - 48, 20, title.Contains("⚠") ? OzUi.AlertText : AmberMenuStyle ? (Color)OzUi.Amber : OzForkOptions.Accent); return panel;
         }
         bool AmberMenuStyle => page is Page.Lobby or Page.Skirmish or Page.ReplayLibrary or Page.ReplayViewer or Page.ReplayLiveNote or Page.FindPlayers or Page.PvP ||

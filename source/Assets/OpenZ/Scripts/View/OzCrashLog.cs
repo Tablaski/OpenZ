@@ -60,12 +60,31 @@ namespace OpenZ
                 string id = File.ReadAllText(marker).Trim();
                 int pid;
                 if (id == me || !int.TryParse(id, out pid)) return false;
+#if UNITY_STANDALONE_LINUX && !UNITY_EDITOR
+                // IL2CPP's POSIX GetExitCodeProcess is unimplemented. HasExited can abort the player.
+                if (pid <= 0 || id != pid.ToString(System.Globalization.CultureInfo.InvariantCulture)) return false;
+                string owner = LinuxLiveName(File.ReadAllText("/proc/" + id + "/stat"), id);
+                return owner != null && string.Equals(owner, LinuxLiveName(File.ReadAllText("/proc/self/stat"), me), StringComparison.OrdinalIgnoreCase);
+#else
                 using (var own = System.Diagnostics.Process.GetCurrentProcess())
                 using (var p = System.Diagnostics.Process.GetProcessById(pid))
                     return !p.HasExited && string.Equals(p.ProcessName, own.ProcessName, StringComparison.OrdinalIgnoreCase);
+#endif
             }
             catch { return false; }                                                         // no such process: its game is gone
         }
+
+#if UNITY_STANDALONE_LINUX && !UNITY_EDITOR
+        static string LinuxLiveName(string stat, string id)
+        {
+            // Field 2 (comm) can contain spaces and closing parentheses. Field 3 is the process state.
+            int start = id.Length + 2, end = stat.LastIndexOf(')');
+            if (!stat.StartsWith(id + " (", StringComparison.Ordinal) || end <= start || end + 3 >= stat.Length ||
+                stat[end + 1] != ' ' || stat[end + 3] != ' ' || "RSDTtKWPI".IndexOf(stat[end + 2]) < 0)
+                return null; // No usable owner, including a zombie (Z) or dead process (X/x).
+            return stat.Substring(start, end - start);
+        }
+#endif
 
         static void KeepLast(string prev)
         {

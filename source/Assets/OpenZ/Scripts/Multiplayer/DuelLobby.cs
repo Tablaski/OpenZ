@@ -34,6 +34,13 @@ namespace OpenZ.Multiplayer
         public bool DisableMoveSpeed1996, OpenZFortDefense;
         public const string FortDefenseLabel = "FORT DEFENSE";
         public static string FortDefenseName(bool openZ) => openZ ? "OpenZ" : "1996";
+        public bool NoFortMissiles;
+        internal static bool BlockedAtFort(string type, bool restricted) =>
+            restricted && type == "missile_cannon";
+
+        internal static string StartingAtFort(string type, bool restricted, Func<string, bool> allows) =>
+            BlockedAtFort(type, restricted) ? (allows("howitzer") ? "howitzer" : "") : type;
+
         public bool ReplaceFortTurrets;
         public HowitzerSpread HowitzerUnprecision;
         public const string HowitzerUnprecisionLabel = "HOWITZER UNPRECISION";
@@ -185,13 +192,18 @@ namespace OpenZ.Multiplayer
                 army.StartingUnits.AddRange(Handicap.StartingUnits.FindAll(t => !string.IsNullOrEmpty(t)));
                 army.BuildDuration = Handicap.BuildDuration;
             }
+            if (NoFortMissiles)
+            {
+                army.FortTurrets = Array.ConvertAll(army.FortTurrets, type => StartingAtFort(type, true, Allows));
+                if (!Allows("howitzer")) army.StartingUnits.RemoveAll(t => BlockedAtFort(t, true));
+            }
             return army;
         }
 
         public DuelRules Copy() => new DuelRules
         {
             Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, OpenZFortDefense = OpenZFortDefense, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
-            ReplaceFortTurrets = ReplaceFortTurrets, HowitzerUnprecision = HowitzerUnprecision,
+            ReplaceFortTurrets = ReplaceFortTurrets, NoFortMissiles = NoFortMissiles, HowitzerUnprecision = HowitzerUnprecision,
             FortSpeedup = FortSpeedup, ProgressiveTerritoryCap = ProgressiveTerritoryCap, ProgressiveFortSpeedup = ProgressiveFortSpeedup,
             NerfedHowitzers = NerfedHowitzers, VehicleTech = VehicleTech, RobotTech = RobotTech,
             RadarLoss = RadarLoss,

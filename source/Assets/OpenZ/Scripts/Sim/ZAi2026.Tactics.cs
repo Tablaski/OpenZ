@@ -397,6 +397,8 @@ namespace OpenZ.Sim
             }
             if (closest == null) return false;
             if (!EmergencyAtHome && TryPrioritizeIncomingUnit(unit, closest)) return true;
+            if (UnsupportedGunApproach(unit, closest))
+                return BackOut(unit, closest, allowSafeStop: true, anticipate: true);
             if (micro && level >= ZBotDifficulty.Skilled && unit.WithinAttackRadius(closest))
             {
                 var priority = SelectFireTarget(unit, closest);
@@ -846,7 +848,8 @@ namespace OpenZ.Sim
         bool CanCommitAttack(ZObject unit, ZObject target, double exchange)
         {
             using var timing = ZRuleProf.ProfileAi(ZRuleProf.AiDuels);
-            if (AvoidKnownKite(unit, target) || AvoidUnsupportedChase(unit, target)) return false;
+            if (AvoidKnownKite(unit, target) || AvoidUnsupportedChase(unit, target) ||
+                UnsupportedGunApproach(unit, target)) return false;
             bool control = double.IsFinite(StandoffControlTime(unit, target));
             if (!control && IsRobotAgainstTank(unit, target) && !unit.WithinAttackRadius(target)) return false;
             if (!control && level >= ZBotDifficulty.Skilled && target.IsUnit && !unit.WithinAttackRadius(target) &&
@@ -858,7 +861,8 @@ namespace OpenZ.Sim
                 (withdrawal.Enemy == target.Id ||
                     NearWithdrawalPoint(withdrawal.X, withdrawal.Y, target.CenterX, target.CenterY)))
                 return world.Time >= withdrawal.Since + withdrawal.Delay && exchange >= tuning.ReengageRatio;
-            return exchange >= tuning.EngageRatio || Occasion(unit.Id, target.Id, 3) < tuning.BadFight;
+            return exchange >= tuning.EngageRatio || Occasion(unit.Id, target.Id, 3) < tuning.BadFight ||
+                CanPressSupportedFight(unit, target, exchange, tuning.EngageRatio);
         }
 
         bool CoveredApproach(ZObject unit, ZObject target)
@@ -888,9 +892,60 @@ namespace OpenZ.Sim
         bool ShouldWithdraw(ZObject unit, ZObject target) => tuning.WithdrawalChance > 0 &&
             ShouldWithdraw(unit, target, Engagement(unit, target));
 
+        // Spend a field advantage only if it survives the exchange and the reinforcements
+        // that can actually get to this fight before it ends.
+        bool CanAbsorbLoss(ZObject target, double cost, double finish)
+        {
+            double margin = friendlyFieldPower - hostileFieldPower - cost;
+            if (margin <= 0 || !double.IsFinite(finish) || finish > ForecastHorizon) return false;
+            foreach (var reinforcement in reinforcements)
+            {
+                if (TimeUntilReady(reinforcement) > finish ||
+                    !ForecastContact(reinforcement, target, out double arrival, out double power) ||
+                    arrival > finish) continue;
+                margin -= power;
+                if (margin <= 0) return false;
+            }
+            return true;
+        }
+
+        bool CanReachRepairBefore(ZObject tank, double finish)
+        {
+            if (!IsTankThreat(tank)) return false;
+            foreach (var site in objectives)
+            {
+                if (!site.CanRepairUnit(tank.Owner)) continue;
+                if (tank.OnRepairPad(site.Id)) return true;
+                if (site.RepairingUnit ? site.RepairTime - world.Time >= finish : site.BayTakenFor(tank)) continue;
+                if (!site.GetRepairEntrance(out int x, out int y)) continue;
+                if (SalvageTravel(tank, x, y, boarding: true, before: finish) < finish) return true;
+            }
+            return false;
+        }
+
+        bool CanPressSupportedFight(ZObject unit, ZObject target, double exchange, double threshold)
+        {
+            if (level != ZBotDifficulty.Zod || EmergencyAtHome || sight.HasLimitedInformation ||
+                !unit.IsRobot || !target.IsUnit || exchange < threshold * .8 ||
+                friendlyFieldPower <= hostileFieldPower || !unit.WithinAttackRadius(target) ||
+                !unit.CanAttackObject(target) || !HasFireSupport(unit, target) || !SafeShot(unit, target)) return false;
+            double finish = SalvageFireTime(unit, target, ZAiGeometry.Distance(unit, target), 0);
+            return finish <= GroupAttackHorizon && !CanReachRepairBefore(target, finish) &&
+                CanAbsorbLoss(target, SquadPowerAtRisk(unit), finish);
+        }
+
+        static double SquadPowerAtRisk(ZObject unit)
+        {
+            double cost = ZAiCombat.Power(unit);
+            foreach (var member in unit.Minions)
+                if (Alive(member)) cost += ZAiCombat.Power(member);
+            return cost;
+        }
+
         bool ShouldWithdraw(ZObject unit, ZObject target, double exchange) =>
             Occasion(unit.Id, target.Id, 20) < tuning.WithdrawalChance &&
-            exchange < tuning.HoldRatio && Occasion(unit.Id, target.Id, 3) >= tuning.BadFight;
+            exchange < tuning.HoldRatio && Occasion(unit.Id, target.Id, 3) >= tuning.BadFight &&
+            !CanPressSupportedFight(unit, target, exchange, tuning.HoldRatio);
 
         static bool FiringAtGroup(ZObject unit, ZObject target) =>
             unit.AttackObject is ZObject firingAt && (firingAt.Leader ?? firingAt) == (target.Leader ?? target);
@@ -1016,6 +1071,25 @@ namespace OpenZ.Sim
                 (!unit.LosActive || world.Sight.ClearFrom(x, y, world.Sight.ExemptOf(unit), threat)) &&
                 double.IsFinite(travel) && RouteDamage(unit, x, y, travel) < unit.Health * .45 &&
                 IssueMove(unit, x, y, "Keep firing while backing out of enemy range");
+        }
+
+        // An unsupported short-range shooter must live long enough to fire again.
+        bool UnsupportedGunApproach(ZObject unit, ZObject gun)
+        {
+            if (gun.Kind != ZKind.Cannon || !IsTankThreat(unit) || EmergencyAtHome || gun.Stunned || !gun.DamageIsMissile ||
+                !gun.CanAttackObject(unit) || !unit.DamageIsMissile || unit.WithinAttackRadius(gun) ||
+                unit.Health > 2 * gun.Damage || unit.Damage >= gun.Health || HasFireSupport(unit, gun))
+                return false;
+            // Count only the exposed part of the approach. A ready gun can fire on entry.
+            double gap = Math.Min(ZAiGeometry.Distance(unit, gun), gun.RangeTo(unit)) - unit.RangeTo(gun);
+            if (gap <= 0 || gun.AttackSpeed <= 0 || gun.AttackObject != null && gun.AttackObject != unit &&
+                gun.WithinAttackRadius(gun.AttackObject)) return false;
+            double exposed = gap / Math.Max(1, unit.AiTravelSpeed);
+            // Destroying the gun after its next launch cannot recall the incoming shell.
+            double secondLaunch = gun.AiWeaponWait + gun.AttackSpeed;
+            double impact = exposed + unit.AttackSpeed + unit.RangeTo(gun) / Math.Max(1d, unit.MissileSpeed);
+            return impact + tuning.Tactics >= secondLaunch && !unit.HasOtherGunAttacker(gun) &&
+                !HasTimelyCoveringFire(unit, gun, secondLaunch);
         }
 
         // A finishing shot still requires reaching firing range before the gun neutralizes the tank.
@@ -1271,7 +1345,10 @@ namespace OpenZ.Sim
             }
             bool lethalApproach = !reloadManeuver && threat.CanAttackObject(unit) && unit.Health <= threat.Damage &&
                 !unit.WithinAttackRadius(threat) && !threat.WithinAttackRadius(unit);
-            if (!lethalApproach && !reloadManeuver && (requireEscape || level != ZBotDifficulty.Zod && !reduceExposure) &&
+            int refugeX = 0, refugeY = 0;
+            bool refuge = !reloadManeuver && !replaceStalled && !AlreadyRetreating(unit, threat) &&
+                FindHoverRefuge(unit, threat, out refugeX, out refugeY);
+            if (!refuge && !lethalApproach && !reloadManeuver && (requireEscape || level != ZBotDifficulty.Zod && !reduceExposure) &&
                 !CanOpenGap(unit, threat)) return false;
             bool checkEscape = lethalApproach || lastResort || anticipate || requireEscape || level == ZBotDifficulty.Zod;
             if (!reloadManeuver && !replaceStalled && AlreadyRetreating(unit, threat) &&
@@ -1306,7 +1383,7 @@ namespace OpenZ.Sim
             }
             double sharedLength = Math.Sqrt(sharedX * sharedX + sharedY * sharedY);
             const int sharedExit = -2;
-            for (int turn = sharedLength > 0 && sharedLength < 1 ? sharedExit : -1; turn <= 1; turn++)
+            for (int turn = sharedLength > 0 && sharedLength < 1 ? sharedExit : -1; !refuge && turn <= 1; turn++)
             {
                 int x = unit.CenterX + (int)((dx - dy * turn * (52d / 92)) * retreatLength);
                 int y = unit.CenterY + (int)((dy + dx * turn * (52d / 92)) * retreatLength);
@@ -1349,7 +1426,24 @@ namespace OpenZ.Sim
                 double value = ZAiGeometry.DistanceSquared(threat, x, y) / 1000d
                     - Math.Sqrt(ZAiGeometry.DistanceSquared(home, x, y)) / 28;
                 if (cover) value += 25;
-                if (!unit.IsRobot) value += 8 * world.Map.TileWalkSpeed(x, y);
+                if (!unit.IsRobot) value += 8 * TravelTerrain(unit, x, y);
+                // Avoid sending two retreating squads into the same blast. The escape
+                // and exposure checks below still take precedence over spacing.
+                if (level == ZBotDifficulty.Zod && unit.IsRobot && threat.DamageRadius > 0 &&
+                    !reloadManeuver && formationOf.TryGetValue(unit, out var formation))
+                {
+                    foreach (var partner in formation.Members)
+                    {
+                        if (partner == unit || !partner.IsRobot || !Alive(partner) ||
+                            partner.PathMode != WpMode.Move || DetachedFromFormation(partner)) continue;
+                        var partnerPost = partner.Waypoints[0];
+                        if (partnerPost.refId >= 0 || ZAiGeometry.DistanceSquared(threat, partnerPost.x, partnerPost.y) <=
+                            ZAiGeometry.DistanceSquared(threat, partner.CenterX, partner.CenterY)) continue;
+                        double separation = Math.Sqrt(SquaredDistance(x, y, partnerPost.x, partnerPost.y));
+                        if (separation < threat.DamageRadius)
+                            value -= 25 * (1 - separation / threat.DamageRadius);
+                    }
+                }
                 // The straight-line trial can rank viable routes. It cannot veto a live, covered escape.
                 if (turn == 0 && !cover && useReference)
                 {
@@ -1365,9 +1459,14 @@ namespace OpenZ.Sim
                 if (turn == sharedExit) break;
             }
 
-            if (best == double.NegativeInfinity) return false;
+            if (refuge)
+            {
+                bestX = refugeX; bestY = refugeY;
+                bestCanEscape = true;
+            }
+            else if (best == double.NegativeInfinity) return false;
             // A short step can end inside the pursuer's range by the time it reaches the flag.
-            if (clearFlag && leastExposure == 0)
+            if (!refuge && clearFlag && leastExposure == 0)
             {
                 int fartherX = 2 * bestX - unit.CenterX, fartherY = 2 * bestY - unit.CenterY;
                 if (Reachable(unit, fartherX, fartherY) && RetreatExposure(unit, threat, fartherX, fartherY) == 0 &&
@@ -1389,7 +1488,7 @@ namespace OpenZ.Sim
                 ZAiGeometry.DistanceSquared(threat, bestX, bestY) >
                     ZAiGeometry.DistanceSquared(threat, unit.CenterX, unit.CenterY);
             bool urgent = clearFlag || replaceStalled || reduceExposure || urgentExit || escapeConfirmed;
-            string reason = reduceExposure ? "Move out of approaching fire" : nameof(TryRetreat);
+            string reason = refuge ? "Withdraw beyond shore fire" : reduceExposure ? "Move out of approaching fire" : nameof(TryRetreat);
             if (!(reloadManeuver ? SendHitAndRunMove(unit, threat, post, "Withdraw while reloading for hit and run") :
                 orders.SendWithdrawal(unit, post, urgent, reason, escapeConfirmed)))
                 return false;
@@ -1925,13 +2024,14 @@ namespace OpenZ.Sim
             get
             {
                 if (!CanMove) return 0;
-                double speed = BehaviorBaseMoveSpeed;
+                double speed = IsHovercraft && World.UseAi2026Hovercraft ? MoveSpeed * ChassisPace(World.Map) * DamagedSpeed() : BehaviorBaseMoveSpeed;
                 double x = speed, y = 0;
                 CripplingCommand(ref x, ref y);
                 return x;
             }
         }
 
+        internal (int Target, double ReloadUntil) AiLastVolley;
         internal bool AiWeaponReloading => World.Time < nextDamageTime;
         internal double AiWeaponWait => Math.Max(0, nextDamageTime - World.Time);
         internal double AiReloadUntil => nextDamageTime;

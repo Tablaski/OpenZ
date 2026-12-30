@@ -74,6 +74,19 @@ namespace OpenZ.Sim
 
         public static IReadOnlyList<string> For(ZObject b)
         {
+            var list = Unrestricted(b);
+            if (b.World == null || !b.World.BlocksMissiles(b)) return list;
+            var withoutMissiles = missileCache ??= new Dictionary<IReadOnlyList<string>, IReadOnlyList<string>>();
+            if (withoutMissiles.TryGetValue(list, out var cached)) return cached;
+            var options = new List<string>(list);
+            options.Remove("missile_cannon");
+            return withoutMissiles[list] = options;
+        }
+
+        [System.ThreadStatic] static Dictionary<IReadOnlyList<string>, IReadOnlyList<string>> missileCache;
+
+        static IReadOnlyList<string> Unrestricted(ZObject b)
+        {
             int k = b.BuildLevel;
             bool upgraded = ExtraTier(b);
             if (upgraded) k = System.Math.Min(5, k + 1);

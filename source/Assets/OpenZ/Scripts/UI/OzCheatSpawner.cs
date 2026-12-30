@@ -321,6 +321,13 @@ namespace OpenZ
             using(W.Path.Kind(hover ? ZPathFinder.GridHover : ZPathFinder.GridZod))
                 clear=FreeTile(W,px.x>>4,px.y>>4,foot,robot,out tx,out ty);
             if (!clear) { hud.Toast("NO ROOM HERE", HudStyle.Danger); AudioDirector.UI("ui_error"); return; }
+            int zone = W.NoFortMissiles && type == "missile_cannon" ? W.GetZoneIndex(tx * 16, ty * 16) : -1;
+            if (zone >= 0 && W.Zones[zone].HasFort)
+            {
+                hud.Toast(OzBattleOptions.NoFortMissilesLabel, HudStyle.Danger);
+                AudioDirector.UI("ui_error");
+                return;
+            }
             ZObject o;
             if (robot)
             {

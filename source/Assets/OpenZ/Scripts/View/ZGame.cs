@@ -118,6 +118,7 @@ namespace OpenZ
                     if (playback.Header.OpenZFortDefense is bool openZ) World.ApplyFortDefense(openZ);
                     else World.DisableFortMegaMortar = playback.Header.DisableFortMegaMortar;
                     World.ReplaceFortTurrets = playback.Header.ReplaceFortTurrets;
+                    World.NoFortMissiles = playback.Header.NoFortMissiles;
                     World.ConfigureReplayReplica(playback.Header.Mode == OpenZ.Replay.ReplayMode.Skirmish);
                     Replay = gameObject.AddComponent<OpenZ.Replay.ReplayPlayback>();
                     Replay.Initialize(this, playback);
@@ -352,6 +353,7 @@ namespace OpenZ
                 World.ApplyFortDefense(OzBattleOptions.SoloOpenZFortDefense);
                 World.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);
                 World.ReplaceFortTurrets = OzBattleOptions.SoloReplaceFortTurrets;
+                World.NoFortMissiles = OzBattleOptions.SoloNoFortMissiles;
                 SoloOpeningOrdersSeconds = OzBattleOptions.SoloOpeningOrders;
                 soloOpeningOrdersPending = SoloOpeningOrdersSeconds > 0;
                 World.ModernBotFog = IsMayhem;
@@ -376,6 +378,7 @@ namespace OpenZ
             else if (skirmish && !OpenZ.Multiplayer.DuelRuntime.Active)
             {
                 World.ApplyFortDefense(OzBattleOptions.ReadFortDefense(OzBattleOptions.SkirmishOpenZFortDefenseKey));
+                World.NoFortMissiles = PlayerPrefs.GetInt(OzBattleOptions.SkirmishNoFortMissilesKey, 0) != 0;
                 World.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey);
                 World.ConfigureSkirmishBots(Enumerable.Range(1, skirmishMap.Starts - 1)
                     .Select(position => ((Team)(position + 1), ZBotDifficulty.Normal)), seed);
@@ -434,7 +437,9 @@ namespace OpenZ
                 !OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null && !demo && !OzUeHooks.Active &&
                 (skirmish || skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)) &&
                 World.TryOpeningPlan();
-            if (SoloPlayerBalancingApplied) BindStartingArmyViews(false);
+            bool replacedMissiles = (soloCampaign || skirmish && localSkirmish == null && !OpenZ.Multiplayer.DuelRuntime.Active) &&
+                World.ApplyStartingMissileRule();
+            if (SoloPlayerBalancingApplied || replacedMissiles) BindStartingArmyViews(false);
             // choice is kept and counts again on EASY, MEDIUM and HARD. Every start path comes here (the level-start screen, quick restart, next level,
             // the scores popup's replay, a test start): ShownDifficulty is MAYHEM for a MAYHEM match. The rules only get the vehicles or not (Sim untouched).
             // duel no solo starting army

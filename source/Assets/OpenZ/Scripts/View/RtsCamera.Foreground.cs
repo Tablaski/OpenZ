@@ -40,6 +40,11 @@ namespace OpenZ
             EndDesertLens();
             if (!Application.isPlaying) return;
             tacticalEye=GetComponent<Camera>();
+            // A single invalid HDR sample can spread over the field through bloom.
+            // Protect the base camera before its first draw, including after a handoff.
+            if (tacticalEye && tacticalEye.TryGetComponent<UniversalAdditionalCameraData>(out var data)
+                && data.renderType == CameraRenderType.Base)
+                data.stopNaN = true;
             RenderPipelineManager.beginCameraRendering+=BeforeTactical;
             RenderPipelineManager.endCameraRendering+=AfterTactical;
         }

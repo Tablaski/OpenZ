@@ -217,7 +217,7 @@ namespace OpenZ.Sim
         }
 
         bool TryRendezvousAlongRoute(ZObject unit, ZObject target, bool hostile, double limit,
-            out ZWaypoint post, out double arrival, out int targetX, out int targetY, ZObject pursuer = null)
+            out ZWaypoint post, out double arrival, out int targetX, out int targetY, ZObject pursuer = null, bool checkSides = false)
         {
             post = default;
             arrival = double.PositiveInfinity;
@@ -267,33 +267,39 @@ namespace OpenZ.Sim
                 if (Math.Abs(dx) + Math.Abs(dy) < 1) (dx, dy) = (unit.CenterX - x, unit.CenterY - y);
                 double distance = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
                 double offset = hostile ? Math.Min(Math.Max(12, unit.RangeTo(target) - 12), distance) : 36;
-                int px = x + (int)(dx * offset / distance);
-                int py = y + (int)(dy * offset / distance);
-                double cutoff = target.IsMoving ? Math.Min(limit, sample + tuning.Tactics) : limit;
-                double turn = pursuer != null ? RetreatTurnTime(unit, px, py) : 0;
-                double eta = SalvageTravel(unit, px, py, before: cutoff - turn) + turn;
-                double meeting = Math.Max(sample, eta);
-                if (!double.IsFinite(eta) || !hostile && target.IsMoving && sample - eta > RendezvousWaitLimit ||
-                    world.EngageBarrierBetween(px, py, x, y) ||
-                    hostile && unit.LosActive && !world.Sight.Clear(px, py, 0, x, y, world.Sight.ExemptOf(target)) ||
-                    RepeatsStoppedApproach(unit, -1, px, py) ||
-                    ExposedCrateOnLeg(unit, px, py, eta + 1) != null) continue;
-                if (pursuer != null)
+                // Try the closest point first. A runner may pass a corner that blocks that firing position.
+                for (int side = 0; side <= (checkSides ? 2 : 0); side++)
                 {
-                    if (!CanMeetCoveringGroup(unit, target, pursuer, px, py, x, y, meeting, turn)) continue;
+                    double cosine = side == 0 ? 1 : Math.Cos(Math.PI / 6);
+                    double sine = side == 0 ? 0 : side == 1 ? .5 : -.5;
+                    int px = x + (int)((dx * cosine - dy * sine) * offset / distance);
+                    int py = y + (int)((dy * cosine + dx * sine) * offset / distance);
+                    double cutoff = target.IsMoving ? Math.Min(limit, sample + tuning.Tactics) : limit;
+                    double turn = pursuer != null ? RetreatTurnTime(unit, px, py) : 0;
+                    double eta = SalvageTravel(unit, px, py, before: cutoff - turn) + turn;
+                    double meeting = Math.Max(sample, eta);
+                    if (!double.IsFinite(eta) || !hostile && target.IsMoving && sample - eta > RendezvousWaitLimit ||
+                        world.EngageBarrierBetween(px, py, x, y) ||
+                        hostile && unit.LosActive && !world.Sight.Clear(px, py, 0, x, y, world.Sight.ExemptOf(target)) ||
+                        RepeatsStoppedApproach(unit, -1, px, py) ||
+                        ExposedCrateOnLeg(unit, px, py, eta + 1) != null) continue;
+                    if (pursuer != null)
+                    {
+                        if (!CanMeetCoveringGroup(unit, target, pursuer, px, py, x, y, meeting, turn)) continue;
+                    }
+                    else
+                    {
+                        var danger = ThreatAlongMove(unit, px, py, considerLethalRisk: true);
+                        if (danger != null && !(hostile && danger == target) &&
+                            (Engagement(unit, danger) < 1.3 || !CanCommitAttack(unit, danger))) continue;
+                        if ((!hostile || danger != target) && RouteDamage(unit, px, py, eta + 1) >= unit.Health * .40) continue;
+                    }
+                    post = ZWaypoint.Move(px, py);
+                    arrival = meeting;
+                    targetX = x;
+                    targetY = y;
+                    return true;
                 }
-                else
-                {
-                    var danger = ThreatAlongMove(unit, px, py, considerLethalRisk: true);
-                    if (danger != null && !(hostile && danger == target) &&
-                        (Engagement(unit, danger) < 1.3 || !CanCommitAttack(unit, danger))) continue;
-                    if ((!hostile || danger != target) && RouteDamage(unit, px, py, eta + 1) >= unit.Health * .40) continue;
-                }
-                post = ZWaypoint.Move(px, py);
-                arrival = meeting;
-                targetX = x;
-                targetY = y;
-                return true;
             }
             return false;
         }
@@ -1031,6 +1037,313 @@ namespace OpenZ.Sim
                     Issue(unit, flag, WpMode.Move, urgent: true, reason: "Capture an open flag along the group rally route")) return true;
             }
             return false;
+        }
+
+        bool HasTransitPartner(ZObject unit, ZObject tank)
+        {
+            // A lone one-hit casualty needs the ordinary emergency retreat. A wounded
+            // squad leader may still have healthy shooters in the same formation.
+            foreach (var other in units)
+                if (other != unit && other.IsRobot && !other.Stunned && !IsFortGuard(other) &&
+                    (unit.Minions.Count > 0 || other.Minions.Count > 0 ||
+                        unit.Health > tank.Damage && other.Health > tank.Damage) &&
+                    (other.HasExplosives() || other.IsElectrobot || other.Type == "pyro") &&
+                    ZAiGeometry.DistanceSquared(unit, other.CenterX, other.CenterY) <= 144L * 144) return true;
+            return false;
+        }
+
+        // Prioritize an escort already covering the route. An ally on another team
+        // may provide cover, but only our own idle or uncommitted armor can be redirected.
+        bool SeekArmorCover(ZObject victim, ZObject tank)
+        {
+            var leader = victim.Leader ?? victim;
+            if (IsFortGuard(leader) || !leader.CanMove || leader.PathMode is WpMode.EnterFort or WpMode.Enter) return false;
+            double contact = Math.Max(0, ZAiGeometry.Distance(victim, tank) - tank.RangeTo(victim)) /
+                Math.Max(1, tank.AiTravelSpeed);
+            double best = Math.Min(8, contact + TimeBeforeNeutralized(victim, tank));
+            double zap = best;
+            ZObject escort = null, electro = null;
+            bool redirect = false;
+            foreach (var helper in allies)
+            {
+                if (helper == leader || !IsTankThreat(helper) && !helper.IsElectroWeapon || helper.IsMinion || helper.Stunned ||
+                    !Alive(helper) || !helper.CanAttackObject(tank) || !SafeShot(helper, tank) ||
+                    helper.IsElectroWeapon && (!tank.CanBeStunned() || helper.ElPhase == ElectroPhase.Recharging) ||
+                    ZAiGeometry.Distance(helper, victim) > helper.RangeTo(tank) + 128) continue;
+                bool engaged = EngagingGroupTarget(helper, tank);
+                bool incoming = helper.IsMoving && helper.PathMode == WpMode.Move &&
+                    ZAiGeometry.DistanceSquared(tank, helper.Waypoints[0].x, helper.Waypoints[0].y) <
+                    (long)helper.RangeTo(tank) * helper.RangeTo(tank);
+                // Immobilization buys time to escape but does not stop the tank firing.
+                // Pair the bolt with armor fire whenever both are available.
+                if (helper.IsElectroWeapon)
+                {
+                    if (!engaged && (helper.Owner != team || !CanPlanUnit(helper) || IsFortGuard(helper) ||
+                        HasMissionOtherThanCombat(helper) || HasCommittedFormation(helper) ||
+                        ClosingOnProductionFlag(helper) || WithdrawalInProgress(helper) ||
+                        !helper.WithinAttackRadius(tank) && tank.RangeTo(helper) >= helper.RangeTo(tank))) continue;
+                    double bolt = TimeToFire(helper, tank, zap, allowFinishingApproach: true) +
+                        ZElectro.Seconds(ZElectro.WindupTicks);
+                    if (bolt < zap) { electro = helper; zap = bolt; }
+                    continue;
+                }
+                bool available = !engaged && helper.Owner == team && AvailableSupportTank(helper) &&
+                    CanCommitAttack(helper, tank);
+                if (!engaged && !available && !incoming) continue;
+                double hit = TimeToFire(helper, tank, best, allowFinishingApproach: true);
+                if (helper.DamageIsMissile)
+                    hit += Math.Min(helper.RangeTo(tank), ZAiGeometry.Distance(helper, tank)) / Math.Max(1, helper.MissileSpeed);
+                if (hit >= best) continue;
+                best = hit;
+                escort = helper;
+                redirect = available;
+            }
+            if (redirect && !Issue(escort, tank, WpMode.Attack, urgent: true,
+                reason: "Cover robots against approaching armor")) escort = null;
+            if (electro != null && !EngagingGroupTarget(electro, tank) &&
+                !Issue(electro, tank, WpMode.Attack, urgent: true, reason: "Stop pursuit with an Electrobot")) electro = null;
+            if (electro != null && electro.Owner == team) orders.Reserve(electro.Id);
+            escort ??= electro;
+            if (escort == null) return false;
+            if (escort.Owner == team) orders.Reserve(escort.Id);
+            bool covered = false;
+            foreach (var squad in units)
+            {
+                if (!squad.IsRobot || squad == escort || squad == electro || IsFortGuard(squad) || !CanPlanUnit(squad) ||
+                    ZAiGeometry.Distance(leader, squad) > tank.RangeTo(squad) ||
+                    squad.PathMode is not (WpMode.None or WpMode.Move) && !EngagingGroupTarget(squad, tank) ||
+                    squad.PathMode == WpMode.Move && squad.Waypoints[0].refId >= 0) continue;
+                if (AlreadyRetreating(squad, tank) && !CutsTankScreen(squad, tank, squad.Waypoints[0].x, squad.Waypoints[0].y) ||
+                    TryWideBypass(squad, tank, ZWaypoint.Move(escort.CenterX, escort.CenterY)))
+                {
+                    orders.Reserve(squad.Id);
+                    if (squad == leader) covered = true;
+                }
+            }
+            return covered;
+        }
+
+        // Cover a trailing member from the side. Sending the whole squad at a
+        // pursuer leaves the tail in range before its leader can fire.
+        (ZObject Tank, ZObject Leader, List<ZObject> Screen, int X, int Y, double Until) movingScreen;
+
+        bool ScreenTrailingRobot(ZObject victim, ZObject tank)
+        {
+            var leader = victim.Leader;
+            if (leader == null || !CanPlanUnit(leader) || IsFortGuard(leader) ||
+                leader.PathMode is not (WpMode.Move or WpMode.None) ||
+                leader.PathMode == WpMode.Move && leader.Waypoints[0].refId >= 0 ||
+                leader.WithinAttackRadius(tank) || ZAiGeometry.Distance(leader, tank) <
+                    ZAiGeometry.Distance(victim, tank) + leader.AiTravelSpeed ||
+                tank.PathMode != WpMode.Attack || sight.HasLimitedInformation ||
+                tank.Waypoints[0].refId != victim.Id || !HasTransitPartner(leader, tank)) return false;
+            const string counter = "Cover a squad crossing the pursuit line";
+            var attack = new ZWaypoint { mode = WpMode.Attack, refId = tank.Id,
+                x = tank.CenterX, y = tank.CenterY, attackTo = true };
+            double dx = leader.CenterX - tank.CenterX, dy = leader.CenterY - tank.CenterY;
+            double distance = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            dx /= distance;
+            dy /= distance;
+            double side = 0;
+            var screen = new List<ZObject>();
+            foreach (var ally in units)
+            {
+                if (ally == leader || !ally.IsRobot || !ally.HasExplosives() || !CanPlanUnit(ally) ||
+                    IsFortGuard(ally) || !ally.CanAttackObject(tank) || ally.Health <= tank.Damage ||
+                    ally.PathMode is not (WpMode.Move or WpMode.None) ||
+                    ally.PathMode == WpMode.Move && ally.Waypoints[0].refId >= 0 ||
+                    ZAiGeometry.Distance(leader, ally) > tank.RangeTo(ally) ||
+                    ZAiGeometry.Distance(ally, tank) > TransitClearance(ally, tank) + tank.RangeTo(ally) ||
+                    !SafeShot(ally, tank) || world.EngageBarrierBetween(ally.CenterX, ally.CenterY, tank.CenterX, tank.CenterY) ||
+                    !orders.SendFormationOrder(ally, attack, counter, validateOnly: true, objective: tank)) continue;
+                screen.Add(ally);
+                side += dx * (ally.CenterY - leader.CenterY) - dy * (ally.CenterX - leader.CenterX);
+            }
+            if (screen.Count < 2 || side == 0) return false;
+            double arc = Math.Sign(side) * tank.RangeTo(leader) * 1.2;
+            int x = leader.CenterX + (int)Math.Round(-dy * arc + dx * leader.WidthPix);
+            int y = leader.CenterY + (int)Math.Round(dx * arc + dy * leader.WidthPix);
+
+            x = (int)Math.Round(x / 16.0) * 16; y = (int)Math.Round(y / 16.0) * 16;
+            if (!IsolationPointOnMap(x, y) || !Reachable(leader, x, y) || CutsTankScreen(leader, tank, x, y) ||
+                ThreatAlongMove(leader, x, y, considerLethalRisk: true) is ZObject other && other != tank ||
+                !orders.SendWithdrawal(leader, ZWaypoint.Move(x, y), true,
+                    "Cross behind the screen against a pursuing tank", escapeConfirmed: true)) return false;
+            foreach (var ally in screen)
+                if (orders.SendFormationOrder(ally, attack, counter, objective: tank)) orders.Reserve(ally.Id);
+            orders.Reserve(leader.Id);
+            movingScreen = (tank, leader, screen, x, y, world.Time + 10);
+            return true;
+        }
+
+        // A walking rocket or flame squad cannot fire. Break transit at contact, before
+        // waiting for an impact or for the last squad to reach its assigned firing post.
+        void PrepareRobotCounterfire()
+        {
+            if (EmergencyAtHome || !AfterOpening) return;
+            foreach (var tank in enemies)
+            {
+                if (!IsTankThreat(tank) || tank.Stunned || !tank.CanAttack()) continue;
+                if (tank == movingScreen.Tank && world.Time < movingScreen.Until &&
+                    Alive(movingScreen.Leader) && movingScreen.Leader.PathMode == WpMode.Move &&
+                    movingScreen.Leader.Waypoints[0].x == movingScreen.X &&
+                    movingScreen.Leader.Waypoints[0].y == movingScreen.Y &&
+                    movingScreen.Screen.Exists(a => Alive(a) && EngagingGroupTarget(a, tank)))
+                {
+                    orders.Reserve(movingScreen.Leader.Id);
+                    foreach (var ally in movingScreen.Screen)
+                        if (Alive(ally) && EngagingGroupTarget(ally, tank)) orders.Reserve(ally.Id);
+                    continue;
+                }
+                var victim = tank.AttackObject;
+                if (victim == null && !sight.HasLimitedInformation && tank.PathMode is WpMode.Attack or WpMode.Agro)
+                    victim = world.Get(tank.Waypoints[0].refId);
+                if (victim == null || !victim.IsRobot || victim.Owner != team || !Alive(victim) ||
+                    ZAiGeometry.Distance(tank, victim) > TransitClearance(victim, tank) + (victim.IsMinion ? victim.WidthPix : 0) ||
+                    RecedingFrom(victim, tank)) continue;
+                if (!SeekArmorCover(victim, tank) && !ScreenTrailingRobot(victim, tank)) ReturnArmorFire(tank, victim, approaching: true);
+            }
+            foreach (var unit in units)
+            {
+                if (!unit.IsRobot || !CanPlanUnit(unit) || IsFortGuard(unit)) continue;
+                if (unit.PathMode is not (WpMode.Attack or WpMode.Agro) ||
+                    world.Get(unit.Waypoints[0].refId) is not ZObject tank || !IsTankThreat(tank) ||
+                    !enemies.Contains(tank) || !RecedingFrom(unit, tank) || unit.WithinAttackRadius(tank) ||
+                    !HasTransitPartner(unit, tank) ||
+                    !OpenKitingLane(unit, tank) || !UnderActiveFire(unit) ||
+                    HasFireSupport(unit, tank) || CommittedToCounterfire(unit) || unit.ToughReadyAt > world.Time ||
+                    ZAiGeometry.Distance(unit, tank) > TransitClearance(unit, tank) + 64) continue;
+                TryWideBypass(unit, tank, ZWaypoint.Move(unit.CenterX, unit.CenterY));
+            }
+        }
+
+        void ReturnArmorFire(ZObject tank, ZObject attacked, bool approaching = false)
+        {
+            if (level != ZBotDifficulty.Zod || !world.UseAi2026TacticalGroups || !attacked.IsRobot ||
+                !IsTankThreat(tank) || !enemies.Contains(tank) || !Alive(tank) ||
+                !sight.CanSee(tank.CenterX, tank.CenterY)) return;
+            double contact = Math.Max(0, ZAiGeometry.Distance(tank, attacked) - tank.RangeTo(attacked));
+            foreach (var unit in units)
+            {
+                if (!unit.IsRobot || !Alive(unit) || unit.Stunned || unit.BehaviorDodging || IsFortGuard(unit) ||
+                    ZAiGeometry.Distance(unit, attacked) > tank.RangeTo(unit) || !unit.CanAttackObject(tank)) continue;
+                double gap = ZAiGeometry.Distance(unit, tank) - unit.RangeTo(tank);
+                if (gap > 0 && (!approaching || !HasTransitPartner(unit, tank) ||
+                    gap > contact + Math.Min(64, unit.AiTravelSpeed * 3) ||
+                    !(unit.HasExplosives() || unit.Type == "pyro") && unit != (attacked.Leader ?? attacked) ||
+                    world.EngageBarrierBetween(unit.CenterX, unit.CenterY, tank.CenterX, tank.CenterY))) continue;
+                if (EngagingGroupTarget(unit, tank))
+                {
+                    if (gap <= 0 || approaching) orders.Reserve(unit.Id);
+                    continue;
+                }
+                if (unit.PathMode is not (WpMode.Move or WpMode.None) ||
+                    unit.PathMode == WpMode.Move && unit.Waypoints[0].refId >= 0 ||
+                    unit.AiWeaponWait > tuning.Tactics || !SafeShot(unit, tank) ||
+                    unit.AttackObject != null && unit.WithinAttackRadius(unit.AttackObject)) continue;
+                var volley = new ZWaypoint { mode = WpMode.Attack, refId = tank.Id,
+                    x = tank.CenterX, y = tank.CenterY, attackTo = true };
+                const string reason = "Return fire on the tank attacking nearby robots";
+                if (!(approaching ? orders.SendFormationOrder(unit, volley, reason, objective: tank) :
+                    orders.SendCombatReaction(unit, volley, reason, tank))) continue;
+                activeWithdrawalMoves.Remove(unit);
+                withdrawals.Remove(unit.Id);
+                coveredRegroups.Remove(unit);
+                orders.Reserve(unit.Id);
+            }
+        }
+
+        // A staging or regroup order is not a commitment to fight. Check the actual path,
+        // including the next approach of a moving tank, even when the endpoint is safe.
+        void ReviewRobotTransit()
+        {
+            foreach (var unit in units)
+            {
+                if (!unit.IsRobot || unit.PathMode != WpMode.Move || unit.Waypoints[0].refId >= 0 ||
+                    !CanPlanUnit(unit) || IsFortGuard(unit) ||
+                    synchronizedAttacks.Exists(a => a.Lanes.Exists(l => l.Unit == unit && !l.Released)) ||
+                    unit.AttackObject != null && unit.WithinAttackRadius(unit.AttackObject)) continue;
+                var goal = unit.Waypoints[0];
+                ZObject closest = null;
+                double nearest = double.PositiveInfinity;
+                foreach (var tank in enemies)
+                {
+                    if (!IsTankThreat(tank) || tank.Stunned || !tank.CanAttackObject(unit)) continue;
+                    double gap = ZAiGeometry.Distance(unit, tank) - TransitClearance(unit, tank);
+                    if (gap > 64 || gap >= nearest || unit.WithinAttackRadius(tank) ||
+                        HasFireSupport(unit, tank) && IsClosingOn(unit, tank)) continue;
+                    if (!HasTransitPartner(unit, tank) || !CutsTankScreen(unit, tank, goal.x, goal.y)) continue;
+                    closest = tank;
+                    nearest = gap;
+                }
+                if (closest == null) continue;
+                if (!TryWideBypass(unit, closest, goal) && nearest < 0 && !AlreadyRetreating(unit, closest))
+                    TryRetreat(unit, closest, allowCover: false, anticipate: true, reduceExposure: true, urgentExit: true);
+            }
+        }
+
+        static double TransitClearance(ZObject unit, ZObject tank)
+        {
+            int range = tank.RangeTo(unit);
+            return range + Math.Max(range * .5, tank.DamageRadius + unit.WidthPix);
+        }
+
+        bool CutsTankScreen(ZObject unit, ZObject tank, int x, int y)
+        {
+            var path = ObjectiveRoute(unit, x, y);
+            if (path == null) return true;
+            double radius = TransitClearance(unit, tank);
+            double start = ZAiGeometry.Distance(unit, tank);
+            double vx = 0, vy = 0;
+            if (tank.IsMoving && contacts.TryGetValue(tank.Id, out var motion))
+            {
+                vx = Math.Clamp(motion.Vx, -32, 32);
+                vy = Math.Clamp(motion.Vy, -32, 32);
+            }
+            double ax = unit.CenterX - tank.CenterX, ay = unit.CenterY - tank.CenterY;
+            foreach (var p in path)
+            {
+                double prediction = Math.Min(2, p.Time);
+                double bx = p.X - tank.CenterX - vx * prediction, by = p.Y - tank.CenterY - vy * prediction;
+                double dx = bx - ax, dy = by - ay;
+                double t = Math.Clamp(-(ax * dx + ay * dy) / Math.Max(1, dx * dx + dy * dy), 0, 1);
+                double limit = Math.Min(radius, start - 2);
+                if (SquaredDistance(ax + dx * t, ay + dy * t, 0, 0) < limit * limit) return true;
+                ax = bx;
+                ay = by;
+            }
+            return ax * ax + ay * ay < radius * radius && ax * ax + ay * ay < (start + 32) * (start + 32);
+        }
+
+        bool TryWideBypass(ZObject unit, ZObject tank, ZWaypoint goal)
+        {
+            double dx = unit.CenterX - tank.CenterX, dy = unit.CenterY - tank.CenterY;
+            double distance = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            dx /= distance;
+            dy /= distance;
+            double radius = TransitClearance(unit, tank) + 32;
+            double best = double.PositiveInfinity;
+            var post = default(ZWaypoint);
+            for (int side = -2; side <= 2; side++)
+            {
+                double arc = side * .48;
+                int x = tank.CenterX + (int)(radius * (dx - dy * arc));
+                int y = tank.CenterY + (int)(radius * (dy + dx * arc));
+                if (!IsolationPointOnMap(x, y) || ZAiGeometry.DistanceSquared(unit, x, y) < 32 * 32 ||
+                    side == 0 && distance > radius || !Reachable(unit, x, y)) continue;
+                double travel = SalvageTravel(unit, x, y, before: GroupAttackHorizon);
+                if (!double.IsFinite(travel)) continue;
+                double score = travel + Math.Sqrt(SquaredDistance(x, y, goal.x, goal.y)) / Math.Max(1, unit.AiTravelSpeed);
+                if (score >= best || CutsTankScreen(unit, tank, x, y) ||
+                    ThreatAlongMove(unit, x, y, considerLethalRisk: true) is ZObject other && other != tank ||
+                    ObjectivePathDamage(unit, x, y, travel, out var source) > 0 && source != tank) continue;
+                best = score;
+                post = ZWaypoint.Move(x, y);
+            }
+            if (!double.IsFinite(best) || !orders.SendWithdrawal(unit, post, true,
+                "Keep a wide berth around armor in transit", escapeConfirmed: true)) return false;
+            TrackWithdrawalMove(unit, tank);
+            return true;
         }
 
         void ReviewUnsupportedRobotAdvances()

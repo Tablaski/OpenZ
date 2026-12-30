@@ -123,16 +123,17 @@ namespace OpenZ.Multiplayer
 
         void BuildArmyPresets(DuelRules rules, bool editable, Action<DuelRules> commit = null, Action dismiss = null)
         {
+            string DisplayUnit(string type) => UnitName(DuelRules.StartingAtFort(type, rules.NoFortMissiles, rules.Allows));
             var shade = Hud.Img(root, "Army presets shade", new Color(0, 0, 0, .94f));
             shade.rectTransform.Fill(); shade.raycastTarget = true;
             var panel = Panel("OUTSIDE THE FORT · PRESETS", 320, 165, 1280, 750);
             if (OnlineRoomPage) FitSetupDialog(shade.rectTransform, panel, 1280, 750);
             dismiss ??= () => { lobbyDialog = LobbyDialog.None; dirty = true; };
             Button(panel, "CLOSE", 1030, 12, 225, dismiss);
-            Label(panel, "Load a four-slot formation for both teams. Units disabled by the lobby roster leave their slots empty.", 24, 70, 1220, 17, OzUi.Muted);
+            Label(panel, rules.NoFortMissiles ? MissileSummary(rules.Allows("howitzer")) : "Load a four-slot formation for both teams. Units disabled by the lobby roster leave their slots empty.", 24, 70, 1220, 17, OzUi.Muted);
             Label(panel, editable ? "SAVE CURRENT FOUR SLOTS" : "CURRENT FOUR SLOTS · READ ONLY", 24, 123, 470, 17, OzUi.Ink);
             if (editable) Input(panel, "", 24, 155, 430, presetName, value => presetName = value, 32);
-            else Label(panel, string.Join("  /  ", rules.Common.StartingUnits.Select(UnitName)), 24, 164, 1080, 17, OzUi.Ink);
+            else Label(panel, string.Join("  /  ", rules.Common.StartingUnits.Select(DisplayUnit)), 24, 164, 1080, 17, OzUi.Ink);
             Button(panel, "SAVE AS", 474, 155, 175, () =>
             {
                 string name = presetName.Trim();
@@ -163,7 +164,7 @@ namespace OpenZ.Multiplayer
             {
                 setupPresetNames = saved.Take(4096).Select(preset => SetupChoiceLabel(preset.name, 50)).ToArray();
                 setupPresetFormations = saved.Take(4096)
-                    .Select(preset => SetupChoiceLabel(string.Join("  /  ", preset.units.Select(UnitName)), 90)).ToArray();
+                    .Select(preset => SetupChoiceLabel(string.Join("  /  ", preset.units.Select(DisplayUnit)), 90)).ToArray();
             }
             var rows = Scroll(panel, 24, 230, 1232, 490, false, Math.Max(490, (followed?.ChoiceCount ?? saved.Count) * 64));
             if (OnlineRoomPage)
@@ -185,7 +186,7 @@ namespace OpenZ.Multiplayer
             for (int i = 0; i < saved.Count; i++)
             {
                 var preset = saved[i];
-                PresetRow(preset.name, string.Join("  /  ", preset.units.Select(UnitName)), i, () =>
+                PresetRow(preset.name, string.Join("  /  ", preset.units.Select(DisplayUnit)), i, () =>
                 {
                     DuelMissionDefaults.ApplyOutsidePreset(rules, preset.units);
                     if (commit == null) EditLobbyRules(rules); else commit(rules);

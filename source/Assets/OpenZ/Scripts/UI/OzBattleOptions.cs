@@ -79,6 +79,17 @@ namespace OpenZ
         internal const string SoloOpenZFortDefenseKey = "oz_vk_solo_fort_mega_mortar";
         internal const string SkirmishOpenZFortDefenseKey = "oz_vk_skirmish_fort_mega_mortar";
         internal const string HostedOpenZFortDefenseKey = "oz_vk_hosted_fort_mega_mortar";
+        internal const string NoFortMissilesLabel = "NO MISSILE TURRETS ON FORT TERRITORY";
+        internal const string NoFortMissilesHelp = "No production or placement there. Starting Missile Turrets become Howitzers if allowed.";
+        internal const string SoloNoFortMissilesKey = "oz_vk_solo_no_fort_missiles";
+        internal const string SkirmishNoFortMissilesKey = "oz_vk_skirmish_no_fort_missiles";
+        internal const string HostedNoFortMissilesKey = "oz_vk_hosted_no_fort_missiles";
+        internal static bool SoloNoFortMissiles
+        {
+            get => PlayerPrefs.GetInt(SoloNoFortMissilesKey, 0) != 0;
+            set { PlayerPrefs.SetInt(SoloNoFortMissilesKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
         internal const string ReplaceFortTurretsLabel = "FORT TURRET REPLACEMENT";
         internal const string ReplaceFortTurretsHelp = "The old turret moves to the nearest free mount or is lost if the fort is full.";
         internal const string SoloReplaceFortTurretsKey = "oz_vk_solo_replace_fort_turrets";

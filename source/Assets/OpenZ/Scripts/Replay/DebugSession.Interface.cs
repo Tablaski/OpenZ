@@ -253,7 +253,7 @@ namespace OpenZ.Replay
             new GUIContent("Double-click an area's number to remove it."),
             new GUIContent("Shift-click to add or remove a unit in the selection.")
         };
-        static readonly GUIContent ReportDelivery = new GUIContent("Sent to ValKognito from local menus.");
+        static readonly GUIContent ReportDelivery = new GUIContent("Screenshots and highlights go to ValKognito. The full replay follows after the match.");
         static readonly GUIContent ReportDiscussionText = new GUIContent(ReportDiscussion);
 
         void ReportPanel()
@@ -266,30 +266,6 @@ namespace OpenZ.Replay
 
             float x = side.x + 14, width = side.width - 28;
             GUI.enabled = saving == null;
-            HelpLabel(new Rect(x, side.y + 42, width, 24),
-                "CATEGORY", "Select any categories that describe the issue.", reportHeading);
-            float cell = (width - 18) / 4;
-            Category(new Rect(x, side.y + 67, cell, 29), "Pathfinding", "Report a wrong route, a stuck unit, or an unreachable destination.");
-            Category(new Rect(x + (cell + 6), side.y + 67, cell, 29), "Dodging", "Report a unit's reaction to incoming fire or an attempted dodge.");
-            Category(new Rect(x + 2 * (cell + 6), side.y + 67, cell, 29), "Maps", "Report terrain, layout, or object placement problems on any map.");
-            Category(new Rect(x + 3 * (cell + 6), side.y + 67, cell, 29), "Other", "Use for issues that do not fit the other categories.");
-
-            var extra = new Rect(x, side.y + 102, (width - 12) / 3, 29);
-            bool modernAi = capture.HasModernAi || Multiplayer.DuelRuntime.Active && Multiplayer.DuelRuntime.I.DebugHasModernAi;
-            bool aiMap = OzAiMapCatalog.Find(game.level) != null;
-            bool generatedMap = Sim.OzPortfolioLibrary.Find(game.level) != null;
-            if (modernAi)
-            {
-                Category(extra, "AI 2026", "Report decisions or orders issued by an AI 2026 bot.");
-                extra.x += extra.width + 6;
-            }
-            if (aiMap)
-            {
-                Category(extra, "AI Maps", "Report an issue specific to a converted AI Map.");
-                extra.x += extra.width + 6;
-            }
-            if (generatedMap) Category(extra, "Random Generator", "Report a problem with the generated layout.", "MAP GENERATOR");
-
             const float actionHeight = 29f;
             float discussionHeight = ReportTextHeight(ReportDiscussionText, width);
             float discussionY = side.yMax - discussionHeight - 12;
@@ -306,7 +282,7 @@ namespace OpenZ.Replay
                 GUI.Label(new Rect(x, hintY, width, height), instruction, label);
             }
             float toolsY = hintY - 24;
-            float descriptionY = side.y + (modernAi || aiMap || generatedMap ? 139 : 104);
+            float descriptionY = side.y + 42;
             const string descriptionHelp = "Describe what you did, what you expected, and what happened. Mention the units or locations involved.";
             HelpLabel(new Rect(x, descriptionY, width, 24), "WHAT HAPPENED?", descriptionHelp, reportHeading);
             var field = new Rect(x, descriptionY + 26, width, toolsY - descriptionY - 36);
@@ -645,12 +621,6 @@ namespace OpenZ.Replay
 
         string Relative(long tick) => $"{(tick - report.triggerTick) * Sim.ZConst.TICK:0.00} s";
 
-        void Category(Rect rect, string name, string help, string caption = null)
-        {
-            if (HelpButton(rect, caption ?? name.ToUpperInvariant(), help, categories.Contains(name) ? selectedButton : button) &&
-                !categories.Add(name)) categories.Remove(name);
-        }
-
         static readonly int BattlefieldInputId = "Debug battlefield".GetHashCode();
         const float AreaDragThreshold = 5f;
         const double DoubleClickSeconds = .4;
@@ -953,6 +923,8 @@ namespace OpenZ.Replay
         {
             if (removed.Length > 0) marks.RemoveAll(item => Array.IndexOf(removed, item) >= 0);
             marks.AddRange(added);
+            routeMarkTick = -1;
+            inspectionSelection++;
         }
 
         bool Project(int x, int y, out Vector2 point)

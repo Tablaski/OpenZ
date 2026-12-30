@@ -33,6 +33,7 @@ namespace OpenZ.Multiplayer
         public string HostRelease, GuestRelease;
         public int Revision, Phase, HandicapSlot, PlanningSeconds;
         public bool HostReady, GuestReady, HandicapEnabled, TeamsSwapped, DisableMoveSpeed1996, OpenZFortDefense;
+        public bool NoFortMissiles;
         public bool ReplaceFortTurrets, PlayerBalancingEnabled;
         public HowitzerSpread HowitzerUnprecision;
         public double TerritoryBonus, MinimumBuildSeconds, FortLoserMaximum, TerritoryReductionCap;
@@ -58,7 +59,7 @@ namespace OpenZ.Multiplayer
         {
             var r = l.Rules;
             return new DuelLobbyData { Map = r.Map, PlanningSeconds = r.PlanningSeconds, DisableMoveSpeed1996 = r.DisableMoveSpeed1996, OpenZFortDefense = r.OpenZFortDefense, HostName = l.Name(0), GuestName = l.Name(1), Revision = l.Revision,
-                ReplaceFortTurrets = r.ReplaceFortTurrets, HowitzerUnprecision = r.HowitzerUnprecision, PlayerBalancingEnabled = r.PlayerBalancingEnabled,
+                ReplaceFortTurrets = r.ReplaceFortTurrets, NoFortMissiles = r.NoFortMissiles, HowitzerUnprecision = r.HowitzerUnprecision, PlayerBalancingEnabled = r.PlayerBalancingEnabled,
                 Phase = (int)l.Phase, HostReady = l.Ready(0), GuestReady = l.Ready(1), HandicapEnabled = r.HandicapEnabled, TeamsSwapped = l.TeamsSwapped,
                 HandicapSlot = r.HandicapSlot, TerritoryBonus = r.TerritoryBonus, MinimumBuildSeconds = r.MinimumBuildSeconds, FortLoserMaximum = r.FortLoserMaximum, TerritoryReductionCap = r.TerritoryReductionCap,
                 FortSpeedup = r.FortSpeedup, ProgressiveTerritoryCap = r.ProgressiveTerritoryCap, ProgressiveFortSpeedup = r.ProgressiveFortSpeedup,
@@ -73,7 +74,7 @@ namespace OpenZ.Multiplayer
         public DuelRules ReadRules()
         {
             var rules = new DuelRules { Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, OpenZFortDefense = OpenZFortDefense, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
-                ReplaceFortTurrets = ReplaceFortTurrets, HowitzerUnprecision = HowitzerUnprecision, PlayerBalancingEnabled = PlayerBalancingEnabled,
+                ReplaceFortTurrets = ReplaceFortTurrets, NoFortMissiles = NoFortMissiles, HowitzerUnprecision = HowitzerUnprecision, PlayerBalancingEnabled = PlayerBalancingEnabled,
                 FortSpeedup = FortSpeedup, ProgressiveTerritoryCap = ProgressiveTerritoryCap, ProgressiveFortSpeedup = ProgressiveFortSpeedup,
                 NerfedHowitzers = NerfedHowitzers, VehicleTech = VehicleTech, RobotTech = RobotTech,
                 Common = Common.Read(), Handicap = Handicap.Read(), HandicapEnabled = HandicapEnabled, HandicapSlot = HandicapSlot,

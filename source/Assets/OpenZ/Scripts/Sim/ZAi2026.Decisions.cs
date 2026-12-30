@@ -1593,6 +1593,22 @@ namespace OpenZ.Sim
             world.Get(withdrawal.Enemy) is ZObject threat && Alive(threat) && enemies.Contains(threat) &&
             AlreadyRetreating(unit, threat);
 
+        // Auto-aggression can start between group reviews. Check before an idle
+        // formation member is reserved again and walks into a lethal first shot.
+        void AvoidLethalGunPursuits()
+        {
+            if (level != ZBotDifficulty.Zod || sight.HasLimitedInformation || EmergencyAtHome) return;
+            foreach (var unit in units)
+            {
+                if (unit.PathMode != WpMode.Agro || unit.Waypoints.Count != 1 || !IsTankThreat(unit) || !CanPlanUnit(unit) ||
+                    world.Get(unit.Waypoints[0].refId) is not { Kind: ZKind.Cannon } gun ||
+                    !enemies.Contains(gun) || gun.Stunned || !gun.CanAttackObject(unit) ||
+                    gun.Damage < unit.Health || gun.RangeTo(unit) < unit.RangeTo(gun) ||
+                    gun.WithinAttackRadius(unit) || unit.WithinAttackRadius(gun)) continue;
+                if (TryRetreat(unit, gun, true, anticipate: true)) orders.Reserve(unit.Id);
+            }
+        }
+
         void CheckAdvance(ZObject unit)
         {
             var order = unit.Waypoints[0];

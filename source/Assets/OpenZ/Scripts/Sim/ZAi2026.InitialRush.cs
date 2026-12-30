@@ -81,7 +81,7 @@ namespace OpenZ.Sim
         }
 
         double OpeningSpeed(ZObject unit) => Math.Max(1, unit.UncoordinatedAiTravelSpeed /
-            Math.Max(.25, world.Map.TileWalkSpeed(unit.CenterX, unit.CenterY)));
+            TravelTerrain(unit, unit.CenterX, unit.CenterY));
 
         static double EarliestClaim(ZObject unit, ZObject target, double speed)
         {
@@ -141,7 +141,9 @@ namespace OpenZ.Sim
                 {
                     if (!target.CanBeEntered()) continue;
                     double deadline = RushDeadline(target);
-                    if (double.IsFinite(deadline) && CanDenySalvage(unit, target, deadline, RushEquipmentValue(target),
+                    if (double.IsFinite(deadline) &&
+                        !CanFinishRushClaim(unit, target, RushClaimTime(unit, target, deadline - RushMargin)) &&
+                        CanDenySalvage(unit, target, deadline, RushEquipmentValue(target),
                         out _, out _))
                     {
                         rushReserved.Add(target.Id);
@@ -180,7 +182,10 @@ namespace OpenZ.Sim
                 bool considerDenial = !homeSide && double.IsFinite(deadline) && target.CanBeEntered();
                 foreach (var unit in considerDenial ? units : availableRunners)
                 {
-                    if (!considerDenial || RushAvailable(unit))
+                    // An unassigned formation move must not make a robot eligible to destroy equipment
+                    // it can still board safely ahead of the observed opponent.
+                    if (!considerDenial || RushAvailable(unit) || RushActor(unit) &&
+                        unit.PathMode == WpMode.Move && unit.Waypoints[0].refId < 0 && unit.AttackObject == null)
                     {
                         // Preserve the opening race and home claims. Rotate only speculative
                         // distant flags once every unit had an initial full comparison.
@@ -209,6 +214,8 @@ namespace OpenZ.Sim
             foreach (var choice in rushChoices)
             {
                 if (orders.IsReserved(choice.Unit.Id) || rushReserved.Contains(choice.Target.Id)) continue;
+                if (choice.Mode == WpMode.Attack && rushChoices.Exists(other => other.Target == choice.Target &&
+                    other.Mode == WpMode.Enter && !orders.IsReserved(other.Unit.Id))) continue;
                 if (choice.Target.Type == "apc" && choice.Mode == WpMode.Enter && rushChoices.Exists(other =>
                     other.Target == choice.Target && other.Mode == WpMode.Enter && !orders.IsReserved(other.Unit.Id) &&
                     ApcCrewRank(other.Unit) > ApcCrewRank(choice.Unit))) continue;
@@ -523,7 +530,7 @@ namespace OpenZ.Sim
 
             void AddLeg(int endX, int endY)
             {
-                double duration = RushLegTime(x, y, endX, endY, speed);
+                double duration = RushLegTime(rival, x, y, endX, endY, speed);
                 rushRoute.Add((x, y, endX, endY, elapsed, duration));
                 elapsed += duration;
                 x = endX;
@@ -574,7 +581,8 @@ namespace OpenZ.Sim
             }
             using var grid = world.Path.Kind(world.GridKindOf(unit));
             using var rocks = world.Path.UseKnownRocks(world.FogRockTiles(team));
-            var path = world.Pathing?.PreviewAiRoute(unit, endX, endY);
+            var path = EstimateStrategicRoutes ? world.Pathing?.EstimateAiRoute(unit, endX, endY)
+                : world.Pathing?.PreviewAiRoute(unit, endX, endY);
             if (path == null) return double.PositiveInfinity;
             foreach (var point in path)
             {
@@ -590,8 +598,8 @@ namespace OpenZ.Sim
                         target.LocX + target.WidthPix, target.LocY + target.HeightPix);
                 bool reaches = double.IsFinite(fraction);
                 eta += reaches
-                    ? RushLegTime(x, y, x + (int)((px - x) * fraction), y + (int)((py - y) * fraction), speed)
-                    : RushLegTime(x, y, px, py, speed);
+                    ? RushLegTime(unit, x, y, x + (int)((px - x) * fraction), y + (int)((py - y) * fraction), speed)
+                    : RushLegTime(unit, x, y, px, py, speed);
                 x = px;
                 y = py;
                 return reaches;
@@ -600,7 +608,7 @@ namespace OpenZ.Sim
 
         double NaturalRushSpeed(ZObject unit)
         {
-            double tile = Math.Max(.25, world.Map.TileWalkSpeed(unit.CenterX, unit.CenterY));
+            double tile = TravelTerrain(unit, unit.CenterX, unit.CenterY);
             if (formationOf.ContainsKey(unit) || !unit.IsMoving || unit.RealMoveSpeed <= 0)
                 return Math.Max(1, tile > .25 ? unit.UncoordinatedAiTravelSpeed / tile : unit.MoveSpeed);
             return Math.Max(1, unit.RealMoveSpeed / tile);
@@ -608,7 +616,9 @@ namespace OpenZ.Sim
 
         double RushSpeed(ZObject unit) => Math.Min(NaturalRushSpeed(unit), Math.Max(1, unit.AiFormationSpeedLimit));
 
-        double RushLegTime(int x, int y, int endX, int endY, double speed, double cap = double.PositiveInfinity)
+        double TravelTerrain(ZObject unit, int x, int y) => Math.Max(unit.IsHovercraft && world.UseAi2026Hovercraft ? 1 : .25, world.Map.TileWalkSpeed(x, y));
+
+        double RushLegTime(ZObject unit, int x, int y, int endX, int endY, double speed, double cap = double.PositiveInfinity)
         {
             double dx = endX - x, dy = endY - y;
             double distance = Math.Sqrt(dx * dx + dy * dy);
@@ -624,7 +634,7 @@ namespace OpenZ.Sim
             while (progress < 1)
             {
                 double next = Math.Min(1, Math.Min(nextX, nextY));
-                double terrain = Math.Max(.25, world.Map.TileWalkSpeed(tileX * 16 + 8, tileY * 16 + 8));
+                double terrain = TravelTerrain(unit, tileX * 16 + 8, tileY * 16 + 8);
                 elapsed += distance * (next - progress) / Math.Min(cap, terrain * speed);
                 progress = next;
                 if (nextX <= next) { tileX += stepX; nextX += intervalX; }

@@ -159,12 +159,37 @@ namespace OpenZ.Sim
         void ColdRetreat(ZObject o)
         {
             var lead = o.Leader != null && !o.Leader.Destroyed && o.Leader.KillAt < 0 ? o.Leader : o;
+            // A coordinated attack may finish crossing to a dry firing post. Keep a full retreat interval in reserve.
+            if (UseAi2026TacticalGroups && o.ColdTicks + OzColdSwim.RetreatTicks < OzColdSwim.FullTicks &&
+                lead.PathMode == WpMode.Attack)
+                foreach (var bot in Bots)
+                    if (bot.Team == lead.Owner && bot.FinishingVolleyCrossing(lead)) return;
             if (TickIndex - lead.ColdRetreatTick < OzColdSwim.RetreatEveryTicks) return;
             lead.ColdRetreatRun = TickIndex - lead.ColdRetreatTick <= 2 * OzColdSwim.RetreatEveryTicks ? lead.ColdRetreatRun + 1 : 1;   // (sent back again within 2 s: the same run)
             if (lead.ColdRetreatRun == 4) ColdRetreatLoops++;
             if (lead.ColdRetreatRun > ColdRetreatRunTop) ColdRetreatRunTop = lead.ColdRetreatRun;
             lead.ColdRetreatTick = TickIndex;
-            if (!ColdShore(o.CenterX >> 4, o.CenterY >> 4, 2, out int sx, out int sy) && !ColdShore(o.CenterX >> 4, o.CenterY >> 4, 1, out sx, out sy)) { ColdRetreatNoShore++; return; }
+            // The nearest landing for the leader can leave a trailing member in the water.
+            bool stalled = lead != o && lead.ColdRetreatRun >= 4 && !ColdSwimmingNow(lead);
+            bool critical = lead == o && lead.Minions.Count > 0 &&
+                o.ColdTicks + OzColdSwim.RetreatTicks >= OzColdSwim.FullTicks;
+            bool modern = false;
+            if (stalled || critical)
+                foreach (var bot in Bots)
+                    if (bot.Team == lead.Owner && ZAiDifficulty.IsModern(bot.Difficulty)) { modern = true; break; }
+            ZObject trailing = null;
+            if (critical && modern)
+                foreach (var member in lead.Minions)
+                    if (!member.Destroyed && member.KillAt < 0 && member.Owner == lead.Owner &&
+                        member.ColdTicks + OzColdSwim.RetreatTicks >= OzColdSwim.FullTicks &&
+                        (trailing == null || member.ColdTicks > trailing.ColdTicks) && ColdSwimmingNow(member))
+                        trailing = member;
+            // Seek the first dry tile for an urgent rescue, or more formation space after repeated attempts.
+            int sx, sy;
+            if (!(trailing != null && ColdShore(trailing.CenterX >> 4, trailing.CenterY >> 4, 0, out sx, out sy)) &&
+                !(modern && stalled && ColdShore(lead.CenterX >> 4, lead.CenterY >> 4, 3, out sx, out sy)) &&
+                !ColdShore(o.CenterX >> 4, o.CenterY >> 4, 2, out sx, out sy) &&
+                !ColdShore(o.CenterX >> 4, o.CenterY >> 4, 1, out sx, out sy)) { ColdRetreatNoShore++; return; }
             if (SendWaypoints(o.Owner, lead, new[] { ZWaypoint.Move(sx * 16 + 8, sy * 16 + 8, false) })) ColdRetreats++;
         }
 

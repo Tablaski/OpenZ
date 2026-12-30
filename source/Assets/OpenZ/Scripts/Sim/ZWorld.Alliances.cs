@@ -26,6 +26,7 @@ namespace OpenZ.Sim
             ApplyFortDefense(rules.OpenZFortDefense);
             HowitzerUnprecision = rules.HowitzerUnprecision;
             ReplaceFortTurrets = rules.ReplaceFortTurrets;
+            NoFortMissiles = rules.NoFortMissiles;
             bool applyPerPlayer = !officialMap;
             if (!applyPerPlayer)
             {
@@ -37,7 +38,7 @@ namespace OpenZ.Sim
             SkirmishPlayerCount = skirmishAlliances.Length - closed.Length;
             // Deterministic across machines. Zod applies this only after the opening
             // and returns to the full tactical cadence during a home emergency.
-            LargeMatchReviewStride = SkirmishPlayerCount >= 7 ? 4 : SkirmishPlayerCount >= 5 ? 2 : 1;
+            LargeMatchReviewStride = 1;
             HasIndividualDefeatSequence = SkirmishPlayerCount >= 3;
             SkirmishHasTeams = Enumerable.Range(0, skirmishAlliances.Length).Where(seat => !closed.Contains(seat))
                 .GroupBy(seat => skirmishAlliances[seat]).Any(alliance => alliance.Count() > 1);
@@ -91,6 +92,7 @@ namespace OpenZ.Sim
                     if (!closed.Contains(seat))
                         PlaceSkirmishStartingUnits((Team)(seat + 1), rules.Extras.Skip(seat * 4).Take(4));
 
+            ApplyStartingMissileRule();
             ResetZoneOwnagePercentages();
             UpdateSkirmishProduction(true);
         }

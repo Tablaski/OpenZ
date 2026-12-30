@@ -16,7 +16,6 @@ namespace OpenZ.Replay
     {
         static DebugSession active;
         readonly List<DebugMark> marks = new List<DebugMark>();
-        readonly HashSet<string> categories = new HashSet<string>();
         readonly List<int> selectedUnits = new List<int>();
         readonly Dictionary<int, DebugUnit> inspectedUnits = new();
         long inspectionRequestTick = -1, inspectedTick = -1;
@@ -56,8 +55,30 @@ namespace OpenZ.Replay
         internal bool CanScrollReviewCamera => clip != null && !pending && !capturingIncidentImage && !capturingHighlights;
         internal bool CapturingIncidentImage => capturingIncidentImage;
         internal DebugFrame RecordedSelectionFrame => !pending && !capturingIncidentImage && !capturingHighlights &&
-            selectedUnits.Count > 0 ? clip?.At(selectedTick) : null;
+            (selectedUnits.Count > 0 || marks.Count > 0) ? clip?.At(selectedTick) : null;
         internal bool IsRecordedSelected(int id) => selectedUnits.Contains(id);
+        readonly Dictionary<int, DebugMark> routeMarks = new();
+        long routeMarkTick = -1;
+
+        internal bool ShowRecordedRoute(DebugUnit unit)
+        {
+            if (IsRecordedSelected(unit.id)) return true;
+            if (marks.Count == 0) return false;
+            if (!reviewFogHidden && world.Get(unit.id) is ZObject live && OzFogOfWar.Covers(live)) return false;
+            if (routeMarkTick != selectedTick)
+            {
+                routeMarks.Clear();
+                foreach (var mark in marks)
+                    if (mark.tick <= selectedTick && (!routeMarks.TryGetValue(mark.number, out var previous) ||
+                        previous.tick < mark.tick)) routeMarks[mark.number] = mark;
+                routeMarkTick = selectedTick;
+            }
+            foreach (var mark in routeMarks.Values)
+                if (!mark.removed && (mark.unit == unit.id || mark.unit < 0 &&
+                    unit.x >= mark.x && unit.x <= mark.endX && unit.y >= mark.y && unit.y <= mark.endY))
+                    return true;
+            return false;
+        }
         internal DebugUnit InspectedUnit(DebugFrame frame, DebugUnit unit) =>
             inspectedTick == frame.tick && inspectedUnits.TryGetValue(unit.id, out var detail) ? detail : unit;
         internal const string ShowIntentsKey = "oz_vk_debug_show_intents";
@@ -187,8 +208,10 @@ namespace OpenZ.Replay
             if (world == null || !world.DuelIsReplica || !DuelRuntime.Active || !DuelRuntime.I.DebugOwnsPause ||
                 RecordedSelectionFrame is not DebugFrame frame || Time.unscaledTimeAsDouble < nextInspectionRequest) return;
             if (inspectionRequestTick == frame.tick && requestedSelection == inspectionSelection) return;
-            var ids = selectedUnits.Skip(Math.Max(0, selectedUnits.Count - 24)).Where(id =>
-                frame.objects.Any(unit => unit.id == id && unit.mobile && !unit.destroyed)).ToArray();
+            var ids = selectedUnits.AsEnumerable().Reverse().Where(id =>
+                frame.objects.Any(unit => unit.id == id && unit.mobile && !unit.destroyed))
+                .Concat(frame.objects.Where(unit => unit.mobile && !unit.destroyed && !IsRecordedSelected(unit.id) &&
+                    ShowRecordedRoute(unit)).Select(unit => unit.id)).Take(24).ToArray();
             if (ids.Length == 0) return;
             nextInspectionRequest = Time.unscaledTimeAsDouble + .1;
             if (DuelRuntime.I.RequestDebugInspection(frame.tick, ids))
@@ -261,10 +284,11 @@ namespace OpenZ.Replay
             ResetBattlefieldClick();
             nextMark = 1;
             marks.Clear();
+            routeMarks.Clear();
+            routeMarkTick = -1;
             views.Clear();
             highlightHistory.Clear();
             highlightHistoryPosition = 0;
-            categories.Clear();
             description = "";
             status = null;
             noticeUntil = 0;
@@ -420,7 +444,7 @@ namespace OpenZ.Replay
             try
             {
                 report.description = description;
-                report.categories = categories.Count > 0 ? categories.OrderBy(category => category).ToArray() : new[] { "Other" };
+                report.categories = new[] { "Other" };
                 report.highlights = marks.OrderBy(mark => mark.tick).ThenBy(mark => mark.number).ToArray();
                 reading = false;
                 status = "Saving report...";
@@ -544,6 +568,7 @@ namespace OpenZ.Replay
                 howitzerUnprecision = world.HowitzerUnprecision is HowitzerSpread spread ? DuelRules.HowitzerSpreadName(spread) : null,
                 fortDefense = world.OpenZFortDefense is bool openZ ? DuelRules.FortDefenseName(openZ) : null,
                 replaceFortTurrets = world.ReplaceFortTurrets,
+                noFortMissiles = world.NoFortMissiles,
                 playerBalancingAvailable = balancingAvailable,
                 playerBalancingEnabled = mapBalance,
                 balancingRecorded = balancingAvailable,

@@ -135,13 +135,13 @@ namespace OpenZ.Sim
                 {
                     double fraction = step / (double)samples;
                     int px = x + (int)(dx * fraction), py = y + (int)(dy * fraction);
-                    double eta = elapsed + RushLegTime(x, y, px, py, speed, pace);
+                    double eta = elapsed + RushLegTime(enemy, x, y, px, py, speed, pace);
                     if (eta > ApproachHorizon) return false;
                     int zone = world.GetZoneIndex(px, py);
                     if (zone >= 0 && zone != currentZone)
                         observedRouteZones.TryAdd((enemy.Id, zone), Math.Max(3, Math.Ceiling(eta / 3) * 3));
                 }
-                elapsed += RushLegTime(x, y, endX, endY, speed, pace);
+                elapsed += RushLegTime(enemy, x, y, endX, endY, speed, pace);
                 x = endX;
                 y = endY;
                 return true;

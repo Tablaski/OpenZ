@@ -59,7 +59,7 @@ namespace OpenZ.Sim
                     !sight.HasLimitedInformation && runner.PathMode != WpMode.EnterFort) continue;
                 if (runner.PathInBuildingStage)
                 {
-                    loss = Math.Min(loss, RushLegTime(runner.CenterX, runner.CenterY, x, y,
+                    loss = Math.Min(loss, RushLegTime(runner, runner.CenterX, runner.CenterY, x, y,
                         NaturalRushSpeed(runner), runner.AiFormationSpeedLimit));
                     continue;
                 }
@@ -182,7 +182,7 @@ namespace OpenZ.Sim
             double speed = NaturalRushSpeed(unit);
             if (unit.IsRobot && ZWorld.FortRushDeviation && !unit.IsEvilZod)
             {
-                double terrain = Math.Max(.25, world.Map.TileWalkSpeed(unit.CenterX, unit.CenterY));
+                double terrain = TravelTerrain(unit, unit.CenterX, unit.CenterY);
                 speed = Math.Max(1, unit.UncoordinatedAiTravelSpeed / terrain) * world.S.run_unit_speed;
                 double time = 0;
                 for (int i = 1; i < route.Count; i++)
@@ -191,12 +191,12 @@ namespace OpenZ.Sim
                     var to = route[i];
                     bool rushing = SquaredDistance(from.X, from.Y, gate.X, gate.Y) <= ZObject.FortRushRadius * ZObject.FortRushRadius &&
                         SquaredDistance(to.X, to.Y, gate.X, gate.Y) <= ZObject.FortRushRadius * ZObject.FortRushRadius;
-                    time += RushLegTime(from.X, from.Y, to.X, to.Y, rushing ? speed : NaturalRushSpeed(unit), unit.AiFormationSpeedLimit);
+                    time += RushLegTime(unit, from.X, from.Y, to.X, to.Y, rushing ? speed : NaturalRushSpeed(unit), unit.AiFormationSpeedLimit);
                     route[i] = (to.X, to.Y, time);
                 }
                 gate = route[^1];
             }
-            route.Add((x, y, gate.Time + RushLegTime(gate.X, gate.Y, x, y, speed, unit.AiFormationSpeedLimit)));
+            route.Add((x, y, gate.Time + RushLegTime(unit, gate.X, gate.Y, x, y, speed, unit.AiFormationSpeedLimit)));
         }
 
         readonly List<(ZObject Unit, double Arrival)> fortEntrants = new();

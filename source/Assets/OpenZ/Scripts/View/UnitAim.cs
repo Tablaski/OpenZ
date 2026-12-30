@@ -170,6 +170,8 @@ namespace OpenZ
         void Bind(UnitView v, ZObject o)
         {
             view = v; obj = o; game = ZGame.I; robot = o.Kind == ZKind.Robot;
+            farAim = default;
+            scanDue = false;
             restBound = Time.frameCount; restDone = restTurn = false;
             wtype = o.Kind == ZKind.Vehicle && o.Type == "apc" ? o.DriverType : OzMediumTank.Gun(o.Type);   // DV145: the medium tank's shell flies as the light tank's
             slew = GunSlew(ModelSlew(SlewFor(o.Type, o.Kind), o, v), o, v);                        // 1.2 v2 units: the MLRS v2 launcher's own elevation limits (View/UnitAim.MlrsV2.cs); the gun v2's elevation stop (View/UnitAim.Gun.cs)
@@ -731,9 +733,14 @@ namespace OpenZ
             return null;
         }
 
+        OzFarUnits.Slot farAim;
+        bool scanDue;
+
         void Update()
         {
             if (!view || obj == null || game == null) return;
+            if (OzFarUnits.HoldScan(view)) { scanDue = true; return; }
+            if (scanDue) { scanDue = false; nextScan = 0f; }
             if ((nextScan -= Time.deltaTime) > 0) return;
             nextScan = 0.25f;
             predicted = view.Dying ? null : Predict();
@@ -745,9 +752,17 @@ namespace OpenZ
             if (!view || obj == null) { enabled = false; return; }
             if (view.Reacting) return;                                                                 // deaths_mech_v1: knocked down (the torso solve would twist the fall)
             if (view.Dying) { FlushHeld(); return; }                                                   // its last shots still leave the gun
-            if (QuietStep(Time.deltaTime)) return;                                                    // vehicle_exit_jump part B: nobody inside (EXIT, sniped): the gun stands still and quiet from this frame (View/UnitAim.Quiet.cs)
-            if (RamLockStep(Time.deltaTime)) return;                                                  // 1.5 quick fix 14d (gate B10): rammed by a Mammoth: the turret locked on the hull through the flip (View/UnitAim.RamLock.cs)
-            float dt = Time.deltaTime;
+            // OzFarUnits runs after Update and before this pose pass. A camera jump
+            // can wake the unit this frame, before the next prediction scan.
+            if (OzFarUnits.Skip(ref farAim, view, held.Count > 0 || advance, out float dt)) return;
+            if (scanDue && !OzFarUnits.HoldScan(view))
+            {
+                scanDue = false;
+                nextScan = 0.25f;
+                predicted = Predict();
+            }
+            if (QuietStep(dt)) return;                                                    // vehicle_exit_jump part B: nobody inside (EXIT, sniped): the gun stands still and quiet from this frame (View/UnitAim.Quiet.cs)
+            if (RamLockStep(dt)) return;                                                  // 1.5 quick fix 14d (gate B10): rammed by a Mammoth: the turret locked on the hull through the flip (View/UnitAim.RamLock.cs)
             VeteranMarks.AimSlew(obj, ref slew, ref vetBaseSlew, ref vetSlewOn);                       // veterancy_v1 DV12: veterans x1.35 slew
             if (robot) SolveRobot(dt);
             else

@@ -176,10 +176,19 @@ namespace OpenZ
             return enabled;
         }
 
+        UnitView poseOwner;
+        bool ownerChecked;
+
+        void OnTransformParentChanged() => ownerChecked = false;
+
         void LateUpdate()
         {
-
             if (Suspended || !weapon || (anim && !anim.enabled)) return;
+            if (OzFarUnits.Active)
+            {
+                if (!ownerChecked) { poseOwner = GetComponentInParent<UnitView>(); ownerChecked = true; }
+                if (OzFarUnits.SkipPose(poseOwner)) return;
+            }
             // robot models face -z (UnitView modelYaw 180): the front is -transform.forward
             var aim = -transform.forward; aim.y = 0; if (aim.sqrMagnitude < 1e-4f) return; aim.Normalize();
             aim = Quaternion.AngleAxis(4f, Vector3.Cross(Vector3.up, aim)) * aim;            // a touch muzzle-down, like a ready carry

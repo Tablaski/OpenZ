@@ -746,6 +746,30 @@ namespace OpenZ
             skirmishPlanningPausedAt = -1;
         }
 
+        // Queue only completed deaths. Scanning every view ever spawned each
+        // half-second gets increasingly expensive in long matches.
+        readonly Queue<(int id, UnitView view, float due)> goneViews = new Queue<(int, UnitView, float)>();
+
+        internal void QueueGoneView(UnitView view)
+        {
+            if (Replay || World == null || World.DuelIsReplica || World.UnitTesting != null) return;
+            goneViews.Enqueue((view.Obj.Id, view, Time.unscaledTime + 30f));
+        }
+
+        void LateUpdate()
+        {
+            if (goneViews.Count == 0 || Replay || World == null || World.DuelIsReplica) return;
+            float now = Time.unscaledTime;
+            for (int i = 0; i < 4 && goneViews.Count > 0 && goneViews.Peek().due <= now; ++i)
+            {
+                var entry = goneViews.Dequeue();
+                if (!Views.TryGetValue(entry.id, out var v) || !v || !ReferenceEquals(v, entry.view) ||
+                    !v.CanRetire || v.Obj.Id != entry.id || World.Get(entry.id) != null) continue;
+                Views.Remove(entry.id);
+                Destroy(v.gameObject);
+            }
+        }
+
         // duel game clock
             void Update()
         {

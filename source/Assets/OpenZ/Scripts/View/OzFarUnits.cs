@@ -199,6 +199,8 @@ namespace OpenZ
         {
             cam = null; why = "";
             if (!g || g.World == null) { why = "no game"; return false; }
+            if (OzBattleViewCulling.Baseline || g.Replay || Multiplayer.DuelRuntime.Active || g.World.UnitTesting != null)
+            { why = "full pose updates"; return false; }
             if (g.paused || Time.timeScale <= 0f) { why = "paused"; return false; }
             if (g.World.GameOver) { why = "game over"; return false; }
             cam = Camera.main;

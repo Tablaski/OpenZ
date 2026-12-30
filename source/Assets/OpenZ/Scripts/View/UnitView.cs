@@ -532,9 +532,14 @@ namespace OpenZ
             }
         }
 
+        internal bool CanRetire => death == Death.Gone && !gameObject.activeSelf &&
+            Obj != null && Obj.Destroyed && !tossed && !fireLoopOn;
+
         public void Hide()
         {
             AnticCancel("removed", true);
+            if (death != Death.Gone && game && Obj != null && Obj.Destroyed)
+                game.QueueGoneView(this);
             death = Death.Gone;
             Live.Remove(this);
             if (tossed && !OzLavaMelt.PopWaits(tossed, null, true))

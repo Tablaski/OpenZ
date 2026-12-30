@@ -45,7 +45,11 @@ namespace OpenZVK.Update
                 return new ReleaseAsset[0];
             return parts.Select(item => item.asset).ToArray();
         }
-        public override string ToString() { return name ?? tag_name; }
+        public override string ToString()
+        {
+            // Release names are display text only. Keep the actual tag unchanged.
+            return Regex.Replace(name ?? tag_name ?? "", @"_repair\b", " (repair)", RegexOptions.IgnoreCase);
+        }
     }
     public sealed class Progress
     {
@@ -328,10 +332,11 @@ namespace OpenZVK.Update
         public async Task Install(Manifest manifest, string target, string seed, IProgress<Progress> report, CancellationToken cancellation)
         {
             Format.Validate(manifest);
+            var preserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             await ReplacePlayer(target, async (stage, work, destination) =>
             {
-                await StageManifest(manifest, destination, seed, stage, work, report, cancellation).ConfigureAwait(false);
-            }, cancellation).ConfigureAwait(false);
+                await StageManifest(manifest, destination, seed, stage, work, preserved, report, cancellation).ConfigureAwait(false);
+            }, cancellation, preserved).ConfigureAwait(false);
             report.Report(new Progress { message = "Installation verified.", done = 1, total = 1 });
         }
 
@@ -450,7 +455,8 @@ namespace OpenZVK.Update
             report.Report(new Progress { message = "Installation complete.", done = 1, total = 1 });
         }
 
-        static async Task ReplacePlayer(string target, Func<string, string, string, Task> stagePlayer, CancellationToken cancellation)
+        static async Task ReplacePlayer(string target, Func<string, string, string, Task> stagePlayer, CancellationToken cancellation,
+            HashSet<string> preserved = null)
         {
             target = Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar);
             if (target.Length < 3 || String.IsNullOrEmpty(Path.GetDirectoryName(target))) throw new IOException("Choose a dedicated game folder.");
@@ -498,7 +504,7 @@ namespace OpenZVK.Update
                     .Select(path => path.Substring(stage.Length + 1).Replace('\\', '/')).ToArray();
                 var outgoing = previous == null ? Enumerable.Empty<string>() : previous.files.Select(file => file.path);
                 var paths = incoming.Concat(outgoing).Concat(new[] { Format.InstalledName, ".openz-vk-archive-install.json" })
-                    .Distinct(StringComparer.OrdinalIgnoreCase).Where(path => !IsBootstrap(path))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Where(path => !IsBootstrap(path) && (preserved == null || !preserved.Contains(path)))
                     .OrderBy(path => Format.IsInstallRecord(path)).ToArray();
                 foreach (string path in paths) PlayerPath(target, path);
                 var plan = paths.ToDictionary(path => path, path => File.Exists(Format.SafePath(stage, path)));
@@ -548,12 +554,12 @@ namespace OpenZVK.Update
             File.Delete(journal);
         }
 
-        async Task StageManifest(Manifest manifest, string target, string seed, string stage, string work, IProgress<Progress> report, CancellationToken cancellation)
+        async Task StageManifest(Manifest manifest, string target, string seed, string stage, string work,
+            HashSet<string> preserved, IProgress<Progress> report, CancellationToken cancellation)
         {
                 string cache = Format.SafePath(work, "blocks");
                 Directory.CreateDirectory(cache);
                 long total = manifest.files.Sum(f => f.length), done = 0, reused = 0, downloaded = 0;
-                long available = new DriveInfo(Path.GetPathRoot(target)).AvailableFreeSpace;
                 var intact = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 long changed = total;
                 foreach (var file in manifest.files)
@@ -568,8 +574,24 @@ namespace OpenZVK.Update
                         changed -= file.length;
                     }
                 }
-                if (available < total + changed + Blocks.Maximum * 3L) throw new IOException("Not enough free space to cache, stage and verify the complete game.");
                 var wanted = manifest.files.Where(f => !intact.ContainsKey(f.path)).SelectMany(f => f.chunks).GroupBy(c => c.hash).ToDictionary(g => g.Key, g => g.First());
+                // Only changed files are staged. Cached blocks are counted once and existing
+                // verified blocks already occupy disk space, so do not reserve their size again.
+                long uncached = 0;
+                foreach (var chunk in wanted.Values)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    string cached = Path.Combine(cache, chunk.hash);
+                    if (!File.Exists(cached) || new FileInfo(cached).Length != chunk.length || Format.FileHash(cached) != chunk.hash)
+                        uncached += chunk.length;
+                }
+                string volume = Path.GetPathRoot(target);
+                long available = new DriveInfo(volume).AvailableFreeSpace;
+                long required = RequiredRepairSpace(changed, uncached);
+                if (available < required)
+                    throw new IOException("Not enough free space on " + volume + ". Need " + Format.Size(required) +
+                        " (" + Format.Size(changed) + " to replace, " + Format.Size(uncached) +
+                        " for temporary data); " + Format.Size(available) + " available. Choose a folder with enough free space.");
                 var reusedHashes = new HashSet<string>();
                 foreach (string source in new[] { target, seed }.Where(s => !String.IsNullOrWhiteSpace(s) && Directory.Exists(s)).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
@@ -595,17 +617,19 @@ namespace OpenZVK.Update
                 foreach (var file in manifest.files)
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    string output = Format.SafePath(stage, file.path); Directory.CreateDirectory(Path.GetDirectoryName(output));
                     string verified;
                     if (intact.TryGetValue(file.path, out verified))
                     {
-                        File.Copy(verified, output);
-                        if (Format.FileHash(output) != file.sha256) throw new IOException("An installed file changed while repairing. Retry the repair.");
+                        // Leave verified files in place. The transaction must neither copy
+                        // nor delete them, including when removing obsolete manifest entries.
+                        if (Format.FileHash(verified) != file.sha256) throw new IOException("A game file changed during verification. Close the game and retry.");
+                        preserved.Add(file.path);
                         done += file.length;
                         reused += file.length;
-                        report.Report(new Progress { message = "Reusing verified files…", done = done, total = total, downloaded = downloaded, reused = reused });
+                        report.Report(new Progress { message = "Keeping verified game files…", done = done, total = total, downloaded = downloaded, reused = reused });
                         continue;
                     }
+                    string output = Format.SafePath(stage, file.path); Directory.CreateDirectory(Path.GetDirectoryName(output));
                     using (var stream = File.Create(output))
                     {
                         foreach (var chunk in file.chunks)
@@ -639,6 +663,11 @@ namespace OpenZVK.Update
                 }
                 File.WriteAllText(Path.Combine(stage, Format.InstalledName), Format.Json().Serialize(manifest), new UTF8Encoding(false));
         }
+        internal static long RequiredRepairSpace(long changed, long uncached)
+        {
+            return checked(changed + uncached + Blocks.Maximum * 3L);
+        }
+
         static void SafeDelete(string path, string parent)
         {
             string resolved = Path.GetFullPath(path), prefix = Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;

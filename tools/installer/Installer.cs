@@ -116,7 +116,8 @@ namespace OpenZVK.Update
             if(manual!=null)manual.Enabled=!Busy;
             if(repair!=null)
             {
-                repair.Visible=currentInstall!=null&&!String.IsNullOrEmpty(currentInstall.releaseTag)&&currentInstall.channel==Channel;
+                repair.Visible=currentInstall!=null&&((!String.IsNullOrEmpty(currentInstall.releaseTag)&&currentInstall.channel==Channel)||
+                    (selected!=null&&selected.channel==Channel&&currentInstall.commit==selected.commit));
                 repair.Enabled=!Busy&&!waiting&&!optionsOpen;
                 repair.Text=damaged?"Repair now":"Repair installation";
             }
@@ -216,6 +217,17 @@ namespace OpenZVK.Update
         }
         async Task RepairVersion()
         {
+            // Manually extracted players have a build stamp but may lack a release tag.
+            // A manifest with the exact installed commit is sufficient for a repair.
+            if(selected!=null&&selected.channel==Channel&&selected.commit==currentInstall.commit)
+            {
+                ShowPage(2);await InstallSelected();return;
+            }
+            if(String.IsNullOrEmpty(currentInstall.releaseTag))
+            {
+                Footer.Text="Select the same release as your installed game to check and repair it.";
+                return;
+            }
             var release=versions.Items.Cast<Release>().FirstOrDefault(item=>item.tag_name==currentInstall.releaseTag);
             if(release==null&&!localMode)
             {
@@ -362,6 +374,11 @@ namespace OpenZVK.Update
                 selected=manifest;notes.Text=manifest.notes??release.body??"No changes supplied.";changesTitle.Text="What's new in OpenZ-VK "+manifest.version;
                 var current=currentInstall;bool same=current!=null&&current.commit==manifest.commit;available.Text=same?"You're up to date. You can still check and repair game files.":"OpenZ-VK "+manifest.version+" is available. Read the changes before installing.";
                 Footer.Text="No automatic installation. You decide when to update.";
+                if(same&&(current.files==null||current.files.Count==0)&&!Busy&&!proofMode&&destinationConfirmed)
+                {
+                    StopAudit();
+                    fileCheck=CheckInstallation(manifest,destination.Text);
+                }
                 Version a,b;if(current!=null&&notifiedCommit!=manifest.commit&&Version.TryParse(manifest.version,out a)&&Version.TryParse(current.version,out b)&&a>b){notifiedCommit=manifest.commit;notification.Visible=true;notification.ShowBalloonTip(10000,"OpenZ-VK "+manifest.version+" is available","Open the installer to read what's new.",ToolTipIcon.Info);}
             }
             catch(Exception error){available.Text="This version could not be loaded.";Footer.Text=error.Message;}
@@ -372,7 +389,8 @@ namespace OpenZVK.Update
             if(!HasSelection||Busy)return;
             StopAudit();
             Busy=true;operation.Dispose();operation=new CancellationTokenSource();
-            progress.Value=0;progress.Style=ProgressBarStyle.Marquee;status.Text="Preparing your game…";transfer.Text="";RefreshNavigation();Footer.Text="The previous game stays safe until this step is complete.";
+            bool isRepair=repairing||(selected!=null&&currentInstall!=null&&selected.commit==currentInstall.commit);
+            progress.Value=0;progress.Style=ProgressBarStyle.Marquee;status.Text=isRepair?"Checking and repairing your game…":"Preparing your game…";transfer.Text="";RefreshNavigation();Footer.Text="The previous game stays safe until this step is complete.";
             try
             {
                 var observer=new System.Progress<Progress>(p=>
@@ -381,7 +399,7 @@ namespace OpenZVK.Update
                     bool checking=p.total<=0||p.message.StartsWith("Checking",StringComparison.Ordinal);
                     progress.Style=checking?ProgressBarStyle.Marquee:ProgressBarStyle.Continuous;
                     if(!checking)progress.Value=(int)Math.Min(100,p.done*100/p.total);
-                    status.Text=p.message.StartsWith("Installing",StringComparison.Ordinal)?"Downloading and verifying game files…":p.message;
+                    status.Text=p.message.StartsWith("Installing",StringComparison.Ordinal)?(isRepair?"Restoring and verifying game files…":"Downloading and verifying game files…"):p.message;
                     transfer.Text=checking?"":progress.Value+"%  ·  "+Format.Size(p.done)+" / "+Format.Size(p.total)+"  ·  "+Format.Size(p.downloaded)+" downloaded  ·  "+Format.Size(p.reused)+" reused";
                 });
                 string target=destination.Text,reuse=seed.Text;
@@ -398,7 +416,7 @@ namespace OpenZVK.Update
                 ReadInstalled();Footer.Text="Ready. Choose Play or Unit Editor, or finish the wizard.";
             }
             catch(OperationCanceledException){status.Text="Update cancelled safely.";transfer.Text="Your previous game is unchanged. A retry can reuse files already downloaded.";}
-            catch(Exception error){status.Text="Installation could not finish.";transfer.Text=error.Message;Footer.Text="Go back to retry or choose another version.";if(proofMode)throw;}
+            catch(Exception error){status.Text=isRepair?"Repair could not finish.":"Installation could not finish.";transfer.Text=error.Message;Footer.Text="Go back to retry or choose another version.";if(proofMode)throw;}
             finally
             {
                 progress.Style=ProgressBarStyle.Continuous;
@@ -475,6 +493,7 @@ namespace OpenZVK.Update
                     var check=fileCheck;
                     await LoadVersions();
                     if(check!=null)await check;
+                    if(fileCheck!=null&&fileCheck!=check)await fileCheck;
                     if(!IsDisposed&&autoRepair&&damaged&&original==currentInstall&&Page==0&&sourceWindow==null&&!optionsOpen&&!Busy&&!loading&&!selectionLoading&&repair.Visible)
                         await RepairInstalled();
                 }catch(Exception error){Footer.Text=error.Message;}

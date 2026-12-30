@@ -189,6 +189,7 @@ namespace OpenZ
             // Compare all components exactly, never Vector4's fuzzy ==.
             sameDepthRow = farW.x == farD.x && farW.y == farD.y && farW.z == farD.z && farW.w == farD.w;
             var pr = c.pixelRect; farPx = pr.x; farPy = pr.y; farPw = pr.width; farPh = pr.height;
+            BeginFootprintPick(c, v, lens, pr);
             farMargin = GrowPx * UiK + RoundPx;
             // Planes through the edges of a conservative pixel window around the pointer.
             // A box separated by any plane need not be projected corner by corner.

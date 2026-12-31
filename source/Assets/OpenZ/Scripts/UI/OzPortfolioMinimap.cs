@@ -205,6 +205,8 @@ namespace OpenZ
                 bool ice = arctic && map.tiles[index] == OzPortfolioMap.GeneratedIceTile;
                 Color32 color = lava == 2 ? new Color32(241, 130, 41, 255) : lava == 1 ? new Color32(173, 66, 34, 255) :
                     ice ? new Color32(129, 199, 215, 255) : palette[type];
+                if (map.planet=="jungle" && map.tiles?.Length==map.classes.Length && map.tiles[index]==OzPortfolioMap.JungleForest)
+                    color=new Color32(37,98,57,255);
                 if (ownership[zones[index]] is Color32 side) color = Color32.Lerp(color, side, .18f);
                 int grain = (Noise(x, y) - 127) / 42;
                 float nw = Relief(x, y), ne = Relief(x + 1, y), sw = Relief(x, y + 1), se = Relief(x + 1, y + 1);

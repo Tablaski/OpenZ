@@ -300,6 +300,16 @@ namespace OpenZ.Experimental
                         Place(kind,x,z,.36f+Next()*.42f);
                     }
                 }
+                else if (map.tiles?.Length==w*h && map.tiles[k]==OzPortfolioMap.JungleForest)
+                {
+                    bool nearRoad=false;
+                    for(int y=Mathf.Max(0,j-1); y<=Mathf.Min(h-1,j+1); y++)
+                    for(int x=Mathf.Max(0,i-1); x<=Mathf.Min(w-1,i+1); x++)
+                        nearRoad |= Road(map,y*w+x) || reserved[y*w+x];
+                    if(!nearRoad && roll<patch)
+                        Place(random.Next(9,13),px,pz,.52f+.42f*Next());
+                    else Place(3,px,pz,.31f+Next()*.35f);
+                }
                 else if (patch > .55f && roll < .18f)
                 {
                     bool nearRoad = false;

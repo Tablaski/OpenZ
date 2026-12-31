@@ -255,7 +255,7 @@ namespace OpenZ.Multiplayer
                 highlight && enabled ? new Color32(255, 218, 73, 255) : primary ? new Color32(217, 168, 92, 255) : new Color32(44, 49, 40, 255));
             face.rectTransform.Fill(1, 1, 1, 1);
             face.raycastTarget = false;
-            var label = Hud.Label(rect, "Caption", title, width < 125 ? 15 : 18, enabled ? primary && !selected ? PortfolioWell : OzUi.Ink : OzUi.Muted);
+            var label = Hud.Label(rect, "Caption", title, retouch!=null ? (width<100?17:20) : width < 125 ? 15 : 18, enabled ? primary && !selected ? PortfolioWell : OzUi.Ink : OzUi.Muted);
             label.FillParent(OzH.C, 8, 0, 8, 0);
             if (height >= 73) label.rectTransform.TL(8, height - 23, width - 16, 20);
             var control = rect.gameObject.AddComponent<Button>();

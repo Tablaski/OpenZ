@@ -77,6 +77,72 @@ namespace OpenZ.Sim
                     Check(JsonUtility.ToJson(editor.Map)==after,"redo");
                 }
                 Check(editor.Access=="Open","connected reference map");
+                void Denied(Action operation,string reason)
+                {
+                    var previous=JsonUtility.ToJson(editor.Map);
+                    try{editor.Change(operation);}
+                    catch(InvalidOperationException failure)
+                    {
+                        Check(failure.Message.Contains(reason),"unexpected refusal: "+failure.Message);
+                        Check(previous==JsonUtility.ToJson(editor.Map),"refusal rollback");return;
+                    }
+                    throw new InvalidOperationException("Accepted: "+reason);
+                }
+                Apply(()=>editor.PairSurface(()=>editor.Patch(new P(11,25),new P(17,25),"Slow water")));
+                Check(editor.Grid.ClassAt(84,70)==ZClass.Water&&!editor.Differences().Contains(new P(11,25)),"paired brush");
+                Apply(()=>editor.Patch(new P(11,25),new P(11,25),"Dry ground"));
+                Check(editor.Differences().Contains(new P(11,25)),"asymmetric terrain marker");
+                Apply(()=>editor.PlacePair(new P(4,36),"gun","red",true));
+                Apply(()=>editor.PairObject(new P(4,36),new P(6,36),"Cannons","Move object","red"));
+                Check(editor.Pick(new P(88,58),"Cannons")?.owner=="blue","symmetric object move");
+                editor=new OzMapRetouch(source);
+                editor.Preview(()=>editor.Place(new P(4,36),"gun","neutral"));
+                Check(!editor.CanUndo&&!editor.Dirty&&editor.Pick(new P(4,36),"Cannons")==null,"drop preview leaves no edits");
+                if(editor.Grid.planet=="jungle")
+                {
+                    Apply(()=>editor.Stroke(new[]{new P(16,25)},"Forest"));
+                    Check(editor.Map.MatchGrid().tiles[25*96+16]==OzPortfolioMap.JungleForest,"forest survives deployment");
+                    Apply(()=>editor.Stroke(new[]{new P(16,25)},"Thin forest"));
+                }
+                else Denied(()=>editor.Stroke(new[]{new P(16,25)},"Forest"),"only available in Jungle");
+                editor=new OzMapRetouch(source);
+                for(int i=0;i<4;i++)Apply(()=>editor.Place(new P(4+4*i,36),"gun",i%2==0?"neutral":"red"));
+                Denied(()=>editor.Place(new P(24,36),"gun","blue"),"Four cannons");
+                Denied(()=>editor.Place(new P(32,44),"gun","blue"),"one tile");
+                Denied(()=>editor.Move(new P(4,36),new P(4,38),false,"Buildings"),"Click an object");
+                Check(editor.Pick(new P(4,36),"Cannons")!=null,"filtered cannon pick");
+                editor.Place(new P(24,36),"gun","neutral");
+                editor.Place(new P(27,36),"gun","neutral");
+                Apply(()=>editor.Move(new P(27,36),P.zero,true,"Cannons"));
+                bool invalid=false;
+                try{editor.ValidateSave();}catch(InvalidOperationException){invalid=true;}
+                Check(invalid,"still over territory cap");
+                Apply(()=>editor.Move(new P(24,36),P.zero,true,"Cannons"));
+                editor.ValidateSave();
+                editor=new OzMapRetouch(source);
+                Denied(()=>editor.Span(new P(13,23),new P(23,23)),"river");
+                var brush=new System.Collections.Generic.HashSet<P>();
+                OzMapRetouch.Stamp(brush,new P(11,25),new P(17,25),3,1);
+                Check(brush.Count==9,"continuous narrow brush");
+                Apply(()=>editor.Stroke(brush,"Slow water"));
+                Check(editor.PickTerrain(new P(11,25),P.zero,true).SetEquals(brush),"connected shallow water");
+                Apply(()=>editor.Stroke(brush,"Eraser"));
+                Check(brush.All(p=>editor.Grid.ClassAt(p.x,p.y)==ZClass.Ground),"eraser restores the ground");
+                Apply(()=>editor.Stroke(brush,"Rocks"));
+                var pick=editor.PickTerrain(new P(11,25),P.zero,true);
+                Check(pick.SetEquals(brush),"wand on a rock group");
+                Check(!editor.PickTerrain(new P(10,25),new P(18,25),false,"Water").Any(),"exclude rocks from water selection");
+                Apply(()=>pick=editor.Reshape(pick,"Rotate",P.zero));
+                Check(pick.Select(p=>p.x).Distinct().Count()==1,"quarter turn");
+                Apply(()=>pick=editor.Reshape(pick,"Grow",P.zero));
+                Check(pick.Count==29,"grow by one ring");
+                Apply(()=>pick=editor.Reshape(pick,"Move",P.right*3));
+                Apply(()=>editor.Reshape(pick,"Erase",P.zero));
+                Apply(()=>editor.ResizeBorder(new P(32,44),new P(35,44)));
+                Check(editor.Grid.zones.Any(z=>z.x==35)&&editor.Grid.zones.Any(z=>z.x==61),"paired borders");
+                Apply(()=>editor.Regrid(3,5));
+                Check(editor.Grid.zones.Count==15&&editor.Grid.objects.Count(o=>o.Type=="flag")==13,"grid flags");
+                editor=new OzMapRetouch(source);
                 Apply(()=>editor.Shift(new P(31,40),new P(36,40)));
                 Check(editor.Grid.ClassAt(36,40)==ZClass.Road&&editor.Grid.ClassAt(37,40)==ZClass.Road
                     &&editor.Grid.ClassAt(31,40)==ZClass.Ground,"two-tile section");
@@ -158,7 +224,8 @@ namespace OpenZ.Sim
                 var report=new OzMapRetouch.RoadReport(editor,new P(10,10),new P(24,25));
                 var isolated=report.Remaining.Single(s=>s.Kind=="Isolated");
                 foreach(var s in report.Remaining)s.Selected=s==isolated;
-                Apply(()=>report.Apply(editor));
+                foreach(var s in report.Remaining)s.Selected=s!=isolated;
+                Apply(()=>report.Apply(editor,isolated));
                 report.Refresh(editor);
                 Check(!isolated.Available&&report.Remaining.Any(s=>s.Kind=="Double road"),"partial report");
                 editor.History(false);

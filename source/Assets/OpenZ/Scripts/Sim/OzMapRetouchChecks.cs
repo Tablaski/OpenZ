@@ -21,6 +21,27 @@ namespace OpenZ.Sim
 
         public static void CreatePlaytestMaps() => Exercise(true);
 
+        public static void CheckDiskRoundTrips()
+        {
+            var args=Environment.GetCommandLineArgs();
+            string folder=args.SkipWhile(arg=>arg!="-retouchSamples").Skip(1).FirstOrDefault();
+            var ids=args.SkipWhile(arg=>arg!="-retouchDiskMaps").Skip(1).FirstOrDefault()?.Split(',');
+            Check(ids!=null&&ids.Length>0&&System.IO.Directory.Exists(folder),"missing -retouchDiskMaps or -retouchSamples");
+            var sources=ids.Select(key=>key.StartsWith("PM",StringComparison.Ordinal)
+                ? OzPortfolioLibrary.Find(key)
+                : JsonUtility.FromJson<OzPortfolioMap>(System.IO.File.ReadAllText(System.IO.Path.Combine(folder,int.Parse(key).ToString("000")+".json"))))
+                .ToArray();
+            Check(sources.All(s=>s!=null)&&sources.Select(s=>s.grid.planet).Distinct().Count()==5,"five planet disk fixtures");
+            var previous=OzPortfolioLibrary.Entries.ToArray();
+            OzPortfolioLibrary.InCheckLibrary(reload=>
+            {
+                foreach(var source in sources)Multiplayer.DuelMenus.CheckDiskEdits(OzMapRetouch.Copy(source),reload);
+                Check(OzPortfolioLibrary.Entries.Count()==sources.Length*2,"exact original and copy count");
+            });
+            Check(previous.SequenceEqual(OzPortfolioLibrary.Entries),"player library cache not restored");
+            Debug.Log("[Retouch disk] Five planets, originals, variants, Save As, Undo/Redo, Rename, Save, Build 3D and cold reopen passed");
+        }
+
         // Optional in-memory reproduction using the specified portfolio layout.
         public static void CheckGuidance()
         {

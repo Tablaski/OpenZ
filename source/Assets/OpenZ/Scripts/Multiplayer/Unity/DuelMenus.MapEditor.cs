@@ -235,6 +235,91 @@ namespace OpenZ.Multiplayer
                 pendingKey=shift?EditKey.SaveAs:EditKey.Save;
         }
         #if UNITY_EDITOR
+        // Use the ordinary menu commands and Build 3D queue on throwaway copies.
+        internal static void CheckDiskEdits(OzPortfolioMap source,Action reload)
+        {
+            if(OzPortfolioLibrary.CheckRoot==null)throw new InvalidOperationException("Missing isolated library");
+            var host=new GameObject("Portfolio disk check");
+            host.SetActive(false);
+            var menu=host.AddComponent<DuelMenus>();
+            void Require(bool ok,string context)
+            {
+                if(!ok)throw new InvalidOperationException(source.title+" / "+context+" / "+menu.editMessage+" / "+menu.portfolioStatus);
+            }
+            try
+            {
+                menu.page=Page.Portfolio;
+                var before=JsonUtility.ToJson(source);
+                OzPortfolioLibrary.Save(source);
+                reload();
+                var original=OzPortfolioLibrary.Find(source.id);
+                Require(original!=null&&original!=source&&JsonUtility.ToJson(original)==before,"cold open");
+                menu.BeginEdit(original);
+                menu.lessonPending=false;
+                if(!menu.roadReport.Remaining.Any(s=>s.Selected))menu.ToggleMirror();
+                Require(menu.roadReport.Remaining.Any(s=>s.Selected),"fixture must have a fix");
+                menu.ApplyEdit(()=>menu.roadReport.Apply(menu.retouch));
+                Require(menu.retouch.CanUndo,"apply suggestions");
+                menu.AskSave(true);
+                menu.editTitle=original.title;
+                menu.SaveEdit();
+                Require(menu.editDialog=="Save As"&&menu.retouch.Map.id==source.id,"duplicate name veto");
+                var title="Retouch "+original.grid.planet;
+                menu.editTitle=title;
+                menu.SaveEdit();
+                var copy=menu.retouch.Map;
+                Require(copy.id!=source.id&&copy.grid.file==copy.id&&copy.title==title&&!copy.Playable&&!menu.retouch.Dirty,"Save As");
+                var edited=JsonUtility.ToJson(copy.grid);
+                menu.StepEdit(false);
+                Require(menu.retouch.Map.id==copy.id&&menu.retouch.Map.grid.file==copy.id&&menu.retouch.CanRedo,"undo after Save As");
+                menu.AskSave(false);
+                menu.SaveEdit();
+                Require(!menu.retouch.Dirty&&menu.editDialog==""&&menu.retouch.CanRedo,"save undone variant");
+                reload();
+                Require(JsonUtility.ToJson(OzPortfolioLibrary.Find(source.id))==before&&
+                    OzPortfolioLibrary.Find(copy.id)?.title==title,"save after undo must write only the variant");
+                menu.StepEdit(true);
+                Require(JsonUtility.ToJson(menu.retouch.Grid)==edited,"redo after Save As");
+                menu.editDialog="Rename";
+                menu.editTitle=title+" revised";
+                menu.SaveEdit();
+                Require(menu.retouch.Dirty&&menu.retouch.Map.title==title+" revised","rename draft");
+                menu.AskSave(false);
+                menu.SaveEdit();
+                Require(!menu.retouch.Dirty&&menu.editDialog=="","Save");
+                menu.EndEdit();
+                reload();
+                Require(JsonUtility.ToJson(OzPortfolioLibrary.Find(source.id))==before,"source changed");
+                var reopened=OzPortfolioLibrary.Find(copy.id);
+                Require(reopened!=null&&reopened.title==title+" revised"&&JsonUtility.ToJson(reopened.grid)==edited,"reopen edited copy");
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                menu.portfolioStatus="";
+                menu.portfolioBuildQueue.Enqueue(reopened);
+                var build=menu.BuildPortfolioMaps();
+                try{while(build.MoveNext()){}}
+                finally{(build as IDisposable)?.Dispose();}
+                Require(reopened.Playable&&string.IsNullOrEmpty(menu.portfolioStatus),"Build 3D");
+                reload();
+                var built=OzPortfolioLibrary.Find(copy.id);
+                Require(built!=null&&built.Playable&&JsonUtility.ToJson(built.grid)==edited,"cold open built copy");
+                var preview=OzPortfolioLibrary.LoadPreview(copy.id);
+                try
+                {
+                    Require(preview&&preview.width>0&&preview.height>0,"stored poster");
+                    menu.BeginEdit(built);
+                    menu.retouch.ValidateSave();
+                    Require(!menu.retouch.Dirty&&!menu.retouch.CanUndo&&!menu.retouch.CanRedo,"clean reopen");
+                    Debug.Log($"[Retouch disk] {source.grid.planet} {source.id} to {copy.id}, {built.grid.width}x{built.grid.height}, {preview.width}x{preview.height} poster, build and reopen {timer.ElapsedMilliseconds}ms");
+                }
+                finally{if(preview)DestroyImmediate(preview);}
+            }
+            finally
+            {
+                if(menu.retouch!=null)menu.EndEdit();
+                DestroyImmediate(host);
+            }
+        }
+
         internal static void CheckGuidance(OzPortfolioMap source)
         {
             var host=new GameObject("Editor guidance check");

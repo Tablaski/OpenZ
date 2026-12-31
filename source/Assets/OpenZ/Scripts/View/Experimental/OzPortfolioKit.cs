@@ -439,7 +439,11 @@ namespace OpenZ.Experimental
             return true;
         }
 
-        static string LocalFolder => Path.Combine(Application.persistentDataPath,"OpenZ-VK",CacheFolder);
+        static string LocalFolder => Path.Combine(
+#if UNITY_EDITOR
+            OzPortfolioLibrary.CheckRoot ??
+#endif
+            Application.persistentDataPath,"OpenZ-VK",CacheFolder);
         internal static Texture2D CachedImage(ZMapData grid,string suffix = ".jpg") => ReadImage(CacheKey(grid)+suffix);
         static Texture2D ReadImage(string key)
         {

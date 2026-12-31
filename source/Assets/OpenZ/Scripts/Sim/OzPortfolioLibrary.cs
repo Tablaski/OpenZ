@@ -16,7 +16,37 @@ namespace OpenZ.Sim
         const int PackageSchemaWithArmySlots = 3;
         const int PackageSchemaWithTeamArmies = 4;
         static Dictionary<string, OzPortfolioMap> entries;
-        static string Folder => Path.Combine(Application.persistentDataPath, "OpenZ-VK", "Maps Portfolio");
+#if UNITY_EDITOR
+        // Exercise the real atomic save, cold read and preview paths in a private
+        // batch-only directory. Never replace the installation's portfolio cache.
+        internal static string CheckRoot { get; private set; }
+        internal static void InCheckLibrary(Action<Action> test)
+        {
+            if(!Application.isBatchMode||CheckRoot!=null)
+                throw new InvalidOperationException("Run the portfolio disk check in a dedicated Unity batch.");
+            var saved=entries;
+            var folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../../.local","retouch-disk-"+Guid.NewGuid().ToString("N")));
+            if(Directory.Exists(folder))throw new IOException("Unexpected existing test directory.");
+            Directory.CreateDirectory(folder);
+            try
+            {
+                CheckRoot=folder;
+                entries=null;
+                Debug.Log("[Retouch disk] "+folder);
+                test(()=>entries=null);
+            }
+            finally
+            {
+                entries=saved;
+                CheckRoot=null;
+            }
+        }
+#endif
+        static string Folder => Path.Combine(
+#if UNITY_EDITOR
+            CheckRoot ??
+#endif
+            Application.persistentDataPath, "OpenZ-VK", "Maps Portfolio");
         static string MapPath(string id) => Path.Combine(Folder, id + ".json");
         static string PreviewPath(string id) => Path.Combine(Folder, id + ".rocks-lava.jpg");
         internal static IEnumerable<OzPortfolioMap> Entries => EnsureLoaded().Values;

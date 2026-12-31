@@ -254,7 +254,15 @@ namespace OpenZ.Experimental
                 ? new[] { surfaceGround, rockFace, floor, biomeV7 ? rockFace : CityBorderConcrete() }
                 : new[] { surfaceGround, rockFace, floor };
             if (incremental) yield return .87f;
-            BuildWater(map, useV4, arcticEdges, waterUnderBridge, arcticKit, vertices, stride, step, jungleRim ? step : 0);
+            // Portfolio ice uses the same mask and material as a converted crossing.
+            // Keep the generated map's own snow, cliffs and boundary dressing.
+            var winterWater = arcticKit;
+            if (generatedMap && arcticV5 && map.PaintedIce)
+            {
+                winterWater = OzArcticV6.For(map);
+                if (winterWater) ArcticIce = new OzArcticV6.Ice(map, waterUnderBridge);
+            }
+            BuildWater(map, useV4, arcticEdges, waterUnderBridge, winterWater, vertices, stride, step, jungleRim ? step : 0);
             if (arcticKit) OzArcticV6.BuildRim(map, arcticKit, transform, Height);
             if (cityV5) BuildCityBorderRuins(map, Height);
             if (IsPaletteV5 && map.planet == "volcanic")

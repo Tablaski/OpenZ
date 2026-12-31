@@ -34,6 +34,10 @@ namespace OpenZ.Sim
 
         static void Exercise(bool saveFixtures)
         {
+            Check(!ZWorld.HasNeutralLead(100,400,out int margin)&&margin==300&&
+                ZWorld.HasNeutralLead(100,401,out _)&&!ZWorld.HasNeutralLead(3200,3600,out _)&&
+                ZWorld.HasNeutralLead(3200,3601,out _)&&!ZWorld.HasNeutralLead(100,int.MaxValue,out margin)&&margin==0,
+                "neutral claim tolerance and unreachable rival");
             foreach(var saved in OzPortfolioLibrary.Entries)
             {
                 var original=JsonUtility.ToJson(saved);
@@ -119,6 +123,19 @@ namespace OpenZ.Sim
                 }
                 if(biome==0)
                 {
+                    foreach(int count in new[]{4,8})
+                    {
+                        var parked=OzMapRetouch.Copy(source);
+                        parked.startingVehicleSlots=new string[count];parked.startingVehicles=null;parked.vehicleChoice=0;
+                        var manual=new OzMapRetouch(parked);
+                        var deployed=manual.Map.MatchGrid().objects.Count;
+                        var original=manual.Grid.objects.Count;
+                        manual.Change(()=>manual.Place(new P(4,36),"heavy","red"));
+                        Check(manual.Map.MatchGrid().objects.Count==deployed+1,"manual placement restored hidden defaults");
+                        manual.History(false);
+                        Check(manual.Map.startingVehicleSlots?.Length==count && manual.Grid.objects.Count==original &&
+                            manual.Map.MatchGrid().objects.Count==deployed,"undo restored custom deployment");
+                    }
                     var uneven=OzMapRetouch.Copy(source);
                     uneven.startingVehicleSlots=null;uneven.startingVehicles=null;uneven.vehicleChoice=0;
                     var unfair=new OzMapRetouch(uneven);
@@ -140,9 +157,16 @@ namespace OpenZ.Sim
                     bool oldIce=ZWorld.IceDeviation;
                     try
                     {
+                        ZWorld.IceDeviation=false;
+                        var preview=ZWorld.PortfolioTerrainPath(ice.Map.MatchGrid());
+                        Check(!ZWorld.IceDeviation&&preview.IceTileState(16,24)==1,"survey opens fresh ice without setting match rules");
                         ZWorld.IceDeviation=true;
                         var cfg=Resources.Load<TextAsset>("OpenZ/default_settings").text;
                         var simulation=ZWorld.Create(cfg,save,1);
+                        var expected=simulation.Path.RobotTravelCosts(16*16,23*16);
+                        var measured=preview.RobotTravelCosts(16*16,23*16);
+                        Check(square.All(p=>expected[p.x,p.y]==measured[p.x,p.y]&&preview.TilePassable(p.x,p.y,false)
+                            ==simulation.Path.TilePassable(p.x,p.y,false)),"ice survey matches game costs and vehicle access");
                         Check(simulation.IceLive&&simulation.IceSlabs.All(s=>s.Strength==ZWorld.IceFull&&s.Stage==0),"fresh ice in match");
                         var plate=simulation.IceSlabs[simulation.IceSlabIndex(16,24)];
                         var lead=simulation.CreateObject("vehicle","heavy",16*16,24*16,Team.Red);
@@ -155,7 +179,7 @@ namespace OpenZ.Sim
                         next.SetCords(16*16,24*16);
                         simulation.Tick(1d/30);
                         Debug.Log($"[Retouch ice] second stage {plate.Stage} strength {plate.Strength} hits {plate.Hits} state {plate.PathState} pass {simulation.Path.TilePassable(16,24,false)} sinks {simulation.IceSinks} tick {simulation.IceClock} lead {lead.Id} next {next.Id} position {next.LocX},{next.LocY} hp {next.Health}");
-                        Check(plate.Broken,"second heavy breaks ice");
+                        Check(plate.Broken&&simulation.IceSinks==1&&next.Health==0,"second heavy breaks ice and sinks");
                         Check(!simulation.Path.TilePassable(16,24,false),"broken ice closes to vehicles");
                         Check(ZWorld.Create(cfg,save,1).IceSlabs.All(s=>s.Strength==ZWorld.IceFull),"reopened ice is fresh");
                         Debug.Log("[Retouch] Fresh ice cracked and broke in ZWorld. Reload reset wear.");
@@ -370,7 +394,33 @@ namespace OpenZ.Sim
                 var repair=new OzMapRetouch(noCranes);
                 var banks=new OzMapRetouch.RoadReport(repair,P.zero,new P(95,95));
                 var fixes=banks.Remaining.Where(s=>s.Crane).ToArray();
+                var ends=banks.Remaining.Where(s=>s.Kind=="Short end").SelectMany(s=>s.Cells).ToHashSet();
+                Check(!ends.Overlaps(OzPortfolioGenerator.Approaches(repair.Grid))&&ends.Contains(new P(31,33)),
+                    "protect the bridge approach but report the unconnected bank spur");
                 Check(fixes.Length==2&&fixes.All(s=>s.CanApply),"repair access on both banks");
+                var crossings=OzMapRetouch.Copy(noCranes);
+                var river=crossings.grid;
+                river.objects.Add(new ZMapData.Obj{ot=2,oid=6,kind="building:bridge_vert",
+                    owner="neutral",x=57,y=35,health_percent=0});
+                for(int y=35;y<40;y++)
+                    river.classes[58+y*river.width]=river.classes[59+y*river.width]=(int)ZClass.Road;
+                // The first crane can reach either north bank. Only the second is restricted.
+                foreach(int x in new[]{52,39})
+                    river.objects.Add(new ZMapData.Obj{ot=4,oid=6,kind="vehicle:crane",
+                        owner="neutral",x=x,y=33,health_percent=100});
+                var nearby=new OzMapRetouch(crossings);
+                var multiple=new OzMapRetouch.RoadReport(nearby,P.zero,new P(95,95));
+                Check(multiple.Remaining.Count(s=>s.Crane)==2&&multiple.Remaining.Where(s=>s.Crane).All(s=>s.Cells[0].y==40),
+                    "assign shared cranes to distinct banks");
+                river.objects.RemoveAt(river.objects.Count-1);
+                var local=new OzMapRetouch.RoadReport(new OzMapRetouch(crossings),new P(55,24),new P(63,34));
+                Check(local.Remaining.Count(s=>s.Crane)==1,"area scan respects a closer bank outside");
+                var originalSite=fixes[0].Cells[1];
+                repair.Change(()=>repair.Place(originalSite,"jeep","neutral"));
+                banks.Refresh(repair);
+                Check(fixes[0].Available&&fixes[0].CanApply&&fixes[0].Cells[1]!=originalSite,"reroute a blocked proposal");
+                repair.History(false);banks.Refresh(repair);
+                Check(fixes[0].Cells[1]==originalSite,"undo restores suggested site");
                 foreach(var fix in fixes)repair.Change(()=>banks.Apply(repair,fix));
                 banks.Refresh(repair);
                 Check(!banks.Remaining.Any(s=>s.Crane)&&repair.Grid.objects.Count(o=>o.Type=="crane")==2,"one crane per bank");

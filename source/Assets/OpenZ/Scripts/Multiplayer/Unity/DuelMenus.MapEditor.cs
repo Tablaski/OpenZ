@@ -19,12 +19,12 @@ namespace OpenZ.Multiplayer
         static string TutorialSeen => OzForkPreferences.MapEditorTutorialKey;
         static readonly (string title,string message)[] Lessons =
         {
-            ("Quick fixes","Drag a box to scan roads in one area, or scan the whole map. Use Locate to inspect each suggestion. Uncheck roads to keep them. Apply a subset and return to Scan area for the rest. Select section picks a complete stretch between turns. Click it again to deselect."),
+            ("Quick fixes","Drag a box or scan the whole map. Check roads and broken bridges with Locate. Use Fix for one row or tick several and apply them together. Return to Quick fixes for the remaining items. Balance advice previews optional changes to the opening forces."),
             ("Roads and terrain","Drag a straight road sideways to keep square corners. Draw a rectangle to add rocks or slow water. Move a rock with Move group to carry its neighbours. Only dry, free tiles are kept."),
             ("Bridges and forts","Click a bridge to destroy or restore it. Repair required means there is a route if the bridges are repaired. Auto repair only means no crane route was found. Move object carries fort guns with the fort."),
             ("Opening forces","Use Owner to reassign units. Use Place for supplies, scenery, neutral weapons and units. Choose an owner before placing. Starting slots and Fort turrets override the deployment for each team. Check the technology rules before play."),
             ("Paint","Choose Water (B) or Rocks (K). Drag to paint. Eraser (E) restores ground. Adjust width and height in tiles. Wand selects connected areas. Box selects a rectangle. Combine picks with Multiple, then drag, rotate, grow or erase."),
-            ("Finishing touches","Choose Tiles, then click a sample to load it as a one-tile brush. Click or drag on open ground. E removes painted details. Choose Decor to scatter local scenery over a rectangle. Pick a resource or Biome mix and set the density."),
+            ("Finishing touches","Choose Tiles, then click a sample to load it as a one-tile brush. Click or drag on open ground. Use Move detail to drag a sample by its base. E removes painted details. Choose Decor to scatter local scenery over a rectangle. Pick a resource or Biome mix and set the density."),
             ("Territories","Choose Territories and drag a divider across the map. Its opposite follows. Rebuild grid replaces every boundary and redistributes flags. Undo reverses the entire change."),
             ("Camera","Zoom with the wheel. Choose Pan or Orbit and drag, then choose Edit. Middle drag pans and right drag orbits in 3D. Click the minimap to navigate. Hide tools to enlarge the battlefield."),
             ("Mirror","Work in the upper half. Each edit turns 180 degrees across the centre and swaps teams. Differences marks unmatched tiles and objects in pink. A single neutral flag can sit at the centre."),
@@ -89,6 +89,7 @@ namespace OpenZ.Multiplayer
         OzPortfolioKit.Preview editView;
         IEnumerator editWork;
         readonly HashSet<P> editCells=new();
+        readonly List<OzMapRetouch.Suggestion> repairMarks=new();
         OzMapRetouch.RoadReport roadReport;
         int reportPage;
         float editZoom=1;
@@ -363,7 +364,12 @@ namespace OpenZ.Multiplayer
         }
         void ClearRoads()
         {
-            editCells.Clear();
+            editCells.Clear();repairMarks.Clear();
+        }
+        void MarkSuggestion(OzMapRetouch.Suggestion row)
+        {
+            if(row.Crane)repairMarks.Add(row);
+            else editCells.UnionWith(row.Cells);
         }
         void ToggleGroup(HashSet<P> group)
         {
@@ -379,13 +385,13 @@ namespace OpenZ.Multiplayer
             editTool="Scan area";
             ShowReportSelection();
             editMessage=roadReport.Total==0?"No obvious defects. Use Select section for manual edits.":
-                (roadReport.Total==1?"1 suggestion":roadReport.Total+" suggestions")+". Review the amber tiles before applying.";
+                (roadReport.Total==1?"1 suggestion":roadReport.Total+" suggestions")+". Amber: road or bank. Green: new crane.";
         }
         void ShowReportSelection()
         {
             ClearRoads();
             if(editTool=="Scan area")
-                editCells.UnionWith(roadReport.Remaining.Where(s=>s.Selected).SelectMany(s=>s.Cells));
+                foreach(var row in roadReport.Remaining.Where(s=>s.Selected))MarkSuggestion(row);
         }
         void AfterLayoutChange()
         {
@@ -415,11 +421,11 @@ namespace OpenZ.Multiplayer
             }
             int count=advice.Length;
             EditButton(panel,"<",15,773,52,()=>advicePage=(advicePage+count-1)%count);
-            EditButton(panel,"Advice "+(advicePage+1)+" / "+count,75,773,245,()=>{
+            EditButton(panel,"Locate advice "+(advicePage+1)+" / "+count,75,773,245,()=>{
                 var p=advice[advicePage].tile;
                 editCenter=new Vector2((p.x+.5f)/retouch.Grid.width,1-(p.y+.5f)/retouch.Grid.height);
                 editZoom=4;heading=0;elevation=60;if(editWork==null)editView?.RenderOverview();
-                editCells.Clear();editCells.Add(p);
+                ClearRoads();editCells.Add(p);
             },tip:"Locate this optional change. Only you can apply it with the editing tools.");
             EditButton(panel,">",328,773,56,()=>advicePage=(advicePage+1)%count);
             Hud.Label(panel,"Advice",advice[advicePage].text,18,StudioText).Body(16,828,364);
@@ -453,17 +459,18 @@ namespace OpenZ.Multiplayer
                 string title=row.Crane?(row.CanApply?"Add crane":"No crane site"):row.Kind+"  ("+row.Cells.Length+")";
                 EditButton(panel,(row.Selected?"[x] ":"[ ] ")+title,15,y,198,
                     ()=>{row.Selected=!row.Selected;ShowReportSelection();},selectedChoice:row.Selected,enabled:row.CanApply,
-                    tip:row.Crane?"No repair crane on this bank. Locate the approach and the proposed neutral crane.":null);
+                    tip:row.Crane?"No available repair crane for the bank at "+row.Cells[0]+(row.CanApply?". Proposed site "+row.Cells.Last()+".":". Clear space or expand the scan area."):null);
                 EditButton(panel,"Locate",218,y,92,()=>{
                     var p=(Vector2)(row.Cells[0]+row.Cells.Last()+P.one)*.5f;
                     editCenter=new Vector2(p.x/retouch.Grid.width,1-p.y/retouch.Grid.height);
                     var extent=row.Cells.Last()-row.Cells[0];var span=new P(Math.Abs(extent.x)+1,Math.Abs(extent.y)+1);
+                    if(row.Crane)span+=P.one*8;
                     editZoom=Mathf.Clamp(.75f/Mathf.Max((float)span.x/retouch.Grid.width,(float)span.y/retouch.Grid.height),1,8);
                     heading=0;elevation=60;if(editWork==null)editView?.RenderOverview();
-                    editCells.Clear();editCells.UnionWith(row.Cells);
+                    ClearRoads();MarkSuggestion(row);
                     editMessage=row.Crane?"Bank "+row.Cells[0]+(row.CanApply?"  /  Neutral crane at "+row.Cells.Last():"  /  No clear site nearby."):row.Kind+" at "+row.Cells[0]+"   /   "+row.Cells.Length+" tiles";
                 });
-                EditButton(panel,"Fix",315,y,69,()=>ApplyEdit(()=>Surface(()=>roadReport.Apply(retouch,row))),true,row.CanApply,tip:row.Crane?"Add one neutral crane on this bank.":null);
+                EditButton(panel,"Fix",315,y,69,()=>ApplyEdit(()=>Surface(()=>roadReport.Apply(retouch,row))),true,row.CanApply,tip:row.Crane?"Add one neutral repair crane at "+row.Cells.Last()+".":null);
                 y+=52;
             }
             if(pages>1)
@@ -655,7 +662,7 @@ namespace OpenZ.Multiplayer
             EditButton(root,"ORBIT",866,12,48,()=>cameraTool=CameraTool.Orbit,selectedChoice:cameraTool==CameraTool.Orbit,
                 enabled:live,tip:"Drag to turn and tilt the terrain. Fit restores the original angle.",icon:"Orbit");
             EditButton(root,"SCAN REPORT",940,12,142,()=>{ChangeTab(0);editWide=false;},enabled:!editCompare,
-                tip:"Resume the road report. Scan again to replace it.");
+                tip:"Resume the scan report. Scan again to replace it.");
             EditButton(root,editMirror?"MIRROR ON":"MIRROR",1090,12,122,ToggleMirror,editMirror,!editCompare,
                 tip:"Edit the upper half. Repeat each gesture after a 180 degree turn and swap the two teams.");
             EditButton(root,showDifferences?"DIFF  /  "+differences.Count:"DIFFERENCES",1220,12,146,()=>showDifferences=!showDifferences,
@@ -730,6 +737,7 @@ namespace OpenZ.Multiplayer
             var nav=DrawPortfolioImage(inset,image.texture,4,4,edge,edge);
             var overview=Hud.Node("Live changes",nav.transform).gameObject.AddComponent<OzEditMarks>();
             overview.rectTransform.Fill();overview.raycastTarget=false;overview.pointer=input;
+            if(!editCompare&&interactive&&editTool=="Scan area")marks.repairs=overview.repairs=repairMarks;
             overview.overview=true;overview.selection=marks.selection;input.overview=overview;
             nav.gameObject.AddComponent<RectMask2D>();
             nav.raycastTarget=interactive;
@@ -767,10 +775,10 @@ namespace OpenZ.Multiplayer
 
         OzText hoverText,statusText;
         GameObject hoverBox;
-        void EditButton(Transform parent,string title,float x,float y,float width,Action action,
-            bool primary=false,bool enabled=true,bool selectedChoice=false,string tip=null,string icon=null,OzPortfolioMap.Detail resource=null)
+        RectTransform EditButton(Transform parent,string title,float x,float y,float width,Action action,
+            bool primary=false,bool enabled=true,bool selectedChoice=false,string tip=null,string icon=null,OzPortfolioMap.Detail resource=null,string model=null)
         {
-            var rect=Sheet(parent,title,x,y,width,resource==null?44:72,selectedChoice?new Color32(76,53,97,255):primary?new Color32(93,61,126,255):icon!=null?StudioPanel:StudioRaised);
+            var rect=Sheet(parent,title,x,y,width,resource==null&&model==null?44:72,selectedChoice?new Color32(76,53,97,255):primary?new Color32(93,61,126,255):icon!=null?StudioPanel:StudioRaised);
             var face=rect.GetComponent<Image>();face.raycastTarget=true;
             if(title=="PORTFOLIO")face.color=new Color32(255,218,73,255);
             var control=rect.gameObject.AddComponent<Button>();
@@ -802,15 +810,16 @@ namespace OpenZ.Multiplayer
                         preview.rectTransform.TL(4,4,64,64);
                     }
                 }
-                var text=Hud.Label(rect,"Caption",title,width<100||tile?16:18,ink);
-                text.FillParent(OzH.C,tile?68:4,0,4,0);text.graphic.raycastTarget=false;
+                if(model!=null)Portrait(rect,model,4,6,60,editTeam==2?Team.Blue:editTeam==1?Team.Red:Team.Neutral,false);
+                var text=Hud.Label(rect,"Caption",model==null?title:title.Replace(" ","\n"),width<100||tile||model!=null?16:18,ink);
+                text.FillParent(OzH.C,tile||model!=null?68:4,0,4,0);text.graphic.raycastTarget=false;
             }
             tip??=title switch
             {
-                "FIX" or "Scan area"=>"Drag a rectangle to find complete short ends and duplicate roads inside it.",
-                "Whole map"=>"Scan the entire map again. This replaces the report without changing any road.",
+                "FIX" or "Scan area"=>"Scan a rectangle for short ends, duplicate roads and missing repair cranes.",
+                "Whole map"=>"Scan the entire map again. This replaces the report without changing the map.",
                 "Scan again" or "Rescan area"=>"Update the report for the same area. You decide which changes to apply.",
-                "Locate"=>"Frame this road without applying or selecting it.",
+                "Locate"=>"Show this issue and its proposed fix on the map without changing it.",
                 "Fix"=>"Remove only this suggestion. Other selections stay available.",
                 "Select section"=>"Click a route between turns or intersections. Click again to deselect it.",
                 "Select all" or "Select none"=>"Update checkboxes on every page. The map stays unchanged.",
@@ -871,6 +880,7 @@ namespace OpenZ.Multiplayer
             };
             if(icon!=null)tip=title+(tip==null?"":"     "+tip);
             if(tip!=null&&hoverBox)AddLobbyTip(rect,hoverText,tip,hoverBox);
+            return rect;
         }
         int brushWidth=3,brushHeight=3,columns=3,rows=3;
         bool multiple;
@@ -1145,14 +1155,34 @@ namespace OpenZ.Multiplayer
                     ()=>ApplyEdit(()=>Surface(()=>retouch.Clear(editCells))),true,editCells.Count!=0);
                 EditButton(panel,"CLEAR SELECTION",15,396,369,()=>{ClearRoads();editMessage="";});
             }
-            if(editTool is "Place" or "Starting slots" or "Fort turrets")
+            if(editTool=="Place")
             {
-                bool slots=editTool!="Place";
-                if(!slots)
+                var items=Choices();
+                bool army=editType is 1 or 2 or 3;
+                if(army)
+                    for(int i=0;i<Owners.Length;i++)
+                    {
+                        int team=i;
+                        EditButton(panel,Owners[i].ToUpperInvariant(),15+i*125,203,119,()=>editTeam=team,
+                            selectedChoice:editTeam==team,tip:"Set the owner of new "+Category.ToLowerInvariant()+".");
+                    }
+                for(int i=0;i<items.Length;i++)
                 {
-                    Label(panel,"Place  /  "+Category,16,329,360,22,OzUi.Ink);
+                    int index=i;
+                    string item=items[i],caption=UnitName(item);
+                    var card=EditButton(panel,caption,15+(i%2)*187,(army?276:203)+(i/2)*82,181,
+                        ()=>{editKind=index;cameraTool=CameraTool.Edit;},selectedChoice:i==editKind,
+                        tip:caption+"   Drag onto the map or select and click a clear tile. A red cross marks an invalid drop.",
+                        model:army?item:null);
+                    var drag=card.gameObject.AddComponent<OzDragItem>();
+                    drag.target=()=>activePointer;
+                    drag.select=()=>editKind=index;
                 }
-                else for(int i=0;i<4;i++)
+                hint="Drag a model onto the map, or select it and click to place. A red cross marks a blocked tile.";
+            }
+            if(editTool is "Starting slots" or "Fort turrets")
+            {
+                for(int i=0;i<4;i++)
                 {
                     int slot=i;
                     EditButton(panel,"Slot "+(i+1),15+i*94,320,87,()=>editSlot=slot,editSlot==slot);
@@ -1160,24 +1190,14 @@ namespace OpenZ.Multiplayer
                 var choices=Choices();
                 var choice=choices[editKind];
                 EditButton(panel,"<",15,383,51,()=>editKind=(editKind+choices.Length-1)%choices.Length);
-                if(slots)Label(panel,choice==""?"Empty":choice.Replace('_',' '),78,395,247,19,OzUi.Ink);
-                else
-                {
-                    var item=Hud.Img(panel,"Drag item",new Color32(70,49,82,255));
-                    item.rectTransform.TL(73,383,252,46);item.raycastTarget=true;
-                    var name=Hud.Label(item.transform,"Item","Drag  /  "+choice.Replace('_',' '),19,OzUi.Ink);
-                    name.FillParent(OzH.C,4,0,4,0);name.graphic.raycastTarget=false;
-                    item.gameObject.AddComponent<OzDragItem>().target=()=>activePointer;
-                    AddLobbyTip(item.rectTransform,hoverText,"Drag onto the map or click a clear tile. A red cross means the drop is blocked.",hoverBox);
-                }
+                Label(panel,UnitName(choice),78,395,247,19,OzUi.Ink);
                 EditButton(panel,">",332,383,52,()=>editKind=(editKind+1)%choices.Length);
                 for(int i=0;i<3;i++)
                 {
                     int team=i;
                     EditButton(panel,Owners[i].ToUpperInvariant(),15+i*125,446,119,()=>editTeam=team,
-                        editTeam==team,slots?team!=0:team==0||editType is 1 or 2 or 3);
+                        editTeam==team,team!=0);
                 }
-                if(slots)
                 {
                     bool gun=editTool=="Fort turrets";
                     var current=gun?retouch.Map.FortTurretChoices(editTeam==2):retouch.Map.StartingVehicleChoices(editTeam==2);
@@ -1189,13 +1209,14 @@ namespace OpenZ.Multiplayer
                         if(editMirror)retouch.Slot(gun,editTeam!=2,editSlot,choice);
                     }),true);
                 }
-                hint=slots?"Custom slots replace original deployment. Empty clears the selected slot.":CategoryTips[editTab]+" Click on clear ground.";
+                hint="Custom slots replace original deployment. Empty clears the selected slot.";
             }
             if(editTool!="Scan area")
             {
                 int top=editTool switch
                 {
-                    "Place" or "Starting slots" or "Fort turrets"=>682,
+                    "Place"=>630,
+                    "Starting slots" or "Fort turrets"=>682,
                     "Select section" or "Owner"=>486,
                     _=>221
                 };
@@ -1321,7 +1342,13 @@ namespace OpenZ.Multiplayer
     internal sealed class OzDragItem : MonoBehaviour,IBeginDragHandler,IDragHandler,IEndDragHandler
     {
         internal Func<OzEditPointer> target;
-        public void OnBeginDrag(PointerEventData e){}
+        internal Action select;
+        public void OnBeginDrag(PointerEventData e)
+        {
+            if(e.button!=PointerEventData.InputButton.Left)return;
+            e.eligibleForClick=false;
+            select();
+        }
         public void OnDrag(PointerEventData e)=>target()?.DropItem(e,false);
         public void OnEndDrag(PointerEventData e)=>target()?.DropItem(e,true);
     }
@@ -1598,6 +1625,7 @@ namespace OpenZ.Multiplayer
         internal bool overview;
         internal OzEditPointer pointer;
         internal HashSet<P> selection;
+        internal List<OzMapRetouch.Suggestion> repairs;
         internal List<P>[] routes;
         int revision=-1;
         void LateUpdate()
@@ -1678,7 +1706,28 @@ namespace OpenZ.Multiplayer
             }
             if(pointer.differences!=null)
                 foreach(var tile in pointer.differences)Dot(tile,new Color32(255,66,156,215),4);
-            if(selection!=null)foreach(var p in selection)Dot(p,OzUi.Amber,4);
+            if(selection!=null)
+                foreach(var p in selection)Dot(p,OzUi.Amber,Mathf.Max(4,.4f*dx.magnitude));
+            if(repairs!=null)
+            {
+                void Footprint(P p,Color color)
+                {
+                    if(overview){Dot(p,color,6);return;}
+                    var a=Corner(p.x,p.y);var b=a+2*dx;var c=b+2*dy;var d=a+2*dy;
+                    void Edge(Vector2 u,Vector2 v)
+                    {
+                        Line(u,v,6,new Color(0,0,0,.8f));Line(u,v,3,color);
+                    }
+                    Edge(a,b);Edge(b,c);Edge(c,d);Edge(d,a);
+                    var center=(a+c)*.5f;
+                    Edge(center-dx*.4f,center+dx*.4f);Edge(center-dy*.4f,center+dy*.4f);
+                }
+                foreach(var row in repairs)
+                {
+                    Footprint(row.Cells[0],OzUi.Amber);
+                    if(row.CanApply)Footprint(row.Cells[1],new Color32(71,255,190,255));
+                }
+            }
             if(routes!=null)for(int i=0;i<2;i++)foreach(var p in routes[i])Dot(p,i==0?new Color32(255,104,96,255):new Color32(96,196,255,255),3);
             if(pointer.showing)
             {

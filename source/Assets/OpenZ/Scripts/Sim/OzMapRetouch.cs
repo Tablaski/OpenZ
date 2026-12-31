@@ -13,11 +13,20 @@ namespace OpenZ.Sim
     // not draw a layout, consume a seed or change any map generation choices.
     internal static partial class OzPortfolioGenerator
     {
+        internal static IEnumerable<P> Approaches(ZMapData grid) => Layout.Approaches(grid);
+
         internal static IEnumerable<(P landing,int reach,int[] distance)> RepairRoutes(ZMapData grid,IEnumerable<int> gates)
             =>new Layout(grid,gates).Banks();
 
         sealed partial class Layout
         {
+            internal static IEnumerable<P> Approaches(ZMapData grid)
+            {
+                foreach(var bridge in grid.objects.Where(OzMapRetouch.Bridge))
+                    foreach(var box in BridgeMouths(bridge))
+                        foreach(var p in new RectInt(box.X,box.Y,box.W,box.H).allPositionsWithin)
+                            yield return p;
+            }
             internal Layout(ZMapData grid,IEnumerable<int> gates)
             {
                 map=grid;w=map.width;h=map.height;
@@ -31,14 +40,26 @@ namespace OpenZ.Sim
                 foreach(var bridge in map.objects.Where(o=>OzMapRetouch.Bridge(o)&&o.health_percent==0))
                 {
                     int reach=RepairReach(bridge);
-                    foreach(int row in new[]{-2,bridge.extra_links+5})
+                    var (from,to)=BridgeLandings(bridge);
+                    foreach(int k in new[]{from,to})
                     {
-                        int k=DeckTile(bridge,1,row);
                         if(k<0||k>=closed.Length)continue;
                         yield return (new P(k%w,k/w),reach,TravelDistances(closed,new[]{k},weighted:true));
                     }
                 }
             }
+        }
+    }
+
+    public sealed partial class ZWorld
+    {
+        // Initialize terrain exactly as at match load, without spawning actors or changing global rules.
+        internal static ZPathFinder PortfolioTerrainPath(ZMapData grid)
+        {
+            var survey=new ZWorld{Map=grid};
+            survey.InitPathfinding();
+            if(grid.PaintedIce&&!survey.IceLive)survey.IceInit(true);
+            return survey.Path;
         }
     }
 
@@ -772,30 +793,28 @@ namespace OpenZ.Sim
                 Require(home.Contains(p)&&!Grid.objects.Any(v=>(v.Type=="flag"||Fort(v))&&home.Contains(Point(v))),
                     "Move the existing flag or choose a territory without a flag or fort.");
             }
-            if((item.ot is 4 or 5) && owner!="neutral")
-            {
-                // Deployment slots supersede placed vehicles. Do not lose existing custom armies.
-                Require(!Map.HasStartingVehicleSlots || Map.startingVehicleSlots.All(string.IsNullOrEmpty),
-                    "Custom army active. Use Starting slots.");
-                Map.startingVehicleSlots=null;
-                Require((Map.startingVehicles?.Length is null or 0) && Map.vehicleChoice==0,"Reset vehicle defaults first.");
-            }
+            if(owner!="neutral")ManualDeployment(item);
             CheckSpace(item);
             Grid.objects.Add(item);
             Map.authoredPickups=true;
+        }
+        void ManualDeployment(Obj item)
+        {
+            if(item.ot!=4 && !(item.ot==5 && Map.startingVehicleSlots?.Length==8))return;
+            Require((Map.startingVehicles?.Length is null or 0)&&Map.vehicleChoice==0,"Reset vehicle defaults first.");
+            if(!Map.HasStartingVehicleSlots)return;
+            Require(Map.startingVehicleSlots.All(string.IsNullOrEmpty),"Custom army active. Use Starting slots.");
+            // Empty slots hide the generator's defaults. Switching to manual placement
+            // must keep the same visible army, including any unaffected robot squads.
+            Grid.objects.RemoveAll(o=>o!=item&&Map.SuppressedBySlots(o));
+            Map.startingVehicleSlots=null;
         }
         internal void ChangeOwner(P p,string owner,string category=null)
         {
             var item=category==null?At(p):Pick(p,category);
             Require(item!=null&&item.ot is 3 or 4 or 5,"Choose a cannon, vehicle or squad.");
             Require(!Grid.objects.Any(v=>Fort(v)&&Bounds(v).Contains(Point(item))),"Use Fort turrets.");
-            if(item.ot is 4 or 5)
-            {
-                Require(!Map.HasStartingVehicleSlots||Map.startingVehicleSlots.All(string.IsNullOrEmpty),
-                    "Custom army active. Use Starting slots.");
-                Require((Map.startingVehicles?.Length is null or 0)&&Map.vehicleChoice==0,"Reset vehicle defaults first.");
-                Map.startingVehicleSlots=null;
-            }
+            ManualDeployment(item);
             item.owner=owner;
             Map.authoredPickups=true;
         }
@@ -1067,23 +1086,31 @@ namespace OpenZ.Sim
             var gates=grid.objects.Where(Fort).Select(o=>Index(Gate(o)));
             var sites=new HashSet<P>();
             var busy=Occupied();
-            var missing=new List<(P landing,int reach,int[] distance)>();
-            var cranes=grid.objects.Where(o=>o.Type=="crane"&&o.health_percent>0).Select(Point).ToList();
+            var banks=OzPortfolioGenerator.RepairRoutes(grid,gates).ToArray();
+            var cranes=grid.objects.Where(o=>o.Type=="crane"&&o.health_percent>0).Select(o=>Index(Point(o))).ToArray();
+            // The same minimum-cost assignment as the opening race. Count a crane once,
+            // even if the player scans only one of several adjacent crossings.
+            var costs=new int[cranes.Length,banks.Length];
+            for(int i=0;i<cranes.Length;i++)
+                for(int j=0;j<banks.Length;j++)
+                {
+                    int d=banks[j].distance[cranes[i]];
+                    costs[i,j]=d>=0&&d<=banks[j].reach?d:ZWorld.UnreachableOpeningCost;
+                }
+            var assigned=ZWorld.OpeningAssignment(costs);
             var area=new RectInt(a,b-a+P.one);
-            foreach(var bank in OzPortfolioGenerator.RepairRoutes(grid,gates))
+            for(int j=0;j<banks.Length;j++)
             {
-                if(!area.Contains(bank.landing))continue;
-                int n=cranes.FindIndex(p=>bank.distance[Index(p)]>=0&&bank.distance[Index(p)]<=bank.reach);
-                if(n>=0){cranes.RemoveAt(n);continue;}
-                missing.Add(bank);
-            }
-            foreach(var (landing,reach,distance) in missing)
-            {
+                var (landing,reach,distance)=banks[j];
+                if(assigned[j]!=int.MaxValue||!area.Contains(landing))continue;
                 bool Available(P p)=>area.Contains(p)&&!busy.Contains(p)&&!sites.Contains(p)&&!HasDetail(p);
                 bool Clear(P p)=>Available(p)&&Available(p+P.right)&&Available(p+P.up)&&Available(p+P.one);
                 var site=Enumerable.Range(0,distance.Length).Where(i=>distance[i]>=0&&distance[i]<=reach)
-                    .OrderBy(i=>Math.Abs(distance[i]*2-reach)).ThenBy(i=>Grid.classes[i]==(int)ZClass.Road)
-                    .Select(i=>new P(i%grid.width,i/grid.width)).Where(Clear).Cast<P?>().FirstOrDefault();
+                    .Select(i=>new P(i%grid.width,i/grid.width)).Where(Clear)
+                    .OrderBy(p=>Math.Abs(distance[Index(p)]*2-reach))
+                    .ThenBy(p=>!Box(p-P.one,p+P.one*2).All(Dry))
+                    .ThenBy(p=>Box(p,p+P.one).Count(Road))
+                    .Cast<P?>().FirstOrDefault();
                 var cells=site.HasValue?new[]{landing,site.Value}:new[]{landing};
                 if(site.HasValue)sites.UnionWith(Box(site.Value,site.Value+P.one));
                 report.Add(new Suggestion("Crane",cells){Selected=site.HasValue});
@@ -1095,7 +1122,7 @@ namespace OpenZ.Sim
             internal readonly string Kind;
             internal bool Crane=>Kind=="Crane";
             internal bool CanApply=>!Crane||Cells.Length==2;
-            internal readonly P[] Cells;
+            internal P[] Cells;
             internal bool Selected=true,Available=true;
             internal Suggestion(string kind,IEnumerable<P> cells)
             {
@@ -1125,7 +1152,15 @@ namespace OpenZ.Sim
                 editor.Scan(Start,End,false,current);
                 var keys=current.Select(s=>(s.Kind,s.Cells[0],s.Cells.Last(),s.Cells.Length)).ToHashSet();
                 foreach(var s in findings)
-                    s.Available=keys.Contains((s.Kind,s.Cells[0],s.Cells.Last(),s.Cells.Length));
+                {
+                    if(!s.Crane){s.Available=keys.Contains((s.Kind,s.Cells[0],s.Cells.Last(),s.Cells.Length));continue;}
+                    // The bank is stable. A new obstacle can change the best site without solving the issue.
+                    var bank=current.FirstOrDefault(b=>b.Crane&&b.Cells[0]==s.Cells[0]);
+                    s.Available=bank!=null;
+                    if(bank==null)continue;
+                    s.Cells=bank.Cells;
+                    if(!s.CanApply)s.Selected=false;
+                }
             }
             internal void Apply(OzMapRetouch editor,Suggestion only=null)
             {
@@ -1144,9 +1179,12 @@ namespace OpenZ.Sim
             var visited=new HashSet<P>();
             var protectedCells=Occupied();
             if(!manual)
+            {
+                protectedCells.UnionWith(OzPortfolioGenerator.Approaches(Grid));
                 foreach(var fort in Grid.objects.Where(Fort))
                     foreach(var p in new RectInt(fort.x+4,fort.y+(fort.owner=="blue"?12:-6),2,6).allPositionsWithin)
                         protectedCells.Add(p);
+            }
             foreach(var p in Box(a,b))
             {
                 if(!Road(p)||!visited.Add(p))continue;
@@ -1236,15 +1274,7 @@ namespace OpenZ.Sim
         {
             int w=Grid.width,h=Grid.height;
             var grid=Map.MatchGrid();
-            var path=new ZPathFinder();
-            path.Reset(w,h);
-            for(int i=0;i<w*h;i++)
-            {
-                var tile=(ZClass)grid.classes[i];
-                path.SetTileInfo(i%w,i/w,tile switch {
-                    ZClass.Road=>PfTile.Road, ZClass.Ground=>PfTile.Normal,
-                    ZClass.Water=>PfTile.Water, _=>PfTile.Impassable });
-            }
+            var path=ZWorld.PortfolioTerrainPath(grid);
             var decks=new List<Obj>();
             foreach(var o in grid.objects)
             {
@@ -1351,8 +1381,10 @@ namespace OpenZ.Sim
             var pickups=new int[2];
             foreach(var o in targets.Skip(flags.Count))
             {
-                int j=Index(Point(o)),delta=paths[0][j]-paths[1][j];
-                if(Math.Abs(delta)>Math.Max(ZWorld.NeutralStartCostTolerance,Math.Min(paths[0][j],paths[1][j])/8))pickups[delta<0?0:1]+=Math.Max(1,Value(o));
+                int j=Index(Point(o)),red=paths[0][j],blue=paths[1][j];
+                int second=Math.Max(red,blue);
+                if(ZWorld.HasNeutralLead(Math.Min(red,blue),second>=Infinity?int.MaxValue:second,out _))
+                    pickups[red<blue?0:1]+=Math.Max(1,Value(o));
             }
             var avg=paths.Select(v=>flags.Select(f=>v[Index(Point(f))]).OrderBy(i=>i).Take(3).DefaultIfEmpty().Average()/100).ToArray();
             double Gap(double a,double b)=>100*Math.Abs(a-b)/Math.Max(1,Math.Max(a,b));

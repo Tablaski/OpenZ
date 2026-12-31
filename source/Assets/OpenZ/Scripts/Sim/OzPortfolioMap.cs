@@ -84,6 +84,9 @@ namespace OpenZ.Sim
             slots.Skip(blue && slots.Length == 8 ? 4 : 0).Take(4).ToArray();
         internal bool HasFortTurretSlots => HasArmySlots(fortTurretSlots);
         internal bool HasStartingVehicleSlots => HasArmySlots(startingVehicleSlots);
+        internal bool SuppressedBySlots(ZMapData.Obj obj) => HasStartingVehicleSlots &&
+            (obj.ot == 4 || startingVehicleSlots.Length == 8 && obj.Category == "robot") &&
+            (obj.owner == "red" || obj.owner == "blue");
         internal bool Playable => builtWith == TerrainVersion;
         internal bool HasSeparateDefaults => vehicleFactoryLevel != 0 || robotFactoryLevel != 0 || fortLevel != 0 ||
             startingVehicles?.Any(choice => choice != 0) == true;
@@ -247,8 +250,7 @@ namespace OpenZ.Sim
                 if (level > 0) obj.blevel = level - 1;
             }
             if (HasStartingVehicleSlots)
-                map.objects.RemoveAll(obj => (obj.ot == 4 || startingVehicleSlots.Length == 8 && obj.Category == "robot") &&
-                    (obj.owner == "red" || obj.owner == "blue"));
+                map.objects.RemoveAll(SuppressedBySlots);
             else if (vehicleChoice != 0 || startingVehicles?.Length > 0)
             {
                 var slots = VehicleSlots(map);

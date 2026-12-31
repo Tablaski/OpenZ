@@ -100,7 +100,7 @@ namespace OpenZ.Sim
                 {
                     var saved=JsonUtility.FromJson<OzPortfolioMap>(System.IO.File.ReadAllText(file));
                     Debug.Log($"[Retouch case] {System.IO.Path.GetFileName(file)} {saved.id} {saved.grid.planet} {saved.grid.width}x{saved.grid.height}");
-                    CheckReport(saved);
+                    CheckReport(saved,requireValidResult:true);
                 }
                 catch(Exception e)
                 {
@@ -128,7 +128,7 @@ namespace OpenZ.Sim
             ExercisePlanets(saveFixtures);
         }
 
-        static void CheckReport(OzPortfolioMap saved)
+        static void CheckReport(OzPortfolioMap saved,bool requireValidResult=false)
         {
             var original=JsonUtility.ToJson(saved);
             var previewGrid=Experimental.OzPortfolioKit.PreviewGrid(saved);
@@ -144,6 +144,22 @@ namespace OpenZ.Sim
             Debug.Log($"[Retouch saved] {saved.id} {Hash128.Compute(JsonUtility.ToJson(grid))} {draft.Access} {hits.Length} tiles {timer.ElapsedMilliseconds}ms: {chosen.Length} fixes, {chosen.Count(row=>row.Crane)} cranes, {chosen.Count(row=>row.Kind=="Move cannon")} guns");
             var issue=SaveIssue(draft);
             if(issue!="")Debug.Log($"[Retouch preexisting] {saved.id} {issue}");
+            if(requireValidResult&&chosen.Length==0)draft.ValidateSave();
+            if(requireValidResult&&chosen.Any(row=>row.Kind=="Move cannon"))
+            {
+                // Check the individual Fix buttons independently of Apply selected.
+                var manual=new OzMapRetouch(saved);
+                var resumed=new OzMapRetouch.RoadReport(manual,report.Start,report.End);
+                foreach(var gun in resumed.Remaining.Where(row=>row.Kind=="Move cannon").ToArray())
+                {
+                    int remaining=resumed.Remaining.Count();
+                    manual.Change(()=>resumed.Apply(manual,gun));
+                    resumed.Refresh(manual);
+                    Check(!gun.Available&&resumed.Remaining.Count()==remaining-1,"single cannon repair");
+                }
+                manual.ValidateSave();
+                Debug.Log($"[Retouch individual] {saved.id} valid after cannon fixes alone");
+            }
             if(chosen.Length>0)
             {
                 draft.Change(()=>report.Apply(draft));
@@ -151,7 +167,7 @@ namespace OpenZ.Sim
                 var reopened=JsonUtility.FromJson<OzPortfolioMap>(edited);
                 Check(OzPortfolioMap.ValidGrid(reopened.grid),"reload edited layout");
                 var restored=new OzMapRetouch(reopened);
-                if(issue=="")restored.ValidateSave();
+                if(requireValidResult||issue=="")restored.ValidateSave();
                 Check(restored.Access==draft.Access,"reopened access");
                 report.Refresh(restored);
                 Check(!chosen.Any(row=>row.Available),"applied suggestion still pending");

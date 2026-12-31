@@ -609,6 +609,10 @@ namespace OpenZ.Multiplayer
                 foreach(var icon in panel.GetComponentsInChildren<RetouchIcon>(true))
                     if(!icon.transform.parent.GetComponent<DuelLobbyTooltip>())
                         throw new InvalidOperationException("Missing tooltip "+icon.kind);
+                var help=menus.hoverBox.GetComponent<RectTransform>();
+                var result=menus.statusText.rectTransform;
+                if(-result.anchoredPosition.y+result.rect.height > -help.anchoredPosition.y)
+                    throw new InvalidOperationException("Tooltip hides the result of a command");
                 var cards=panel.GetComponentsInChildren<OzDragItem>();
                 if(cards.Length!=menus.Choices().Length||cards.Any(card=>!card.GetComponentInChildren<RawImage>()))
                     throw new InvalidOperationException("Missing vehicle portrait");
@@ -1281,9 +1285,10 @@ namespace OpenZ.Multiplayer
             Sheet(root,"Retouch workspace",0,0,1920,1080,StudioBase);
             Sheet(root,"Command bar",0,0,1920,68,StudioPanel);
             var help=Hud.Img(root,"Tool description",new Color32(42,43,56,255));
-            help.raycastTarget=false;help.rectTransform.TL(74,1011,1836,64);
+            help.raycastTarget=false;help.rectTransform.TL(10,1052,1900,28);
             hoverBox=help.gameObject;
-            hoverText=Hud.Label(help.transform,"Explanation","",20,StudioText).Body(16,12,1790);
+            // Keep the command result visible while the pointer remains over its button.
+            hoverText=Hud.Label(help.transform,"Explanation","",19,StudioText).At(10,13,OzH.L,true,1480);
             hoverText.graphic.raycastTarget=false;hoverBox.SetActive(false);
             var map=editCompare?retouch.Baseline:retouch.Map;
             var grid=map.grid;
@@ -1365,7 +1370,7 @@ namespace OpenZ.Multiplayer
             if(editTool is "Move detail" or "Move object" or "Move group" or "Place" or "Owner" or "Remove" or "Bridge" or "Span" or "Move road" or "Draw road" or "Erase road")
             {
                 input.inspect=DropTest;
-                var reason=Hud.Label(root,"Drop feedback","",20,new Color32(255,152,125,255)).Body(left+444,1016,w-460);
+                var reason=Hud.Label(root,"Drop feedback","",20,new Color32(255,152,125,255)).At(left+444,1028,OzH.L,true,w-460);
                 reason.graphic.raycastTarget=false;
                 input.explain=message=>{
                     reason.Set(message??"");
@@ -1445,9 +1450,9 @@ namespace OpenZ.Multiplayer
                     retouch.Focus+=offset;retouch.Analyze();editPaths=true;
                 },enabled:!editCompare,tip:"Inspect the next route to an objective or supply.");
             }
-            statusText=Hud.Label(root,"Status",editWork!=null?"Rendering terrain…":editCompare?"LAST SAVED VERSION":editMessage,19,OzUi.Amber).Body(left+444,1016,w-460);
+            statusText=Hud.Label(root,"Status",editWork!=null?"Rendering terrain…":editCompare?"LAST SAVED VERSION":editMessage,19,OzUi.Amber).At(left+444,1028,OzH.L,true,w-460);
             statusText.graphic.raycastTarget=false;
-            Label(root,editCompare?"":retouch.Access+"    |    "+retouch.Report,left,1056,w,17,retouch.Warning?OzUi.Amber:OzUi.Ink2);
+            Label(root,editCompare?"":retouch.Access+"    |    "+retouch.Report,20,1058,1480,17,retouch.Warning?OzUi.Amber:OzUi.Ink2);
             hoverBox.transform.SetAsLastSibling();
             if(editDialog!="")EditModal();
         }

@@ -231,12 +231,20 @@ namespace OpenZ.Multiplayer
                 pendingKey=shift?EditKey.SaveAs:EditKey.Save;
         }
         #if UNITY_EDITOR
-        internal static void CheckStudioControls(OzPortfolioMap source)
+        void TestChord(Keyboard keyboard,params Key[] keys)
+        {
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(keys));
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+            InputSystem.Update();
+            TickEdit();
+        }
+        internal static void CheckStudioControls(OzPortfolioMap source,bool useReport=false)
         {
             var host=new GameObject("Studio control fixture");
             host.SetActive(false);
             var menus=host.AddComponent<DuelMenus>();
             var mouse=InputSystem.AddDevice<Mouse>();
+            var keyboard=InputSystem.AddDevice<Keyboard>();
             var panel=new GameObject("Studio test",typeof(RectTransform)).GetComponent<RectTransform>();
             panel.sizeDelta=new Vector2(1920,1080);
             panel.position=panel.sizeDelta*.5f;
@@ -278,15 +286,25 @@ namespace OpenZ.Multiplayer
                 menus.editKind=0;
                 var rect=(RectTransform)card.transform;
                 var press=new MouseState{position=rect.TransformPoint(rect.rect.center)}.WithButton(MouseButton.Left);
-                e.position=Position(new P(4,36));
+                var report=menus.roadReport;
+                var bank=useReport?report.Remaining.First(row=>row.Crane&&row.CanApply):null;
+                var target=bank?.Cells[1]??new P(4,36);
+                e.position=Position(target);
                 InputSystem.QueueStateEvent(mouse,press);
                 InputSystem.QueueStateEvent(mouse,new MouseState{position=e.position});
                 InputSystem.Update();
                 if(menus.Choices()[menus.editKind]!="crane")throw new InvalidOperationException("Lost same-frame portrait");
                 pointer.OnPointerDown(e);
                 pointer.OnPointerUp(e);
-                if(menus.retouch.At(new P(4,36))?.Type!="crane")throw new InvalidOperationException("Wrong drop "+menus.editMessage);
-                menus.StepEdit(false);
+                if(menus.retouch.At(target)?.Type!="crane")throw new InvalidOperationException("Wrong drop "+menus.editMessage);
+                if(useReport)
+                {
+                    if(bank.Available||report.Remaining.Count()!=report.Total-1)throw new InvalidOperationException("Crane report not updated");
+                    Debug.Log($"[Retouch controls] {source.id} crane {target}, {report.Remaining.Count()}/{report.Total} remaining");
+                }
+                menus.TestChord(keyboard,Key.LeftCtrl,keyboard.FindKeyOnCurrentKeyboardLayout("z")?.keyCode??Key.Z);
+                if(useReport&&(!bank.Available||report.Remaining.Count()!=report.Total))
+                    throw new InvalidOperationException("Undo did not restore the pending crane");
                 if(menus.retouch.CanUndo||JsonUtility.ToJson(menus.retouch.Map)!=before)
                     throw new InvalidOperationException("One undo did not restore the studio");
                 Debug.Log("[Retouch controls] Portraits, tooltips, forbidden drag, same-frame crane drop and undo passed.");
@@ -294,6 +312,7 @@ namespace OpenZ.Multiplayer
             finally
             {
                 menus.EndEdit();
+                InputSystem.RemoveDevice(keyboard);
                 InputSystem.RemoveDevice(mouse);
                 DestroyImmediate(panel.gameObject);
                 DestroyImmediate(host);
@@ -312,15 +331,7 @@ namespace OpenZ.Multiplayer
                 menus.BeginEdit(source);
                 menus.editDialog="";
                 menus.ApplyEdit(()=>menus.retouch.Patch(new P(13,25),new P(16,26),"Add rocks"));
-                void Chord(params Key[] keys)
-                {
-                    InputSystem.QueueStateEvent(kb,new UnityEngine.InputSystem.LowLevel.KeyboardState(keys));
-                    InputSystem.Update();
-                    menus.TickEdit();
-                    InputSystem.QueueStateEvent(kb,new UnityEngine.InputSystem.LowLevel.KeyboardState());
-                    InputSystem.Update();
-                    menus.TickEdit();
-                }
+                void Chord(params Key[] keys)=>menus.TestChord(kb,keys);
                 if(!menus.retouch.CanUndo)throw new InvalidOperationException("Keyboard fixture: "+menus.editMessage);
                 Chord(Key.LeftCtrl,kb.FindKeyOnCurrentKeyboardLayout("z")?.keyCode??Key.Z);
                 if(menus.retouch.Dirty||!menus.retouch.CanRedo)throw new InvalidOperationException("Ctrl Z failed");

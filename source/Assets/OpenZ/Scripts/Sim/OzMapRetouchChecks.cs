@@ -21,6 +21,18 @@ namespace OpenZ.Sim
 
         public static void CreatePlaytestMaps() => Exercise(true);
 
+        // Optional regression against a local portfolio entry with a missing repair crane.
+        public static void CheckCraneDrop()
+        {
+            string id=Environment.GetCommandLineArgs().SkipWhile(arg=>arg!="-retouchDropMap").Skip(1).FirstOrDefault();
+            Check(!string.IsNullOrEmpty(id),"missing -retouchDropMap id");
+            var source=OzPortfolioLibrary.Find(id);
+            Check(source!=null,"missing local crane fixture");
+            var original=JsonUtility.ToJson(source);
+            Multiplayer.DuelMenus.CheckStudioControls(source,useReport:true);
+            Check(original==JsonUtility.ToJson(source),"changed portfolio entry");
+        }
+
         // Separate graphics check. Only missing preview images are generated.
         public static void CheckStudioSurfaces()
         {

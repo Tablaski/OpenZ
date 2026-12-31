@@ -584,7 +584,10 @@ namespace OpenZ.Sim
         PArray aOpen, aClosed;                                                          // the two lists of the search, kept between searches (cleared, not built anew)
 
         // Minimum robot travel cost to every tile on the current grid, including the map's starting blockers.
-        internal int[,] RobotTravelCosts(int startPx, int startPy)
+        internal int[,] RobotTravelCosts(int startPx, int startPy) => RobotTravelCosts(startPx, startPy, null);
+
+        // Optional parent tiles let the map editor draw the actual minimum-cost route.
+        internal int[,] RobotTravelCosts(int startPx, int startPy, int[] parents)
         {
             var costs = new int[W, H];
             for (int y = 0; y < H; y++)
@@ -610,6 +613,7 @@ namespace OpenZ.Sim
                         int cost = current.f + Gf(current, x, y, robot);
                         if (cost >= costs[x, y]) continue;
                         costs[x, y] = cost;
+                        if (parents != null) parents[y * W + x] = current.y * W + current.x;
                         if (open.index[y * W + x] < 0) open.Add(new P { x = x, y = y, f = cost });
                         else open.LowerCost(x, y, cost);
                     }

@@ -34,11 +34,12 @@ namespace OpenZ.Sim
         {
             // History tracks layout changes, not library identities. Undo after
             // Save As must never point a later Save at the original map.
+            string previousTitle=Map.title;
             Map = Baseline = Copy(saved);
             foreach (var snapshot in past.Concat(future))
             {
                 snapshot.id = snapshot.grid.file = saved.id;
-                snapshot.title = saved.title;
+                if(snapshot.title==previousTitle)snapshot.title = saved.title;
                 snapshot.matches = saved.matches;
                 snapshot.favorite = saved.favorite;
                 snapshot.scores = (int[])saved.scores.Clone();
@@ -57,11 +58,22 @@ namespace OpenZ.Sim
         internal void Change(Action edit)
         {
             var before = Map;
+            int previousFocus=Focus;
             Map = Copy(before);
             try
             {
                 edit();
                 Require(OzPortfolioMap.ValidGrid(Grid), "Unsupported layout or object outside map.");
+                foreach(var fort in Grid.objects.Where(Fort))
+                {
+                    int y=fort.y+(fort.owner=="blue"?12:-6);
+                    var apron=new RectInt(fort.x,y,10,6);
+                    foreach(var p in apron.allPositionsWithin)
+                        Require(Dry(p)&&!Grid.LavaAt(p.x,p.y),"Keep six dry rows outside each fort.");
+                    var lane=new RectInt(fort.x+4,y,2,6);
+                    Require(!Grid.objects.Any(v=>(Rock(v)||v.ot==2||v.Type=="hut")&&Bounds(v).Overlaps(lane)),
+                        "Leave a two-tile exit for fort vehicles.");
+                }
                 if (!Map.ValidCannonGuards()) Map.cannonGuards = Array.Empty<OzPortfolioMap.CannonGuard>();
                 Require(Map.startingVehicles==null||Map.startingVehicles.Length==0||
                     Map.startingVehicles.Length==OzPortfolioMap.VehicleSlots(Grid).Length,"Reset vehicle defaults first.");
@@ -69,7 +81,7 @@ namespace OpenZ.Sim
                 Analyze();
                 Require(Access != "Disconnected", "No route even after bridge repairs.");
             }
-            catch { Map = before; Analyze(); throw; }
+            catch { Map = before; Focus=previousFocus; Analyze(); throw; }
             past.Add(before);
             if (past.Count > 64) past.RemoveAt(0);
             future.Clear();
@@ -112,6 +124,13 @@ namespace OpenZ.Sim
             foreach(var o in Grid.objects)
                 foreach(var p in Bounds(o).allPositionsWithin) set.Add(p);
             return set;
+        }
+        internal void PatchPair(P a,P b,string mode,bool mirror)
+        {
+            Patch(a,b,mode);
+            if(!mirror)return;
+            var corner=new P(Grid.width-1,Grid.height-1);
+            Patch(corner-b,corner-a,mode);
         }
         internal void Patch(P a,P b,string mode)
         {
@@ -158,7 +177,9 @@ namespace OpenZ.Sim
             Place(p,type,owner);
             if(!mirror)return;
             var bounds=Bounds(Grid.objects.Last());
-            Place(new P(Grid.width-bounds.xMax,Grid.height-bounds.yMax),type,
+            var reflected=new P(Grid.width-bounds.xMax,Grid.height-bounds.yMax);
+            if(reflected==p&&owner=="neutral")return;
+            Place(reflected,type,
                 owner=="blue"?"red":owner=="red"?"blue":"neutral");
         }
         internal void Place(P p,string type,string owner)
@@ -180,6 +201,21 @@ namespace OpenZ.Sim
             }
             CheckSpace(item);
             Grid.objects.Add(item);
+            Map.authoredPickups=true;
+        }
+        internal void ChangeOwner(P p,string owner)
+        {
+            var item=At(p);
+            Require(item!=null&&item.ot is 3 or 4 or 5,"Choose a cannon, vehicle or squad.");
+            Require(!Grid.objects.Any(v=>Fort(v)&&Bounds(v).Contains(Point(item))),"Use Fort turrets.");
+            if(item.ot is 4 or 5)
+            {
+                Require(!Map.HasStartingVehicleSlots||Map.startingVehicleSlots.All(string.IsNullOrEmpty),
+                    "Custom army active. Use Starting slots.");
+                Require((Map.startingVehicles?.Length is null or 0)&&Map.vehicleChoice==0,"Reset vehicle defaults first.");
+                Map.startingVehicleSlots=null;
+            }
+            item.owner=owner;
             Map.authoredPickups=true;
         }
         internal void Slot(bool turret,bool blue,int slot,string choice)
@@ -224,7 +260,7 @@ namespace OpenZ.Sim
                 }
             }
             Require(water,"Select another river crossing.");
-            foreach(var end in new[]{-1,length})
+            foreach(var end in new[]{-2,-1,length,length+1})
                 foreach(var tile in Box(origin+along*end+across,dest+along*end+across*2)
                     .Concat(Box(origin+along*end+across*2,dest+along*end+across)))
                 {
@@ -256,7 +292,8 @@ namespace OpenZ.Sim
                 MoveBridge(o,b-a);return;
             }
             var delta=b-a;
-            if(o.ot==4 && o.owner!="neutral" && (Map.HasStartingVehicleSlots || Map.startingVehicles?.Length>0 || Map.vehicleChoice!=0))
+            Require(remove||delta!=P.zero,"Drag to a new location.");
+            if(o.owner!="neutral" && (o.ot==4 && (Map.HasStartingVehicleSlots || Map.startingVehicles?.Length>0 || Map.vehicleChoice!=0) || o.ot==5 && Map.startingVehicleSlots?.Length==8))
                 throw new InvalidOperationException("Use Starting slots for deployment overrides.");
             if(Rock(o))
             {
@@ -347,6 +384,7 @@ namespace OpenZ.Sim
         internal HashSet<P> Scan(P a,P b,bool manual)
         {
             var found=new HashSet<P>();
+            var area=new RectInt(Math.Min(a.x,b.x),Math.Min(a.y,b.y),Math.Abs(a.x-b.x)+1,Math.Abs(a.y-b.y)+1);
             var visited=new HashSet<P>();
             var protectedCells=Occupied();
             foreach(var p in Box(a,b))
@@ -359,7 +397,8 @@ namespace OpenZ.Sim
                     continue;
                 }
                 visited.UnionWith(r.Cells);
-                if(r.Cells.Any(protectedCells.Contains))continue;
+                // Do not cut a lane at the rectangle boundary. Only manual picks expand.
+                if(r.Cells.Any(p=>protectedCells.Contains(p)||(!manual&&!area.Contains(p))))continue;
                 var d=r.Along;var n=r.Across;
                 var left=r.Start-d;var right=r.End+d;
                 bool stub=r.Length<=5 && (!Road(left)||!Road(right));
@@ -375,6 +414,17 @@ namespace OpenZ.Sim
         internal void Clear(IEnumerable<P> cells)
         {
             foreach(var p in cells)if(Road(p))Paint(p,ZClass.Ground);
+        }
+        internal void DrawRoad(P a,P b)
+        {
+            // Anchor both endpoints at the top-left tile of a two-tile lane.
+            var turn=Math.Abs(b.x-a.x)>=Math.Abs(b.y-a.y)?new P(b.x,a.y):new P(a.x,b.y);
+            var cells=new HashSet<P>();
+            foreach(var point in Box(a,turn).Concat(Box(turn,b)))
+                cells.UnionWith(Box(point,point+P.one));
+            var busy=Occupied();
+            Require(cells.All(p=>Dry(p)&&!busy.Contains(p)),"A road needs two clear, dry tiles.");
+            foreach(var p in cells)Paint(p,ZClass.Road);
         }
         internal void Shift(P a,P b)
         {
@@ -404,23 +454,28 @@ namespace OpenZ.Sim
         {
             int w=Grid.width,h=Grid.height;
             var grid=Map.MatchGrid();
-            var costs=new int[w*h];
-            for(int i=0;i<costs.Length;i++)
+            var path=new ZPathFinder();
+            path.Reset(w,h);
+            for(int i=0;i<w*h;i++)
             {
-                double speed=grid.TileWalkSpeed((i%w)*16,(i/w)*16);
-                costs[i]=speed<=0 ? 0 : (int)Math.Round(100/speed);
+                var tile=(ZClass)grid.classes[i];
+                path.SetTileInfo(i%w,i/w,tile switch {
+                    ZClass.Road=>PfTile.Road, ZClass.Ground=>PfTile.Normal,
+                    ZClass.Water=>PfTile.Water, _=>PfTile.Impassable });
             }
-            var decks=new List<P>();
+            var decks=new List<Obj>();
             foreach(var o in grid.objects)
             {
-                if(!Rock(o)&&o.ot!=2)continue;
+                if(!Rock(o)&&o.ot!=2&&o.Type!="hut")continue;
+                if(Bridge(o)&&o.health_percent==0)decks.Add(o);
                 foreach(var p in Bounds(o).allPositionsWithin)
                 {
-                    bool lane=Bridge(o)&&grid.ClassAt(p.x,p.y)==ZClass.Road;
-                    costs[Index(p)]=lane&&o.health_percent>0?60:0;
-                    if(lane&&o.health_percent==0)decks.Add(p);
+                    if(Bridge(o)&&Center(o,p)&&o.health_percent>0)continue;
+                    if(o.Type=="radar"&&p.x==o.x+3&&p.y==o.y+2)continue;
+                    path.SetImpassable(p.x,p.y,true,Rock(o)||o.Type=="hut");
                 }
             }
+            bool Center(Obj bridge,P p)=>(bridge.oid==6?p.x-bridge.x:p.y-bridge.y) is 1 or 2;
             var teams=new[]{"red","blue"};
             var starts=teams.Select(t=>{
                 var fort=grid.objects.First(v=>Fort(v)&&v.owner==t);
@@ -428,29 +483,16 @@ namespace OpenZ.Sim
             }).ToArray();
             int[] Explore(P gate,out int[] prev)
             {
-                int[] dist=Enumerable.Repeat(Infinity,w*h).ToArray();
                 prev=Enumerable.Repeat(-1,w*h).ToArray();
-                var queue=new SortedSet<(int cost,int tile)>();
-                foreach(var p in Box(gate-P.right,gate+P.right))
-                    if(Inside(p)&&costs[Index(p)]!=0){queue.Add((0,Index(p)));dist[Index(p)]=0;}
-                while(queue.Count>0)
-                {
-                    var (cost,i)=queue.Min;queue.Remove((cost,i));
-                    if(cost!=dist[i])continue;
-                    var at=new P(i%w,i/w);
-                    foreach(var d in Steps)
-                    {
-                        var next=at+d;
-                        if(!Inside(next))continue;
-                        int j=Index(next),value=cost+costs[j];
-                        if(costs[j]==0||value>=dist[j])continue;
-                        dist[j]=value;prev[j]=i;queue.Add((value,j));
-                    }
-                }
+                var costs=path.RobotTravelCosts(gate.x*ZConst.TILE,gate.y*ZConst.TILE,prev);
+                var dist=new int[w*h];
+                for(int y=0;y<h;y++)
+                    for(int x=0;x<w;x++)dist[y*w+x]=Math.Min(costs[x,y],Infinity);
                 return dist;
             }
             var flags=grid.objects.Where(v=>v.Type=="flag").ToList();
-            var targets=flags.Concat(grid.objects.Where(v=>v.owner=="neutral"&&v.ot is 3 or 4)).ToList();
+            var targets=flags.Concat(grid.objects.Where(v=>v.owner=="neutral"&&
+                (v.ot is 3 or 4 || v.Type is "grenades" or "rockets"))).ToList();
             int[][] prevs=new int[2][];
             int[][] paths=new int[2][];
             bool Reach()
@@ -462,10 +504,45 @@ namespace OpenZ.Sim
             if(Reach())Access="Open";
             else
             {
-                foreach(var p in decks)costs[Index(p)]=100;
-                Access=decks.Count>0&&Reach()?"Repair required":"Disconnected";
+                // Flood with a crane's 2x2 footprint. Open decks only as a crane
+                // reaches an approach. A repaired span can unlock the next one.
+                var visited=new HashSet<P>();
+                var pending=new Queue<P>();
+                void Seed(P p)
+                {
+                    if(path.StepOk(p.x,p.y,p.x,p.y,false,true)&&visited.Add(p))pending.Enqueue(p);
+                }
+                foreach(var fort in grid.objects.Where(Fort))
+                    if(ZBuildLists.InList(fort.Type,fort.blevel,"crane"))
+                        Seed(starts[fort.owner=="red"?0:1]);
+                foreach(var unit in grid.objects.Where(o=>o.Type=="crane"&&o.health_percent>0))
+                    if(unit.owner!="neutral"||paths.Any(v=>v[Index(Point(unit))]<Infinity))Seed(Point(unit));
+                bool repaired=false;
+                while(decks.Count>0)
+                {
+                    while(pending.Count>0)
+                    {
+                        var cur=pending.Dequeue();
+                        foreach(var step in Steps)Seed(cur+step);
+                    }
+                    int count=decks.Count;
+                    for(int i=count-1;i>=0;i--)
+                    {
+                        var o=decks[i];
+                        P along=o.oid==6?P.up:P.right,across=o.oid==6?P.right:P.up;
+                        var first=Point(o)+across;
+                        var last=first+along*(o.extra_links+4);
+                        if(!visited.Contains(first-along*2)&&!visited.Contains(last+along))continue;
+                        foreach(var p in Bounds(o).allPositionsWithin)
+                            if(Center(o,p))path.SetImpassable(p.x,p.y,false);
+                        Seed(first-along);Seed(last);
+                        decks.RemoveAt(i);repaired=true;
+                    }
+                    if(count==decks.Count)break;
+                }
+                Access=repaired&&Reach()?"Repair required":"Disconnected";
             }
-            int Value(Obj v)=>v.ot switch {3=>new[]{2,3,4,5}[v.oid],4=>new[]{2,3,5,7,3,1,6}[v.oid],
+            int Value(Obj v)=>v.ot switch {3=>new[]{2,3,4,5}[v.oid],4=>new[]{2,3,5,7,3,6,1}[v.oid],
                 5=>1+v.oid,_=>0};
             int[] power=teams.Select(t=>grid.objects.Where(v=>v.owner==t).Sum(Value)).ToArray();
             for(int s=0;s<2;s++)
@@ -473,22 +550,29 @@ namespace OpenZ.Sim
                     foreach(var kind in Map.StartingVehicleChoices(s==1))
                         if(!string.IsNullOrEmpty(kind))power[s]+=Types[2].Contains(kind)||Types[3].Contains(kind)
                             ?Value(New(kind,teams[s],P.zero)):4;
+            var defense=teams.Select(t=>{
+                var fort=grid.objects.First(v=>Fort(v)&&v.owner==t);
+                return grid.objects.Where(v=>v.ot==3&&v.owner==t&&Bounds(fort).Contains(Point(v))).Sum(Value);
+            }).ToArray();
+            var army=new[]{power[0]-defense[0],power[1]-defense[1]};
+            var pickups=new int[2];
             foreach(var o in targets.Skip(flags.Count))
             {
                 int j=Index(Point(o)),delta=paths[0][j]-paths[1][j];
-                if(Math.Abs(delta)>300)power[delta<0?0:1]+=Value(o);
+                if(Math.Abs(delta)>Math.Max(ZWorld.NeutralStartCostTolerance,Math.Min(paths[0][j],paths[1][j])/8))pickups[delta<0?0:1]+=Math.Max(1,Value(o));
             }
             var avg=paths.Select(v=>flags.Select(f=>v[Index(Point(f))]).OrderBy(i=>i).Take(3).DefaultIfEmpty().Average()/100).ToArray();
             double Gap(double a,double b)=>100*Math.Abs(a-b)/Math.Max(1,Math.Max(a,b));
             var time=Gap(avg[0],avg[1]);var strength=Gap(power[0],power[1]);
-            Warning=time>12.5||strength>10||Access!="Open";
-            Report=$"RED / BLUE    Power {power[0]} / {power[1]}  ({strength:0.#}%)    Flag cost {avg[0]:0.#} / {avg[1]:0.#}  ({time:0.#}%)";
+            Warning=time>12.5||strength>10||defense[0]!=defense[1]||pickups[0]!=pickups[1]||Access!="Open";
+            Report=$"R/B   Army {army[0]}/{army[1]}   Fort {defense[0]}/{defense[1]}   Pickups {pickups[0]}/{pickups[1]}   Flags {avg[0]:0.#} / {avg[1]:0.#}  ({time:0.#}%)";
             for(int s=0;s<2;s++)Routes[s]=new List<P>();
             if(targets.Count==0)return;
             Focus=(Focus%targets.Count+targets.Count)%targets.Count;
             var goal=targets[Focus];
             int end=Index(Point(goal));
-            Report+=$"    {goal.Type} {Focus+1}/{targets.Count}";
+            string Cost(int side)=>paths[side][end]>=Infinity?"—":(paths[side][end]/100.0).ToString("0.#");
+            Report+=$"    {goal.Type} {Focus+1}/{targets.Count}   {Cost(0)}/{Cost(1)}";
             for(int s=0;s<2;s++)
                 if(paths[s][end]<Infinity)
                     for(int i=end;i>=0;i=prevs[s][i])Routes[s].Add(new P(i%w,i/w));

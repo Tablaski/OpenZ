@@ -68,6 +68,22 @@ namespace OpenZ.Sim
                 Check(editor.Dirty&&editor.Map.id==fork.id&&editor.Grid.file==fork.id,"undo stays on fork");
                 editor.History(true);
                 Check(!editor.Dirty&&editor.Map.title=="Editor fork","redo to checkpoint");
+                Apply(()=>editor.ChangeOwner(new P(24,35),"blue"));
+                Check(editor.At(new P(24,35)).owner=="blue","change owner");
+                Apply(()=>editor.PatchPair(new P(5,25),new P(6,26),"Slow water",true));
+                Check(editor.Grid.ClassAt(90,70)==ZClass.Water,"mirror terrain");
+                Apply(()=>editor.PatchPair(new P(5,25),new P(6,26),"Dry ground",true));
+                Apply(()=>editor.ChangeOwner(new P(24,35),"neutral"));
+                Apply(()=>editor.Slot(false,false,0,"jeep"));
+                Apply(()=>editor.Slot(true,true,0,"gun"));
+                Apply(()=>editor.Map.title="New draft");
+                Apply(()=>editor.DrawRoad(new P(9,53),new P(17,58)));
+                Check(editor.Grid.ClassAt(18,59)==ZClass.Road&&editor.Grid.ClassAt(16,56)==ZClass.Ground,
+                    "right angle and two-tile width");
+                bool blockedExit=false;
+                try{editor.Change(()=>editor.Patch(new P(47,20),new P(48,21),"Slow water"));}
+                catch(InvalidOperationException){blockedExit=true;}
+                Check(blockedExit,"fort apron");
                 var grid=source.grid;
                 // Keep randomized flags outside the synthetic double lane.
                 foreach(var obj in grid.objects.Where(v=>v.Type=="flag"&&v.y==18&&v.x<30))obj.x=26;
@@ -79,22 +95,37 @@ namespace OpenZ.Sim
                     if(y<=16||y>=23)for(int x=17;x<=20;x++)Road(x,y);
                 }
                 editor=new OzMapRetouch(source);
+                Check(!editor.Scan(new P(21,18),new P(22,20),false).Any(),"partial rectangle preserves full lane");
+                Check(editor.Scan(new P(21,19),new P(21,19),true).Count==12,"manual section expansion");
                 var selection=editor.Scan(new P(10,10),new P(24,25),false);
                 Check(selection.Contains(new P(12,12))&&!selection.Contains(new P(50,13)),"bounded scan");
                 Check(selection.Contains(new P(21,19))&&!selection.Contains(new P(15,19)),"parallel road");
                 Apply(()=>editor.Clear(selection));
                 Check(editor.Grid.ClassAt(50,13)==ZClass.Road,"outside rectangle untouched");
 
-                for(int x=0;x<grid.width;x++)for(int y=40;y<45;y++)
-                    grid.classes[x+y*grid.width]=(int)ZClass.Impassable;
-                for(int y=40;y<45;y++){Road(48,y);Road(49,y);}
+                for(int x=0;x<grid.width;x++)for(int y=35;y<40;y++)
+                    grid.classes[x+y*grid.width]=(int)ZClass.DeepWater;
+                for(int y=35;y<40;y++){Road(48,y);Road(49,y);}
                 grid.objects.Add(new ZMapData.Obj{ot=2,oid=6,kind="building:bridge_vert",
-                    owner="neutral",x=47,y=40,health_percent=100});
+                    owner="neutral",x=47,y=35,health_percent=100});
                 editor=new OzMapRetouch(source);
-                Apply(()=>editor.Toggle(new P(48,41)));
+                Apply(()=>editor.Toggle(new P(48,36)));
                 Check(editor.Access=="Repair required","last bridge may start destroyed");
-                Apply(()=>editor.Toggle(new P(48,41)));
+                Apply(()=>editor.Toggle(new P(48,36)));
                 Check(editor.Access=="Open","bridge restored");
+                Apply(()=>editor.Move(new P(48,36),new P(55,36),false));
+                Check(editor.Grid.ClassAt(48,36)==ZClass.DeepWater&&editor.Grid.ClassAt(55,36)==ZClass.Road&&
+                    editor.Grid.ClassAt(56,36)==ZClass.Road&&editor.Grid.ClassAt(55,33)==ZClass.Road&&
+                    editor.Grid.ClassAt(55,41)==ZClass.Road,"move bridge, restore river and both approaches");
+                // Infantry can swim to either end. Neither approach admits a crane.
+                for(int x=0;x<grid.width;x++)
+                    foreach(int y in new[]{33,41})grid.classes[x+y*grid.width]=(int)ZClass.Water;
+                editor=new OzMapRetouch(source);
+                Check(editor.Access=="Open","intact deck reachable on foot");
+                bool refused=false;
+                try{editor.Change(()=>editor.Toggle(new P(48,36)));}
+                catch(InvalidOperationException){refused=true;}
+                Check(refused&&!editor.CanUndo&&editor.Access=="Open","inaccessible repair rollback");
             }
             Debug.Log("[OpenZ] Portfolio editor checks passed on five planets.");
         }

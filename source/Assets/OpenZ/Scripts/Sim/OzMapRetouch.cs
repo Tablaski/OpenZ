@@ -381,19 +381,68 @@ namespace OpenZ.Sim
             }
             return runs.OrderByDescending(r=>r.Length).FirstOrDefault();
         }
-        internal HashSet<P> Scan(P a,P b,bool manual)
+        internal sealed class Suggestion
+        {
+            internal readonly string Kind;
+            internal readonly P[] Cells;
+            internal bool Selected=true,Available=true;
+            internal Suggestion(string kind,IEnumerable<P> cells)
+            {
+                Kind=kind;
+                Cells=cells.ToArray();
+            }
+        }
+
+        // Retain original identities and choices even across undo/redo. New runs
+        // enter the report only when the user explicitly scans again.
+        internal sealed class RoadReport
+        {
+            internal readonly P Start,End;
+            readonly List<Suggestion> findings=new();
+            internal IEnumerable<Suggestion> Remaining=>findings.Where(s=>s.Available);
+            internal int Total=>findings.Count;
+            internal RoadReport(OzMapRetouch editor,P a,P b)
+            {
+                Start=P.Min(a,b);End=P.Max(a,b);
+                editor.Scan(Start,End,false,findings);
+            }
+            internal void Refresh(OzMapRetouch editor)
+            {
+                var current=new List<Suggestion>();
+                editor.Scan(Start,End,false,current);
+                var keys=current.Select(s=>(s.Kind,s.Cells[0],s.Cells.Last(),s.Cells.Length)).ToHashSet();
+                foreach(var s in findings)
+                    s.Available=keys.Contains((s.Kind,s.Cells[0],s.Cells.Last(),s.Cells.Length));
+            }
+            internal void Apply(OzMapRetouch editor)
+            {
+                Refresh(editor);
+                var chosen=Remaining.Where(s=>s.Selected).ToArray();
+                Require(chosen.Length>0,"No matching sections. Run the scan again.");
+                editor.Clear(chosen.SelectMany(s=>s.Cells));
+            }
+        }
+        internal HashSet<P> Scan(P a,P b,bool manual,List<Suggestion> report=null)
         {
             var found=new HashSet<P>();
             var area=new RectInt(Math.Min(a.x,b.x),Math.Min(a.y,b.y),Math.Abs(a.x-b.x)+1,Math.Abs(a.y-b.y)+1);
             var visited=new HashSet<P>();
             var protectedCells=Occupied();
+            if(!manual)
+                foreach(var fort in Grid.objects.Where(Fort))
+                    foreach(var p in new RectInt(fort.x+4,fort.y+(fort.owner=="blue"?12:-6),2,6).allPositionsWithin)
+                        protectedCells.Add(p);
             foreach(var p in Box(a,b))
             {
                 if(!Road(p)||!visited.Add(p))continue;
                 var r=Section(p);
                 if(r==null)
                 {
-                    if(!Steps.Any(d=>Road(p+d))&&!protectedCells.Contains(p))found.Add(p);
+                    if(!Steps.Any(d=>Road(p+d))&&!protectedCells.Contains(p))
+                    {
+                        found.Add(p);
+                        report?.Add(new Suggestion("Isolated",new[]{p}));
+                    }
                     continue;
                 }
                 visited.UnionWith(r.Cells);
@@ -407,6 +456,7 @@ namespace OpenZ.Sim
                 for(int gap=4;gap<=9&&!duplicate;gap++)
                     duplicate=Box(r.Start-n*gap,r.End-n*(gap-1)).All(Road)
                         &&Box(left-n*gap,left+n).All(Road)&&Box(right-n*gap,right+n).All(Road);
+                if(duplicate||stub)report?.Add(new Suggestion(duplicate?"Double road":"Short end",r.Cells));
                 if(manual||stub||duplicate)found.UnionWith(r.Cells);
             }
             return found;
@@ -540,9 +590,17 @@ namespace OpenZ.Sim
                     }
                     if(count==decks.Count)break;
                 }
-                Access=repaired&&Reach()?"Repair required":"Disconnected";
+                if(repaired&&Reach())Access="Repair required";
+                else
+                {
+                    // Initial ruins also receive a timed repair in ZWorld.
+                    foreach(var deck in decks)
+                        foreach(var p in Bounds(deck).allPositionsWithin)
+                            if(Center(deck,p))path.SetImpassable(p.x,p.y,false);
+                    Access=decks.Count>0&&Reach()?"Auto repair only":"Disconnected";
+                }
             }
-            int Value(Obj v)=>v.ot switch {3=>new[]{2,3,4,5}[v.oid],4=>new[]{2,3,5,7,3,6,1}[v.oid],
+            int Value(Obj v)=>v.ot switch {3=>ZWorld.FortTurretPower(v.Type)+1,4=>new[]{2,3,5,7,3,6,1}[v.oid],
                 5=>1+v.oid,_=>0};
             int[] power=teams.Select(t=>grid.objects.Where(v=>v.owner==t).Sum(Value)).ToArray();
             for(int s=0;s<2;s++)
@@ -571,7 +629,7 @@ namespace OpenZ.Sim
             Focus=(Focus%targets.Count+targets.Count)%targets.Count;
             var goal=targets[Focus];
             int end=Index(Point(goal));
-            string Cost(int side)=>paths[side][end]>=Infinity?"—":(paths[side][end]/100.0).ToString("0.#");
+            string Cost(int side)=>paths[side][end]>=Infinity?"blocked":(paths[side][end]/100.0).ToString("0.#");
             Report+=$"    {goal.Type} {Focus+1}/{targets.Count}   {Cost(0)}/{Cost(1)}";
             for(int s=0;s<2;s++)
                 if(paths[s][end]<Infinity)

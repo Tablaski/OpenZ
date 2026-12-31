@@ -19,10 +19,35 @@ namespace OpenZ.Sim
         [UnityEditor.MenuItem("Tools/OpenZ/Check Maps Portfolio editor")]
         public static void Run()
         {
+            foreach(var saved in OzPortfolioLibrary.Entries)
+            {
+                var original=JsonUtility.ToJson(saved);
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                var draft=new OzMapRetouch(saved);
+                var grid=draft.Grid;
+                var hits=draft.Scan(P.zero,new P(grid.width-1,grid.height-1),false);
+                Debug.Log($"[Retouch saved] {saved.id} {Hash128.Compute(JsonUtility.ToJson(grid))} {draft.Access} {hits.Count} tiles {timer.ElapsedMilliseconds}ms: {string.Join(" ",hits.Take(12))}");
+                if(hits.Count>0 && draft.Access!="Disconnected")
+                {
+                    draft.Change(()=>draft.Clear(hits));
+                    var edited=JsonUtility.ToJson(draft.Map);
+                    var reopened=JsonUtility.FromJson<OzPortfolioMap>(edited);
+                    Check(OzPortfolioMap.ValidGrid(reopened.grid),"reload edited layout");
+                    draft.History(false);
+                    Check(JsonUtility.ToJson(draft.Map)==original,"undo saved layout");
+                    draft.History(true);
+                    Check(JsonUtility.ToJson(draft.Map)==edited,"redo saved layout");
+                }
+                Check(JsonUtility.ToJson(saved)==original,"saved entry unchanged");
+            }
             for(int biome=0;biome<5;biome++)
             {
                 var source=OzPortfolioGenerator.ReserveDraw("RetouchFixture",0,
                     new OzPortfolioGenerator.DrawOptions{Planet=biome});
+                var kit=Experimental.OzPortfolioKit.Instance;
+                string scene=Experimental.OzPortfolioKit.ScenePath(kit.For(source.grid.planet).MatchTemplate);
+                Check(UnityEngine.SceneManagement.SceneUtility.GetBuildIndexByScenePath(scene)>=0,"included scene "+scene);
+                if(biome==0)Multiplayer.DuelMenus.CheckEditorKeys(source);
                 var src=JsonUtility.ToJson(source);
                 var editor=new OzMapRetouch(source);
                 void Apply(Action change)
@@ -100,7 +125,21 @@ namespace OpenZ.Sim
                 var selection=editor.Scan(new P(10,10),new P(24,25),false);
                 Check(selection.Contains(new P(12,12))&&!selection.Contains(new P(50,13)),"bounded scan");
                 Check(selection.Contains(new P(21,19))&&!selection.Contains(new P(15,19)),"parallel road");
-                Apply(()=>editor.Clear(selection));
+                var report=new OzMapRetouch.RoadReport(editor,new P(10,10),new P(24,25));
+                var isolated=report.Remaining.Single(s=>s.Kind=="Isolated");
+                foreach(var s in report.Remaining)s.Selected=s==isolated;
+                Apply(()=>report.Apply(editor));
+                report.Refresh(editor);
+                Check(!isolated.Available&&report.Remaining.Any(s=>s.Kind=="Double road"),"partial report");
+                editor.History(false);
+                report.Refresh(editor);
+                Check(isolated.Available,"undo restores report item");
+                editor.History(true);
+                report.Refresh(editor);
+                foreach(var s in report.Remaining)s.Selected=true;
+                Apply(()=>report.Apply(editor));
+                report.Refresh(editor);
+                Check(!report.Remaining.Any(),"finish original report");
                 Check(editor.Grid.ClassAt(50,13)==ZClass.Road,"outside rectangle untouched");
 
                 for(int x=0;x<grid.width;x++)for(int y=35;y<40;y++)
@@ -122,10 +161,35 @@ namespace OpenZ.Sim
                     foreach(int y in new[]{33,41})grid.classes[x+y*grid.width]=(int)ZClass.Water;
                 editor=new OzMapRetouch(source);
                 Check(editor.Access=="Open","intact deck reachable on foot");
-                bool refused=false;
-                try{editor.Change(()=>editor.Toggle(new P(48,36)));}
-                catch(InvalidOperationException){refused=true;}
-                Check(refused&&!editor.CanUndo&&editor.Access=="Open","inaccessible repair rollback");
+                Apply(()=>editor.Toggle(new P(48,36)));
+                Check(editor.Access=="Auto repair only","inaccessible crane still allows timed repair");
+                var settings=Resources.Load<TextAsset>("OpenZ/default_settings").text;
+                var world=ZWorld.Create(settings,JsonUtility.ToJson(editor.Map.MatchGrid()),1);
+                var deck=world.Objects.Single(o=>o.IsBridge);
+                Check(deck.Destroyed && deck.DoAutoRepair,"repair scheduled by simulation");
+                Check(!world.Path.TilePassable(48,36,true),"destroyed deck blocked");
+                double deadline=deck.NextAutoRepairTime;
+                while(world.Time<=deadline && deck.Destroyed)
+                {
+                    world.Events.Clear();
+                    world.Tick(1d/30);
+                }
+                Check(!deck.Destroyed && world.Path.TilePassable(48,36,true),"deck usable after auto repair");
+                Debug.Log($"[Retouch] {grid.planet} restored at {world.Time:F2}s");
+                grid.objects.RemoveAt(grid.objects.Count-1);
+                for(int y=35;y<40;y++)for(int x=48;x<=49;x++)
+                    grid.classes[x+y*grid.width]=(int)ZClass.Impassable;
+                Check(new OzMapRetouch(source).Access=="Disconnected","no crossing");
+                foreach(int slot in new[]{1,4})
+                {
+                    var larger=OzPortfolioGenerator.ReserveDraw("RetouchFixture",slot,
+                        new OzPortfolioGenerator.DrawOptions{Planet=biome});
+                    editor=new OzMapRetouch(larger);
+                    Check(editor.Access=="Open"&&editor.Routes.All(route=>route.Count>0),"larger map paths");
+                    Apply(()=>editor.PatchPair(new P(14,25),new P(16,26),"Add rocks",true));
+                    Check(editor.Grid.objects.Count(o=>o.Type=="rock")==12,"symmetric patch");
+                    Debug.Log($"[Retouch] {larger.id} {larger.grid.planet} {larger.grid.width} {Hash128.Compute(JsonUtility.ToJson(larger.grid))}");
+                }
             }
             Debug.Log("[OpenZ] Portfolio editor checks passed on five planets.");
         }

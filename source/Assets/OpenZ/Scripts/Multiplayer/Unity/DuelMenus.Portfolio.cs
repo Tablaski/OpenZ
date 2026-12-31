@@ -120,6 +120,8 @@ namespace OpenZ.Multiplayer
 
         void ReleasePortfolioViews()
         {
+            StopEditorKeys();
+            DropEditFrame();
             ReleaseEditView();
             retouch = null;
             ClosePortfolioOverview();

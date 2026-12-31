@@ -18,6 +18,12 @@ namespace OpenZ.Experimental
         public sealed class Biome
         {
             public string name, template, bridge;
+            // Legacy kits reference converted campaign scenes no longer shipped in the player.
+            internal string MatchTemplate => name switch
+            {
+                "desert" => "SM21F", "volcanic" => "SM24F", "arctic" => "SM27F",
+                "jungle" => "SM30F", "city" => "SM33F", _ => template
+            };
             public Material ground, cliff, pit, water;
             public Material rockChunkMaterial;
             public Mesh[] rockChunks;
@@ -48,7 +54,7 @@ namespace OpenZ.Experimental
         internal static string ScenePath(string template) => "Packages/org.openz.aimaps/Scenes/" + template + "_Converted.unity";
 
         internal static OzPortfolioMap PendingFor(Scene scene) =>
-            Pending != null && scene.path == ScenePath(Instance.For(Pending.grid.planet).template) ? Pending : null;
+            Pending != null && scene.path == ScenePath(Instance.For(Pending.grid.planet).MatchTemplate) ? Pending : null;
 
         internal void ReplaceMatchViews(Scene scene, ZMapData grid)
         {

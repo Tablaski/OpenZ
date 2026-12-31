@@ -90,6 +90,7 @@ namespace OpenZ.Multiplayer
 
         void HandlePortfolioBack()
         {
+            if (retouch != null) { EditorBack(); return; }
             if (portfolioReferenceGallery) ClosePortfolioReferenceGallery();
             else if (portfolioMinimapMaximized) SetPortfolioMinimapMaximized(false);
             else if (portfolioPage == PortfolioPage.Setup && portfolioEditingDraw) ReturnToPortfolioDraw();
@@ -119,6 +120,8 @@ namespace OpenZ.Multiplayer
 
         void ReleasePortfolioViews()
         {
+            ReleaseEditView();
+            retouch = null;
             ClosePortfolioOverview();
             ClosePortfolioObserver();
             portfolioDrawCancellation?.Cancel();
@@ -171,6 +174,7 @@ namespace OpenZ.Multiplayer
 
         void BuildPortfolio()
         {
+            if (retouch != null) { BuildEditor(); return; }
             if (portfolioPage == PortfolioPage.Library)
             {
                 Label(root, "Maps Portfolio", 324, 120, 226, 26, OzUi.Ink);
@@ -313,7 +317,7 @@ namespace OpenZ.Multiplayer
             if (maps.Length == 0)
             {
                 Label(list, "Your saved maps will appear here", 26, 169, 488, 25, OzUi.Ink);
-                Hud.Label(list, "Getting started", "Use Create Maps above to draw five maps, or import an .ozmap package.", 20, OzUi.Ink2)
+                Hud.Label(list, "Getting started", "Draw five maps with Create Maps, then hold and keep one. Select it here and choose Edit Map to retouch it.", 20, OzUi.Ink2)
                     .Body(26, 206, 488);
                 var example = PortfolioExample("Planet-1");
                 if (example != null)
@@ -353,7 +357,9 @@ namespace OpenZ.Multiplayer
             const int left = 24, width = 1192, gap = 8, controlsY = 647, buttonHeight = 38;
             PortfolioMat(details, "Map frame", left, 112, width, controlsY - 112 - gap);
             DrawPortfolioMinimap(details, active, left + 6, 118, width - 12, controlsY - 132);
-            const int actionWidth = (width - gap) / 2;
+            const int actionWidth = (width - 2 * gap) / 3;
+            PortfolioButton(details, "EDIT MAP", left + 2 * (actionWidth + gap), controlsY, actionWidth,
+                () => BeginEdit(active), enabled: portfolioBuilder == null && !portfolioRename, height: buttonHeight, highlight: true);
             PortfolioButton(details, "EXAMINE MAP", left, controlsY, actionWidth, () => StartCoroutine(ObservePortfolio(active)),
                 enabled: active.Playable && portfolioBuilder == null, height: buttonHeight);
             PortfolioExpandButton(details, left + actionWidth + gap, controlsY, actionWidth, true, height: buttonHeight);
@@ -602,7 +608,7 @@ namespace OpenZ.Multiplayer
                 portfolioDrawCancellation?.Cancel();
                 EditPortfolioDraw();
             });
-            Label(panel, portfolioKeep.Count + " held", 508, 757, 220, 20, OzUi.Muted);
+            Label(panel, portfolioKeep.Count + " held   |   Keep a map, then edit it in Maps Portfolio.", 508, 757, 625, 18, OzUi.Ink2);
             PortfolioButton(panel, "KEEP FOR LATER", 1148, 743, 292, () => SavePortfolioDraw(false), enabled: portfolioKeep.Count > 0);
             PortfolioButton(panel, "BUILD HELD MAPS IN 3D", 1454, 743, 314, () => SavePortfolioDraw(true), true, portfolioKeep.Count > 0);
         }

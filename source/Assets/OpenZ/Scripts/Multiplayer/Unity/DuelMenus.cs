@@ -225,6 +225,7 @@ namespace OpenZ.Multiplayer
             Replay.DebugReportDelivery.SetMenuAvailable(localMenu &&
                 !R.InMatch && !R.Connecting && !R.Connected && R.OnlineRoom == null &&
                 !CheckingFindRelease);
+            TickEdit();
             UpdateDebugUploadIndicator(editor);
             int proposalWait = (int)Math.Ceiling(R.ProposalWait);
             if (proposalWait != lastProposalWait) { lastProposalWait = proposalWait; if (page == Page.Lobby) dirty = true; }

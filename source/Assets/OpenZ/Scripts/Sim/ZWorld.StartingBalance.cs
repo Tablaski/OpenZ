@@ -10,8 +10,9 @@ namespace OpenZ.Sim
         internal const int NeutralStartCostTolerance = 300;
         bool openingSurveyed;
 
-#if UNITY_EDITOR || OPENZ_OPENING_REVIEW
-        // Offline proposal tools only. Runtime setup uses approved placements exclusively.
+#if UNITY_5_3_OR_NEWER || OPENZ_OPENING_REVIEW
+        // Offline proposals and the portfolio editor's disposable survey world only.
+        // Match setup continues to load approved placements exclusively.
 
         // Keep authored turrets, including their facing. Complete the common inventory
         // only if every active player can fit the whole correction without a replacement.

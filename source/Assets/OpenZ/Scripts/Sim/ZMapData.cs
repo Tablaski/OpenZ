@@ -60,6 +60,48 @@ namespace OpenZ.Sim
             public int[] ice = null, iceSlab = null;
         }
 
+        // Serialized in portfolio tiles. Recreate pristine slabs on every load,
+        // never serialize wear, holes or vehicle state into an edited level.
+        internal const int FreshIce = -4;
+        internal bool PaintedIce => planet=="arctic" && file!=null && file.StartsWith("PM",StringComparison.Ordinal)
+            && tiles!=null && classes!=null && tiles.Length==classes.Length && Array.IndexOf(tiles,FreshIce)>=0;
+        internal bool BuildPaintedIce()
+        {
+            if(!PaintedIce)return true;
+            if(width<=0||height<=0||(long)width*height!=classes.Length)return false;
+            var kinds=new int[tiles.Length];
+            for(int i=0;i<tiles.Length;i++)
+                if(classes[i]==(int)ZClass.Water)kinds[i]=tiles[i]==FreshIce?3:1;
+            var queue=new Queue<int>();
+            // OzL10IceView has 64 shader columns. Widen local plates on large lakes.
+            for(int span=2;span<2*Math.Max(width,height);span*=2)
+            {
+                var ids=new int[tiles.Length];
+                int id=0;
+                for(int start=0;start<ids.Length;start++)
+                {
+                    if(kinds[start]!=3||ids[start]!=0)continue;
+                    ids[start]=++id;
+                    int col=start%width/span,row=start/width/span;
+                    void Enqueue(int x,int y)
+                    {
+                        if(x<0||y<0||x>=width||y>=height||x/span!=col||y/span!=row)return;
+                        int k=y*width+x;
+                        if(kinds[k]!=3||ids[k]!=0)return;
+                        ids[k]=id;queue.Enqueue(k);
+                    }
+                    queue.Enqueue(start);
+                    while(queue.Count>0)
+                    {
+                        int k=queue.Dequeue(),x=k%width,y=k/width;
+                        Enqueue(x-1,y);Enqueue(x+1,y);Enqueue(x,y-1);Enqueue(x,y+1);
+                    }
+                }
+                if(id>64)continue;
+                ice=kinds;iceSlab=ids;return true;
+            }
+            return false;
+        }
         public static ZMapData FromJson(string json)
         {
             var map = UnityEngine.JsonUtility.FromJson<ZMapData>(json);
@@ -69,6 +111,7 @@ namespace OpenZ.Sim
                 map.ice = layout?.ice;
                 map.iceSlab = layout?.iceSlab;
             }
+            else if(map!=null)map.BuildPaintedIce();
             return map;
         }
 

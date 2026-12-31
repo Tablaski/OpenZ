@@ -23,17 +23,21 @@ namespace OpenZ.Multiplayer
             ("Roads and terrain","Drag a straight road sideways to keep square corners. Draw a rectangle to add rocks or slow water. Move a rock with Move group to carry its neighbours. Only dry, free tiles are kept."),
             ("Bridges and forts","Click a bridge to destroy or restore it. Repair required means there is a route if the bridges are repaired. Auto repair only means no crane route was found. Move object carries fort guns with the fort."),
             ("Opening forces","Use Owner to reassign units. Use Place for supplies, scenery, neutral weapons and units. Choose an owner before placing. Starting slots and Fort turrets override the deployment for each team. Check the technology rules before play."),
-            ("Paint","Choose Paint for water, rocks or erasing. Drag a stroke or resize the brush in tiles. Wand selects connected areas. Box selects a rectangle. Combine picks with Multiple, then drag, rotate, grow or erase."),
-            ("Territories","Choose Grid and drag a divider across the map. Its opposite follows. Rebuild grid replaces every boundary and redistributes flags. Undo reverses the entire change."),
-            ("Camera","Use the wheel to zoom, middle drag to pan, and right drag to orbit in 3D. Click the minimap to navigate. Hide tools to enlarge the battlefield. Switch to 2D for a precise selection."),
+            ("Paint","Choose Water (B) or Rocks (K). Drag to paint. Eraser (E) restores ground. Adjust width and height in tiles. Wand selects connected areas. Box selects a rectangle. Combine picks with Multiple, then drag, rotate, grow or erase."),
+            ("Finishing touches","Choose Tiles, then click a sample to load it as a one-tile brush. Click or drag on open ground. E removes painted details. Choose Decor to scatter local scenery over a rectangle. Pick a resource or Biome mix and set the density."),
+            ("Territories","Choose Territories and drag a divider across the map. Its opposite follows. Rebuild grid replaces every boundary and redistributes flags. Undo reverses the entire change."),
+            ("Camera","Zoom with the wheel. Choose Pan or Orbit and drag, then choose Edit. Middle drag pans and right drag orbits in 3D. Click the minimap to navigate. Hide tools to enlarge the battlefield."),
+            ("Mirror","Work in the upper half. Each edit turns 180 degrees across the centre and swaps teams. Differences marks unmatched tiles and objects in pink. A single neutral flag can sit at the centre."),
             ("Balance","Use Balance and the arrow buttons to inspect paths to flags and pickups. Flag cost averages the three nearest flags from each fort in weighted tiles. Army, fort guns and likely pickups have separate estimated values. Warnings begin above 12.5% travel or 10% power difference."),
             ("Save your work","Ctrl Z undoes one gesture. Ctrl Y redoes it. Compare shows the last save. Save updates the selected portfolio map. Save As creates an independent map. Rebuild 3D in Maps Portfolio after changing terrain.")
         };
         static readonly string[] Categories={"Quick fixes","Roads","Robots","Rocks","Territories",
-            "Water","Bridges","Forts","Flags","Buildings","Cannons","Vehicles","Supplies","Decor","Forest"};
+            "Water","Bridges","Forts","Flags","Buildings","Cannons","Vehicles","Supplies","Decor","Forest","Tiles"};
         string Category=>Categories[editTab];
-        bool Painting=>editTab is 3 or 5 or 14;
-        bool chooseCategory;
+        bool Painting=>editTab is 3 or 5 or 14 or 15;
+        int tileCode,areaCode,density;
+        bool Freehand=>editTool is "Slow water" or "Rocks" or "Eraser" or "Forest" or "Thin forest" or "Tile" or "Lift detail" or "Ice" or "Thaw" or "Crust" or "Hot lava" or "Clear lava";
+        bool brokenSpan;
         static readonly string[][] EditTools = {
             new[]{"Scan area","Select section"},
             new[]{"Move road","Draw road","Select section","Scan area"},
@@ -48,11 +52,12 @@ namespace OpenZ.Multiplayer
             new[]{"Place","Move object","Remove","Owner"},
             new[]{"Place","Move object","Remove","Owner","Starting slots"},
             new[]{"Place","Move object","Remove"},
-            new[]{"Place","Move object","Remove"},
-            new[]{"Forest","Thin forest"}
+            new[]{"Dress area","Clear area","Place","Move object","Remove"},
+            new[]{"Forest","Thin forest"},
+            new[]{"Tile","Lift detail","Move detail"}
         };
         static readonly string[] CategoryTips={
-            "Inspect and fix short roads and duplicate lanes.",
+            "Find road defects, missing cranes and optional balance advice.",
             "Draw, shift, select and remove complete road sections.",
             "Place squads, move them and set their team or starting slot.",
             "Paint, erase, move or reshape rock groups. Water stays protected.",
@@ -65,17 +70,22 @@ namespace OpenZ.Multiplayer
             "Place or move field cannons. Four per territory including fort turrets.",
             "Place, move or assign vehicles and set starting equipment.",
             "Place grenades and rockets or move existing pickups.",
-            "Add, move or remove huts on clear ground.",
-            "Paint Jungle vegetation. Existing roads, riverbanks and buildings guide the canopy."
+            "Decorate a rectangle with biome scenery, adjust density or manage huts.",
+            "Paint Jungle vegetation. Existing roads, riverbanks and buildings guide the canopy.",
+            "Choose a local resource as a brush and paint individual tiles."
         };
 
         static readonly string[] Owners={"neutral","red","blue"};
         OzMapRetouch retouch;
-        string editTool,editMessage,editDialog,editTitle,editCamera;
+        string editTool,editMessage,editDialog,editTitle;
         int editTab,editType,editKind,editTeam,editSlot,lesson;
         bool showDifferences;
-        bool prepareEditView,edit3D,editWide,editCompare,editNavigation,editPaths,editMirror;
-        Texture2D editTexture;
+        enum CameraTool { Edit, Pan, Orbit }
+        CameraTool cameraTool;
+        bool editWide,editCompare,editPaths,editMirror,previewFailed,linkedBrush;
+        float heading,elevation;
+        int previewFrames,settling;
+        double previewStarted;
         OzPortfolioKit.Preview editView;
         IEnumerator editWork;
         readonly HashSet<P> editCells=new();
@@ -87,15 +97,16 @@ namespace OpenZ.Multiplayer
         void BeginEdit(OzPortfolioMap active)
         {
             retouch=new OzMapRetouch(active);
-            chooseCategory=false;terrainPick.Clear();multiple=false;brushWidth=brushHeight=3;
-            prepareEditView=true;
+            brokenSpan=false;tileCode=retouch.Palette[0].Code;areaCode=0;density=12;
+            terrainPick.Clear();multiple=false;brushWidth=brushHeight=3;
+            cameraTool=CameraTool.Edit;heading=0;elevation=60;previewFailed=false;linkedBrush=true;
             InputSystem.onEvent-=EditorKeyEvent;
             InputSystem.onEvent+=EditorKeyEvent;
             editTab=editType=editKind=editTeam=editSlot=0;
             editTool="Scan area";editTitle=active.title;
-            edit3D=editWide=editCompare=editPaths=editMirror=false;
-            editNavigation=false;showDifferences=false;editZoom=1;editCenter=Vector2.one*.5f;
-            editMessage=editCamera=editDialog="";
+            editWide=editCompare=editPaths=editMirror=false;
+            showDifferences=false;editZoom=1;editCenter=Vector2.one*.5f;
+            editMessage=editDialog="";
             ScanAll();
             if(PlayerPrefs.GetInt(TutorialSeen,0)==0)StartLessons();
         }
@@ -105,35 +116,45 @@ namespace OpenZ.Multiplayer
             PlayerPrefs.SetInt(TutorialSeen,1);PlayerPrefs.Save();editDialog="";
         }
         RenderTexture lastEditFrame;
+        ZMapData renderedGrid;
+        double resumeRenderAt;
         void DropEditFrame()
         {
             if(lastEditFrame)RenderTexture.ReleaseTemporary(lastEditFrame);
-            lastEditFrame=null;
+            lastEditFrame=null;renderedGrid=null;
         }
+        int redrawFrames;
+        double redrawStarted;
         void RefreshEditView()
         {
-            if(edit3D&&editView!=null&&editWork==null&&editView.Texture)
+            redrawStarted=Time.realtimeSinceStartupAsDouble;
+            if(editView!=null&&editWork==null&&editView.TryRedrawDetails(PortfolioMinimapGrid(retouch.Map)))
+            {
+                redrawFrames=2;return;
+            }
+            if(editView!=null&&editWork==null&&editView.Texture)
             {
                 DropEditFrame();
                 lastEditFrame=RenderTexture.GetTemporary(editView.Texture.descriptor);
                 Graphics.Blit(editView.Texture,lastEditFrame);
+                renderedGrid=editView.Grid;
             }
             ReleaseEditView();
+            resumeRenderAt=Time.realtimeSinceStartupAsDouble+.3;
         }
         void ReleaseEditView()
         {
+            redrawFrames=0;
             (editWork as IDisposable)?.Dispose();editWork=null;
             if(editView!=null)
             {
-                if(editView.ViewRevision>0)editCamera=editView.SaveCamera();
                 editView.Dispose();editView=null;
             }
-            if(editTexture)Destroy(editTexture);
-            editTexture=null;
+            previewFailed=false;
         }
         void EndEdit()
         {
-            StopEditorKeys();DropEditFrame();ReleaseEditView();roadReport=null;retouch=null;ClearRoads();editDialog="";
+            advice=null;advisedMap=null;StopEditorKeys();DropEditFrame();ReleaseEditView();roadReport=null;retouch=null;ClearRoads();editDialog="";
             PortfolioRefresh();
         }
         void EditorBack()
@@ -147,8 +168,11 @@ namespace OpenZ.Multiplayer
         }
         enum EditKey { None, Undo, Redo, Save, SaveAs, Water, Stone, Eraser, Box, Wand, Rotate, Grow, Erase, Smaller, Larger }
         EditKey pendingKey;
+        readonly Dictionary<int,RenderTexture> resourceIcons=new();
         void StopEditorKeys()
         {
+            foreach(var icon in resourceIcons.Values)if(icon)RenderTexture.ReleaseTemporary(icon);
+            resourceIcons.Clear();
             InputSystem.onEvent-=EditorKeyEvent;
             pendingKey=EditKey.None;
         }
@@ -214,6 +238,12 @@ namespace OpenZ.Multiplayer
                 if(menus.retouch.Dirty||!menus.retouch.CanRedo)throw new InvalidOperationException("Ctrl Z failed");
                 Chord(Key.LeftCtrl,kb.FindKeyOnCurrentKeyboardLayout("y")?.keyCode??Key.Y);
                 if(!menus.retouch.Dirty||!menus.retouch.CanUndo)throw new InvalidOperationException("Ctrl Y failed");
+                Chord(Key.K);
+                if(menus.editTool!="Rocks")throw new InvalidOperationException("K failed");
+                Chord(Key.B);
+                if(menus.editTool!="Slow water")throw new InvalidOperationException("B failed");
+                Chord(Key.E);
+                if(menus.editTool!="Eraser"||menus.editTab!=5)throw new InvalidOperationException("Water eraser failed");
                 Chord(Key.LeftCtrl,Key.LeftShift,Key.S);
                 if(menus.editDialog!="Save As")throw new InvalidOperationException("Ctrl Shift S failed");
                 Debug.Log("[Retouch] Unity keyboard undo, redo and Save As passed.");
@@ -236,32 +266,59 @@ namespace OpenZ.Multiplayer
             {
                 if((int)key>=(int)EditKey.Water&&(int)key<=(int)EditKey.Wand)
                 {
+                    if(key==EditKey.Eraser&&editTab is 14 or 15)
+                    {
+                        editTool=editTab==15?"Lift detail":"Thin forest";cameraTool=CameraTool.Edit;PortfolioRefresh();return;
+                    }
+                    if(key==EditKey.Eraser&&editTab==5&&retouch.Grid.planet=="volcanic")
+                    {editTool="Clear lava";PortfolioRefresh();return;}
                     ChangeTab(key==EditKey.Water?5:key==EditKey.Stone?3:editTab is 3 or 5?editTab:3);
-                    editTool=key switch {EditKey.Water=>"Slow water",EditKey.Stone=>"Rocks",_=>key.ToString()};PortfolioRefresh();
+                    editTool=key switch {EditKey.Water=>editTool,EditKey.Stone=>"Rocks",_=>key.ToString()};PortfolioRefresh();
                 }
                 if(key is EditKey.Rotate or EditKey.Grow or EditKey.Erase)Shape(key.ToString());
                 if(key is EditKey.Smaller or EditKey.Larger)
                 {
                     int d=key==EditKey.Smaller?-1:1;
-                    brushWidth=Mathf.Clamp(brushWidth+d,1,retouch.Grid.width);
-                    brushHeight=Mathf.Clamp(brushHeight+d,1,retouch.Grid.height);PortfolioRefresh();
+                    ResizeBrush(d);
                 }
                 if(key is EditKey.Undo or EditKey.Redo)StepEdit(key==EditKey.Redo);
                 if(key is EditKey.Save or EditKey.SaveAs){AskSave(key==EditKey.SaveAs);PortfolioRefresh();}
             }
-            if(editWork==null||editDialog!="")return;
+            if(redrawFrames>0&&--redrawFrames==0&&editView!=null)
+            {
+                editView.RenderOverview(heading,elevation);
+                Debug.Log($"[Retouch] {retouch.Grid.planet} detail refresh {(Time.realtimeSinceStartupAsDouble-redrawStarted)*1000:F0} ms");
+            }
+            if(editWork==null||editDialog!=""||activePointer&&(activePointer.dragging||activePointer.navigating))return;
             try
             {
-                if(editWork.MoveNext())return;
+                var now=Time.realtimeSinceStartupAsDouble;
+                if(lastEditFrame&&now<resumeRenderAt)return;
+                if(previewFrames++==0)previewStarted=now;
+                if(settling==0)
+                {
+                    while(editWork.MoveNext())
+                        if(Time.realtimeSinceStartupAsDouble-now>=.006)
+                        {
+                            if(statusText!=null)statusText.Set($"Rendering terrain   {Mathf.RoundToInt(editView.ConversionProgress*100)}%");
+                            return;
+                        }
+                    // Replay Analysis lets the GPU Resident Drawer register the models first.
+                    settling=2;
+                    return;
+                }
+                if(--settling>0)return;
                 (editWork as IDisposable)?.Dispose();editWork=null;
-                editView.Reset();editView.Move(0,-25,0,Vector2.zero);
-                editView.RestoreCamera(editCamera);editView.Render();DropEditFrame();if(!edit3D)return;
+                editView.SetOverviewLayers(OzPortfolioMinimap.AllLayers);
+                editView.RenderOverview(heading,elevation);
+                DropEditFrame();
+                Debug.Log($"[Retouch] {retouch.Grid.planet} overview {previewFrames} frames, {(Time.realtimeSinceStartupAsDouble-previewStarted)*1000:F0} ms");
                 PortfolioRefresh();
             }
             catch(Exception e)
             {
-                editMessage="3D unavailable: "+e.Message;edit3D=false;DropEditFrame();
-                ReleaseEditView();PortfolioRefresh();
+                editMessage="Terrain unavailable: "+e.Message;DropEditFrame();
+                ReleaseEditView();previewFailed=true;PortfolioRefresh();
             }
         }
         void AskSave(bool variant)
@@ -336,8 +393,40 @@ namespace OpenZ.Multiplayer
             ShowReportSelection();
             RefreshEditView();
         }
+        OzPortfolioMap advisedMap;
+        (P tile,string text)[] advice;
+        int advicePage;
+        void AdvicePanel(RectTransform panel)
+        {
+            if(!retouch.Warning)return;
+            if(advisedMap!=retouch.Map)
+            {
+                EditButton(panel,"Balance advice",15,789,369,()=>{
+                    advice=retouch.BalanceAdvice().ToArray();
+                    advicePage=0;advisedMap=retouch.Map;
+                },tip:"Ask Map Balancing for optional opening changes on a temporary copy. Your map stays unchanged.");
+                Hud.Label(panel,"Imbalance","Unequal access or armies. Saving stays available.",17,OzUi.Ink2).Body(16,844,364);
+                return;
+            }
+            if(advice.Length==0)
+            {
+                Hud.Label(panel,"No safe suggestion","No opening change proposed. Check flag routes and bridge access with Balance.",18,OzUi.Ink2).Body(16,785,364);
+                return;
+            }
+            int count=advice.Length;
+            EditButton(panel,"<",15,773,52,()=>advicePage=(advicePage+count-1)%count);
+            EditButton(panel,"Advice "+(advicePage+1)+" / "+count,75,773,245,()=>{
+                var p=advice[advicePage].tile;
+                editCenter=new Vector2((p.x+.5f)/retouch.Grid.width,1-(p.y+.5f)/retouch.Grid.height);
+                editZoom=4;heading=0;elevation=60;if(editWork==null)editView?.RenderOverview();
+                editCells.Clear();editCells.Add(p);
+            },tip:"Locate this optional change. Only you can apply it with the editing tools.");
+            EditButton(panel,">",328,773,56,()=>advicePage=(advicePage+1)%count);
+            Hud.Label(panel,"Advice",advice[advicePage].text,18,StudioText).Body(16,828,364);
+        }
         void BuildRoadReport(RectTransform panel)
         {
+            AdvicePanel(panel);
             var rows=roadReport.Remaining.ToArray();
             int chosen=rows.Count(s=>s.Selected);
             const int perPage=4;
@@ -347,27 +436,34 @@ namespace OpenZ.Multiplayer
             EditButton(panel,"Whole map",15,245,181,ScanAll);
             EditButton(panel,whole?"Scan again":"Rescan area",202,245,181,
                 ()=>ScanArea(roadReport.Start,roadReport.End));
-            Label(panel,(whole?"Map":"Area")+" report    "+rows.Length+" of "+roadReport.Total+" remaining",15,307,369,20,OzUi.Ink);
+            Label(panel,(whole?"Map":"Area")+" report    "+(rows.Length==0?"No pending fixes":rows.Length+" of "+roadReport.Total+" remaining"),15,307,369,20,OzUi.Ink);
             if(rows.Length==0)
             {
                 Hud.Label(panel,"No suggestions",roadReport.Total==0?
-                    "No short ends or double roads found. Use Select section to remove a road by hand.":
+                    "No road defects or missing repair cranes found. Use Select section for manual edits.":
                     "No suggestions still match this layout. Scan again to check for new issues.",19,OzUi.Ink2).Body(16,365,364);
+                EditButton(panel,"Edit roads",15,486,369,()=>ChangeTab(1),tip:"Move or draw complete sections.");
+                EditButton(panel,"Paint rocks",15,545,181,()=>ChangeTab(3),tip:"K   Add rock formations.");
+                EditButton(panel,"Paint water",202,545,181,()=>ChangeTab(5),tip:"B   Paint slow water.");
+                return;
             }
             int y=349;
             foreach(var row in rows.Skip(reportPage*perPage).Take(perPage))
             {
-                EditButton(panel,(row.Selected?"[x] ":"[ ] ")+row.Kind+"  ("+row.Cells.Length+")",15,y,198,
-                    ()=>{row.Selected=!row.Selected;ShowReportSelection();},selectedChoice:row.Selected);
+                string title=row.Crane?(row.CanApply?"Add crane":"No crane site"):row.Kind+"  ("+row.Cells.Length+")";
+                EditButton(panel,(row.Selected?"[x] ":"[ ] ")+title,15,y,198,
+                    ()=>{row.Selected=!row.Selected;ShowReportSelection();},selectedChoice:row.Selected,enabled:row.CanApply,
+                    tip:row.Crane?"No repair crane on this bank. Locate the approach and the proposed neutral crane.":null);
                 EditButton(panel,"Locate",218,y,92,()=>{
                     var p=(Vector2)(row.Cells[0]+row.Cells.Last()+P.one)*.5f;
                     editCenter=new Vector2(p.x/retouch.Grid.width,1-p.y/retouch.Grid.height);
-                    var span=row.Cells.Last()-row.Cells[0]+P.one;
+                    var extent=row.Cells.Last()-row.Cells[0];var span=new P(Math.Abs(extent.x)+1,Math.Abs(extent.y)+1);
                     editZoom=Mathf.Clamp(.75f/Mathf.Max((float)span.x/retouch.Grid.width,(float)span.y/retouch.Grid.height),1,8);
-                    edit3D=false;DropEditFrame();
-                    editMessage=row.Kind+" at "+row.Cells[0]+"   /   "+row.Cells.Length+" tiles";
+                    heading=0;elevation=60;if(editWork==null)editView?.RenderOverview();
+                    editCells.Clear();editCells.UnionWith(row.Cells);
+                    editMessage=row.Crane?"Bank "+row.Cells[0]+(row.CanApply?"  /  Neutral crane at "+row.Cells.Last():"  /  No clear site nearby."):row.Kind+" at "+row.Cells[0]+"   /   "+row.Cells.Length+" tiles";
                 });
-                EditButton(panel,"Fix",315,y,69,()=>ApplyEdit(()=>Surface(()=>roadReport.Apply(retouch,row))),true);
+                EditButton(panel,"Fix",315,y,69,()=>ApplyEdit(()=>Surface(()=>roadReport.Apply(retouch,row))),true,row.CanApply,tip:row.Crane?"Add one neutral crane on this bank.":null);
                 y+=52;
             }
             if(pages>1)
@@ -378,13 +474,13 @@ namespace OpenZ.Multiplayer
             }
             void SelectAll(bool value)
             {
-                foreach(var row in rows)row.Selected=value;
+                foreach(var row in rows)row.Selected=value&&row.CanApply;
                 ShowReportSelection();
             }
             EditButton(panel,"Select all",15,616,181,()=>SelectAll(true),enabled:chosen<rows.Length);
             EditButton(panel,"Select none",202,616,181,()=>SelectAll(false),enabled:chosen>0);
-            EditButton(panel,"REMOVE "+chosen+" SELECTED  /  "+editCells.Count+" TILES",15,670,369,
-                ()=>ApplyEdit(()=>Surface(()=>roadReport.Apply(retouch))),true,chosen>0);
+            EditButton(panel,"APPLY "+chosen+" SELECTED",15,670,369,
+                ()=>ApplyEdit(()=>Surface(()=>roadReport.Apply(retouch))),true,chosen>0,tip:"Apply the selected corrections together. Undo reverses this batch.");
             Label(panel,"Drag on the map to scan a new area.",15,732,369,17,OzUi.Ink2);
         }
         void StepEdit(bool redo)
@@ -408,10 +504,16 @@ namespace OpenZ.Multiplayer
 
         void Gesture(P a,P b)
         {
-            if(retouch==null||editCompare||editDialog!=""||(edit3D&&editWork!=null))return;
+            if(retouch==null||editCompare||editDialog!=""||editWork!=null&&!lastEditFrame)return;
             if(editMirror&&!retouch.North(a)&&editTool!="Scan area")
             {editMessage="Mirror mode: work in the upper half.";PortfolioRefresh();return;}
-            if(editTab==4){ApplyEdit(()=>retouch.ResizeBorder(a,b));return;}
+            if(editTool is "Ravine" or "Fill ravine")
+            {ApplyEdit(()=>Surface(()=>retouch.Ravine(a,b,editTool=="Fill ravine",editMirror)));return;}
+            if(editTool is "Dress area" or "Clear area")
+            {
+                ApplyEdit(()=>Surface(()=>retouch.Dress(a,b,areaCode,editTool=="Clear area"?0:density,editMirror)));return;
+            }
+            if(editTab==4){ApplyEdit(()=>retouch.ResizeBorder(a,b,editMirror));return;}
             if(Painting&&editTool is "Box" or "Wand")
             {
                 if(terrainPick.Contains(a)&&a!=b){Shape("Move",b-a);return;}
@@ -435,6 +537,7 @@ namespace OpenZ.Multiplayer
         }
         void Modify(P a,P b)
         {
+            if(editTool=="Move detail"){retouch.MoveDetail(a,b,editMirror);return;}
             if(editMirror)
             {
                 if(!retouch.North(editTool=="Place"?b:a))throw new InvalidOperationException("Mirror mode: work in the upper half.");
@@ -444,9 +547,9 @@ namespace OpenZ.Multiplayer
                 }
                 if(editTool=="Span")
                 {
-                    retouch.Span(a,b);
+                    retouch.Span(a,b,brokenSpan);
                     var shift=Math.Abs(a.x-b.x)>Math.Abs(a.y-b.y)?P.up:P.right;
-                    retouch.Span(retouch.Opposite(a)-shift,retouch.Opposite(b)-shift);
+                    retouch.Span(retouch.Opposite(a)-shift,retouch.Opposite(b)-shift,brokenSpan);
                     return;
                 }
                 if(editTool!="Place"){retouch.PairSurface(()=>ModifyOne(a,b));return;}
@@ -457,7 +560,7 @@ namespace OpenZ.Multiplayer
         {
                 switch(editTool)
                 {
-                    case "Span":retouch.Span(a,b);break;
+                    case "Span":retouch.Span(a,b,brokenSpan);break;
                     case "Bridge":
                         if(retouch.Pick(a,"Bridges")==null)throw new InvalidOperationException("Start on the bridge.");
                         if((a-b).sqrMagnitude<9)retouch.Toggle(a);
@@ -487,6 +590,7 @@ namespace OpenZ.Multiplayer
             try
             {
                 if(editMirror&&!retouch.North(a))return (box,"Mirror mode: work in the upper half.");
+                if(editTool=="Move detail"&&!moving)return (box,retouch.HasDetail(a)?null:"Choose a painted detail.");
                 if(editTool=="Place")box=OzMapRetouch.PlacementBounds(b,Choices()[editKind]);
                 if(editTool is "Move object" or "Move group" or "Remove" or "Owner" or "Bridge")
                 {
@@ -505,76 +609,88 @@ namespace OpenZ.Multiplayer
             catch(Exception e){return (box,e.Message);}
         }
 
+        static readonly Color32 StudioBase=new(20,22,28,255),StudioPanel=new(33,36,44,255),
+            StudioRaised=new(49,53,64,255),StudioAccent=new(217,150,255,255),StudioText=new(231,233,240,255);
+        static RectTransform Sheet(Transform parent,string name,float x,float y,float w,float h,Color32 tint)
+        {
+            var image=Hud.Img(parent,name,tint);
+            image.raycastTarget=false;
+            return image.rectTransform.TL(x,y,w,h);
+        }
         void BuildEditor()
         {
-            var help=Hud.Img(root,"Tool description",new Color32(27,24,33,249));
-            help.raycastTarget=false;help.rectTransform.TL(492,761,1090,106);
+            Sheet(root,"Retouch workspace",0,0,1920,1080,StudioBase);
+            Sheet(root,"Command bar",0,0,1920,68,StudioPanel);
+            var help=Hud.Img(root,"Tool description",new Color32(42,43,56,255));
+            help.raycastTarget=false;help.rectTransform.TL(74,1011,1836,64);
             hoverBox=help.gameObject;
-            hoverText=Hud.Label(help.transform,"Explanation","",24,OzUi.Ink).Body(22,16,1045);
+            hoverText=Hud.Label(help.transform,"Explanation","",20,StudioText).Body(16,12,1790);
             hoverText.graphic.raycastTarget=false;hoverBox.SetActive(false);
             var map=editCompare?retouch.Baseline:retouch.Map;
             var grid=map.grid;
-            if(!editTexture)
-            {
-                try { editTexture=OzPortfolioMinimap.Build(PortfolioMinimapGrid(map),2304); }
-                catch(Exception error)
-                {
-                    editMessage="Deployment preview unavailable: "+error.Message;
-                    editTexture=OzPortfolioMinimap.Build(grid,2304);
-                }
-            }
-            if((edit3D||prepareEditView)&&editView==null)
+            if(editView==null&&!previewFailed)
             {
                 try
                 {
-                    prepareEditView=false;editView=new OzPortfolioKit.Preview(PortfolioMinimapGrid(map));
-                    editWork=editView.Build();
+                    int edge=Mathf.Min(SystemInfo.maxTextureSize,SystemInfo.graphicsMemorySize>=4096?4096:3072);
+                    editView=new OzPortfolioKit.Preview(PortfolioMinimapGrid(map),true,edge);
+                    previewFrames=settling=0;
+                    editWork=editView.Build(editableDetails:true);
                 }
-                catch(Exception e){editMessage=e.Message;edit3D=false;DropEditFrame();editView?.Dispose();editView=null;}
+                catch(Exception e){editMessage=e.Message;DropEditFrame();ReleaseEditView();previewFailed=true;}
             }
+            bool live=editView!=null&&editWork==null;
             var differences=showDifferences?retouch.Differences():null;
-            EditButton(root,"CATEGORIES",1008,25,206,()=>{chooseCategory=!chooseCategory;editWide=false;},selectedChoice:chooseCategory,enabled:!editCompare,
-                tip:"Filter picks by category. Switch tools without losing the scan report.");
-            EditButton(root,"SCAN REPORT",1226,25,201,()=>{ChangeTab(0);editWide=false;},enabled:!editCompare,
-                tip:"Return to the remaining suggestions. Scan again to replace the report.");
-            EditButton(root,editMirror?"MIRROR  /  NORTH":"MIRROR",1439,25,202,()=>{editMirror=!editMirror;terrainPick.Clear();},editMirror,!editCompare,
+            EditButton(root,"PORTFOLIO",12,12,133,EditorBack);
+            string caption=map.title.Length>24?map.title.Substring(0,23)+"…":map.title;
+            Label(root,(retouch.Dirty?"* ":"")+caption,168,22,273,21,StudioText);
+            EditButton(root,"RENAME",448,12,46,()=>{AskSave(false);editDialog="Rename";},enabled:!editCompare,icon:"Rename");
+            EditButton(root,"UNDO",514,12,46,()=>StepEdit(false),enabled:!editCompare&&retouch.CanUndo,icon:"Undo");
+            EditButton(root,"REDO",564,12,46,()=>StepEdit(true),enabled:!editCompare&&retouch.CanRedo,icon:"Redo");
+            EditButton(root,editCompare?"RESUME":"COMPARE",620,12,116,()=>{editCompare=!editCompare;DropEditFrame();ReleaseEditView();},editCompare);
+            EditButton(root,"EDIT",762,12,48,()=>cameraTool=CameraTool.Edit,selectedChoice:cameraTool==CameraTool.Edit,
+                enabled:!editCompare,tip:"Drag with the active tool. Hold Space to pan.",icon:"Edit");
+            EditButton(root,"PAN",814,12,48,()=>cameraTool=CameraTool.Pan,selectedChoice:cameraTool==CameraTool.Pan,
+                tip:"Drag to move the map. Choose Edit or a tool to resume editing.",icon:"Pan");
+            EditButton(root,"ORBIT",866,12,48,()=>cameraTool=CameraTool.Orbit,selectedChoice:cameraTool==CameraTool.Orbit,
+                enabled:live,tip:"Drag to turn and tilt the terrain. Fit restores the original angle.",icon:"Orbit");
+            EditButton(root,"SCAN REPORT",940,12,142,()=>{ChangeTab(0);editWide=false;},enabled:!editCompare,
+                tip:"Resume the road report. Scan again to replace it.");
+            EditButton(root,editMirror?"MIRROR ON":"MIRROR",1090,12,122,ToggleMirror,editMirror,!editCompare,
                 tip:"Edit the upper half. Repeat each gesture after a 180 degree turn and swap the two teams.");
-            EditButton(root,showDifferences?"DIFF  /  "+differences.Count:"DIFFERENCES",1653,25,215,()=>showDifferences=!showDifferences,
+            EditButton(root,showDifferences?"DIFF  /  "+differences.Count:"DIFFERENCES",1220,12,146,()=>showDifferences=!showDifferences,
                 showDifferences,!editCompare,tip:"Pink marks show terrain, objects, teams and territory edges that differ after rotation.");
-            EditButton(root,"PORTFOLIO",52,98,160,EditorBack);
-            string caption=map.title.Length>31?map.title.Substring(0,30)+"…":map.title;
-            Label(root,(retouch.Dirty?"* ":"")+caption,228,106,441,21,OzUi.Ink);
-            EditButton(root,"RENAME",676,98,125,()=>{AskSave(false);editDialog="Rename";},enabled:!editCompare);
-            EditButton(root,"UNDO",813,98,100,()=>StepEdit(false),enabled:!editCompare&&retouch.CanUndo);
-            EditButton(root,"REDO",921,98,100,()=>StepEdit(true),enabled:!editCompare&&retouch.CanRedo);
-            EditButton(root,editCompare?"RESUME":"COMPARE",1030,98,150,()=>{editCompare=!editCompare;ReleaseEditView();},editCompare);
-            EditButton(root,"TUTORIAL",1190,98,150,StartLessons);
-            EditButton(root,"SAVE",1350,98,125,()=>AskSave(false),enabled:!editCompare);
-            EditButton(root,"SAVE AS",1485,98,149,()=>AskSave(true),true,!editCompare);
-            EditButton(root,editWide?"SHOW TOOLS":"HIDE TOOLS",1644,98,224,()=>editWide=!editWide);
-            bool full=editWide;
-            float left=full?52:470,w=1868-left;
-            if(!full&&!editCompare)BuildEditTools();
-            if(!full&&editCompare)
+            EditButton(root,"TUTORIAL",1394,12,112,StartLessons);
+            EditButton(root,"SAVE",1528,12,86,()=>AskSave(false),enabled:!editCompare);
+            EditButton(root,"SAVE AS",1622,12,116,()=>AskSave(true),true,!editCompare);
+            EditButton(root,editWide?"SHOW TOOLS":"HIDE TOOLS",1758,12,148,()=>editWide=!editWide);
+            float left=editWide?74:482,w=1910-left;
+            BuildCategoryRail();
+            if(!editWide&&!editCompare)BuildEditTools();
+            if(!editWide&&editCompare)
             {
-                var panel=PortfolioPanel("Last saved version",52,162,400,850);
-                Hud.Label(panel,"Compare hint","Read only. The camera stays in place so you can compare the same area.",20,OzUi.Ink2).Body(18,76,364);
+                var panel=Sheet(root,"Last saved",74,78,400,922,StudioPanel);
+                Label(panel,"Last saved version",20,24,360,26,StudioText);
+                Hud.Label(panel,"Compare hint","Read only. Compare the same area, then return to your draft.",20,OzUi.Ink2).Body(20,82,360);
                 EditButton(panel,"RESUME EDITING",16,213,368,EditorBack,true);
             }
-            var board=PortfolioMat(root,"Editor viewport",left,162,w,735).rectTransform;
-            bool live=edit3D&&editWork==null;
-            bool frozen=edit3D&&!live&&lastEditFrame;
-            var image=DrawPortfolioImage(board,live?(Texture)editView.Texture:frozen?lastEditFrame:editTexture,0,0,w,735);
+            var board=Sheet(root,"Editor viewport",left,78,w,914,new Color32(12,15,20,255));
+            bool frozen=!live&&lastEditFrame;
+            if(live||frozen)
+            {
+                var image=DrawPortfolioImage(board,live?editView.Texture:lastEditFrame,0,0,w,914);
             image.raycastTarget=true;
             var input=image.gameObject.AddComponent<OzEditPointer>();
             input.width=grid.width;input.height=grid.height;
             input.view=live?editView:null;input.apply=Gesture;
             activePointer=input;
-            input.readOnly=chooseCategory||editDialog!=""||editCompare||(edit3D&&editWork!=null);
-            if(editTool is "Move object" or "Move group" or "Place" or "Owner" or "Remove" or "Bridge" or "Span" or "Move road" or "Draw road")
+            input.orbit=cameraTool==CameraTool.Orbit;
+            bool interactive=live||frozen&&heading==0&&cameraTool!=CameraTool.Orbit;
+            input.readOnly=cameraTool!=CameraTool.Edit||editDialog!=""||editCompare||!interactive;
+            if(editTool is "Move detail" or "Move object" or "Move group" or "Place" or "Owner" or "Remove" or "Bridge" or "Span" or "Move road" or "Draw road")
             {
                 input.inspect=DropTest;
-                var reason=Hud.Label(root,"Drop feedback","",20,new Color32(255,152,125,255)).Body(left+694,917,w-700);
+                var reason=Hud.Label(root,"Drop feedback","",20,new Color32(255,152,125,255)).Body(left+444,1016,w-460);
                 reason.graphic.raycastTarget=false;
                 input.explain=message=>{
                     reason.Set(message??"");
@@ -582,58 +698,69 @@ namespace OpenZ.Multiplayer
                 };
             }
             input.roadPreview=editTool=="Move road"?retouch:null;
-            if(Painting&&!input.readOnly&&editTool is "Slow water" or "Rocks" or "Eraser" or "Forest" or "Thin forest")
+            if(Painting&&!input.readOnly&&Freehand)
             {
-                input.mask=retouch.BrushMask(editTool,Category);input.mirror=editMirror;
-                input.dry=editTool is "Eraser" or "Thin forest";input.brushWidth=brushWidth;input.brushHeight=brushHeight;
+                input.mask=retouch.BrushMask(editTool,Category,editMirror);input.mirror=editMirror;
+                input.dry=editTool is "Eraser" or "Thin forest" or "Lift detail" or "Clear lava" or "Thaw";input.brushWidth=brushWidth;input.brushHeight=brushHeight;
                 input.finish=cells=>ApplyEdit(()=>Surface(()=>retouch.Stroke(
-                    editMirror?cells.Where(retouch.North):cells,editTool)));
+                    editMirror?cells.Where(retouch.North):cells,editTool,tileCode)));
             }
             input.pan=(v)=>{editCenter=v;};
             input.zoom=(v)=>{editZoom=v;};
             var marks=Hud.Node("Retouch marks",image.transform).gameObject.AddComponent<OzEditMarks>();
             marks.rectTransform.Fill();marks.raycastTarget=false;marks.pointer=input;input.marks=marks;
-            if(!live&&!frozen)input.Frame(editCenter,editZoom);
-            input.enabled=!frozen;
-            if(!editCompare&&!frozen){marks.selection=Painting?terrainPick:editCells;marks.routes=editPaths?retouch.Routes:null;}
+            input.rotate=delta=>{
+                heading=Mathf.Repeat(heading+delta.x*.22f,360);
+                elevation=Mathf.Clamp(elevation-delta.y*.18f,24,90);
+                editView.RenderOverview(heading,elevation);
+            };
+            input.resizeBrush=ResizeBrush;
+            input.territories=grid.zones;
+            input.arctic=grid.planet=="arctic";
+            input.gridTool=editTab==4;
+            image.gameObject.AddComponent<RectMask2D>();
+            input.Frame(editCenter,editZoom);
+            input.enabled=interactive;
+            if(frozen&&interactive&&renderedGrid!=null)input.Pending(renderedGrid,editView.Grid);
+            if(!editCompare&&interactive){marks.selection=Painting?terrainPick:editCells;marks.routes=editPaths?retouch.Routes:null;}
             input.differences=editCompare?null:differences;input.mirror=editMirror&&!editCompare;
-            {
-                int edge=editNavigation?298:170;
-                var inset=PortfolioMat(board,"Navigator",w-edge-20,12,edge+8,edge+8).rectTransform;
-                var nav=DrawPortfolioImage(inset,editTexture,4,4,edge,edge);
-                var overview=Hud.Node("Live changes",nav.transform).gameObject.AddComponent<OzEditMarks>();
-                overview.rectTransform.Fill();overview.raycastTarget=false;overview.pointer=input;
-                overview.overview=true;overview.selection=marks.selection;input.overview=overview;
-                nav.raycastTarget=!frozen;
-                var control=nav.gameObject.AddComponent<PortfolioMinimapNavigation>();
-                if(live)
-                {
-                    control.CameraView=editView;
-                    var frame=Hud.Node("Camera area",nav.transform).gameObject.AddComponent<PortfolioObserverMinimap>();
-                    frame.rectTransform.Fill();frame.raycastTarget=false;frame.CameraView=editView;
-                }
-                else
-                {
-                    input.navigator=control;
-                    control.ShowArea(image.uvRect);
-                    control.Navigate=uv=>input.Frame(uv,Mathf.Max(2,editZoom));
-                }
+            const int edge=206;
+            var inset=Sheet(board,"Navigator",w-edge-20,914-edge-20,edge+8,edge+8,StudioPanel);
+            Hud.Border(inset,new Color32(93,100,118,255),1);
+            var nav=DrawPortfolioImage(inset,image.texture,4,4,edge,edge);
+            var overview=Hud.Node("Live changes",nav.transform).gameObject.AddComponent<OzEditMarks>();
+            overview.rectTransform.Fill();overview.raycastTarget=false;overview.pointer=input;
+            overview.overview=true;overview.selection=marks.selection;input.overview=overview;
+            nav.gameObject.AddComponent<RectMask2D>();
+            nav.raycastTarget=interactive;
+            AddLobbyTip(nav.rectTransform,hoverText,"Navigator     Click or drag to move the viewport. The frame shows the visible area.",hoverBox);
+            var control=nav.gameObject.AddComponent<PortfolioMinimapNavigation>();
+            input.navigator=control;
+            control.ShowArea(image.uvRect);
+            control.Navigate=uv=>input.Frame(uv,Mathf.Max(2,editZoom));
             }
-            EditButton(root,"2D",left,909,80,()=>{edit3D=false;DropEditFrame();},!edit3D);
-            EditButton(root,"3D",left+87,909,80,()=>edit3D=true,edit3D);
-            EditButton(root,"MINIMAP",left+174,909,135,()=>editNavigation=!editNavigation,editNavigation);
-            EditButton(root,"FIT",left+316,909,80,()=>{if(live)editView.Reset();else input.Frame(Vector2.one*.5f,1);});
-            EditButton(root,"BALANCE",left+403,909,142,()=>editPaths=!editPaths,editPaths,!editCompare);
+            else
+            {
+                activePointer=null;
+                Label(board,previewFailed?"Could not render this map":"Preparing "+map.title+"…",w/2-200,426,400,24,StudioText);
+                if(previewFailed)EditButton(board,"Retry",w/2-64,480,128,()=>previewFailed=false);
+            }
+            EditButton(root,"-",left,1007,44,()=>activePointer.Frame(editCenter,editZoom*.8f),enabled:live,tip:"Zoom out");
+            EditButton(root,"FIT",left+50,1007,74,()=>{
+                heading=0;elevation=60;editView.RenderOverview();activePointer.Frame(Vector2.one*.5f,1);
+            },enabled:live,tip:"Restore the full map and original camera angle.");
+            EditButton(root,"+",left+130,1007,44,()=>activePointer.Frame(editCenter,editZoom*1.25f),enabled:live,tip:"Zoom in");
+            EditButton(root,"BALANCE",left+200,1007,112,()=>editPaths=!editPaths,editPaths,!editCompare);
             for(int i=0;i<2;i++)
             {
                 int offset=i==0?-1:1;
-                EditButton(root,i==0?"<":">",left+553+i*65,909,58,()=>{
+                EditButton(root,i==0?"<":">",left+318+i*50,1007,44,()=>{
                     retouch.Focus+=offset;retouch.Analyze();editPaths=true;
-                },enabled:!editCompare);
+                },enabled:!editCompare,tip:"Inspect the next route to an objective or supply.");
             }
-            statusText=Hud.Label(root,"Status",edit3D&&editWork!=null?"Building 3D preview...":editCompare?"LAST SAVED VERSION":editMessage,19,OzUi.Amber).Body(left+694,919,w-700);
+            statusText=Hud.Label(root,"Status",editWork!=null?"Rendering terrain…":editCompare?"LAST SAVED VERSION":editMessage,19,OzUi.Amber).Body(left+444,1016,w-460);
             statusText.graphic.raycastTarget=false;
-            Label(root,editCompare?"":retouch.Access+"    |    "+retouch.Report,left,979,w,18,retouch.Warning?OzUi.Amber:OzUi.Ink2);
+            Label(root,editCompare?"":retouch.Access+"    |    "+retouch.Report,left,1056,w,17,retouch.Warning?OzUi.Amber:OzUi.Ink2);
             hoverBox.transform.SetAsLastSibling();
             if(editDialog!="")EditModal();
         }
@@ -641,22 +768,69 @@ namespace OpenZ.Multiplayer
         OzText hoverText,statusText;
         GameObject hoverBox;
         void EditButton(Transform parent,string title,float x,float y,float width,Action action,
-            bool primary=false,bool enabled=true,bool selectedChoice=false,string tip=null)
+            bool primary=false,bool enabled=true,bool selectedChoice=false,string tip=null,string icon=null,OzPortfolioMap.Detail resource=null)
         {
-            var rect=PortfolioButton(parent,title,x,y,width,action,primary,enabled,selectedChoice:selectedChoice);
+            var rect=Sheet(parent,title,x,y,width,resource==null?44:72,selectedChoice?new Color32(76,53,97,255):primary?new Color32(93,61,126,255):icon!=null?StudioPanel:StudioRaised);
+            var face=rect.GetComponent<Image>();face.raycastTarget=true;
+            if(title=="PORTFOLIO")face.color=new Color32(255,218,73,255);
+            var control=rect.gameObject.AddComponent<Button>();
+            control.targetGraphic=face;control.interactable=enabled;
+            var colors=control.colors;
+            colors.highlightedColor=new Color(1.48f,1.48f,1.52f);
+            colors.selectedColor=Color.white;
+            colors.fadeDuration=.07f;
+            control.colors=colors;
+            control.onClick.AddListener(()=>PortfolioAction(action));
+            Color ink=title=="PORTFOLIO"?StudioBase:!enabled?OzUi.Muted:selectedChoice?StudioAccent:StudioText;
+            if(icon!=null)
+            {
+                var symbol=Hud.Node("Symbol",rect).gameObject.AddComponent<RetouchIcon>();
+                symbol.rectTransform.TL((width-30)*.5f,7,30,30);
+                symbol.kind=icon;symbol.color=ink;symbol.raycastTarget=false;
+            }
+            else
+            {
+                bool tile=resource!=null;
+                if(tile)
+                {
+                    if(!resourceIcons.TryGetValue(resource.Code,out var texture))
+                        resourceIcons[resource.Code]=texture=OzPortfolioKit.Preview.DetailIcon(resource);
+                    if(texture)
+                    {
+                        var preview=Hud.Node("Sample",rect).gameObject.AddComponent<RawImage>();
+                        preview.texture=texture;preview.raycastTarget=false;
+                        preview.rectTransform.TL(4,4,64,64);
+                    }
+                }
+                var text=Hud.Label(rect,"Caption",title,width<100||tile?16:18,ink);
+                text.FillParent(OzH.C,tile?68:4,0,4,0);text.graphic.raycastTarget=false;
+            }
             tip??=title switch
             {
                 "FIX" or "Scan area"=>"Drag a rectangle to find complete short ends and duplicate roads inside it.",
                 "Whole map"=>"Scan the entire map again. This replaces the report without changing any road.",
                 "Scan again" or "Rescan area"=>"Update the report for the same area. You decide which changes to apply.",
-                "Locate"=>"Frame this road in 2D without applying or selecting it.",
+                "Locate"=>"Frame this road without applying or selecting it.",
                 "Fix"=>"Remove only this suggestion. Other selections stay available.",
                 "Select section"=>"Click a route between turns or intersections. Click again to deselect it.",
                 "Select all" or "Select none"=>"Update checkboxes on every page. The map stays unchanged.",
+                "<"=>"Previous item or page.",
+                ">"=>"Next item or page.",
+                "Span"=>"Drag between two banks to create a bridge. Start on its deck to extend it.",
+                "Fill water"=>"Drag a rectangle to fill clear ground with shallow water.",
+                "Dress area"=>"Drag to decorate open tiles with a mix or a single resource at the selected density.",
+                "Clear area"=>"Remove painted details in a rectangle. Keep naturally generated scenery.",
+                "Tile"=>"Click a palette item to pick it up as a one-tile brush. Drag to paint.",
+                "Move detail"=>"Drag a painted resource from its base to a free tile.",
+                "Hot lava" or "Crust" or "Clear lava"=>TerrainHelp(title),
+                "Lift detail"=>"E   Remove only painted details. Preserve other terrain.",
+                "Thin forest"=>"Brush over the forest to remove trees and keep the terrain.",
                 "Bridge"=>"Click a bridge to change its condition. Drag along the bank to move the crossing.",
                 "Move road"=>"Drag a straight section sideways. Amber shows its old position, mint its destination.",
                 "Draw road"=>"Drag between two points to lay a two-tile road with a square turn.",
-                "Move object" or "Remove" or "Place"=>CategoryTips[editTab],
+                "Move object"=>"Drag to a new position. Only "+Category.ToLowerInvariant()+" can be moved.",
+                "Remove"=>"Click to remove an item. Only "+Category.ToLowerInvariant()+" can be removed.",
+                "Place"=>"Drag from the palette to place an item. A red cross marks an invalid drop.",
                 "Move group"=>"Drag any rock to move its entire connected group. Water and occupied cells are skipped.",
                 "Add rocks"=>"Drag a rectangle. Rocks fill free ground and follow existing shores.",
                 "Slow water" when Painting=>"B   Paint shallow water. Shorelines follow your stroke automatically.",
@@ -668,7 +842,7 @@ namespace OpenZ.Multiplayer
                 "PLACE"=>"Choose an item and owner, then click a clear tile. Mirror places the opposite team too.",
                 "Rocks"=>"K   Paint rocks on clear ground. Roads, water and occupied tiles are protected.",
                 "Eraser"=>"E   Restore ground in this category only.",
-                "Forest" or "Thin forest"=>CategoryTips[14],
+                "Forest"=>CategoryTips[14],
                 "Box"=>"M   Drag around rocks or water. Drag inside your selection to move it.",
                 "Wand"=>"W   Click one rock or shallow tile to select the whole connected area.",
                 "Multiple"=>"Combine several areas. Click an already selected group to subtract it.",
@@ -681,9 +855,6 @@ namespace OpenZ.Multiplayer
                 "Starting slots" or "Fort turrets"=>"Select a numbered position and a unit. Empty clears the chosen position.",
                 "BALANCE"=>"Trace both routes. Compare army, fort defence, neutral resources and flag travel costs.",
                 "FIT"=>"Return to a full view of the map.",
-                "2D"=>"Flat map for precise tile editing and road inspection.",
-                "3D"=>"Edit the terrain in perspective. Right drag to orbit, wheel to zoom.",
-                "MINIMAP"=>"Enlarge or shrink the live minimap. Click it to move the camera.",
                 "COMPARE"=>"View the last save without losing your edits. Resume to keep working.",
                 "UNDO"=>"Ctrl Z   Reverse one complete gesture.",
                 "REDO"=>"Ctrl Y   Reapply the last undone gesture.",
@@ -698,16 +869,24 @@ namespace OpenZ.Multiplayer
                 _ when title.StartsWith("Slot ")=>"Inspect this deployment slot before replacing its contents.",
                 _=>null
             };
+            if(icon!=null)tip=title+(tip==null?"":"     "+tip);
             if(tip!=null&&hoverBox)AddLobbyTip(rect,hoverText,tip,hoverBox);
         }
         int brushWidth=3,brushHeight=3,columns=3,rows=3;
         bool multiple;
         HashSet<P> terrainPick=new();
+        void ToggleMirror()
+        {
+            editMirror=!editMirror;
+            terrainPick.Clear();
+        }
         void ChangeTab(int tab)
         {
-            chooseCategory=false;editTab=tab;editTool=EditTools[tab][0];editTeam=editKind=0;
+            cameraTool=CameraTool.Edit;editTab=tab;editTool=EditTools[tab][0];editTeam=editKind=0;
             editType=Category switch{"Cannons"=>1,"Vehicles"=>2,"Robots"=>3,"Buildings"=>4,_=>0};
             ClearRoads();terrainPick.Clear();editMessage="";
+            if(tab==5&&retouch.Grid.planet=="volcanic")editTool="Hot lava";
+            if(tab==15){brushWidth=brushHeight=1;linkedBrush=true;}
             if(tab==0)ShowReportSelection();
         }
         void Shape(string operation,P delta=default)
@@ -729,21 +908,14 @@ namespace OpenZ.Multiplayer
                 SizeRow(panel,218,"Columns",columns,64,n=>columns=n);
                 SizeRow(panel,277,"Rows",rows,64,n=>rows=n);
                 EditButton(panel,"Rebuild grid  /  "+(columns*rows)+" zones",15,344,369,
-                    ()=>ApplyEdit(()=>retouch.Regrid(columns,rows)),true,columns*rows is >=3 and <=64,
+                    ()=>ApplyEdit(()=>retouch.Regrid(columns,rows,editMirror)),true,columns*rows is >=3 and <=64,
                     tip:"Replace all boundaries. Keep one flag per non-fort zone. Undo restores the previous grid.");
                 Hud.Label(panel,"Grid hint","Drag across a divider to move it and its opposite. Fort footprints must stay inside one zone.\n\nRebuild replaces the entire grid. Missing flags move to free, reachable ground.",21,OzUi.Ink2).Body(16,419,364);
                 return;
             }
-            if(editTool is "Rocks" or "Slow water" or "Eraser" or "Forest" or "Thin forest")
+            if(Freehand)
             {
-                SizeRow(panel,325,"Width",brushWidth,retouch.Grid.width,n=>brushWidth=n);
-                SizeRow(panel,382,"Height",brushHeight,retouch.Grid.height,n=>brushHeight=n);
-                int i=0;
-                foreach(int n in new[]{1,3,5,9})
-                    EditButton(panel,n+" x "+n,15+94*i++,440,87,()=>brushWidth=brushHeight=n,
-                        selectedChoice:brushWidth==n&&brushHeight==n,tip:"Set both brush dimensions in tiles.");
-                EditButton(panel,"Mirror both sides",15,503,369,()=>editMirror=!editMirror,editMirror);
-                Hud.Label(panel,"Stroke hint",editTab==14?CategoryTips[14]:"Drag to paint. Release to commit one stroke. Eraser restores ground.\n\nB  Water     K  Rocks     E  Eraser\n[  Smaller     ]  Larger",20,OzUi.Ink2).Body(17,580,364);
+                BrushSettings(panel);
             }
             else
             {
@@ -756,41 +928,193 @@ namespace OpenZ.Multiplayer
                 Hud.Label(panel,"Select hint","Box selects only "+Category.ToLowerInvariant()+". Wand picks one connected area. Use Multiple to combine picks.\n\nDrag a selection to move it.\nW  Wand     M  Box     R  Rotate\nG  Grow     Del  Erase",20,OzUi.Ink2).Body(17,514,364);
             }
         }
-        void BuildEditTools()
+        void ResizeBrush(int delta)
         {
-            var panel=PortfolioPanel(chooseCategory?"What to retouch?":Category,52,162,400,850);
-            EditButton(panel,chooseCategory?"Back to tools":"Categories   >",15,61,218,()=>chooseCategory=!chooseCategory,
-                selectedChoice:chooseCategory,tip:"Choose what to retouch. Other categories cannot be picked by accident.");
-            EditButton(panel,"Scan",241,61,143,()=>ChangeTab(0),editTab==0,
-                tip:"Return to the existing road report. Use Scan again to refresh it.");
-            if(chooseCategory)
+            brushWidth=Mathf.Clamp(brushWidth+delta,1,retouch.Grid.width);
+            brushHeight=Mathf.Clamp(brushHeight+delta,1,retouch.Grid.height);
+            if(linkedBrush)brushWidth=brushHeight=Math.Min(brushWidth,brushHeight);
+            PortfolioRefresh();
+        }
+        Slider SliderRow(RectTransform panel,string title,int y,int max,out OzText value,string tip)
+        {
+            Label(panel,title,20,y,173,19,OzUi.Ink2);
+            value=Hud.Label(panel,title+" value","",19,StudioText).Body(286,y,102);
+            var track=Sheet(panel,title,22,y+26,352,34,StudioPanel);
+            track.GetComponent<Image>().raycastTarget=true;
+            Sheet(track,"Rail",0,15,352,4,new Color32(86,89,101,255));
+            var fill=Sheet(track,"Amount",0,15,352,4,StudioAccent);
+            var area=Sheet(track,"Thumb area",8,0,336,34,Color.clear);
+            var thumb=Sheet(area,"Handle",0,0,16,34,StudioText);
+            thumb.GetComponent<Image>().raycastTarget=true;
+            var slider=track.gameObject.AddComponent<Slider>();
+            slider.minValue=1;slider.maxValue=max;slider.wholeNumbers=true;
+            slider.handleRect=thumb;slider.fillRect=fill;slider.targetGraphic=thumb.GetComponent<Image>();
+            thumb.pivot=fill.pivot=Vector2.one*.5f;
+            thumb.sizeDelta=new Vector2(16,-12);thumb.anchoredPosition=Vector2.zero;
+            fill.sizeDelta=new Vector2(0,-29);fill.anchoredPosition=Vector2.zero;
+            track.gameObject.AddComponent<RetouchWheel>().step=delta=>slider.value+=delta;
+            AddLobbyTip(track,hoverText,tip,hoverBox);
+            return slider;
+        }
+        void TerrainOptions(RectTransform panel)
+        {
+            var planet=retouch.Grid.planet;
+            string[] modes=planet switch
             {
-                for(int i=0;i<Categories.Length;i++)
+                "arctic"=>new[]{"Slow water","Ice","Thaw"},
+                "volcanic"=>new[]{"Hot lava","Crust","Clear lava"},
+                "jungle"=>new[]{"Slow water","Ravine","Fill ravine"},
+                _=>new[]{"Slow water"}
+            };
+            for(int i=0;i<modes.Length;i++)
+            {
+                string mode=modes[i];
+                string title=mode=="Slow water"&&planet=="jungle"?"Marsh":mode;
+                EditButton(panel,title,18+i*123,522,118,()=>{
+                    cameraTool=CameraTool.Edit;editTool=mode;terrainPick.Clear();editMessage="";
+                },selectedChoice:editTool==mode,tip:TerrainHelp(mode));
+            }
+            string hint=TerrainHelp(editTool);
+            Hud.Label(panel,"Biome tool",hint,19,OzUi.Ink2).Body(20,602,358);
+            Hud.Label(panel,"Brush keys","Ctrl + wheel   Brush size      E   Erase",18,StudioAccent).Body(20,820,358);
+        }
+        static string TerrainHelp(string mode)=>mode switch
+        {
+            "Ice"=>"Paint fresh ice on clear land or water. Vehicles can cross it, crack it and break through during play.",
+            "Thaw"=>"Brush over painted ice to restore shallow water.",
+            "Ravine"=>"Drag a strip 4 to 13 tiles wide. Both slopes follow the strip. A ravine blocks passage.",
+            "Fill ravine"=>"Click a ravine to restore the ground across its connected floor and slopes.",
+            "Crust" or "Hot lava"=>"Paint lava or change its surface. Normal routes avoid both kinds. Ordered robots can enter under the lava rule.",
+            "Clear lava"=>"Restore dry ground on lava tiles only.",
+            "Eraser"=>"Restore dry ground under shallow water or painted ice.",
+            _=>"Drag to paint shallow water. Robots move at 70% speed. Ordinary ground vehicles cannot cross."
+        };
+        void BrushSettings(RectTransform panel)
+        {
+            Label(panel,"Brush size",20,210,354,21,StudioText);
+            Slider widthSlider=null,heightSlider=null;
+            OzText wValue=null,hValue=null;
+            var preview=Hud.Node("Brush footprint",panel).gameObject.AddComponent<RetouchIcon>();
+            preview.kind="Footprint";preview.color=StudioAccent;preview.raycastTarget=false;
+            void UpdateBrush()
+            {
+                widthSlider.SetValueWithoutNotify(brushWidth);heightSlider.SetValueWithoutNotify(brushHeight);
+                wValue.Set(brushWidth==1?"1 tile":brushWidth+" tiles");hValue.Set(brushHeight==1?"1 tile":brushHeight+" tiles");
+                float unit=Mathf.Min(15,132f/Math.Max(brushWidth,brushHeight));
+                float w=unit*brushWidth,h=unit*brushHeight;
+                preview.rectTransform.TL(200-w/2,582-h/2,w,h);
+                if(activePointer){activePointer.brushWidth=brushWidth;activePointer.brushHeight=brushHeight;}
+            }
+            Slider Row(string title,int y,int max,out OzText value)
+            {
+                var slider=SliderRow(panel,title,y,max,out value,"Drag or scroll to adjust "+title.ToLowerInvariant()+" in tiles.");
+                void Set(float n)
                 {
-                    int tab=i;
-                    if(tab==14&&retouch.Grid.planet!="jungle")continue;
-                    EditButton(panel,Categories[i],15+i%2*187,137+i/2*72,181,()=>ChangeTab(tab),selectedChoice:editTab==tab,
-                        tip:CategoryTips[i]);
+                    if(linkedBrush)brushWidth=brushHeight=Mathf.Min((int)n,retouch.Grid.width,retouch.Grid.height);
+                    else if(title=="Width")brushWidth=(int)n;
+                    else brushHeight=(int)n;
+                    UpdateBrush();
                 }
-                Hud.Label(panel,"Filter","Choose a category to see its tools. Everything else stays protected.",22,OzUi.Ink2).Body(17,708,365);
+                slider.onValueChanged.AddListener(Set);
+                return slider;
+            }
+            widthSlider=Row("Width",258,retouch.Grid.width,out wValue);
+            heightSlider=Row("Height",335,retouch.Grid.height,out hValue);
+            EditButton(panel,linkedBrush?"Linked dimensions":"Independent dimensions",20,424,360,()=>{
+                linkedBrush=!linkedBrush;
+                if(linkedBrush)brushWidth=brushHeight=Math.Min(brushWidth,retouch.Grid.height);
+            },selectedChoice:linkedBrush,tip:"Link width and height for a round brush. Unlink to paint an ellipse.");
+            if(editTab==5){UpdateBrush();preview.enabled=false;TerrainOptions(panel);return;}
+            if(editTab==15)
+            {
+                UpdateBrush();preview.enabled=false;ResourcePalette(panel,true);return;
+            }
+            Sheet(panel,"Brush sample",21,496,358,172,StudioBase);
+            preview.transform.SetAsLastSibling();UpdateBrush();
+            Hud.Label(panel,"Stroke hint",editTab==14?CategoryTips[14]:"Drag to paint. Release to finish a stroke. Eraser restores ground in this category.",19,OzUi.Ink2).Body(20,698,354);
+            Hud.Label(panel,"Keys","Ctrl + wheel    Brush size\n[   ]    Smaller / larger     E    Eraser",18,StudioAccent).Body(20,820,354);
+        }
+        void ResourcePalette(RectTransform panel,bool manual)
+        {
+            int y=manual?486:350;
+            Label(panel,retouch.Grid.planet.ToUpperInvariant()+"   /   "+(manual?"Tile brushes":"Area decoration"),20,y,366,19,StudioText);
+            if(!manual)EditButton(panel,"Biome mix",20,y+44,358,()=>areaCode=0,selectedChoice:areaCode==0,
+                tip:"Mix local resources using terrain noise. Drag a rectangle on the map.");
+            var palette=retouch.Palette;
+            for(int i=0;i<palette.Length;i++)
+            {
+                var item=palette[i];
+                int x=20+i%2*182,top=y+(manual?46:102)+i/2*82;
+                EditButton(panel,item.Label,x,top,174,()=>{
+                    if(!manual){areaCode=item.Code;return;}
+                    tileCode=item.Code;brushWidth=brushHeight=1;linkedBrush=true;
+                    cameraTool=CameraTool.Edit;editTool="Tile";editMessage="";
+                },selectedChoice:manual?editTool=="Tile"&&tileCode==item.Code:areaCode==item.Code,
+                tip:manual?"Use "+item.Label+" as a one-tile brush. Drag to paint a trail.":"Scatter "+item.Label+" on clear tiles in the rectangle.",resource:item);
+            }
+            Hud.Label(panel,"Resource hint",manual?"Pick a resource, then click or drag.\nE   Lift details     Ctrl + wheel   Size":
+                "Drag over open land to decorate it. Roads, water and buildings stay clear.",18,OzUi.Ink2).Body(20,manual?790:714,363);
+        }
+        void AreaSettings(RectTransform panel)
+        {
+            if(editTool=="Clear area")
+            {
+                Hud.Label(panel,"Clear hint","Drag a rectangle to remove painted details. Natural scenery and playable objects stay in place.",19,OzUi.Ink2).Body(20,216,360);
                 return;
             }
-
-            var options=EditTools[editTab];
+            var control=SliderRow(panel,"Density",228,100,out var value,"Drag or scroll to set the share of open tiles to decorate.");
+            control.SetValueWithoutNotify(density);
+            void Show(int n){density=n;value.Set(n+"%");}
+            Show(density);control.onValueChanged.AddListener(n=>Show((int)n));
+            ResourcePalette(panel,false);
+        }
+        void BuildCategoryRail()
+        {
+            var rail=Sheet(root,"Categories",8,78,58,914,StudioPanel);
+            int i=0;
+            foreach(int index in new[]{0,1,3,5,14,6,4,8,7,9,10,2,11,12,13,15})
+            {
+                if(index==14&&retouch.Grid.planet!="jungle")continue;
+                int y=12+55*i++;
+                EditButton(rail,Categories[index],5,y,48,()=>{ChangeTab(index);editWide=false;},
+                    enabled:!editCompare,selectedChoice:editTab==index,tip:CategoryTips[index],icon:Categories[index]);
+                if(editTab==index)Sheet(rail,"Active",0,y+6,3,32,StudioAccent);
+            }
+        }
+        void BuildEditTools()
+        {
+            var panel=Sheet(root,"Properties",74,78,400,914,StudioPanel);
+            Label(panel,editTab==5?"Terrain  /  "+retouch.Grid.planet:Category,20,20,362,26,StudioText);
+            Sheet(panel,"Divider",18,64,364,1,StudioRaised);
+            string toolCaption=editTool=="Tile"?"Brush   /   "+retouch.Palette.First(p=>p.Code==tileCode).Label:editTool;
+            Label(panel,cameraTool==CameraTool.Edit?toolCaption:cameraTool.ToString(),20,147,360,20,StudioAccent);
+            var options=editTab==5&&retouch.Grid.planet=="volcanic"?new[]{"Hot lava","Clear lava"}:EditTools[editTab];
             for(int i=0;i<options.Length;i++)
             {
                 string name=options[i];
-                EditButton(panel,name,15+i%2*187,129+i/2*57,181,()=>{
+                EditButton(panel,name,16+i*61,84,55,()=>{
                     if(Painting&&name is "Slow water" or "Rocks" or "Eraser" or "Forest" or "Thin forest")terrainPick.Clear();
-                    editTool=name;ClearRoads();editKind=0;editMessage="";
+                    cameraTool=CameraTool.Edit;editTool=name;ClearRoads();editKind=0;editMessage="";
                     if(name=="Scan area")ShowReportSelection();
                     if(name=="Place")editTeam=0;
                     if(name=="Starting slots"||name=="Fort turrets")editTeam=1;
-                },selectedChoice:editTool==name);
+                },selectedChoice:editTool==name&&cameraTool==CameraTool.Edit,icon:name);
             }
-            if(editTab==4||Painting&&editTool is "Rocks" or "Slow water" or "Eraser" or "Forest" or "Thin forest" or "Box" or "Wand"){PaintTools(panel);return;}
+            if(editTool=="Move detail")
+            {
+                Hud.Label(panel,"Drag resource","Drag a painted detail by its base to an empty tile. Water, buildings and other details stay protected.",19,OzUi.Ink2).Body(20,211,362);
+                ResourcePalette(panel,true);return;
+            }
+            if(editTool is "Ravine" or "Fill ravine"){TerrainOptions(panel);return;}
+            if(editTool=="Span")
+            {
+                EditButton(panel,"Intact",18,340,175,()=>brokenSpan=false,selectedChoice:!brokenSpan,tip:"Build an intact bridge.");
+                EditButton(panel,"Destroyed",201,340,175,()=>brokenSpan=true,selectedChoice:brokenSpan,tip:"Start broken. Scan for missing repair cranes.");
+            }
+            if(editTool is "Dress area" or "Clear area"){AreaSettings(panel);return;}
+            if(editTab==4||Painting&&(Freehand||editTool is "Box" or "Wand")){PaintTools(panel);return;}
             string hint=editTool switch{
-                "Scan area"=>"Drag a box to find stubs and double roads. Only highlighted tiles will be removed.",
+                "Scan area"=>"Find stray roads, duplicate lanes and banks missing a repair crane.",
                 "Select section"=>"Click one or more straight sections. Click again to deselect. Intersections stay in place.",
                 "Bridge"=>"Click to destroy or restore. Drag sideways to a matching span. Check crane access.",
                 "Span"=>"Drag from bank to bank to build a bridge. Start on a deck and drag along it to extend. Maximum 34 tiles.",
@@ -805,8 +1129,6 @@ namespace OpenZ.Multiplayer
                 "Dry ground"=>"Draw a box to drain shallow water.",
                 _=>"Drag an object or connected rock group. Keep forts and flags in their territory."
             };
-            if(editTool is "Add rocks" or "Fill water" or "Dry ground")
-                EditButton(panel,"MIRROR BOTH SIDES",15,393,369,()=>editMirror=!editMirror,editMirror);
             if(editTool=="Owner")
             {
                 for(int i=0;i<Owners.Length;i++)
@@ -855,7 +1177,6 @@ namespace OpenZ.Multiplayer
                     EditButton(panel,Owners[i].ToUpperInvariant(),15+i*125,446,119,()=>editTeam=team,
                         editTeam==team,slots?team!=0:team==0||editType is 1 or 2 or 3);
                 }
-                EditButton(panel,"MIRROR BOTH SIDES",15,507,369,()=>editMirror=!editMirror,editMirror);
                 if(slots)
                 {
                     bool gun=editTool=="Fort turrets";
@@ -870,8 +1191,17 @@ namespace OpenZ.Multiplayer
                 }
                 hint=slots?"Custom slots replace original deployment. Empty clears the selected slot.":CategoryTips[editTab]+" Click on clear ground.";
             }
-            if(editTool!="Scan area")Hud.Label(panel,"Tool hint",hint,18,OzUi.Ink2).Body(18,editTool is "Place" or "Starting slots" or "Fort turrets"?682:486,362);
-            Hud.Label(panel,"Camera keys","Wheel: zoom    Space + drag: pan\nRight drag: orbit in 3D",16,OzUi.Muted).Body(18,776,362);
+            if(editTool!="Scan area")
+            {
+                int top=editTool switch
+                {
+                    "Place" or "Starting slots" or "Fort turrets"=>682,
+                    "Select section" or "Owner"=>486,
+                    _=>221
+                };
+                Hud.Label(panel,"Tool hint",hint,19,OzUi.Ink2).Body(18,top,362);
+            }
+            if(editTool!="Scan area")Hud.Label(panel,"Camera keys","Wheel: zoom    Space + drag: pan\nRight drag: orbit in 3D",16,OzUi.Muted).Body(18,776,362);
         }
         void EditModal()
         {
@@ -902,6 +1232,92 @@ namespace OpenZ.Multiplayer
         }
     }
 
+    internal sealed class RetouchWheel : MonoBehaviour,IScrollHandler
+    {
+        internal Action<int> step;
+        public void OnScroll(PointerEventData e)=>step(e.scrollDelta.y>0?1:-1);
+    }
+
+    // Stroked symbols on a 24-unit canvas. Keep controls independent of OS icon fonts.
+    internal sealed class RetouchIcon : MaskableGraphic
+    {
+        internal string kind;
+        protected override void OnPopulateMesh(VertexHelper mesh)
+        {
+            mesh.Clear();
+            var rect=rectTransform.rect;
+            Vector2 Point(float x,float y)=>Rect.NormalizedToPoint(rect,new Vector2(x/24,1-y/24));
+            void Segment(Vector2 a,Vector2 b)
+            {
+                var n=Vector2.Perpendicular((b-a).normalized)*1.12f;
+                int i=mesh.currentVertCount;
+                foreach(var v in new[]{a+n,a-n,b-n,b+n})mesh.AddVert(v,color,Vector2.zero);
+                mesh.AddTriangle(i,i+1,i+2);mesh.AddTriangle(i,i+2,i+3);
+            }
+            void Path(params int[] p)
+            {
+                for(int n=2;n<p.Length;n+=2)Segment(Point(p[n-2],p[n-1]),Point(p[n],p[n+1]));
+            }
+            void Box(int x,int y,int w,int h)=>Path(x,y,x+w,y,x+w,y+h,x,y+h,x,y);
+            void Ring(float x,float y,float a,float b)
+            {
+                Vector2 At(float t)=>Point(x+a*Mathf.Cos(t),y+b*Mathf.Sin(t));
+                for(int i=0;i<32;i++)Segment(At(i*Mathf.PI/16),At((i+1)*Mathf.PI/16));
+            }
+            void Plus(){Path(12,6,12,18);Path(6,12,18,12);}
+            switch(kind)
+            {
+                case "Footprint":
+                    mesh.AddVert(rect.center,color,Vector2.zero);
+                    for(int i=0;i<=48;i++)
+                    {
+                        float t=i*Mathf.PI/24;
+                        mesh.AddVert(Point(12+12*Mathf.Cos(t),12+12*Mathf.Sin(t)),color,Vector2.zero);
+                        if(i>0)mesh.AddTriangle(0,i,i+1);
+                    }
+                    break;
+                case "Quick fixes":case "Scan area":
+                    Path(2,9,2,3,8,3);Path(16,3,22,3,22,9);Path(2,15,2,21,8,21);Path(16,21,22,21,22,15);Path(5,12,19,12);break;
+                case "Roads":Path(3,22,8,2);Path(21,22,16,2);Path(12,3,12,8);Path(12,13,12,20);break;
+                case "Hot lava":case "Water":case "Slow water":
+                    Path(12,2,5,12,5,17,9,21,15,21,19,17,19,12,12,2);Path(9,14,9,16,12,18);break;
+                case "Rocks":case "Add rocks":
+                    Path(2,19,3,10,9,4,16,6,22,16,20,20,2,19);Path(3,10,12,12,16,6);Path(12,12,14,20);break;
+                case "Bridges":case "Bridge":case "Span":
+                    Path(1,14,23,14);Path(5,21,5,3);Path(19,21,19,3);Path(1,10,5,5,9,9,15,9,19,5,23,10);break;
+                case "Territories":case "Borders":Box(3,3,18,18);Path(10,3,10,21);Path(3,11,10,11);Path(10,15,21,15);break;
+                case "Flags":Path(5,22,5,3,13,3,14,5,21,5,21,14,14,14,13,12,5,12);break;
+                case "Forts":case "Fort turrets":
+                    Path(3,4,3,21,21,21,21,4,17,4,17,9,14,9,14,4,10,4,10,9,7,9,7,4,3,4);Box(10,15,4,6);break;
+                case "Buildings":Path(3,21,3,3,7,3,7,12,14,7,14,12,21,7,21,21,3,21);Path(7,16,11,16);Path(14,16,18,16);break;
+                case "Cannons":Ring(10,14,6,6);Path(13,9,19,3,22,6,16,12);Path(2,20,20,20);break;
+                case "Robots":Box(3,6,18,13);Path(12,6,12,1);Path(8,10,8,14);Path(16,10,16,14);Path(9,16,15,16);break;
+                case "Vehicles":case "Starting slots":
+                    Path(2,17,2,11,6,11,9,6,16,6,19,11,22,11,22,17,2,17);Ring(6,18,2,2);Ring(18,18,2,2);break;
+                case "Supplies":Box(3,7,18,14);Path(8,7,8,3,16,3,16,7);Path(9,14,15,14);Path(12,11,12,17);break;
+                case "Tiles":Box(2,2,8,8);Box(14,2,8,8);Box(2,14,8,8);Box(14,14,8,8);break;
+                case "Tile":Path(3,14,11,14,11,22,3,22,3,14);Path(9,13,17,3,21,6,12,16);break;
+                case "Dress area":case "Decor":Path(4,21,19,6,16,3,1,18,4,21);Path(5,3,5,9);Path(2,6,8,6);Path(18,13,18,21);Path(14,17,22,17);break;
+                case "Forest":case "Thin forest":Path(12,2,4,12,8,12,3,18,21,18,16,12,20,12,12,2);Path(12,18,12,23);break;
+                case "Edit":Path(4,3,20,13,13,14,17,21,14,22,10,15,5,20,4,3);break;
+                case "Move detail":case "Pan":case "Move group":case "Move object":case "Move road":
+                    Path(2,12,22,12);Path(12,2,12,22);Path(6,8,2,12,6,16);Path(18,8,22,12,18,16);Path(8,6,12,2,16,6);Path(8,18,12,22,16,18);break;
+                case "Orbit":Ring(12,12,10,5);Ring(12,12,5,10);break;
+                case "Rename":case "Draw road":Path(3,21,4,16,17,3,21,7,8,20,3,21);Path(14,6,18,10);break;
+                case "Undo":Path(9,3,3,9,9,15);Path(3,9,16,9,20,13,20,20);break;
+                case "Redo":Path(15,3,21,9,15,15);Path(21,9,8,9,4,13,4,20);break;
+                case "Box":case "Select section":
+                    Path(3,9,3,3,9,3);Path(15,3,21,3,21,9);Path(3,15,3,21,9,21);Path(15,21,21,21,21,15);break;
+                case "Wand":Path(3,21,14,10,11,7,1,18,3,21);Path(17,2,17,7);Path(18,10,23,10);Path(18,14,21,17);Path(10,2,13,5);break;
+                case "Clear lava":case "Lift detail":case "Clear area":case "Dry ground":case "Eraser":Path(2,14,14,2,22,10,11,21,9,21,2,14);Path(7,9,15,17);Path(9,21,22,21);break;
+                case "Fill water":Path(2,13,11,4,19,12,10,21,2,13);Path(6,1,13,8);Ring(20,19,2,2);break;
+                case "Owner":Ring(12,7,4,4);Path(4,21,4,17,8,14,16,14,20,17,20,21);break;
+                case "Remove":Path(3,6,21,6);Path(9,3,15,3);Path(5,6,7,21,17,21,19,6);Path(12,9,12,18);break;
+                default:Plus();break;
+            }
+        }
+    }
+
     internal sealed class OzDragItem : MonoBehaviour,IBeginDragHandler,IDragHandler,IEndDragHandler
     {
         internal Func<OzEditPointer> target;
@@ -910,7 +1326,7 @@ namespace OpenZ.Multiplayer
         public void OnEndDrag(PointerEventData e)=>target()?.DropItem(e,true);
     }
 
-    internal sealed class OzEditPointer : MonoBehaviour, IPointerDownHandler,IPointerUpHandler,IDragHandler,IScrollHandler,IPointerMoveHandler,IPointerExitHandler
+    internal sealed class OzEditPointer : MonoBehaviour, IPointerDownHandler,IPointerUpHandler,IDragHandler,IScrollHandler,IPointerMoveHandler,IPointerEnterHandler,IPointerExitHandler
     {
         internal Func<P,P,bool,(RectInt footprint,string error)> inspect;
         internal Action<string> explain;
@@ -947,16 +1363,38 @@ namespace OpenZ.Multiplayer
             if(!blocked){var p=Tile(uv);HideTarget();apply(p,p);}
         }
         internal int brushWidth,brushHeight;
-        internal bool mirror,dry;
+        internal bool mirror,dry,orbit;
         internal HashSet<P> mask;
         internal Action<HashSet<P>> finish;
         internal readonly HashSet<P> stroke=new();
         readonly HashSet<P> dab=new();
-        P last;
+        internal P last;
+        internal bool brushCursor,arctic,gridTool;
+        bool hidArrow;
+        void RestoreArrow()
+        {
+            if(hidArrow)Cursor.visible=true;
+            hidArrow=brushCursor=false;
+        }
+        void OnDisable()=>RestoreArrow();
+        void OnApplicationFocus(bool focused){if(!focused)RestoreArrow();}
+        public void OnPointerEnter(PointerEventData e)
+        {
+            if(mask!=null&&!readOnly&&!dragging&&!navigating)BrushAt(UV(e),false);
+        }
         P Bounded(Vector2 uv)=>P.Min(P.Max(Tile(uv),P.zero),new P(width-1,height-1));
         void BrushAt(Vector2 uv,bool join)
         {
             var p=Bounded(uv);
+            var tile=Tile(uv);
+            if(tile!=p||uv.x<0||uv.x>1||uv.y<0||uv.y>1)
+            {
+                RestoreArrow();
+                if(!join)stroke.Clear();
+                RefreshMarks();return;
+            }
+            if(!brushCursor&&Cursor.visible&&Application.isFocused){hidArrow=true;Cursor.visible=false;}
+            brushCursor=true;
             if(join&&p==last)return;
             dab.Clear();
             OzMapRetouch.Stamp(dab,join?last:p,p,brushWidth,brushHeight);
@@ -975,16 +1413,43 @@ namespace OpenZ.Multiplayer
         public void OnPointerMove(PointerEventData e)
         {
             if(!dragging)ShowTarget(UV(e),false);
-            if(mask!=null&&!dragging&&!readOnly)BrushAt(UV(e),false);
+            if(mask!=null&&!dragging&&!navigating&&!readOnly)BrushAt(UV(e),false);
         }
         public void OnPointerExit(PointerEventData e)
         {
-            HideTarget();
+            HideTarget();RestoreArrow();
             if(mask==null||dragging)return;
             stroke.Clear();RefreshMarks();
         }
         internal Action<P,P> apply;
-        internal Action<Vector2> pan;
+        internal Action<Vector2> pan,rotate;
+        internal Action<int> resizeBrush;
+        internal List<ZMapData.Zone> territories;
+        internal readonly Dictionary<P,Color32> changes=new();
+        internal void Pending(ZMapData before,ZMapData after)
+        {
+            for(int i=0;i<after.classes.Length;i++)
+            {
+                int Art(ZMapData g)=>g.tiles?.Length==g.classes.Length?g.tiles[i]:0;
+                if(before.classes[i]==after.classes[i]&&Art(before)==Art(after))continue;
+                changes[new P(i%width,i/width)]=(ZClass)after.classes[i] switch
+                {
+                    ZClass.Water=>new Color32(40,157,200,234),
+                    ZClass.Road=>new Color32(81,87,98,230),
+                    _=>new Color32(115,223,174,207)
+                };
+            }
+            var previous=before.objects.Select(o=>(o.x,o.y,o.kind,o.owner,o.health_percent)).ToHashSet();
+            var current=after.objects.Select(o=>(o.x,o.y,o.kind,o.owner,o.health_percent)).ToHashSet();
+            void Highlight(ZMapData.Obj o,Color32 tint)
+            {
+                foreach(var tile in OzMapRetouch.Bounds(o).allPositionsWithin)changes[tile]=tint;
+            }
+            foreach(var o in before.objects)if(!current.Contains((o.x,o.y,o.kind,o.owner,o.health_percent)))Highlight(o,new Color32(244,145,111,200));
+            foreach(var o in after.objects)
+                if(!previous.Contains((o.x,o.y,o.kind,o.owner,o.health_percent)))
+                    Highlight(o,new Color32(107,237,196,230));
+        }
         internal Action<float> zoom;
         internal OzPortfolioKit.Preview view;
         internal OzEditMarks marks,overview;
@@ -1024,13 +1489,18 @@ namespace OpenZ.Multiplayer
         }
         P Tile(Vector2 uv)
         {
-            var p=view!=null?view.MapPointAt(uv):Rect.NormalizedToPoint(Image.uvRect,uv);
+            var p=Rect.NormalizedToPoint(Image.uvRect,uv);
+            if(view!=null)p=view.MapPointAt(p);
             return new P(Mathf.FloorToInt(p.x*width),Mathf.FloorToInt((1-p.y)*height));
         }
         public void OnPointerDown(PointerEventData e)
         {
-            if(dragging)return;
+            if(dragging||navigating)return;
             dragging=!readOnly&&e.button==PointerEventData.InputButton.Left&&Keyboard.current?.spaceKey.isPressed!=true;
+            navigating=!dragging;
+            if(navigating){RestoreArrow();stroke.Clear();}
+            cameraButton=e.button;
+            previousScreen=e.position;
             start=end=UV(e);
             if(mask!=null&&dragging)BrushAt(start,false);
             segment=dragging?roadPreview?.Section(Tile(start)):null;
@@ -1053,15 +1523,28 @@ namespace OpenZ.Multiplayer
                 }
                 RefreshMarks();return;
             }
-            if(e.button==PointerEventData.InputButton.Right&&view!=null)
-                view.Move(e.delta.x*.22f,-e.delta.y*.18f,0,Vector2.zero);
-            else if(view!=null)
-                view.CenterOn(view.MapPointAt(Vector2.one*.5f)+view.MapPointAt(end)-view.MapPointAt(pos));
+            Navigate(e);
+        }
+        internal bool navigating;
+        PointerEventData.InputButton cameraButton;
+        Vector2 previousScreen;
+        void Navigate(PointerEventData e)
+        {
+            if(!navigating||cameraButton!=e.button||previousScreen==e.position)return;
+            var pos=UV(e);
+            if(view!=null&&(cameraButton==PointerEventData.InputButton.Right||orbit&&cameraButton==PointerEventData.InputButton.Left))
+                rotate(e.position-previousScreen);
             else Frame(Image.uvRect.center+(end-pos)*Image.uvRect.size,currentScale);
+            previousScreen=e.position;
             end=pos;RefreshMarks();
         }
         public void OnPointerUp(PointerEventData e)
         {
+            if(navigating&&cameraButton==e.button)
+            {
+                // A short drag can arrive as just down and up within one input update.
+                Navigate(e);navigating=false;return;
+            }
             if(!dragging||e.button!=PointerEventData.InputButton.Left)return;
             dragging=false;
             if(mask!=null)
@@ -1078,24 +1561,35 @@ namespace OpenZ.Multiplayer
         public void OnScroll(PointerEventData e)
         {
             if(dragging)return;
-            if(view!=null)view.Move(0,0,-.08f*Mathf.Sign(e.scrollDelta.y),Vector2.zero);
+            if(mask!=null&&Keyboard.current?.ctrlKey.isPressed==true)
+                resizeBrush(e.scrollDelta.y>0?1:-1);
             else
             {
                 var old=Image.uvRect;var uv=UV(e);
                 float scale=Mathf.Clamp((e.scrollDelta.y>0?1.25f:.8f)*currentScale,1,8);
                 Frame(Rect.NormalizedToPoint(old,uv)-(uv-Vector2.one*.5f)*old.size*(currentScale/scale),scale);
             }
+            if(mask!=null&&!readOnly)BrushAt(UV(e),false);
             RefreshMarks();
         }
-        internal Vector2 Project(P p)
+        int projectionRevision=-1;
+        Vector2 origin,u,v;
+        internal Vector2 Project(P p,bool overview=false)
         {
             Vector2 uv=new((p.x+.5f)/width,1-(p.y+.5f)/height);
-            if(view==null)return (uv-Image.uvRect.min)/Image.uvRect.size;
-            var origin=view.MapPointAt(Vector2.zero);
-            var u=view.MapPointAt(Vector2.right)-origin;
-            var v=view.MapPointAt(Vector2.up)-origin;
-            var d=uv-origin;float det=u.x*v.y-u.y*v.x;
-            return new Vector2((d.x*v.y-d.y*v.x)/det,(d.y*u.x-d.x*u.y)/det);
+            if(view!=null)
+            {
+                if(projectionRevision!=view.ViewRevision)
+                {
+                    projectionRevision=view.ViewRevision;
+                    origin=view.MapPointAt(Vector2.zero);
+                    u=view.MapPointAt(Vector2.right)-origin;
+                    v=view.MapPointAt(Vector2.up)-origin;
+                }
+                var d=uv-origin;float det=u.x*v.y-u.y*v.x;
+                uv=new Vector2((d.x*v.y-d.y*v.x)/det,(d.y*u.x-d.x*u.y)/det);
+            }
+            return overview?uv:(uv-Image.uvRect.min)/Image.uvRect.size;
         }
     }
 
@@ -1128,11 +1622,49 @@ namespace OpenZ.Multiplayer
             }
             void Dot(P p,Color tint,float size)
             {
-                var v=overview?new Vector2((p.x+.5f)/pointer.width,1-(p.y+.5f)/pointer.height):pointer.Project(p);
+                var v=pointer.Project(p,overview);
                 if(overview)size=Mathf.Clamp(size*.35f,.85f,2);
                 if(v.x<0||v.x>1||v.y<0||v.y>1)return;
                 var q=Rect.NormalizedToPoint(r,v);
                 Quad(q-Vector2.one*size,q+Vector2.one*size,tint);
+            }
+            Vector2 TilePoint(P p)=>r.min+Vector2.Scale(r.size,pointer.Project(p,overview));
+            var originTile=TilePoint(P.zero);
+            var dx=TilePoint(P.right)-originTile;
+            var dy=TilePoint(P.up)-originTile;
+            Vector2 Corner(int x,int y)=>originTile+(x-.5f)*dx+(y-.5f)*dy;
+            void Line(Vector2 a,Vector2 b,float thickness,Color tint)
+            {
+                int i=mesh.currentVertCount;
+                if(i>=65000)return;
+                var n=Vector2.Perpendicular(b-a).normalized*(thickness*.5f);
+                mesh.AddVert(a+n,tint,Vector2.zero);mesh.AddVert(b+n,tint,Vector2.zero);
+                mesh.AddVert(b-n,tint,Vector2.zero);mesh.AddVert(a-n,tint,Vector2.zero);
+                mesh.AddTriangle(i,i+1,i+2);mesh.AddTriangle(i,i+2,i+3);
+            }
+            if(pointer.changes.Count!=0)
+            {
+                float extent=Mathf.Max(1f,Vector2.Scale(pointer.Project(P.right,overview)-pointer.Project(P.zero,overview),r.size).magnitude*.52f);
+                foreach(var pair in pointer.changes)Dot(pair.Key,pair.Value,extent);
+            }
+            if((pointer.view!=null||pointer.enabled)&&pointer.territories!=null)
+            {
+                // Use replay territory coordinates, including the perimeter, at any yaw.
+                Color32 shade=pointer.arctic?AnalysisMap.ArcticBorder:AnalysisMap.Team(0);
+                float weight=overview?1:pointer.gridTool?3:1.5f;
+                void Border(Vector2 a,Vector2 b)
+                {
+                    Line(a,b,weight+2,new Color32(13,17,26,188));
+                    Line(a,b,weight,shade);
+                }
+                foreach(var z in pointer.territories)
+                {
+                    var a=Corner(z.x,z.y);var b=Corner(z.x+z.w,z.y);
+                    var c=Corner(z.x+z.w,z.y+z.h);var d=Corner(z.x,z.y+z.h);
+                    Border(a,b);Border(a,d);
+                    if(z.x+z.w==pointer.width)Border(b,c);
+                    if(z.y+z.h==pointer.height)Border(c,d);
+                }
             }
             if(pointer.mirror)
             {
@@ -1173,10 +1705,28 @@ namespace OpenZ.Multiplayer
             }
             if(pointer.mask!=null)
             {
-                var cell=pointer.Project(P.right)-pointer.Project(P.zero);
-                float size=Mathf.Max(1.5f,.5f*Vector2.Scale(cell,r.size).magnitude);
+                float size=Mathf.Max(1.5f,.48f*dx.magnitude);
                 foreach(var tile in pointer.stroke)
-                    Dot(tile,pointer.dry?new Color(1,.73f,.25f,.76f):new Color(.14f,.85f,1,.76f),size);
+                    Dot(tile,pointer.dry?new Color(1,.73f,.25f,.52f):new Color(.14f,.85f,1,.42f),size);
+                if(pointer.brushCursor&&!overview)
+                {
+                    int w=pointer.brushWidth,h=pointer.brushHeight;
+                    var centre=TilePoint(pointer.last)-(w%2==0?dx*.5f:Vector2.zero)-(h%2==0?dy*.5f:Vector2.zero);
+                    Vector2 At(float t)=>centre+dx*(.5f*w*Mathf.Cos(t))+dy*(.5f*h*Mathf.Sin(t));
+                    void Outline(float weight,Color color)
+                    {
+                        var prev=At(0);
+                        for(int i=1;i<=96;i++)
+                        {
+                            var next=At(i*Mathf.PI/48);
+                            Line(prev,next,weight,color);prev=next;
+                        }
+                        Line(centre-Vector2.right*4,centre+Vector2.right*4,weight,color);
+                        Line(centre-Vector2.up*4,centre+Vector2.up*4,weight,color);
+                    }
+                    Outline(4,Color.black);
+                    Outline(1.8f,pointer.stroke.Count==0?new Color(1,.36f,.25f):Color.white);
+                }
             }
             else if(pointer.dragging&&pointer.segment!=null)
             {

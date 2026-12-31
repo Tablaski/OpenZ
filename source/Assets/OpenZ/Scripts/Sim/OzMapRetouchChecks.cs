@@ -53,6 +53,15 @@ namespace OpenZ.Sim
                     draft.History(true);
                     Check(JsonUtility.ToJson(draft.Map)==edited,"redo saved layout");
                 }
+                if(grid.width==120&&grid.height==120&&grid.planet=="arctic"&&grid.zones.Count==9&&
+                    grid.objects.Count(o=>o.Type=="flag")==7&&draft.Differences().Count==0)
+                {
+                    var ice=new OzMapRetouch(saved);
+                    ice.Change(()=>ice.ResizeBorder(new P(40,18),new P(47,18),true));
+                    ice.Change(()=>ice.Regrid(3,5,true));
+                    Check(ice.Differences().Count==0,"paired 120x120 Arctic rebuild");
+                    Debug.Log("[Retouch] Mirrored Arctic grid passed "+saved.id);
+                }
                 Check(JsonUtility.ToJson(saved)==original,"saved entry unchanged");
             }
             for(int biome=0;biome<5;biome++)
@@ -95,6 +104,104 @@ namespace OpenZ.Sim
                 Apply(()=>editor.PlacePair(new P(4,36),"gun","red",true));
                 Apply(()=>editor.PairObject(new P(4,36),new P(6,36),"Cannons","Move object","red"));
                 Check(editor.Pick(new P(88,58),"Cannons")?.owner=="blue","symmetric object move");
+                editor=new OzMapRetouch(source);
+                var palette=editor.Palette;
+                var free=editor.BrushMask("Tile",mirror:true).Where(editor.North).OrderBy(p=>p.y).ThenBy(p=>p.x).ToArray();
+                Check(palette.Length>0&&free.Length>palette.Length,"available brushes");
+                for(int j=0;j<palette.Length;j++)
+                {
+                    var item=palette[j];var p=free[j];
+                    Apply(()=>editor.PairSurface(()=>editor.Stroke(new[]{p},"Tile",item.Code)));
+                    var gridCopy=JsonUtility.FromJson<ZMapData>(JsonUtility.ToJson(editor.Map.MatchGrid()));
+                    int k=gridCopy.width*p.y+p.x;
+                    Check(gridCopy.tiles[k]==item.Code&&gridCopy.tiles[gridCopy.tiles.Length-1-k]==item.Code&&
+                        OzPortfolioMap.ValidGrid(editor.Grid),"paired detail survives save and deployment");
+                }
+                if(biome==0)
+                {
+                    var uneven=OzMapRetouch.Copy(source);
+                    uneven.startingVehicleSlots=null;uneven.startingVehicles=null;uneven.vehicleChoice=0;
+                    var unfair=new OzMapRetouch(uneven);
+                    unfair.Change(()=>unfair.Place(new P(4,36),"heavy","red"));
+                    var advice=unfair.BalanceAdvice().ToArray();
+                    Debug.Log("[Retouch advice] "+string.Join(" | ",advice.Select(v=>v.text)));
+                    Check(advice.Any(v=>v.text.Contains("heavy")),"missing starting heavy advice");
+                }
+                var firstDetail=free[0];var nextDetail=free[palette.Length];
+                Apply(()=>editor.MoveDetail(firstDetail,nextDetail,true));
+                Check(!editor.HasDetail(firstDetail)&&editor.HasDetail(nextDetail),"move a pair of painted details");
+                Denied(()=>editor.MoveDetail(nextDetail,free[1],true),"free tile");
+                if(editor.Grid.planet=="arctic")
+                {
+                    var ice=new OzMapRetouch(source);
+                    var square=new[]{new P(16,24),new P(17,24),new P(16,25),new P(17,25)};
+                    ice.Change(()=>ice.PairSurface(()=>ice.Stroke(square,"Ice")));
+                    var save=JsonUtility.ToJson(ice.Map.MatchGrid());
+                    bool oldIce=ZWorld.IceDeviation;
+                    try
+                    {
+                        ZWorld.IceDeviation=true;
+                        var cfg=Resources.Load<TextAsset>("OpenZ/default_settings").text;
+                        var simulation=ZWorld.Create(cfg,save,1);
+                        Check(simulation.IceLive&&simulation.IceSlabs.All(s=>s.Strength==ZWorld.IceFull&&s.Stage==0),"fresh ice in match");
+                        var plate=simulation.IceSlabs[simulation.IceSlabIndex(16,24)];
+                        var lead=simulation.CreateObject("vehicle","heavy",16*16,24*16,Team.Red);
+                        var next=simulation.CreateObject("vehicle","heavy",16*16,20*16,Team.Red);
+                        simulation.Tick(1d/30);
+                        Debug.Log($"[Retouch ice] first stage {plate.Stage} strength {plate.Strength} hits {plate.Hits} state {plate.PathState} pass {simulation.Path.TilePassable(16,24,false)}");
+                        Check(!plate.Broken&&plate.Stage>0,"first heavy cracks ice");
+                        // Two successive loads on the same slab, never two vehicles occupying each other.
+                        lead.SetCords(16*16,28*16);
+                        next.SetCords(16*16,24*16);
+                        simulation.Tick(1d/30);
+                        Debug.Log($"[Retouch ice] second stage {plate.Stage} strength {plate.Strength} hits {plate.Hits} state {plate.PathState} pass {simulation.Path.TilePassable(16,24,false)} sinks {simulation.IceSinks} tick {simulation.IceClock} lead {lead.Id} next {next.Id} position {next.LocX},{next.LocY} hp {next.Health}");
+                        Check(plate.Broken,"second heavy breaks ice");
+                        Check(!simulation.Path.TilePassable(16,24,false),"broken ice closes to vehicles");
+                        Check(ZWorld.Create(cfg,save,1).IceSlabs.All(s=>s.Strength==ZWorld.IceFull),"reopened ice is fresh");
+                        Debug.Log("[Retouch] Fresh ice cracked and broke in ZWorld. Reload reset wear.");
+                    }
+                    finally{ZWorld.IceDeviation=oldIce;}
+                    ice.Change(()=>ice.PairSurface(()=>ice.Stroke(square,"Thaw")));
+                    Check(!ice.Grid.PaintedIce&&ice.Grid.ClassAt(16,24)==ZClass.Water,"thaw to water");
+                }
+                else Denied(()=>editor.Stroke(free,"Ice"),"this biome");
+                if(editor.Grid.planet=="volcanic")
+                {
+                    var lava=new OzMapRetouch(source);
+                    foreach(var (mode,heat) in new[]{("Crust",1),("Hot lava",2),("Clear lava",0)})
+                    {
+                        lava.Change(()=>lava.PairSurface(()=>lava.Stroke(new[]{new P(16,25)},mode)));
+                        Check(lava.Grid.LavaKind(16,25)==heat&&lava.Grid.LavaKind(79,70)==heat,"mirrored "+mode);
+                    }
+                }
+                if(editor.Grid.planet=="jungle")
+                {
+                    var gorge=new OzMapRetouch(source);
+                    gorge.Change(()=>gorge.PairSurface(()=>gorge.Ravine(new P(10,24),new P(13,29),false,true)));
+                    Check(new Experimental.OzJungleTerracesV4(gorge.Grid).HasTerraces&&
+                        !gorge.Differences().Contains(new P(10,24)),"oriented mirrored ravine");
+                    gorge.Change(()=>gorge.PairSurface(()=>gorge.Ravine(new P(11,26),new P(11,26),true,true)));
+                    Check(gorge.Grid.ClassAt(10,24)==ZClass.Ground,"remove both ravine faces");
+                }
+                int foreign=editor.Grid.planet=="city"?-100:-130;
+                Denied(()=>editor.Stroke(free,"Tile",foreign),"from this biome");
+                var corrupt=JsonUtility.FromJson<ZMapData>(JsonUtility.ToJson(editor.Grid));
+                corrupt.tiles[free[0].y*corrupt.width+free[0].x]=foreign;
+                Check(!OzPortfolioMap.ValidGrid(corrupt),"reject foreign scenery");
+                var end=new P(editor.Grid.width-1,editor.Grid.height-1);
+                Apply(()=>editor.Dress(P.zero,end,0,0,false));
+                Check(editor.BrushMask("Lift detail").Count==0,"clear only painted details");
+                int candidateCount=editor.BrushMask("Tile").Count;
+                Apply(()=>editor.Dress(P.zero,end,0,12,false));
+                var mixed=editor.Grid.tiles.ToArray();
+                Check(editor.BrushMask("Lift detail").Count==Math.Max(1,Mathf.RoundToInt(candidateCount*.12f)),"area density");
+                editor.History(false);
+                Apply(()=>editor.Dress(P.zero,end,0,12,false));
+                Check(mixed.SequenceEqual(editor.Grid.tiles),"repeatable biome mix");
+                editor=new OzMapRetouch(source);
+                Apply(()=>editor.Dress(P.zero,end,palette[0].Code,100,false));
+                Check(editor.BrushMask("Lift detail").Count==candidateCount,"full detail coverage");
+                Debug.Log($"[Retouch] {editor.Grid.planet}: {palette.Length} tile brushes, {candidateCount} free cells");
                 editor=new OzMapRetouch(source);
                 editor.Preview(()=>editor.Place(new P(4,36),"gun","neutral"));
                 Check(!editor.CanUndo&&!editor.Dirty&&editor.Pick(new P(4,36),"Cannons")==null,"drop preview leaves no edits");
@@ -140,7 +247,14 @@ namespace OpenZ.Sim
                 Apply(()=>editor.Reshape(pick,"Erase",P.zero));
                 Apply(()=>editor.ResizeBorder(new P(32,44),new P(35,44)));
                 Check(editor.Grid.zones.Any(z=>z.x==35)&&editor.Grid.zones.Any(z=>z.x==61),"paired borders");
-                Apply(()=>editor.Regrid(3,5));
+                Apply(()=>editor.Regrid(3,5,true));
+                var differences=editor.Differences();
+                Check(editor.Grid.objects.Where(o=>o.Type=="flag").All(o=>!differences.Contains(new P(o.x,o.y))),"mirror new flags");
+                var centre=editor.Grid.objects.Single(o=>o.Type=="flag"&&Math.Abs(o.x-48)<=1&&Math.Abs(o.y-48)<=1);
+                int originalX=centre.x;
+                centre.x+=3;
+                Check(editor.Differences().Contains(new P(centre.x,centre.y)),"off-centre flag detected");
+                centre.x=originalX;
                 Check(editor.Grid.zones.Count==15&&editor.Grid.objects.Count(o=>o.Type=="flag")==13,"grid flags");
                 editor=new OzMapRetouch(source);
                 Apply(()=>editor.Shift(new P(31,40),new P(36,40)));
@@ -247,6 +361,21 @@ namespace OpenZ.Sim
                 editor=new OzMapRetouch(source);
                 Apply(()=>editor.Toggle(new P(48,36)));
                 Check(editor.Access=="Repair required","last bridge may start destroyed");
+                var adviceCopy=JsonUtility.ToJson(editor.Map);
+                var suggestions=editor.BalanceAdvice().ToArray();
+                Check(adviceCopy==JsonUtility.ToJson(editor.Map),"balance advice never edits the draft");
+                Debug.Log($"[Retouch] {grid.planet} opening proposals: {suggestions.Length}");
+                var noCranes=OzMapRetouch.Copy(editor.Map);
+                noCranes.grid.objects.RemoveAll(o=>o.Type=="crane");
+                var repair=new OzMapRetouch(noCranes);
+                var banks=new OzMapRetouch.RoadReport(repair,P.zero,new P(95,95));
+                var fixes=banks.Remaining.Where(s=>s.Crane).ToArray();
+                Check(fixes.Length==2&&fixes.All(s=>s.CanApply),"repair access on both banks");
+                foreach(var fix in fixes)repair.Change(()=>banks.Apply(repair,fix));
+                banks.Refresh(repair);
+                Check(!banks.Remaining.Any(s=>s.Crane)&&repair.Grid.objects.Count(o=>o.Type=="crane")==2,"one crane per bank");
+                repair.History(false);banks.Refresh(repair);
+                Check(banks.Remaining.Count(s=>s.Crane)==1,"undo only last bank");
                 if(saveFixtures&&biome==3)SaveFixture(editor.Map,"Editor Jungle Crossing");
                 Apply(()=>editor.Toggle(new P(48,36)));
                 Check(editor.Access=="Open","bridge restored");

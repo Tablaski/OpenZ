@@ -1126,11 +1126,17 @@ namespace OpenZ.Sim
                 return true;
             }
 
-            bool HasRepairCrane(ZMapData.Obj bridge, bool[] opening, int from, int to)
+            int RepairReach(ZMapData.Obj bridge)
             {
                 var span = Bounds(bridge);
                 bool nearFort = required.Take(2).Any(tile => span.DistanceSquared(tile % w, tile / w) <= 16 * 16);
-                int reach = (nearFort ? 24 : 14) * 5;
+                return (nearFort ? 24 : 14) * 5;
+            }
+
+            bool HasRepairCrane(ZMapData.Obj bridge, bool[] opening, int from, int to)
+            {
+                var span = Bounds(bridge);
+                int reach = RepairReach(bridge);
                 foreach (var crane in map.objects.Where(o => o.ot == 4 && o.oid == 6 &&
                     span.DistanceSquared(o.x, o.y) <= (reach / 3) * (reach / 3)))
                 {

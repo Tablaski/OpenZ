@@ -71,6 +71,30 @@ namespace OpenZ.Experimental
             waterLook.EnableKeyword("_WATER_BEDMAP");
         }
 
+        // Only a live retouch preview retains the optional redraw callback.
+        internal bool EditableDetails;
+        internal System.Action<ZMapData> RepaintDetails;
+        sealed class DetailLayer
+        {
+            readonly Transform parent;
+            Transform painted;
+            readonly Dictionary<int,List<GameObject>> original=new();
+            internal DetailLayer(Transform parent){this.parent=parent;}
+            internal void Register(int tile,GameObject part)
+            {
+                if(!original.TryGetValue(tile,out var parts))original[tile]=parts=new List<GameObject>();
+                parts.Add(part);
+            }
+            internal Transform Reset(ZMapData grid)
+            {
+                foreach(var pair in original)
+                    foreach(var part in pair.Value)part.SetActive(OzPortfolioMap.DetailAt(grid,pair.Key)==null);
+                if(painted){painted.gameObject.SetActive(false);UnityEngine.Object.Destroy(painted.gameObject);}
+                painted=new GameObject("Painted details").transform;
+                painted.SetParent(parent,false);
+                return painted;
+            }
+        }
         void BiomeDetailsV7(ZMapData map, Material surface, Mesh display, OzAiTerrainV4.Bridge[] bridges,
             OzArcticV6Assets winter)
         {
@@ -97,6 +121,10 @@ namespace OpenZ.Experimental
             }
             var parent = new GameObject("Biome V7 details").transform;
             parent.SetParent(transform,false);
+            var layer=EditableDetails?new DetailLayer(parent):null;
+            var drawParent=parent;
+            var eligible=EditableDetails?new bool[zones.Length]:null;
+            int sourceTile=-1;
             var rng = new System.Random(701+width*31+height);
             float Next() => (float)rng.NextDouble();
             var vertices = display.vertices;
@@ -117,6 +145,45 @@ namespace OpenZ.Experimental
                 for (int i=left;i<=right;i++) (cells[j*width+i] ??= new List<int>(12)).Add(t);
             }
             bool town=map.planet=="city", hot=map.planet=="volcanic", snow=map.planet=="arctic";
+            var slabs=new List<Vector3>();
+            var faces=new List<int>();
+            var slabUV=new List<Vector2>();
+            OzArcticV6Assets snowPalette=winter;
+            int painted=0;
+            void PaintDetail(OzPortfolioMap.Detail item,float x,float z)
+            {
+                float y=SurfaceHeight(x,z);
+                if(float.IsInfinity(y))return;
+                float scale=item.Scale;
+                var origin=new Vector3(x,y-(town?.025f:.07f)*scale,-z);
+                var rotation=Quaternion.identity;
+                if(item.Model=="slab")
+                {
+                    int start=slabs.Count;
+                    void Corner(int u,int v)
+                    {
+                        float px=x+(u*2-1)*.99f,pz=z+(v*2-1)*.99f;
+                        float level=SurfaceHeight(px,pz);
+                        slabs.Add(new Vector3(px,(float.IsInfinity(level)?y:level)+.025f,-pz));
+                        slabUV.Add(new Vector2(u,v));
+                    }
+                    Corner(0,0);Corner(1,0);Corner(1,1);Corner(0,1);
+                    faces.Add(start);faces.Add(start+1);faces.Add(start+2);
+                    faces.Add(start);faces.Add(start+2);faces.Add(start+3);
+                }
+                else if(snow)
+                {
+                    if(!snowPalette)snowPalette=Resources.Load<OzArcticV6Assets>(OzArcticV6Assets.Resource);
+                    if(!snowPalette)return;
+                    bool stone=item.Model=="boulder", tall=item.Model=="pine";
+                    Draw(stone?snowPalette.rimBoulder:tall?snowPalette.rimTall:snowPalette.rimSmall,
+                        stone?snowPalette.boulderMaterial:tall?snowPalette.tallMaterial:snowPalette.smallMaterial,
+                        origin,rotation,Vector3.one*scale);
+                }
+                else foreach(var part in models[item.Model])
+                    Draw(part.mesh,part.material,origin+part.position*scale,part.rotation,part.scale*scale);
+                painted++;
+            }
             StreetLights.Clear();
             if (town && library.quay) QuayPosts(map,library.quay,bridges,SurfaceHeight);
             float SurfaceHeight(float px,float pz)
@@ -172,11 +239,17 @@ namespace OpenZ.Experimental
                 foreach (var bridge in bridges)
                     if (bridge.DistanceOutsideApproaches(px,pz)<2) {clear=false;break;}
                 if (!clear) continue;
+                // Keep consuming the original random stream so one stamp cannot move distant scenery.
+                var detail=OzPortfolioMap.DetailAt(map,k);
+                sourceTile=k;
+                if(EditableDetails)eligible[k]=true;
+                else if(detail!=null)PaintDetail(detail,px,pz);
                 float roll=Next(), yaw=360*Next();
                 string key=null;
                 float size=.72f+.42f*Next();
                 if (town)
                 {
+                    if(!EditableDetails&&detail!=null)continue;
                     bool curb=lane==1 && rock>1 && coast>1;
                     bool quay=coast==1 && rock>1;
                     if (!curb && !quay) continue;
@@ -222,6 +295,7 @@ namespace OpenZ.Experimental
                     else continue;
                 }
                 if (!town) {px+=Next()*1.1f-.55f;pz+=Next()*1.1f-.55f;}
+                if(!EditableDetails&&detail!=null)continue;
                 float elevation=SurfaceHeight(px,pz);
                 if (elevation<-.27f || (town && elevation>.45f)) continue;
                 var origin=new Vector3(px,elevation-(town ? .025f : rock==0 ? .24f : .07f)*size,-pz);
@@ -237,6 +311,44 @@ namespace OpenZ.Experimental
                     Draw(part.mesh,part.material,origin+rotation*(part.position*size),rotation*part.rotation,part.scale*size);
                 zones[texel].a=(byte)(town?184:148);
             }
+            Mesh concrete=null;
+            Material slabMaterial=null;
+            void FinishDetails()
+            {
+                if(slabs.Count==0)return;
+                if(!concrete)concrete=NewMesh("Painted concrete",slabs);
+                else
+                {
+                    concrete.Clear();
+                    concrete.indexFormat=slabs.Count>65535?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16;
+                    concrete.SetVertices(slabs);
+                }
+                var mesh=concrete;
+                mesh.SetUVs(0,slabUV);mesh.SetTriangles(faces,0);mesh.RecalculateNormals();
+                var material=slabMaterial??=CityBorderConcrete();
+                if(library.cityPanel)material.SetTexture("_BaseMap",library.cityPanel);
+                material.SetFloat("_TopBlend",0);
+                material.SetFloat("_TriScale",.224f);
+                material.SetColor("_BaseColor",new Color(.79f,.79f,.78f));
+                Draw(mesh,material,Vector3.zero,Quaternion.identity,Vector3.one);
+            }
+            sourceTile=-1;
+            if(EditableDetails)
+            {
+                RepaintDetails=edited=>{
+                    drawParent=layer.Reset(edited);
+                    painted=0;slabs.Clear();faces.Clear();slabUV.Clear();
+                    for(int i=0;i<eligible.Length;i++)
+                        if(eligible[i]&&OzPortfolioMap.DetailAt(edited,i) is {} item)
+                            PaintDetail(item,2*(i%width)+1,2*(i/width)+1);
+                    FinishDetails();
+                    drawParent=parent;
+                    Debug.Log($"[Portfolio refresh] {mapId}: {painted} painted tiles");
+                };
+                RepaintDetails(map);
+            }
+            else FinishDetails();
+            if(painted>0)Debug.Log($"[Portfolio details] {mapId}: {painted} painted tiles");
             if (town || hot) BankDetails(map,bridges,reserved,models,parent,SurfaceHeight);
             if (map.planet=="desert") ShadePalms(map,bridges);
             var palette=V7Palette(map.planet);
@@ -254,7 +366,9 @@ namespace OpenZ.Experimental
             void Draw(Mesh mesh,Material mat,Vector3 position,Quaternion orientation,Vector3 scale)
             {
                 var item=new GameObject(mesh.name,typeof(MeshFilter),typeof(MeshRenderer));
-                item.transform.SetParent(parent,false);
+                item.layer=parent.gameObject.layer;
+                item.transform.SetParent(drawParent,false);
+                if(sourceTile>=0)layer?.Register(sourceTile,item);
                 item.transform.SetLocalPositionAndRotation(position,orientation);
                 item.transform.localScale=scale;
                 item.GetComponent<MeshFilter>().sharedMesh=mesh;

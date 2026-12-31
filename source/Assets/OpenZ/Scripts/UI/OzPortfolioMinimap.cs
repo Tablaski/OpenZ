@@ -202,7 +202,7 @@ namespace OpenZ
             for (int x = 0; x < map.width; x++)
             {
                 int index = x + y * map.width, type = map.classes[index], lava = map.LavaKind(x, y);
-                bool ice = arctic && map.tiles[index] == OzPortfolioMap.GeneratedIceTile;
+                bool ice = arctic && map.tiles[index] is OzPortfolioMap.GeneratedIceTile or ZMapData.FreshIce;
                 Color32 color = lava == 2 ? new Color32(241, 130, 41, 255) : lava == 1 ? new Color32(173, 66, 34, 255) :
                     ice ? new Color32(129, 199, 215, 255) : palette[type];
                 if (map.planet=="jungle" && map.tiles?.Length==map.classes.Length && map.tiles[index]==OzPortfolioMap.JungleForest)

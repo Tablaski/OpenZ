@@ -502,10 +502,93 @@ namespace OpenZ.Experimental
 
         internal sealed class Preview : IDisposable
         {
+            // Render the same meshes as the map, off the playfield, once per palette.
+            internal static RenderTexture DetailIcon(OzPortfolioMap.Detail item)
+            {
+                var stage=new GameObject("Tile brush");
+                stage.transform.position=new Vector3(0,-3000,0);
+                var target=RenderTexture.GetTemporary(128,128,24,RenderTextureFormat.ARGB32);
+                try
+                {
+                    Bounds? bounds=null;
+                    void Add(Mesh mesh,Material[] materials,Vector3 position,Quaternion rotation,Vector3 scale)
+                    {
+                        var obj=new GameObject("Resource",typeof(MeshFilter),typeof(MeshRenderer)){layer=Layer};
+                        obj.transform.SetParent(stage.transform,false);
+                        obj.transform.SetLocalPositionAndRotation(position,rotation);
+                        obj.transform.localScale=scale;
+                        obj.GetComponent<MeshFilter>().sharedMesh=mesh;
+                        var renderer=obj.GetComponent<MeshRenderer>();
+                        renderer.sharedMaterials=materials;
+                        var box=bounds??renderer.bounds;box.Encapsulate(renderer.bounds);bounds=box;
+                    }
+                    if(item.Plant>=0)
+                    {
+                        var plant=Resources.Load<OzJungleV7Assets>("OpenZ/AiMaps/JungleV7").plants[item.Plant];
+                        Add(plant.mesh,plant.materials,Vector3.zero,plant.rotation,plant.scale);
+                    }
+                    else if(item.Model is "pine" or "small" or "boulder")
+                    {
+                        var winter=Resources.Load<OzArcticV6Assets>(OzArcticV6Assets.Resource);
+                        bool stone=item.Model=="boulder",tall=item.Model=="pine";
+                        Add(stone?winter.rimBoulder:tall?winter.rimTall:winter.rimSmall,
+                            new[]{stone?winter.boulderMaterial:tall?winter.tallMaterial:winter.smallMaterial},
+                            Vector3.zero,Quaternion.identity,Vector3.one);
+                    }
+                    else
+                    {
+                        var library=Resources.Load<OzBiomeV7Assets>(OzBiomeV7Assets.Resource);
+                        if(item.Model=="slab")
+                        {
+                            Graphics.Blit(library.cityPanel,target);
+                            return target;
+                        }
+                        foreach(var p in library.models.First(m=>m.key==item.Model).parts)
+                            Add(p.mesh,new[]{p.material},p.position,p.rotation,p.scale);
+                    }
+                    var box=bounds.Value;
+                    var obj=new GameObject("Thumbnail camera");
+                    obj.transform.SetParent(stage.transform,false);
+                    var lens=obj.AddComponent<Camera>();
+                    lens.enabled=false;lens.orthographic=true;lens.aspect=1;
+                    lens.cullingMask=1<<Layer;
+                    lens.clearFlags=CameraClearFlags.SolidColor;
+                    lens.backgroundColor=new Color(.13f,.14f,.17f);
+                    lens.orthographicSize=box.extents.magnitude;
+                    var angle=Quaternion.Euler(32,32,0);
+                    lens.transform.SetPositionAndRotation(box.center-angle*Vector3.forward*40,angle);
+                    lens.farClipPlane=80;
+                    RenderPipeline.SubmitRenderRequest(lens,new UniversalRenderPipeline.SingleCameraRequest {destination=target});
+                    return target;
+                }
+                catch(Exception e)
+                {
+                    Debug.LogWarning("Resource preview unavailable: "+e.Message);
+                    RenderTexture.ReleaseTemporary(target);return null;
+                }
+                finally{stage.SetActive(false);Destroy(stage);}
+            }
             const int Layer = 30;
             readonly GameObject root;
             readonly Camera camera;
-            readonly ZMapData grid;
+            ZMapData grid;
+            OzConversionTerrainV2 terrainPreview;
+            internal bool TryRedrawDetails(ZMapData next)
+            {
+                if(!terrainPreview||terrainPreview.RepaintDetails==null||grid.planet!=next.planet)return false;
+                var copy=JsonUtility.FromJson<ZMapData>(JsonUtility.ToJson(grid));
+                copy.tiles=next.tiles;
+                if(JsonUtility.ToJson(copy)!=JsonUtility.ToJson(next))return false;
+                int Art(ZMapData g,int i)=>g.tiles?.Length==g.classes.Length?g.tiles[i]:0;
+                for(int i=0;i<grid.classes.Length;i++)
+                {
+                    if(Art(grid,i)==Art(next,i))continue;
+                    if(Art(grid,i)!=0&&OzPortfolioMap.DetailAt(grid,i)==null||
+                        Art(next,i)!=0&&OzPortfolioMap.DetailAt(next,i)==null)return false;
+                }
+                terrainPreview.RepaintDetails(next);
+                grid=next;return true;
+            }
             readonly RenderTexture texture;
             readonly int nativeWidth, nativeHeight;
             readonly List<Transform> flags = new();
@@ -679,7 +762,7 @@ namespace OpenZ.Experimental
                 return true;
             }
 
-            internal IEnumerator Build(bool terrainOnly = false)
+            internal IEnumerator Build(bool terrainOnly = false,bool editableDetails=false)
             {
                 var profile = Instance.For(grid.planet);
                 var target = new GameObject("Converted terrain");
@@ -690,6 +773,8 @@ namespace OpenZ.Experimental
                 conversion.ground = profile.ground; conversion.cliff = profile.cliff;
                 conversion.pit = profile.pit; conversion.water = profile.water;
                 conversion.bakeWithPaletteV3 = true;
+                terrainPreview=conversion;
+                conversion.EditableDetails=editableDetails;
                 conversion.RuntimeGrid = grid;
                 conversion.DeferRuntimeBuild = true;
                 target.SetActive(true);
@@ -1092,16 +1177,22 @@ namespace OpenZ.Experimental
                     model.gameObject.SetActive(OzPortfolioMinimap.Visible(layers, kind));
             }
 
-            internal void RenderOverview()
+            internal void RenderOverview() => RenderOverview(0, 60);
+
+            internal void RenderOverview(float yaw, float elevation)
             {
-                // Compensate for camera tilt so each ground tile maps to the same UV as the tactical view.
-                const float elevation = 60;
-                var rotation = Quaternion.Euler(elevation, 0, 0);
+                // Fit the turned footprint without cropping corners. At zero yaw this
+                // is the replay projection with one-to-one ground and texture UVs.
+                var rotation = Quaternion.Euler(elevation, yaw, 0);
+                float sine = Mathf.Abs(Mathf.Sin(yaw * Mathf.Deg2Rad));
+                float fit = Mathf.Abs(Mathf.Cos(yaw * Mathf.Deg2Rad)) +
+                    sine * Mathf.Max((float)grid.width / grid.height, (float)grid.height / grid.width);
                 var focus = root.transform.position + new Vector3(grid.width, 0, -grid.height);
-                float distance = Mathf.Max(128, grid.height * .5f + 32);
+                float distance = Mathf.Max(128, grid.height * fit * (elevation >= 60 ? .5f : 1f) + 32);
                 camera.transform.SetPositionAndRotation(focus - rotation * Vector3.forward * distance, rotation);
-                camera.orthographicSize = grid.height * Mathf.Sin(elevation * Mathf.Deg2Rad);
-                camera.aspect = grid.width / camera.orthographicSize;
+                camera.orthographicSize = grid.height * fit * Mathf.Sin(elevation * Mathf.Deg2Rad);
+                camera.aspect = grid.width * fit / camera.orthographicSize;
+                ViewRevision++;
                 RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = texture });
             }
 

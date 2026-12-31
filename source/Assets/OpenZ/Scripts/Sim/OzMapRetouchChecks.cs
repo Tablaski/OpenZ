@@ -21,6 +21,57 @@ namespace OpenZ.Sim
 
         public static void CreatePlaytestMaps() => Exercise(true);
 
+        // Separate graphics check. Only missing preview images are generated.
+        public static void CheckStudioSurfaces()
+        {
+            for(int biome=0;biome<5;biome++)
+            {
+                var source=OzPortfolioGenerator.ReserveDraw("RetouchFixture",0,
+                    new OzPortfolioGenerator.DrawOptions{Planet=biome});
+                if(biome==0)Multiplayer.DuelMenus.CheckStudioControls(source);
+                var grid=Experimental.OzPortfolioKit.PreviewGrid(source);
+                var reference=new System.Collections.Generic.Dictionary<string,Color32[]>();
+                foreach(bool studio in new[]{false,true})
+                {
+                    using var view=new Experimental.OzPortfolioKit.Preview(grid,true);
+                    var output=new System.Collections.Generic.Dictionary<string,Color32[]>();
+                    view.InspectPixels=(name,pixels)=>output.Add(name,pixels);
+                    var work=view.Build(terrainOnly:true,editableDetails:studio);
+                    var timer=System.Diagnostics.Stopwatch.StartNew();
+                    try { while(work.MoveNext()) {} }
+                    finally { (work as IDisposable)?.Dispose(); }
+                    timer.Stop();
+                    Check(output.Count>0,"empty ground textures "+grid.planet);
+                    if(!studio)reference=output;
+                    else
+                    {
+                        Check(reference.Count==output.Count,"ground texture count "+grid.planet);
+                        foreach(var pair in reference)
+                            Check(output[pair.Key].SequenceEqual(pair.Value),"ground pixels "+pair.Key);
+                    }
+                    Debug.Log($"[Retouch surface] {grid.planet} {grid.width}x{grid.height} studio={studio} {timer.ElapsedMilliseconds}ms {output.Count} textures {output.Values.Sum(p=>p.Length)} pixels");
+                }
+            }
+        }
+
+        public static void CheckIcePreviews()
+        {
+            var entries=OzPortfolioLibrary.Entries.Where(entry=>entry.grid.PaintedIce).ToArray();
+            Check(entries.Length>0,"no local map with painted ice");
+            Experimental.OzPortfolioKit.WarmPreviews(entries);
+            foreach(var entry in entries)
+            {
+                var grid=Experimental.OzPortfolioKit.PreviewGrid(entry);
+                foreach(var suffix in new[]{".jpg",".small.jpg",".terrain.jpg"})
+                {
+                    var image=Experimental.OzPortfolioKit.CachedImage(grid,suffix);
+                    Check(image&&image.width>0&&image.height>0,"missing ice preview "+suffix);
+                    Debug.Log($"[Retouch preview] {entry.id} {Experimental.OzPortfolioKit.CacheKey(grid)}{suffix} {image.width}x{image.height}");
+                    UnityEngine.Object.DestroyImmediate(image);
+                }
+            }
+        }
+
         static void SaveFixture(OzPortfolioMap source,string title)
         {
             var map=OzMapRetouch.Copy(source);
@@ -41,6 +92,10 @@ namespace OpenZ.Sim
             foreach(var saved in OzPortfolioLibrary.Entries)
             {
                 var original=JsonUtility.ToJson(saved);
+                var previewGrid=Experimental.OzPortfolioKit.PreviewGrid(saved);
+                var oldKey=Hash128.Compute("overview-v1/"+OzPortfolioMap.TerrainVersion+"/"+JsonUtility.ToJson(previewGrid)).ToString();
+                Check((Experimental.OzPortfolioKit.CacheKey(previewGrid)!=oldKey)==saved.grid.PaintedIce,
+                    "only painted-ice previews change version");
                 var timer=System.Diagnostics.Stopwatch.StartNew();
                 var draft=new OzMapRetouch(saved);
                 var grid=draft.Grid;

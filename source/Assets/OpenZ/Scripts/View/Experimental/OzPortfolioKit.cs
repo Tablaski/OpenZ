@@ -240,8 +240,13 @@ namespace OpenZ.Experimental
 #else
             Path.Combine(Application.streamingAssetsPath,CacheFolder);
 #endif
-        internal static string CacheKey(ZMapData grid) =>
-            Hash128.Compute("overview-v1/"+OzPortfolioMap.TerrainVersion+"/"+JsonUtility.ToJson(grid)).ToString();
+        internal static string CacheKey(ZMapData grid)
+        {
+            // Early painted-ice previews used the open water shader. Keep existing
+            // bundled maps and unaffected portfolio thumbnails byte-for-byte compatible.
+            string version = grid.PaintedIce ? "overview-ice-v3/" : "overview-v1/";
+            return Hash128.Compute(version + OzPortfolioMap.TerrainVersion + "/" + JsonUtility.ToJson(grid)).ToString();
+        }
 
         internal static IEnumerable<(string name,ZMapData grid)> GuideExamples(TextAsset data,string key = null)
         {
@@ -268,9 +273,14 @@ namespace OpenZ.Experimental
         {
             VerifyPreviewModels();
             BakeCatalog();
+            WarmPreviews(OzPortfolioLibrary.Entries);
+        }
+
+        internal static void WarmPreviews(IEnumerable<OzPortfolioMap> entries)
+        {
             Directory.CreateDirectory(LocalFolder);
             int count = 0;
-            foreach (var entry in OzPortfolioLibrary.Entries)
+            foreach (var entry in entries)
             {
                 var grid = PreviewGrid(entry);
                 BakeOne(grid,LocalFolder,entry.id);
@@ -759,6 +769,9 @@ namespace OpenZ.Experimental
                 return true;
             }
 
+#if UNITY_EDITOR
+            internal Action<string, Color32[]> InspectPixels;
+#endif
             internal IEnumerator Build(bool terrainOnly = false,bool editableDetails=false)
             {
                 var profile = Instance.For(grid.planet);
@@ -772,6 +785,9 @@ namespace OpenZ.Experimental
                 conversion.bakeWithPaletteV3 = true;
                 terrainPreview=conversion;
                 conversion.EditableDetails=editableDetails;
+#if UNITY_EDITOR
+                conversion.InspectPixels = InspectPixels;
+#endif
                 conversion.RuntimeGrid = grid;
                 conversion.DeferRuntimeBuild = true;
                 target.SetActive(true);
@@ -1190,7 +1206,11 @@ namespace OpenZ.Experimental
                 camera.orthographicSize = grid.height * fit * Mathf.Sin(elevation * Mathf.Deg2Rad);
                 camera.aspect = grid.width * fit / camera.orthographicSize;
                 ViewRevision++;
-                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = texture });
+                var request = new UniversalRenderPipeline.SingleCameraRequest { destination = texture };
+                // On the first offscreen frame the ice kit may still show the open-water
+                // surface. Prime it before returning an image that can be cached.
+                if (ViewRevision == 1 && grid.PaintedIce) RenderPipeline.SubmitRenderRequest(camera, request);
+                RenderPipeline.SubmitRenderRequest(camera, request);
             }
 
             internal void Render() => RenderInto(texture);

@@ -179,8 +179,27 @@ namespace OpenZ.Multiplayer
         }
         void EditorKeyEvent(InputEventPtr evt,InputDevice device)
         {
-            if(device is not Keyboard kb||retouch==null||editDialog!=""||editCompare||
+            if(retouch==null||editDialog!=""||editCompare||
                 (!evt.IsA<StateEvent>()&&!evt.IsA<DeltaStateEvent>()))return;
+            // uGUI can dispatch both press and release at the last cursor position in
+            // an input update. Remember the actual start before that position is lost.
+            if(device is Mouse mouse)
+            {
+                if(activePointer&&!mouse.leftButton.isPressed&&mouse.leftButton.ReadValueFromEvent(evt,out float down)&&down>0)
+                {
+                    if(!mouse.position.ReadValueFromEvent(evt,out var position))position=mouse.position.ReadValue();
+                    activePointer.RecordPress(position);
+                    if(editTool=="Place"&&root)
+                        foreach(var card in root.GetComponentsInChildren<OzDragItem>())
+                            if(RectTransformUtility.RectangleContainsScreenPoint((RectTransform)card.transform,position))
+                            {
+                                card.select();
+                                break;
+                            }
+                }
+                return;
+            }
+            if(device is not Keyboard kb)return;
             bool Down(UnityEngine.InputSystem.Controls.KeyControl key)=>
                 key.ReadValueFromEvent(evt,out float value)?value>0:key.isPressed;
             bool Pressed(UnityEngine.InputSystem.Controls.KeyControl key)=>!key.isPressed&&Down(key);
@@ -212,6 +231,74 @@ namespace OpenZ.Multiplayer
                 pendingKey=shift?EditKey.SaveAs:EditKey.Save;
         }
         #if UNITY_EDITOR
+        internal static void CheckStudioControls(OzPortfolioMap source)
+        {
+            var host=new GameObject("Studio control fixture");
+            host.SetActive(false);
+            var menus=host.AddComponent<DuelMenus>();
+            var mouse=InputSystem.AddDevice<Mouse>();
+            var panel=new GameObject("Studio test",typeof(RectTransform)).GetComponent<RectTransform>();
+            panel.sizeDelta=new Vector2(1920,1080);
+            panel.position=panel.sizeDelta*.5f;
+            try
+            {
+                menus.page=Page.Portfolio;
+                menus.BeginEdit(source);
+                menus.editDialog="";
+                menus.root=panel;
+                menus.ChangeTab(11);
+                menus.previewFailed=true;
+                menus.BuildEditor();
+                foreach(var icon in panel.GetComponentsInChildren<RetouchIcon>(true))
+                    if(!icon.transform.parent.GetComponent<DuelLobbyTooltip>())
+                        throw new InvalidOperationException("Missing tooltip "+icon.kind);
+                var cards=panel.GetComponentsInChildren<OzDragItem>();
+                if(cards.Length!=menus.Choices().Length||cards.Any(card=>!card.GetComponentInChildren<RawImage>()))
+                    throw new InvalidOperationException("Missing vehicle portrait");
+                var card=cards[Array.IndexOf(menus.Choices(),"crane")];
+                var image=Hud.Node("Drop test",panel).gameObject.AddComponent<RawImage>();
+                image.rectTransform.TL(500,80,900,900);
+                var pointer=menus.activePointer=image.gameObject.AddComponent<OzEditPointer>();
+                pointer.marks=Hud.Node("Marks",image.transform).gameObject.AddComponent<OzEditMarks>();
+                pointer.width=source.grid.width;
+                pointer.height=source.grid.height;
+                pointer.inspect=menus.DropTest;
+                pointer.explain=_=>{};
+                pointer.apply=menus.Gesture;
+                var e=new PointerEventData(null){button=PointerEventData.InputButton.Left};
+                Vector2 Position(P tile)=>image.rectTransform.TransformPoint(Rect.NormalizedToPoint(image.rectTransform.rect,pointer.Project(tile)));
+                var fort=source.grid.objects.First(o=>o.Type=="fort_back");
+                var before=JsonUtility.ToJson(menus.retouch.Map);
+                e.position=Position(new P(fort.x,fort.y));
+                card.OnBeginDrag(e);
+                card.OnDrag(e);
+                if(!pointer.blocked)throw new InvalidOperationException("Fort drop allowed");
+                card.OnEndDrag(e);
+                if(menus.retouch.CanUndo)throw new InvalidOperationException("Rejected drop recorded");
+                menus.editKind=0;
+                var rect=(RectTransform)card.transform;
+                var press=new MouseState{position=rect.TransformPoint(rect.rect.center)}.WithButton(MouseButton.Left);
+                e.position=Position(new P(4,36));
+                InputSystem.QueueStateEvent(mouse,press);
+                InputSystem.QueueStateEvent(mouse,new MouseState{position=e.position});
+                InputSystem.Update();
+                if(menus.Choices()[menus.editKind]!="crane")throw new InvalidOperationException("Lost same-frame portrait");
+                pointer.OnPointerDown(e);
+                pointer.OnPointerUp(e);
+                if(menus.retouch.At(new P(4,36))?.Type!="crane")throw new InvalidOperationException("Wrong drop "+menus.editMessage);
+                menus.StepEdit(false);
+                if(menus.retouch.CanUndo||JsonUtility.ToJson(menus.retouch.Map)!=before)
+                    throw new InvalidOperationException("One undo did not restore the studio");
+                Debug.Log("[Retouch controls] Portraits, tooltips, forbidden drag, same-frame crane drop and undo passed.");
+            }
+            finally
+            {
+                menus.EndEdit();
+                InputSystem.RemoveDevice(mouse);
+                DestroyImmediate(panel.gameObject);
+                DestroyImmediate(host);
+            }
+        }
         internal static void CheckEditorKeys(OzPortfolioMap source)
         {
             var host=new GameObject("Editor keyboard fixture");
@@ -288,6 +375,7 @@ namespace OpenZ.Multiplayer
             if(page!=Page.Portfolio){EndEdit();return;}
             var key=pendingKey;
             pendingKey=EditKey.None;
+            if(key!=EditKey.None)Debug.Log("[Retouch shortcut] "+key);
             if(editDialog==""&&!editCompare)
             {
                 if((int)key>=(int)EditKey.Water&&(int)key<=(int)EditKey.Wand)
@@ -845,7 +933,7 @@ namespace OpenZ.Multiplayer
                 "Whole map"=>"Scan the entire map again. This replaces the report without changing the map.",
                 "Scan again" or "Rescan area"=>"Update the report for the same area. You decide which changes to apply.",
                 "Locate"=>"Show this issue and its proposed fix on the map without changing it.",
-                "Fix"=>"Remove only this suggestion. Other selections stay available.",
+                "Fix"=>"Apply this fix only. Other suggestions stay available.",
                 "Select section"=>"Click a route between turns or intersections. Click again to deselect it.",
                 "Select all" or "Select none"=>"Update checkboxes on every page. The map stays unchanged.",
                 "<"=>"Previous item or page.",
@@ -1195,13 +1283,14 @@ namespace OpenZ.Multiplayer
                 {
                     int index=i;
                     string item=items[i],caption=UnitName(item);
+                    void SelectModel(){editKind=index;cameraTool=CameraTool.Edit;}
                     var card=EditButton(panel,caption,15+(i%2)*187,(army?276:203)+(i/2)*82,181,
-                        ()=>{editKind=index;cameraTool=CameraTool.Edit;},selectedChoice:i==editKind,
+                        SelectModel,selectedChoice:i==editKind,
                         tip:caption+"   Drag onto the map or select and click a clear tile. A red cross marks an invalid drop.",
                         model:army?item:null);
                     var drag=card.gameObject.AddComponent<OzDragItem>();
                     drag.target=()=>activePointer;
-                    drag.select=()=>editKind=index;
+                    drag.select=SelectModel;
                     drag.finished=PortfolioRefresh;
                 }
                 hint="Drag a model onto the map, or select it and click to place. A red cross marks a blocked tile.";
@@ -1539,10 +1628,18 @@ namespace OpenZ.Multiplayer
             if(navigator)navigator.ShowArea(Image.uvRect);
             pan(center);zoom(scale);RefreshMarks();
         }
-        Vector2 UV(PointerEventData e)
+        int pressFrame=-1;
+        Vector2 pressPosition;
+        internal void RecordPress(Vector2 position)
+        {
+            pressFrame=Time.frameCount;
+            pressPosition=position;
+        }
+        Vector2 UV(PointerEventData e)=>UV(e.position,e.pressEventCamera);
+        Vector2 UV(Vector2 screen,Camera camera)
         {
             var r=Image.rectTransform;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(r,e.position,e.pressEventCamera,out var v);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(r,screen,camera,out var v);
             return Rect.PointToNormalized(r.rect,v);
         }
         P Tile(Vector2 uv)
@@ -1558,8 +1655,10 @@ namespace OpenZ.Multiplayer
             navigating=!dragging;
             if(navigating){RestoreArrow();stroke.Clear();}
             cameraButton=e.button;
-            previousScreen=e.position;
-            start=end=UV(e);
+            bool recorded=pressFrame==Time.frameCount&&e.button==PointerEventData.InputButton.Left&&
+                RectTransformUtility.RectangleContainsScreenPoint(Image.rectTransform,pressPosition,e.pressEventCamera);
+            previousScreen=recorded?pressPosition:e.position;
+            start=end=UV(previousScreen,e.pressEventCamera);
             if(mask!=null&&dragging)BrushAt(start,false);
             segment=dragging?roadPreview?.Section(Tile(start)):null;
             displacement=P.zero;

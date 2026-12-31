@@ -248,7 +248,12 @@ namespace OpenZ.Experimental
             decor.SetParent(transform, false);
             var random = new System.Random(16);
             float Next() => (float)random.NextDouble();
-            int instances = 0;
+            int instances = 0, painted=0;
+            bool replaced=false;
+            var layer=EditableDetails?new DetailLayer(decor):null;
+            Transform manualParent=decor;
+            var eligible=EditableDetails?new bool[w*h]:null;
+            int sourceTile=-1;
             for (int j = 0; j < h; j++)
             for (int i = 0; i < w; i++)
             {
@@ -272,6 +277,11 @@ namespace OpenZ.Experimental
                 foreach (var bridge in bridges)
                     if (bridge.DistanceOutsideApproaches(px,pz) < .75f) { protectedSpan = true; break; }
                 if (protectedSpan) continue;
+                var detail=OzPortfolioMap.DetailAt(map,k);
+                sourceTile=k;
+                if(EditableDetails)eligible[k]=!wet;
+                replaced=!EditableDetails&&detail!=null&&!wet;
+                if(replaced)Place(detail.Plant,px,pz,detail.Scale,manual:true);
                 float roll = Next();
                 if (wet)
                 {
@@ -300,6 +310,16 @@ namespace OpenZ.Experimental
                         Place(kind,x,z,.36f+Next()*.42f);
                     }
                 }
+                else if (map.tiles?.Length==w*h && map.tiles[k]==OzPortfolioMap.JungleForest)
+                {
+                    bool nearRoad=false;
+                    for(int y=Mathf.Max(0,j-1); y<=Mathf.Min(h-1,j+1); y++)
+                    for(int x=Mathf.Max(0,i-1); x<=Mathf.Min(w-1,i+1); x++)
+                        nearRoad |= Road(map,y*w+x) || reserved[y*w+x];
+                    if(!nearRoad && roll<patch)
+                        Place(random.Next(9,13),px,pz,.52f+.42f*Next());
+                    else Place(3,px,pz,.31f+Next()*.35f);
+                }
                 else if (patch > .55f && roll < .18f)
                 {
                     bool nearRoad = false;
@@ -313,6 +333,20 @@ namespace OpenZ.Experimental
                 }
             }
 
+            replaced=false;
+            sourceTile=-1;
+            if(EditableDetails)
+            {
+                RepaintDetails=edited=>{
+                    manualParent=layer.Reset(edited);painted=0;
+                    for(int i=0;i<eligible.Length;i++)
+                        if(eligible[i]&&OzPortfolioMap.DetailAt(edited,i) is {} item)
+                            Place(item.Plant,2*(i%w)+1,2*(i/w)+1,item.Scale,manual:true);
+                    Debug.Log($"[Portfolio refresh] {mapId}: {painted} painted tiles");
+                };
+                RepaintDetails(map);
+            }
+            if(painted>0)Debug.Log($"[Portfolio details] {mapId}: {painted} painted tiles");
             // Continue the L16 canopy beyond the playable rectangle. Never write to the
             // interior shade field for trees that sit on the exterior apron.
             if (kit)
@@ -344,7 +378,7 @@ namespace OpenZ.Experimental
                 if(air.preset==Atmosphere.Preset.Jungle) air.groundMaterial=groundLook;
             Debug.Log($"[Jungle V7] {mapId}: {instances} decorative meshes");
 
-            void Place(int type,float x,float z,float size,bool floating=false)
+            void Place(int type,float x,float z,float size,bool floating=false,bool manual=false)
             {
                 var plant = kit.plants[type];
                 float gx = (x+Apron)/step, gz = (z+Apron)/step;
@@ -356,15 +390,20 @@ namespace OpenZ.Experimental
                 if (floating && height > WaterLevel-.12f || !floating && type!=2 && type!=13 && height < WaterLevel-.06f) return;
                 if (type==2 && height<WaterLevel-.8f) return;
                 if (type>=9 && Mathf.Max(Mathf.Abs(vertices[a].y-height),Mathf.Abs(vertices[a+stride+1].y-height))>1.15f) return;
+                float yaw=manual?0:360*Next();
+                if(replaced&&!manual)return;
+                if(manual)painted++;
                 if (!floating && x>=0 && z>=0 && x<2*w && z<2*h)
                 {
                     int cell=(h-1-(int)(z/2))*w+(int)(x/2);
                     shade[cell]=Mathf.Max(shade[cell],Mathf.Min(.68f,size*(type>=6 ? .85f : .45f)));
                 }
                 var go = new GameObject(plant.mesh.name,typeof(MeshFilter),typeof(MeshRenderer));
-                go.transform.SetParent(decor,false);
+                go.layer=decor.gameObject.layer;
+                go.transform.SetParent(manual?manualParent:decor,false);
+                if(sourceTile>=0)layer?.Register(sourceTile,go);
                 go.transform.localPosition = new Vector3(x,floating ? WaterLevel+.035f : type==13 ? WaterLevel-.08f : height-(type>=9 ? .46f*size : .045f),-z);
-                go.transform.localRotation = Quaternion.Euler(0,360*Next(),0)*plant.rotation;
+                go.transform.localRotation = Quaternion.Euler(0,yaw,0)*plant.rotation;
                 go.transform.localScale = plant.scale*size;
                 go.GetComponent<MeshFilter>().sharedMesh = plant.mesh;
                 go.GetComponent<MeshRenderer>().sharedMaterials = plant.materials;

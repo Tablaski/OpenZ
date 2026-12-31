@@ -89,7 +89,7 @@ namespace OpenZ.Sim
         internal static IOrderedEnumerable<string> OrderedFortTurrets(string[] types) =>
             types.Where(type => !string.IsNullOrEmpty(type)).OrderByDescending(FortTurretPower);
 
-        static int FortTurretPower(string type) => type == "missile_cannon" ? 4 :
+        internal static int FortTurretPower(string type) => type == "missile_cannon" ? 4 :
             type == "howitzer" ? 3 : type == "gun" ? 2 : 1;
 
         internal static (int x, int y)[] FortTurretMounts(ZMapData map, int fortX, int fortY, bool facesNorth,

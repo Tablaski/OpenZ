@@ -315,7 +315,9 @@ Shader "OpenZ/WaterV4"
             #pragma shader_feature_local_fragment _WATER_NO_OPAQUE
             #pragma shader_feature_local_fragment _WATER_NO_DEPTH
             #pragma shader_feature_local_fragment _WATER_NO_ADDITIONAL_LIGHTS
-            #pragma shader_feature_local_fragment _ _WATER_L10_ICE   // 1.6 kit l10_u3: level 10's ice (OzL10Ice.hlsl)
+            // Converted maps enable the ice mask without the campaign's bed and flow maps.
+            // That runtime combination is absent from authored materials and otherwise stripped.
+            #pragma multi_compile_local_fragment _ _WATER_L10_ICE
 
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH

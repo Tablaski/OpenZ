@@ -120,6 +120,8 @@ namespace OpenZ.Multiplayer
 
         void ReleasePortfolioViews()
         {
+            StopEditorKeys();
+            DropEditFrame();
             ReleaseEditView();
             retouch = null;
             ClosePortfolioOverview();
@@ -253,7 +255,7 @@ namespace OpenZ.Multiplayer
                 highlight && enabled ? new Color32(255, 218, 73, 255) : primary ? new Color32(217, 168, 92, 255) : new Color32(44, 49, 40, 255));
             face.rectTransform.Fill(1, 1, 1, 1);
             face.raycastTarget = false;
-            var label = Hud.Label(rect, "Caption", title, width < 125 ? 15 : 18, enabled ? primary && !selected ? PortfolioWell : OzUi.Ink : OzUi.Muted);
+            var label = Hud.Label(rect, "Caption", title, retouch!=null ? (width<100?17:20) : width < 125 ? 15 : 18, enabled ? primary && !selected ? PortfolioWell : OzUi.Ink : OzUi.Muted);
             label.FillParent(OzH.C, 8, 0, 8, 0);
             if (height >= 73) label.rectTransform.TL(8, height - 23, width - 16, 20);
             var control = rect.gameObject.AddComponent<Button>();
@@ -287,7 +289,10 @@ namespace OpenZ.Multiplayer
                 PortfolioButton(list, "Delete", 361, 102, 153, () => portfolioDelete = true, height: 38);
             }
             else if (maps.Length > 0)
-                Label(list, "Check maps to build, export or delete them.", 24, 112, 490, 17, OzUi.Ink2);
+            {
+                Label(list, "Select a map, then Edit Map to review road fixes.", 24, 103, 490, 17, OzUi.Ink2);
+                Label(list, "Check boxes to build, export or delete maps.", 24, 128, 490, 16, OzUi.Ink2);
+            }
             const int perPage = 7;
             portfolioIndex = Mathf.Clamp(portfolioIndex, 0, Mathf.Max(0, (maps.Length - 1) / perPage));
             int row = 0;

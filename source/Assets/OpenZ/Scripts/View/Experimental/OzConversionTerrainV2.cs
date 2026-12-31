@@ -52,7 +52,7 @@ namespace OpenZ.Experimental
             foreach (var _ in BuildSteps(map, render, false)) { }
         }
 
-        internal IEnumerable<float> BuildSteps(ZMapData map, bool render, bool incremental)
+        internal IEnumerable<float> BuildSteps(ZMapData map, bool render, bool incremental, bool scenePerimeter = true)
         {
             int step = map.width * map.height > 30000 ? 2 : 1;
             int width = (map.width * 2 + Apron * 2) / step, height = (map.height * 2 + Apron * 2) / step;
@@ -254,9 +254,19 @@ namespace OpenZ.Experimental
                 ? new[] { surfaceGround, rockFace, floor, biomeV7 ? rockFace : CityBorderConcrete() }
                 : new[] { surfaceGround, rockFace, floor };
             if (incremental) yield return .87f;
-            BuildWater(map, useV4, arcticEdges, waterUnderBridge, arcticKit, vertices, stride, step, jungleRim ? step : 0);
+            // Portfolio ice uses the same mask and material as a converted crossing.
+            // Keep the generated map's own snow, cliffs and boundary dressing.
+            var winterWater = arcticKit;
+            if (generatedMap && arcticV5 && map.PaintedIce)
+            {
+                winterWater = OzArcticV6.For(map);
+                if (winterWater) ArcticIce = new OzArcticV6.Ice(map, waterUnderBridge);
+            }
+            BuildWater(map, useV4, arcticEdges, waterUnderBridge, winterWater, vertices, stride, step, jungleRim ? step : 0);
             if (arcticKit) OzArcticV6.BuildRim(map, arcticKit, transform, Height);
-            if (cityV5) BuildCityBorderRuins(map, Height);
+            // Portfolio previews start with an empty terrain root. The imported
+            // street strips beyond the playable area belong to the match scene.
+            if (cityV5 && scenePerimeter) BuildCityBorderRuins(map, Height);
             if (IsPaletteV5 && map.planet == "volcanic")
             {
                 float SceneryHeight(float x,float z) => IsPaletteV7 ? VolcanicShelf(map,x,z,Height(x,z)) : Height(x,z);
@@ -479,35 +489,37 @@ namespace OpenZ.Experimental
             var field = new Color32[w * h];
             var ash = new Color32(107, 95, 85, 255);
             var asphalt = new Color32(91, 77, 75, 255);
-            for (int row = 0; row < h; row++)
-            for (int col = 0; col < w; col++)
+            PaintGroundRows(h, row =>
             {
-                float x = (col + .5f) * 2 / samplesPerTile, z = (h - row - .5f) * 2 / samplesPerTile;
-                float mottle = Mathf.PerlinNoise(x * .13f, z * .13f);
-                float road = RoadBlend(Mask(map, x, z, Road), useV4, .22f, .54f);
-                float heat = Mask(map, x, z, Lava);
-                float shade = .81f + mottle * .38f + (Mathf.PerlinNoise(x * .72f, z * .72f) - .5f) * .18f;
-                Color baseColor = Color.Lerp(ash, asphalt, road);
-                var shadeColor = baseColor * shade;
-                shadeColor = Color.Lerp(shadeColor, new Color(.25f, .115f, .065f), Mathf.Clamp01(heat * 1.6f));
-                if (palette != null)
-                    shadeColor = palette.VolcanicPaint(map, x, z, road, heat, mottle);
-                if (IsPaletteV5)
+                for (int col = 0; col < w; col++)
                 {
-                    float ashWeight = (1 - road) * (1 - heat) * (.49f + .20f * mottle);
-                    float grey = shadeColor.grayscale * (.88f + .20f * mottle);
-                    shadeColor = Color.Lerp(shadeColor, new Color(grey * 1.01f, grey, grey * 1.035f), ashWeight);
+                    float x = (col + .5f) * 2 / samplesPerTile, z = (h - row - .5f) * 2 / samplesPerTile;
+                    float mottle = Mathf.PerlinNoise(x * .13f, z * .13f);
+                    float road = RoadBlend(Mask(map, x, z, Road), useV4, .22f, .54f);
+                    float heat = Mask(map, x, z, Lava);
+                    float shade = .81f + mottle * .38f + (Mathf.PerlinNoise(x * .72f, z * .72f) - .5f) * .18f;
+                    Color baseColor = Color.Lerp(ash, asphalt, road);
+                    var shadeColor = baseColor * shade;
+                    shadeColor = Color.Lerp(shadeColor, new Color(.25f, .115f, .065f), Mathf.Clamp01(heat * 1.6f));
+                    if (palette != null)
+                        shadeColor = palette.VolcanicPaint(map, x, z, road, heat, mottle);
+                    if (IsPaletteV5)
+                    {
+                        float ashWeight = (1 - road) * (1 - heat) * (.49f + .20f * mottle);
+                        float grey = shadeColor.grayscale * (.88f + .20f * mottle);
+                        shadeColor = Color.Lerp(shadeColor, new Color(grey * 1.01f, grey, grey * 1.035f), ashWeight);
+                    }
+                    shadeColor.a = Mathf.Clamp01(heat * 1.15f);
+                    if(IsPaletteV7 && heat>0 && heat<1)
+                    {
+                        float cinder=Mathf.PerlinNoise(x*1.73f,z*1.79f);
+                        shadeColor.a=Mathf.Clamp01(heat*(.48f+.73f*cinder+.17f*mottle));
+                    }
+                    int index = row * w + col;
+                    paint[index] = shadeColor;
+                    field[index] = new Color(road, 1, 0, 0);
                 }
-                shadeColor.a = Mathf.Clamp01(heat * 1.15f);
-                if(IsPaletteV7 && heat>0 && heat<1)
-                {
-                    float cinder=Mathf.PerlinNoise(x*1.73f,z*1.79f);
-                    shadeColor.a=Mathf.Clamp01(heat*(.48f+.73f*cinder+.17f*mottle));
-                }
-                int index = row * w + col;
-                paint[index] = shadeColor;
-                field[index] = new Color(road, 1, 0, 0);
-            }
+            });
             if (IsPaletteV7) LavaFaults(map,field,w,h);
             var material = new Material(ground) { name = palette == null ? "Converted volcanic ground" : "Volcanic palette V3" };
             generated.Add(material);
@@ -640,8 +652,30 @@ namespace OpenZ.Experimental
             return mesh;
         }
 
+        // Only the studio rebuilds the surface repeatedly during a session. The pixel
+        // kernels read immutable terrain data. Texture uploads stay on the main thread.
+        void PaintGroundRows(int height, System.Action<int> row)
+        {
+            if (!EditableDetails)
+            {
+                for (int y = 0; y < height; y++) row(y);
+                return;
+            }
+            var options = new System.Threading.Tasks.ParallelOptions
+            {
+                MaxDegreeOfParallelism = System.Math.Clamp(System.Environment.ProcessorCount / 2, 1, 8)
+            };
+            System.Threading.Tasks.Parallel.For(0, height, options, row);
+        }
+
+#if UNITY_EDITOR
+        internal System.Action<string, Color32[]> InspectPixels;
+#endif
         Texture2D NewTexture(int w, int h, Color32[] pixels, bool linear, string name)
         {
+#if UNITY_EDITOR
+            InspectPixels?.Invoke(name, pixels);
+#endif
             var texture = new Texture2D(w, h, TextureFormat.RGBA32, !linear, linear)
             {
                 name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, anisoLevel = 8

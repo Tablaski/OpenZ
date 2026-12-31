@@ -13,6 +13,42 @@ namespace OpenZ.Sim
         internal const int TerrainVersion = 5;
         internal const int GeneratedIceTile = 246;
         internal const int GeneratedJungleRavineFloor = -2;
+        internal const int JungleForest = -3;
+        // Stable portfolio-only tile codes. The order of buttons is independent of saved IDs.
+        internal sealed class Detail
+        {
+            internal readonly int Code, Plant;
+            internal readonly string Label, Model;
+            internal readonly float Scale;
+            internal Detail(int code,string label,string model,float scale=1,int plant=-1)
+            {Code=code;Label=label;Model=model;Scale=scale;Plant=plant;}
+        }
+        static readonly Dictionary<string,Detail[]> Palettes=new()
+        {
+            ["desert"]=new Detail[]{
+                new(-100,"Shrub","SD1_Shrub"),new(-101,"Cactus A","SD1_CactusA"),
+                new(-102,"Cactus B","SD1_CactusB"),new(-103,"Palm","SD1_PalmA"),
+                new(-104,"Stone A","SD1_StoneA"),new(-105,"Stone B","SD1_StoneB")},
+            ["volcanic"]=new Detail[]{
+                new(-110,"V01","V01",.56f),new(-111,"V02","V02",.56f),
+                new(-112,"Cone","L07_BrownCone_1",.39f),new(-113,"Pillars","L07_GreyPillars_1",.39f)},
+            ["arctic"]=new Detail[]{
+                new(-120,"Pine","pine",.75f),new(-121,"Low pine","small",.57f),new(-122,"Boulder","boulder",.57f)},
+            ["city"]=new Detail[]{
+                new(-130,"Concrete","slab"),new(-131,"C04","C04",.86f),new(-132,"C06","C06",.86f),
+                new(-133,"C09","C09",.86f),new(-134,"Container A","L18C_Container_A"),new(-135,"Container B","L18C_Container_B")},
+            ["jungle"]=new Detail[]{
+                new(-140,"Reeds",null,.57f,2),new(-141,"Foliage A",null,.44f,3),
+                new(-142,"Foliage B",null,.44f,4),new(-143,"Bush",null,.52f,7),
+                new(-144,"Tree A",null,.52f,9),new(-145,"Tree B",null,.52f,10)}
+        };
+        internal static Detail[] Palette(string planet)=>planet!=null&&Palettes.TryGetValue(planet,out var items)?items:Array.Empty<Detail>();
+        internal static Detail DetailAt(ZMapData map,int index)
+        {
+            if(map.tiles?.Length!=map.classes.Length||map.tiles[index]>-100)return null;
+            foreach(var item in Palette(map.planet))if(item.Code==map.tiles[index])return item;
+            return null;
+        }
         public int schema = CurrentSchema;
         public string id, title, seed;
         public string generationStyle;
@@ -48,6 +84,9 @@ namespace OpenZ.Sim
             slots.Skip(blue && slots.Length == 8 ? 4 : 0).Take(4).ToArray();
         internal bool HasFortTurretSlots => HasArmySlots(fortTurretSlots);
         internal bool HasStartingVehicleSlots => HasArmySlots(startingVehicleSlots);
+        internal bool SuppressedBySlots(ZMapData.Obj obj) => HasStartingVehicleSlots &&
+            (obj.ot == 4 || startingVehicleSlots.Length == 8 && obj.Category == "robot") &&
+            (obj.owner == "red" || obj.owner == "blue");
         internal bool Playable => builtWith == TerrainVersion;
         internal bool HasSeparateDefaults => vehicleFactoryLevel != 0 || robotFactoryLevel != 0 || fortLevel != 0 ||
             startingVehicles?.Any(choice => choice != 0) == true;
@@ -211,8 +250,7 @@ namespace OpenZ.Sim
                 if (level > 0) obj.blevel = level - 1;
             }
             if (HasStartingVehicleSlots)
-                map.objects.RemoveAll(obj => (obj.ot == 4 || startingVehicleSlots.Length == 8 && obj.Category == "robot") &&
-                    (obj.owner == "red" || obj.owner == "blue"));
+                map.objects.RemoveAll(SuppressedBySlots);
             else if (vehicleChoice != 0 || startingVehicles?.Length > 0)
             {
                 var slots = VehicleSlots(map);
@@ -449,14 +487,31 @@ namespace OpenZ.Sim
         static bool ValidTerrainArt(ZMapData map)
         {
             if (map.tiles == null || map.tiles.Length == 0) return true;
-            if (map.tiles.Length != map.classes.Length || map.planet is not ("arctic" or "jungle")) return false;
+            if (map.tiles.Length != map.classes.Length) return false;
             for (int tile = 0; tile < map.tiles.Length; tile++)
             {
                 int art = map.tiles[tile];
                 if (art == 0) continue;
+                if(art==ZMapData.FreshIce)
+                {
+                    if(map.planet!="arctic"||map.classes[tile]!=(int)ZClass.Water)return false;
+                    continue;
+                }
+                if(DetailAt(map,tile)!=null)
+                {
+                    if(map.classes[tile]!=(int)ZClass.Ground || map.LavaAt(tile%map.width,tile/map.width))return false;
+                    continue;
+                }
+                if(map.planet is not ("arctic" or "jungle"))return false;
                 bool valid = map.planet == "arctic" ? art == GeneratedIceTile && map.classes[tile] == (int)ZClass.Ground :
+                    art == JungleForest ? map.classes[tile] == (int)ZClass.Ground :
                     art is GeneratedJungleRavineFloor or 75 or 70 or 77 or 74 && map.classes[tile] == (int)ZClass.Impassable;
                 if (!valid) return false;
+            }
+            if(map.PaintedIce)
+            {
+                var layout=new ZMapData{planet=map.planet,file=map.file,width=map.width,height=map.height,classes=map.classes,tiles=map.tiles};
+                return layout.BuildPaintedIce();
             }
             return true;
         }

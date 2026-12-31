@@ -244,40 +244,42 @@ namespace OpenZ.Experimental
             int w = map.width * samplesPerTile, h = map.height * samplesPerTile;
             var albedo = new Color32[w * h];
             var roadField = useV4 ? new Color32[w * h] : null;
-            for (int row = 0; row < h; row++)
-            for (int col = 0; col < w; col++)
+            PaintGroundRows(h, row =>
             {
-                float x = (col + .5f) * 2 / samplesPerTile;
-                float z = (h - row - .5f) * 2 / samplesPerTile;
-                float drifts = Mathf.PerlinNoise((x + z * .65f) * .165f, z * .036f);
-                float grain = Mathf.PerlinNoise(x * .74f, z * .74f);
-                if (IsPaletteV5)
-                    drifts = Mathf.PerlinNoise(x * .17f, z * .17f) * .7f + grain * .3f;
-                float offset = (grain - .5f) * .55f;
-                float road = Mask(map, x + offset, z - offset, Road);
-                float roadWeight = RoadBlend(road, useV4, IsPaletteV5 ? .35f : .27f, IsPaletteV5 ? .39f : .55f);
-                var shore = edges?.Sample(x, z) ?? Vector2.zero;
-                float wet = edges != null ? shore.x : Mask(map, x + offset, z, Water);
-                float crust = Mathf.SmoothStep(0, 1, (wet - .05f) * 2.8f);
-                float stones = Mathf.SmoothStep(0, 1, (drifts - .48f) * 1.2f);
-                var snow = Color.Lerp(new Color(.75f, .83f, .89f), new Color(.96f, .98f, 1f), drifts);
-                var gravel = Color.Lerp(new Color(.26f, .30f, .34f), new Color(.51f, .56f, .58f), grain);
-                var ice = Color.Lerp(new Color(.60f, .74f, .80f), new Color(.75f, .87f, .90f), grain);
-                float lakeIce = edges != null ? shore.y : 1;
-                float frost = useV4 ? Mathf.SmoothStep(0, 1, crust * 1.35f) : crust;
-                if (IsPaletteV5)
+                for (int col = 0; col < w; col++)
                 {
-                    float edgeGrit = (Mathf.PerlinNoise(x * 5.1f, z * 5.1f) - .5f) * .05f;
-                    float wetSnow = Mathf.SmoothStep(0, 1, (wet - .25f + edgeGrit) / .34f);
-                    frost = Mathf.Lerp(wetSnow * .53f, frost, Mathf.Clamp01(lakeIce * 3));
+                    float x = (col + .5f) * 2 / samplesPerTile;
+                    float z = (h - row - .5f) * 2 / samplesPerTile;
+                    float drifts = Mathf.PerlinNoise((x + z * .65f) * .165f, z * .036f);
+                    float grain = Mathf.PerlinNoise(x * .74f, z * .74f);
+                    if (IsPaletteV5)
+                        drifts = Mathf.PerlinNoise(x * .17f, z * .17f) * .7f + grain * .3f;
+                    float offset = (grain - .5f) * .55f;
+                    float road = Mask(map, x + offset, z - offset, Road);
+                    float roadWeight = RoadBlend(road, useV4, IsPaletteV5 ? .35f : .27f, IsPaletteV5 ? .39f : .55f);
+                    var shore = edges?.Sample(x, z) ?? Vector2.zero;
+                    float wet = edges != null ? shore.x : Mask(map, x + offset, z, Water);
+                    float crust = Mathf.SmoothStep(0, 1, (wet - .05f) * 2.8f);
+                    float stones = Mathf.SmoothStep(0, 1, (drifts - .48f) * 1.2f);
+                    var snow = Color.Lerp(new Color(.75f, .83f, .89f), new Color(.96f, .98f, 1f), drifts);
+                    var gravel = Color.Lerp(new Color(.26f, .30f, .34f), new Color(.51f, .56f, .58f), grain);
+                    var ice = Color.Lerp(new Color(.60f, .74f, .80f), new Color(.75f, .87f, .90f), grain);
+                    float lakeIce = edges != null ? shore.y : 1;
+                    float frost = useV4 ? Mathf.SmoothStep(0, 1, crust * 1.35f) : crust;
+                    if (IsPaletteV5)
+                    {
+                        float edgeGrit = (Mathf.PerlinNoise(x * 5.1f, z * 5.1f) - .5f) * .05f;
+                        float wetSnow = Mathf.SmoothStep(0, 1, (wet - .25f + edgeGrit) / .34f);
+                        frost = Mathf.Lerp(wetSnow * .53f, frost, Mathf.Clamp01(lakeIce * 3));
+                    }
+                    if (IsPaletteV5) gravel = Color.Lerp(new Color(.27f, .28f, .29f), new Color(.41f, .43f, .45f), grain);
+                    if (IsPaletteV6) gravel = Color.Lerp(new Color(.40f, .40f, .40f), new Color(.59f, .60f, .62f), grain);
+                    var color = Color.Lerp(Color.Lerp(snow, ice, frost * .85f), gravel,
+                        roadWeight * (IsPaletteV5 ? .98f : .83f + stones * .17f));
+                    albedo[row * w + col] = color;
+                    if (useV4) roadField[row * w + col] = new Color(road, shore.x, 0, lakeIce);
                 }
-                if (IsPaletteV5) gravel = Color.Lerp(new Color(.27f, .28f, .29f), new Color(.41f, .43f, .45f), grain);
-                if (IsPaletteV6) gravel = Color.Lerp(new Color(.40f, .40f, .40f), new Color(.59f, .60f, .62f), grain);
-                var color = Color.Lerp(Color.Lerp(snow, ice, frost * .85f), gravel,
-                    roadWeight * (IsPaletteV5 ? .98f : .83f + stones * .17f));
-                albedo[row * w + col] = color;
-                if (useV4) roadField[row * w + col] = new Color(road, shore.x, 0, lakeIce);
-            }
+            });
             var material = new Material(ground) { name = "Wind-packed Arctic snow" };
             material.SetTexture("_BaseMap", NewTexture(w, h, albedo, false, "Snow drifts, gravel and frozen banks"));
             if (useV4) material.SetTexture("_GroundSdf", NewTexture(w, h, roadField, true, "Arctic road field"));

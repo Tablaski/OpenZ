@@ -412,7 +412,7 @@ namespace OpenZ.Experimental
 
         void BuildCityOutfalls(ZMapData map)
         {
-            bool nativeTiles = map.tiles?.Length == map.classes.Length;
+            bool nativeTiles = map.tiles?.Length == map.classes.Length && System.Array.Exists(map.tiles,t=>t>0);
             bool generatedOutfalls = RuntimeGrid != null && OzAiTerrainV5.PortfolioOutfalls;
             if (!nativeTiles && !generatedOutfalls) return;
             var pipeVertices = new List<Vector3>();

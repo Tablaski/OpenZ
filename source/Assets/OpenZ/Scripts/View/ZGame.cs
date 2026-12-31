@@ -106,7 +106,7 @@ namespace OpenZ
             if (runtimeGrid != null) Experimental.OzPortfolioKit.Instance.ReplaceMatchViews(gameObject.scene, runtimeGrid);
             if (OpenZ.Replay.ReplayPlayback.TakePending(level) is OpenZ.Replay.ReplayEntry playback)
             {
-                ZWorld.IceDeviation = false;
+                ZWorld.IceDeviation = runtimeGrid?.PaintedIce==true;
                 OzColdSwim.On = false;
                 blueBot = redBot = false;
                 paused = true;
@@ -325,7 +325,7 @@ namespace OpenZ
             bool useOpenZRules = PlayerPrefs.GetInt("oz_zod_exact", 0) == 0;
             bool onlineWinter = OzWinter.Is(level) && OpenZ.Multiplayer.DuelRuntime.Active;
             bool soloWinter = OzWinter.Is(level) && useOpenZRules;
-            ZWorld.IceDeviation = onlineWinter || soloWinter && PlayerPrefs.GetInt("oz_l10_ice", 1) == 1;
+            ZWorld.IceDeviation = runtimeGrid?.PaintedIce==true || onlineWinter || soloWinter && PlayerPrefs.GetInt("oz_l10_ice", 1) == 1;
             OzColdSwim.On = onlineWinter || soloWinter && OzColdSwim.Game;
             ZWorld.UnderFireSprint = useOpenZRules;
             ZWorld.DamagedAt40Deviation = useOpenZRules;

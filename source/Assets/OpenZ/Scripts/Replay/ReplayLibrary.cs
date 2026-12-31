@@ -65,7 +65,7 @@ namespace OpenZ.Replay
             if (portfolio != null)
             {
                 var biome = OzPortfolioKit.Instance ? OzPortfolioKit.Instance.For(portfolio.grid.planet) : null;
-                string path = biome == null ? null : OzPortfolioKit.ScenePath(biome.template);
+                string path = biome == null ? null : OzPortfolioKit.ScenePath(biome.MatchTemplate);
                 if (path == null || !Application.CanStreamedLevelBeLoaded(path))
                     return (null, null, "The map template is unavailable.");
                 if (!MatchesMap(header.MapHash, Encoding.UTF8.GetBytes(portfolio.RecordingFingerprintInput())))

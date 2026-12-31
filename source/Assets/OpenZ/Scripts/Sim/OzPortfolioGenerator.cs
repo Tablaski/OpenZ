@@ -1078,6 +1078,9 @@ namespace OpenZ.Sim
             int DeckTile(ZMapData.Obj bridge, int lane, int row) => bridge.oid == 6 ?
                 Index(bridge.x + lane, bridge.y + row) : Index(bridge.x + row, bridge.y + lane);
 
+            (int from, int to) BridgeLandings(ZMapData.Obj bridge) =>
+                (DeckTile(bridge, 1, -2), DeckTile(bridge, 1, bridge.extra_links + 5));
+
             internal bool HasWorkingBridges()
             {
                 var bridges = Bridges.ToArray();
@@ -1101,8 +1104,7 @@ namespace OpenZ.Sim
                     for (int row = 0; row < length; row++)
                     for (int lane = 1; lane <= 2; lane++)
                         changed[DeckTile(bridge, lane, row)] = !ruined;
-                    int from = DeckTile(bridge, 1, -2);
-                    int to = DeckTile(bridge, 1, length);
+                    var (from, to) = BridgeLandings(bridge);
                     int open = OpeningDistances(ruined ? changed : opening, from)[to];
                     int closed = OpeningDistances(ruined ? opening : changed, from)[to];
                     if (open < 0 || closed >= 0 && closed - open < 8) return false;
@@ -1126,11 +1128,17 @@ namespace OpenZ.Sim
                 return true;
             }
 
-            bool HasRepairCrane(ZMapData.Obj bridge, bool[] opening, int from, int to)
+            int RepairReach(ZMapData.Obj bridge)
             {
                 var span = Bounds(bridge);
                 bool nearFort = required.Take(2).Any(tile => span.DistanceSquared(tile % w, tile / w) <= 16 * 16);
-                int reach = (nearFort ? 24 : 14) * 5;
+                return (nearFort ? 24 : 14) * 5;
+            }
+
+            bool HasRepairCrane(ZMapData.Obj bridge, bool[] opening, int from, int to)
+            {
+                var span = Bounds(bridge);
+                int reach = RepairReach(bridge);
                 foreach (var crane in map.objects.Where(o => o.ot == 4 && o.oid == 6 &&
                     span.DistanceSquared(o.x, o.y) <= (reach / 3) * (reach / 3)))
                 {
@@ -1418,7 +1426,7 @@ namespace OpenZ.Sim
                 var bridges = Bridges.ToArray();
                 foreach (var bridge in bridges.Where(o => o.health_percent == 0 && (o.oid == 6 ? o.x < cx : o.y < cy)))
                 {
-                    int landing = DeckTile(bridge, 1, -2);
+                    int landing = BridgeLandings(bridge).from;
                     int x = landing % w, y = landing / w;
                     if (!TryNear(4, 6, x - 3, y - 3, 2, 2,
                         acceptable: (tx, ty) => Math.Abs(tx - x) + Math.Abs(ty - y) <= 12))
@@ -1753,8 +1761,11 @@ namespace OpenZ.Sim
                         !OccludesFort(o.x + 1, o.y + 1))) continue;
                     if (occupants.Any(o => o.owner == "neutral" && o.kind == "building:radar" &&
                         NearFlag(o.x + 2, o.y + 1) && Reachable(o.x + 2, o.y + 3))) continue;
-                    if (bridges.Any(bridge => UsefulLanding(bridge, DeckTile(bridge, 1, -2)) ||
-                        UsefulLanding(bridge, DeckTile(bridge, 1, bridge.extra_links + 5)))) continue;
+                    if (bridges.Any(bridge =>
+                    {
+                        var (from, to) = BridgeLandings(bridge);
+                        return UsefulLanding(bridge, from) || UsefulLanding(bridge, to);
+                    })) continue;
                     if (HasStrategicShortcut(zone, flag, roads, blocked)) continue;
 
                     // Light sectors are compact and contestable, with few adjacent light sectors.

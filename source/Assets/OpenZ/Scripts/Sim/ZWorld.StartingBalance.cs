@@ -10,8 +10,15 @@ namespace OpenZ.Sim
         internal const int NeutralStartCostTolerance = 300;
         bool openingSurveyed;
 
-#if UNITY_EDITOR || OPENZ_OPENING_REVIEW
-        // Offline proposal tools only. Runtime setup uses approved placements exclusively.
+        internal static bool HasNeutralLead(int first, int second, out int lead)
+        {
+            lead = second == int.MaxValue ? 0 : second - first;
+            return lead > Math.Max(NeutralStartCostTolerance, first / 8);
+        }
+
+#if UNITY_5_3_OR_NEWER || OPENZ_OPENING_REVIEW
+        // Offline proposals and the portfolio editor's disposable survey world only.
+        // Match setup continues to load approved placements exclusively.
 
         // Keep authored turrets, including their facing. Complete the common inventory
         // only if every active player can fit the whole correction without a replacement.
@@ -105,7 +112,8 @@ namespace OpenZ.Sim
         // Independent opening check in duels. Each squad gets at most one objective.
         // Match squads to reachable targets by minimum travel time with dummy slots.
         // This is a conservative veto, not a prediction of the eventual winner.
-        static int[] OpeningAssignment(int[,] cost)
+        internal const int UnreachableOpeningCost = 2000000;
+        internal static int[] OpeningAssignment(int[,] cost)
         {
             int n = cost.GetLength(0), targets = cost.GetLength(1), m = targets + n;
             var u = new int[n + 1]; var v = new int[m + 1];
@@ -157,7 +165,7 @@ namespace OpenZ.Sim
                         {
                             var t = targets[c];
                             int d = paths[side][r][t.x >> 4,t.y >> 4];
-                            matrix[r,c] = d >= 800000 ? 2000000 : d * speed / 100 + delay;
+                            matrix[r,c] = d >= 800000 ? UnreachableOpeningCost : d * speed / 100 + delay;
                         }
                     }
                     return OpeningAssignment(matrix);
@@ -235,8 +243,7 @@ namespace OpenZ.Sim
                     for (int j = 0; j < costs.Length; j++)
                         if (!AreAllied(forts[seat].Owner, forts[j].Owner))
                             second = Math.Min(second, costs[j][x >> 4, y >> 4]);
-                lead = second == int.MaxValue ? 0 : second - first;
-                return lead <= Math.Max(NeutralStartCostTolerance, first / 8) ? -1 : seat;
+                return HasNeutralLead(first, second, out lead) ? seat : -1;
             }
 
             var sharedOpening = new List<ZObject>();

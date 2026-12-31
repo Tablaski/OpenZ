@@ -312,7 +312,7 @@ half4 OzL10IceMask(float2 xz, float4 convertedRect)
     float4 rect = converted ? convertedRect : kL10IceEnv;
     float2 uv = (xz - rect.xy) * rect.zw;
     half4 m = SAMPLE_TEXTURE2D(_L10IceMask, sampler_L10IceMask, converted ? clamp(uv, 0.001, 0.999) : uv);
-    if (!converted) OzL10SlabMask(xz, m);
+    if (!converted || _OzL10IceSlabsOn > 0.5) OzL10SlabMask(xz, m);
     return m;
 }
 // Campaign materials use L10 world coordinates and the breaking-slab mask.

@@ -29,79 +29,81 @@ namespace OpenZ.Experimental
                 : city ? new Color32(73, 78, 83, 255) : new Color32(128, 122, 109, 255);
             var bankColor = jungle ? new Color32(81, 69, 42, 255)
                 : city ? new Color32(134, 127, 106, 255) : new Color32(175, 125, 79, 255);
-            for (int row = 0; row < h; row++)
-            for (int col = 0; col < w; col++)
+            PaintGroundRows(h, row =>
             {
-                float x = (col + .5f) * 2 / resolution, z = (h - row - .5f) * 2 / resolution;
-                float noise = Mathf.PerlinNoise(x * .12f, z * .12f);
-                float coarse = Mathf.PerlinNoise(z * .048f + 29, x * .048f);
-                float warp = plates ? 0 : (noise - .5f) * (city ? .06f : .16f);
-                float rawRoad = plates ? CityRoadField(map, surfaceRoad, x, z)
-                    : Mask(map, x + warp, z - warp, surfaceRoad);
-                float road = RoadBlend(rawRoad, useV4, .21f, .58f);
-                if (plates)
+                for (int col = 0; col < w; col++)
                 {
-                    // Both City scenes use 2 m beveled plates. Keep road distance,
-                    // plate coverage and lane paint separate as in the authored field.
-                    int tile=row*w+col;
-                    float pavement=1-Mathf.SmoothStep(0,1,(rawRoad-.45f)*9);
-                    float ink=road>.65f ? LanePaint(map,surfaceRoad,x,z,true) : 0;
-                    weightsA[tile]=new Color(rawRoad,pavement,ink,0);
-                    Color paving=new Color32(94,93,95,255);
-                    Color asphalt=new Color32(65,64,67,255);
-                    float patch=Mathf.PerlinNoise(x*.37f+4,z*.37f+13);
-                    Color baseTone=Color.Lerp(paving,asphalt,Mathf.SmoothStep(0,1,(rawRoad-.445f)*9));
-                    baseTone*=.77f+.21f*noise+.15f*coarse+.10f*patch;
-                    baseTone.a=1;
-                    paint[tile]=baseTone;
-                    continue;
-                }
-                float wet = Mask(map, x, z, Wet);
-                float solid = Mask(map, x, z, Solid);
-                float bank = Mathf.Clamp01(wet * 2.15f);
-                int index = row * w + col;
-                var terrainRoles = palette?.Sample(map, x, z, noise) ?? Vector2.zero;
-                Color color = Color.Lerp(Color.Lerp(groundColor, bankColor, bank), roadColor, road);
-                float shade = .89f + noise * .12f + coarse * .13f;
-                if (city)
-                {
-                    // The offset concrete joints are independent of the gameplay tile edges.
-                    float slabX = x + (Mathf.Floor(z / 6) % 2) * 4;
-                    float joints = Mathf.Min(GridDistance(slabX, 8), GridDistance(z, 6));
-                    shade *= Mathf.Lerp(.82f, 1, Mathf.Lerp(Mathf.SmoothStep(0, 1, joints / .12f), 1, road));
-                }
-                color *= shade;
-                if (palette != null)
-                    color = PaletteV3.LandPaint(map.planet, terrainRoles, wet, solid, rawRoad, road, noise, coarse, x, z, IsPaletteV5);
-                float mark = !jungle && road > .65f ? RoadMark(map, roadEdges, x, z, city) : -.5f;
-                color = Color.Lerp(color, city ? new Color(.73f, .67f, .43f) : new Color(.84f, .76f, .56f),
-                    Mathf.SmoothStep(0, 1, (mark + .035f) * 12) * .8f);
-                color.a = 1;
-                paint[index] = color;
-                if (jungle)
-                {
-                    float grass = (1 - road) * (1 - bank) * (1 - solid);
-                    float verge = (1 - road) * Mathf.Max(bank * (1 - wet), solid * .48f);
-                    weightsA[index] = new Color(grass, verge, bank * (1 - road) * .55f, solid * (1 - road));
-                    weightsB[index] = new Color(wet * .30f, road, wet, solid * (1 - road) * .45f);
-                    weightsC[index] = new Color(0, Mathf.Lerp(.84f, 1, coarse), wet * .34f, 0);
-                    if (leaves != null)
+                    float x = (col + .5f) * 2 / resolution, z = (h - row - .5f) * 2 / resolution;
+                    float noise = Mathf.PerlinNoise(x * .12f, z * .12f);
+                    float coarse = Mathf.PerlinNoise(z * .048f + 29, x * .048f);
+                    float warp = plates ? 0 : (noise - .5f) * (city ? .06f : .16f);
+                    float rawRoad = plates ? CityRoadField(map, surfaceRoad, x, z)
+                        : Mask(map, x + warp, z - warp, surfaceRoad);
+                    float road = RoadBlend(rawRoad, useV4, .21f, .58f);
+                    if (plates)
                     {
-                        float mud = Mathf.Max(bank * .86f, terrainRoles.y * (.72f + noise * .28f)) * (1 - road) * (1 - solid);
-                        float moss = terrainRoles.x * (.57f + coarse * .4f);
-                        float vergeBlend = Mathf.Max(verge, moss * grass * .66f);
-                        weightsA[index] = new Color(grass * (1 - mud) * (1 - moss * .58f), vergeBlend * (1 - mud * .68f),
-                            mud, solid * (1 - road));
-                        weightsB[index] = new Color(wet * .4f, road, wet * 1.1f, solid * (1 - road) * (.45f + moss * .55f));
-                        weightsC[index] = new Color(0, Mathf.Lerp(.78f, 1, coarse), Mathf.Max(wet, mud * .6f) * .5f, 0);
-                        leaves[index] = new Color(moss, 0, 0, 1);
+                        // Both City scenes use 2 m beveled plates. Keep road distance,
+                        // plate coverage and lane paint separate as in the authored field.
+                        int tile=row*w+col;
+                        float pavement=1-Mathf.SmoothStep(0,1,(rawRoad-.45f)*9);
+                        float ink=road>.65f ? LanePaint(map,surfaceRoad,x,z,true) : 0;
+                        weightsA[tile]=new Color(rawRoad,pavement,ink,0);
+                        Color paving=new Color32(94,93,95,255);
+                        Color asphalt=new Color32(65,64,67,255);
+                        float patch=Mathf.PerlinNoise(x*.37f+4,z*.37f+13);
+                        Color baseTone=Color.Lerp(paving,asphalt,Mathf.SmoothStep(0,1,(rawRoad-.445f)*9));
+                        baseTone*=.77f+.21f*noise+.15f*coarse+.10f*patch;
+                        baseTone.a=1;
+                        paint[tile]=baseTone;
+                        continue;
                     }
+                    float wet = Mask(map, x, z, Wet);
+                    float solid = Mask(map, x, z, Solid);
+                    float bank = Mathf.Clamp01(wet * 2.15f);
+                    int index = row * w + col;
+                    var terrainRoles = palette?.Sample(map, x, z, noise) ?? Vector2.zero;
+                    Color color = Color.Lerp(Color.Lerp(groundColor, bankColor, bank), roadColor, road);
+                    float shade = .89f + noise * .12f + coarse * .13f;
+                    if (city)
+                    {
+                        // The offset concrete joints are independent of the gameplay tile edges.
+                        float slabX = x + (Mathf.Floor(z / 6) % 2) * 4;
+                        float joints = Mathf.Min(GridDistance(slabX, 8), GridDistance(z, 6));
+                        shade *= Mathf.Lerp(.82f, 1, Mathf.Lerp(Mathf.SmoothStep(0, 1, joints / .12f), 1, road));
+                    }
+                    color *= shade;
+                    if (palette != null)
+                        color = PaletteV3.LandPaint(map.planet, terrainRoles, wet, solid, rawRoad, road, noise, coarse, x, z, IsPaletteV5);
+                    float mark = !jungle && road > .65f ? RoadMark(map, roadEdges, x, z, city) : -.5f;
+                    color = Color.Lerp(color, city ? new Color(.73f, .67f, .43f) : new Color(.84f, .76f, .56f),
+                        Mathf.SmoothStep(0, 1, (mark + .035f) * 12) * .8f);
+                    color.a = 1;
+                    paint[index] = color;
+                    if (jungle)
+                    {
+                        float grass = (1 - road) * (1 - bank) * (1 - solid);
+                        float verge = (1 - road) * Mathf.Max(bank * (1 - wet), solid * .48f);
+                        weightsA[index] = new Color(grass, verge, bank * (1 - road) * .55f, solid * (1 - road));
+                        weightsB[index] = new Color(wet * .30f, road, wet, solid * (1 - road) * .45f);
+                        weightsC[index] = new Color(0, Mathf.Lerp(.84f, 1, coarse), wet * .34f, 0);
+                        if (leaves != null)
+                        {
+                            float mud = Mathf.Max(bank * .86f, terrainRoles.y * (.72f + noise * .28f)) * (1 - road) * (1 - solid);
+                            float moss = terrainRoles.x * (.57f + coarse * .4f);
+                            float vergeBlend = Mathf.Max(verge, moss * grass * .66f);
+                            weightsA[index] = new Color(grass * (1 - mud) * (1 - moss * .58f), vergeBlend * (1 - mud * .68f),
+                                mud, solid * (1 - road));
+                            weightsB[index] = new Color(wet * .4f, road, wet * 1.1f, solid * (1 - road) * (.45f + moss * .55f));
+                            weightsC[index] = new Color(0, Mathf.Lerp(.78f, 1, coarse), Mathf.Max(wet, mud * .6f) * .5f, 0);
+                            leaves[index] = new Color(moss, 0, 0, 1);
+                        }
+                    }
+                    else weightsA[index] = new Color(rawRoad, city ? 0 : .5f + mark * .5f,
+                        city ? .5f + mark * .5f : 0, IsPaletteV5 ? terrainRoles.x : 0);
+                    if (lanes)
+                        weightsA[index].g = road > .65f ? (byte)(255 * LanePaint(map, surfaceRoad, x, z, city)) : (byte)0;
                 }
-                else weightsA[index] = new Color(rawRoad, city ? 0 : .5f + mark * .5f,
-                    city ? .5f + mark * .5f : 0, IsPaletteV5 ? terrainRoles.x : 0);
-                if (lanes)
-                    weightsA[index].g = road > .65f ? (byte)(255 * LanePaint(map, surfaceRoad, x, z, city)) : (byte)0;
-            }
+            });
 
             var look = new Material(ground) { name = palette == null ? "Converted " + map.planet + " ground" : map.planet + " palette V3" };
             generated.Add(look);

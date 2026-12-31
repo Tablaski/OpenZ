@@ -139,6 +139,7 @@ namespace OpenZ.Experimental
                 Authored = original?.Length == area + 4 &&
                     (original[0] | original[1] << 8) == map.width && (original[2] | original[3] << 8) == map.height;
                 rect = new Vector4(0, -map.height * 2, .5f / map.width, .5f / map.height);
+                bool painted=map.PaintedIce;
                 thickness = new byte[area];
                 cracks = new byte[area];
                 for (int row = 0; row < map.height; row++)
@@ -146,7 +147,8 @@ namespace OpenZ.Experimental
                 {
                     int i = row * map.width + col;
                     if (!Wet(col, row) || bridgeWater[i]) continue;
-                    if (Authored) thickness[i] = original[i + 4];
+                    if(painted)thickness[i]=map.tiles[i]==ZMapData.FreshIce?(byte)255:(byte)0;
+                    else if (Authored) thickness[i] = original[i + 4];
                     else
                     {
                         // The reference puts ice in patches within the water class. Use native

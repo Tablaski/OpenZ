@@ -128,7 +128,7 @@ namespace OpenZ
         internal static OzAiMap PortfolioEntry(OzPortfolioMap map) =>
             map != null && map.Playable && OzPortfolioKit.Instance ?
                 new OzAiMap(map.id, map.title, map.grid.planet, map.id, 0, true, false, false, false,
-                    portfolioTemplate: OzPortfolioKit.Instance.For(map.grid.planet).template) : null;
+                    portfolioTemplate: OzPortfolioKit.Instance.For(map.grid.planet).MatchTemplate) : null;
         public static bool IsDuelMap(string id) => Find(id)?.Duel == true;
         internal static bool SupportsLobbySize(OzAiMap map, int players) =>
             map.Starts == players;

@@ -8,7 +8,7 @@ using P = UnityEngine.Vector2Int;
 namespace OpenZ.Sim
 {
     // Run in Unity from Tools/OpenZ or -executeMethod OpenZ.Sim.OzMapRetouchChecks.Run.
-    // In-memory fixtures only. Does not write portfolio maps or tutorial preferences.
+    // Run is in-memory only. CreatePlaytestMaps explicitly saves fresh copies for player validation.
     public static class OzMapRetouchChecks
     {
         static void Check(bool success,string what)
@@ -17,7 +17,22 @@ namespace OpenZ.Sim
         }
 
         [UnityEditor.MenuItem("Tools/OpenZ/Check Maps Portfolio editor")]
-        public static void Run()
+        public static void Run() => Exercise(false);
+
+        public static void CreatePlaytestMaps() => Exercise(true);
+
+        static void SaveFixture(OzPortfolioMap source,string title)
+        {
+            var map=OzMapRetouch.Copy(source);
+            map.id=map.grid.file="PM"+Guid.NewGuid().ToString("N").Substring(0,20);
+            Check(OzPortfolioLibrary.Find(map.id)==null,"unique playtest map");
+            map.title=title;
+            map.builtWith=0;
+            OzPortfolioLibrary.Save(map);
+            Debug.Log($"[Retouch fixture] {map.title} {map.id}");
+        }
+
+        static void Exercise(bool saveFixtures)
         {
             foreach(var saved in OzPortfolioLibrary.Entries)
             {
@@ -105,6 +120,21 @@ namespace OpenZ.Sim
                 Apply(()=>editor.DrawRoad(new P(9,53),new P(17,58)));
                 Check(editor.Grid.ClassAt(18,59)==ZClass.Road&&editor.Grid.ClassAt(16,56)==ZClass.Ground,
                     "right angle and two-tile width");
+                var elbow=(int[])editor.Grid.classes.Clone();
+                Apply(()=>editor.Shift(new P(12,53),new P(12,50)));
+                Apply(()=>editor.Shift(new P(12,50),new P(12,53)));
+                Check(editor.Grid.classes.SequenceEqual(elbow),"returning a bend leaves no stub");
+                // Two perpendicular lanes offset by exactly one road width.
+                editor=new OzMapRetouch(source);
+                Apply(()=>editor.DrawRoad(new P(9,53),new P(21,53)));
+                Apply(()=>editor.DrawRoad(new P(19,50),new P(19,53)));
+                Apply(()=>editor.DrawRoad(new P(21,53),new P(21,60)));
+                var staggered=(int[])editor.Grid.classes.Clone();
+                Apply(()=>editor.Shift(new P(12,53),new P(12,57)));
+                Check(editor.Grid.ClassAt(19,55)==ZClass.Ground&&editor.Grid.ClassAt(21,55)==ZClass.Road,
+                    "reuse adjacent two-tile approach");
+                Apply(()=>editor.Shift(new P(12,57),new P(12,53)));
+                Check(editor.Grid.classes.SequenceEqual(staggered),"staggered junction round trip");
                 bool blockedExit=false;
                 try{editor.Change(()=>editor.Patch(new P(47,20),new P(48,21),"Slow water"));}
                 catch(InvalidOperationException){blockedExit=true;}
@@ -150,6 +180,7 @@ namespace OpenZ.Sim
                 editor=new OzMapRetouch(source);
                 Apply(()=>editor.Toggle(new P(48,36)));
                 Check(editor.Access=="Repair required","last bridge may start destroyed");
+                if(saveFixtures&&biome==3)SaveFixture(editor.Map,"Editor Jungle Crossing");
                 Apply(()=>editor.Toggle(new P(48,36)));
                 Check(editor.Access=="Open","bridge restored");
                 Apply(()=>editor.Move(new P(48,36),new P(55,36),false));
@@ -188,6 +219,8 @@ namespace OpenZ.Sim
                     Check(editor.Access=="Open"&&editor.Routes.All(route=>route.Count>0),"larger map paths");
                     Apply(()=>editor.PatchPair(new P(14,25),new P(16,26),"Add rocks",true));
                     Check(editor.Grid.objects.Count(o=>o.Type=="rock")==12,"symmetric patch");
+                    if(saveFixtures&&biome==0&&slot==1)SaveFixture(editor.Map,"Editor Desert");
+                    if(saveFixtures&&biome==2&&slot==4)SaveFixture(editor.Map,"Editor Arctic");
                     Debug.Log($"[Retouch] {larger.id} {larger.grid.planet} {larger.grid.width} {Hash128.Compute(JsonUtility.ToJson(larger.grid))}");
                 }
             }

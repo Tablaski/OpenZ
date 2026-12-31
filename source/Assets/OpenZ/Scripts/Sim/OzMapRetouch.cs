@@ -486,12 +486,29 @@ namespace OpenZ.Sim
             var offset=n*shift;
             var old=r.Cells.ToHashSet();
             var target=Box(r.Start+offset,r.End+offset+n).ToHashSet();
-            // The original junctions stay pinned. Route the two perpendicular connectors.
+            // A bend can shorten its existing approach. A junction stays pinned.
             foreach(var p in new[]{r.Start-d*2,r.End+d})
             {
                 if(!Road(p)&&!Road(p+d))continue;
-                target.UnionWith(Box(p,p+d+n+offset));
-                if(shift<0)target.UnionWith(Box(p+n,p+d+offset));
+                var connector=Box(p+n*Math.Min(0,shift),p+d+n*(1+Math.Max(0,shift))).ToHashSet();
+                var bend=Box(p+offset,p+offset+d+n).ToHashSet();
+                // A staggered junction can already have a parallel approach one
+                // road width farther out. Join it instead of paving a second lane.
+                var outward=p==r.End+d?d*2:-d*2;
+                if(!connector.All(Road)&&connector.All(q=>Road(q+outward)))
+                {
+                    target.UnionWith(bend);
+                    continue;
+                }
+                var tail=connector.Except(bend).ToHashSet();
+                bool shortening=connector.All(Road)&&tail.All(q=>Steps.All(step=>
+                    !Road(q+step)||connector.Contains(q+step)||old.Contains(q+step)));
+                if(shortening)
+                {
+                    old.UnionWith(tail);
+                    target.UnionWith(bend);
+                }
+                else target.UnionWith(connector);
             }
             var blocked=Occupied();
             Require(!old.Any(blocked.Contains)&&target.All(p=>Dry(p)&&!blocked.Contains(p)),"Road blocked by water or an object.");

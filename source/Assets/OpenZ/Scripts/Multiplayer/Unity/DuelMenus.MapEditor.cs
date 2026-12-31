@@ -36,7 +36,7 @@ namespace OpenZ.Multiplayer
         OzMapRetouch retouch;
         string editTool,editMessage,editDialog,editTitle,editCamera;
         int editTab,editType,editKind,editTeam,editSlot,lesson;
-        bool edit3D,editWide,editCompare,editNavigation,editPaths,editMirror;
+        bool prepareEditView,edit3D,editWide,editCompare,editNavigation,editPaths,editMirror;
         Texture2D editTexture;
         OzPortfolioKit.Preview editView;
         IEnumerator editWork;
@@ -49,6 +49,7 @@ namespace OpenZ.Multiplayer
         void BeginEdit(OzPortfolioMap active)
         {
             retouch=new OzMapRetouch(active);
+            prepareEditView=true;
             InputSystem.onEvent-=EditorKeyEvent;
             InputSystem.onEvent+=EditorKeyEvent;
             editTab=editType=editKind=editTeam=editSlot=0;
@@ -184,7 +185,7 @@ namespace OpenZ.Multiplayer
                 if(editWork.MoveNext())return;
                 (editWork as IDisposable)?.Dispose();editWork=null;
                 editView.Reset();editView.Move(0,-25,0,Vector2.zero);
-                editView.RestoreCamera(editCamera);editView.Render();DropEditFrame();
+                editView.RestoreCamera(editCamera);editView.Render();DropEditFrame();if(!edit3D)return;
                 PortfolioRefresh();
             }
             catch(Exception e)
@@ -250,7 +251,7 @@ namespace OpenZ.Multiplayer
             editTool="Scan area";
             ShowReportSelection();
             editMessage=roadReport.Total==0?"No obvious defects. Use Select section for manual edits.":
-                roadReport.Total+" suggestions. Review the amber tiles before applying.";
+                (roadReport.Total==1?"1 suggestion":roadReport.Total+" suggestions")+". Review the amber tiles before applying.";
         }
         void ShowReportSelection()
         {
@@ -335,7 +336,7 @@ namespace OpenZ.Multiplayer
 
         void Gesture(P a,P b)
         {
-            if(retouch==null||editCompare||editDialog!=""||editWork!=null)return;
+            if(retouch==null||editCompare||editDialog!=""||(edit3D&&editWork!=null))return;
             if(editTool=="Scan area"||editTool=="Select section")
             {
                 if(editTool=="Scan area")ScanArea(a,b);
@@ -380,11 +381,11 @@ namespace OpenZ.Multiplayer
                     editTexture=OzPortfolioMinimap.Build(grid,2304);
                 }
             }
-            if(edit3D&&editView==null)
+            if((edit3D||prepareEditView)&&editView==null)
             {
                 try
                 {
-                    editView=new OzPortfolioKit.Preview(PortfolioMinimapGrid(map));
+                    prepareEditView=false;editView=new OzPortfolioKit.Preview(PortfolioMinimapGrid(map));
                     editWork=editView.Build();
                 }
                 catch(Exception e){editMessage=e.Message;edit3D=false;DropEditFrame();editView?.Dispose();editView=null;}
@@ -417,7 +418,7 @@ namespace OpenZ.Multiplayer
             var input=image.gameObject.AddComponent<OzEditPointer>();
             input.width=grid.width;input.height=grid.height;
             input.view=live?editView:null;input.apply=Gesture;
-            input.readOnly=editCompare||editWork!=null;
+            input.readOnly=editCompare||(edit3D&&editWork!=null);
             input.roadPreview=editTool=="Move road"?retouch:null;
             input.pan=(v)=>{editCenter=v;};
             input.zoom=(v)=>{editZoom=v;};
@@ -445,7 +446,7 @@ namespace OpenZ.Multiplayer
                     control.Navigate=uv=>input.Frame(uv,Mathf.Max(2,editZoom));
                 }
             }
-            PortfolioButton(root,"2D",left,909,80,()=>{edit3D=false;DropEditFrame();if(editWork!=null)ReleaseEditView();},!edit3D);
+            PortfolioButton(root,"2D",left,909,80,()=>{edit3D=false;DropEditFrame();},!edit3D);
             PortfolioButton(root,"3D",left+87,909,80,()=>edit3D=true,edit3D);
             PortfolioButton(root,"MINIMAP",left+174,909,135,()=>editNavigation=!editNavigation,editNavigation);
             PortfolioButton(root,"FIT",left+316,909,80,()=>{if(live)editView.Reset();else input.Frame(Vector2.one*.5f,1);});
@@ -457,7 +458,7 @@ namespace OpenZ.Multiplayer
                     retouch.Focus+=offset;retouch.Analyze();editPaths=true;
                 },enabled:!editCompare);
             }
-            Label(root,editWork!=null?"Building 3D preview...":editCompare?"LAST SAVED VERSION":editMessage,left+694,919,w-700,19,OzUi.Amber);
+            Label(root,edit3D&&editWork!=null?"Building 3D preview...":editCompare?"LAST SAVED VERSION":editMessage,left+694,919,w-700,19,OzUi.Amber);
             Label(root,editCompare?"":retouch.Access+"    |    "+retouch.Report,left,979,w,18,retouch.Warning?OzUi.Amber:OzUi.Ink2);
             if(editDialog!="")EditModal();
         }
@@ -525,7 +526,11 @@ namespace OpenZ.Multiplayer
                         editType=(editType+1)%groups.Length;editKind=0;editTeam=0;
                     });
                 }
-                else PortfolioButton(panel,"SLOT "+(editSlot+1)+" / 4   >",15,320,369,()=>editSlot=(editSlot+1)%4);
+                else for(int i=0;i<4;i++)
+                {
+                    int slot=i;
+                    PortfolioButton(panel,"Slot "+(i+1),15+i*94,320,87,()=>editSlot=slot,editSlot==slot);
+                }
                 var choices=Choices();
                 var choice=choices[editKind];
                 PortfolioButton(panel,"<",15,383,51,()=>editKind=(editKind+choices.Length-1)%choices.Length);
@@ -542,8 +547,10 @@ namespace OpenZ.Multiplayer
                 {
                     bool gun=editTool=="Fort turrets";
                     var current=gun?retouch.Map.FortTurretChoices(editTeam==2):retouch.Map.StartingVehicleChoices(editTeam==2);
-                    Label(panel,"Current: "+string.Join(" / ",current.Select(s=>string.IsNullOrEmpty(s)?"-":s)),15,574,367,15,OzUi.Ink2);
-                    PortfolioButton(panel,"APPLY SLOT",15,614,369,()=>ApplyEdit(()=>{
+                    string item=current.ElementAtOrDefault(editSlot);
+                    Label(panel,"Slot "+(editSlot+1)+" now holds "+(string.IsNullOrEmpty(item)?"nothing":item.Replace('_',' ')),
+                        15,574,367,18,OzUi.Ink2);
+                    PortfolioButton(panel,(choice==""?"CLEAR ":"SET ")+(editMirror?"BOTH":Owners[editTeam].ToUpperInvariant())+"  /  SLOT "+(editSlot+1),15,614,369,()=>ApplyEdit(()=>{
                         retouch.Slot(gun,editTeam==2,editSlot,choice);
                         if(editMirror)retouch.Slot(gun,editTeam!=2,editSlot,choice);
                     }),true);

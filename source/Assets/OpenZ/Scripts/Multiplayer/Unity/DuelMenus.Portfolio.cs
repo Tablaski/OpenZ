@@ -289,7 +289,10 @@ namespace OpenZ.Multiplayer
                 PortfolioButton(list, "Delete", 361, 102, 153, () => portfolioDelete = true, height: 38);
             }
             else if (maps.Length > 0)
-                Label(list, "Check maps to build, export or delete them.", 24, 112, 490, 17, OzUi.Ink2);
+            {
+                Label(list, "Select a map, then Edit Map to review road fixes.", 24, 103, 490, 17, OzUi.Ink2);
+                Label(list, "Check boxes to build, export or delete maps.", 24, 128, 490, 16, OzUi.Ink2);
+            }
             const int perPage = 7;
             portfolioIndex = Mathf.Clamp(portfolioIndex, 0, Mathf.Max(0, (maps.Length - 1) / perPage));
             int row = 0;

@@ -242,6 +242,9 @@ namespace OpenZ.Sim
             return new P(Grid.width-box.xMax,Grid.height-box.y-(Fort(o)?12:box.height));
         }
         static string TwinType(Obj o)=>Fort(o)?o.oid==0?"fort_back":"fort_front":o.Type;
+        (P,string,string,int,int,int) ObjectSignature(Obj o,bool opposite=false)=>
+            (opposite?OppositeAnchor(o):Point(o),opposite?TwinType(o):o.Type,opposite?Enemy(o.owner):o.owner,
+                o.health_percent,o.blevel,o.extra_links);
         internal HashSet<P> Differences()
         {
             var result=new HashSet<P>();
@@ -262,9 +265,9 @@ namespace OpenZ.Sim
                 var flags=Grid.objects.Where(o=>o.Type=="flag"&&rect.Contains(Point(o))).Take(2).ToArray();
                 if(flags.Length==1&&flags[0].owner=="neutral"&&CentralTile(Point(flags[0])))singleton=flags[0];
             }
-            var objects=Grid.objects.Select(o=>(Point(o),o.Type,o.owner,o.health_percent,o.blevel,o.extra_links)).ToHashSet();
+            var objects=Grid.objects.Select(o=>ObjectSignature(o)).ToHashSet();
             foreach(var o in Grid.objects)
-                if(o!=singleton&&!objects.Contains((OppositeAnchor(o),TwinType(o),Enemy(o.owner),o.health_percent,o.blevel,o.extra_links)))
+                if(o!=singleton&&!objects.Contains(ObjectSignature(o,true)))
                     result.Add(Point(o));
             if(!Map.StartingVehicleChoices(false).SequenceEqual(Map.StartingVehicleChoices(true))||
                !Map.FortTurretChoices(false).SequenceEqual(Map.FortTurretChoices(true)))
@@ -1081,16 +1084,55 @@ namespace OpenZ.Sim
         static bool CannonFits(P p,ZMapData.Zone zone)=>ZWorld.CannonInsideZone(
             p.x*ZConst.TILE,p.y*ZConst.TILE,zone.x*ZConst.TILE,zone.y*ZConst.TILE,zone.w*ZConst.TILE,zone.h*ZConst.TILE);
 
-        void RepairSuggestions(P a,P b,List<Suggestion> report)
+        void RepairSuggestions(P a,P b,List<Suggestion> report,bool mirror=false)
         {
             var area=new RectInt(a,b-a+P.one);
             var reserved=new HashSet<P>();
             var busy=Occupied();
             bool Free(P p)=>area.Contains(p)&&!reserved.Contains(p)&&!HasDetail(p);
+            // Keep each bank's own reach, and each gun's own territory. A pair
+            // needs one common choice after rotation, not two independent optima.
+            var requests=new List<(string kind,P origin,IEnumerable<P> sites,Func<P,bool> valid)>();
             void Propose(string kind,P source,P? site)
             {
                 if(site.HasValue)reserved.UnionWith(Box(site.Value,site.Value+P.one));
-                report.Add(new Suggestion(kind,site.HasValue?new[]{source,site.Value}:new[]{source}){Selected=site.HasValue});
+                report.Add(new Suggestion(kind,site.HasValue?new[]{source,site.Value}:new[]{source}));
+            }
+            bool MatchingGuns(P p,P q)
+            {
+                var first=Pick(p,"Cannons");
+                var second=Pick(q,"Cannons");
+                return first!=null&&second!=null&&ObjectSignature(first,true)==ObjectSignature(second);
+            }
+            void Allocate()
+            {
+                var done=new HashSet<(string,P)>();
+                foreach(var request in requests)
+                {
+                    var (kind,origin,sites,_)=request;
+                    if(!done.Add((kind,origin)))continue;
+                    if(!mirror)
+                    {
+                        Propose(kind,origin,sites.Cast<P?>().FirstOrDefault());
+                        continue;
+                    }
+                    var other=Opposite(origin)-P.one;
+                    var twin=requests.FirstOrDefault(q=>q.kind==kind&&q.origin==other);
+                    if(other==origin||twin.valid==null||kind=="Move cannon"&&!MatchingGuns(origin,other))
+                    {
+                        Propose(kind,origin,null);
+                        continue;
+                    }
+                    bool Both(P p)
+                    {
+                        var q=Opposite(p)-P.one;
+                        return !new RectInt(p,P.one*2).Overlaps(new RectInt(q,P.one*2))&&twin.valid(q);
+                    }
+                    var site=sites.Where(Both).Cast<P?>().FirstOrDefault();
+                    Propose(kind,origin,site);
+                    Propose(kind,other,site.HasValue?Opposite(site.Value)-P.one:null);
+                    done.Add((kind,other));
+                }
             }
 
             // A generated field gun may touch a border. A move can overlap its own
@@ -1103,12 +1145,12 @@ namespace OpenZ.Sim
                 if(zone==null||CannonFits(origin,zone))continue;
                 var old=Bounds(gun);
                 bool Valid(P p)=>Free(p)&&Dry(p)&&!Grid.LavaAt(p.x,p.y)&&(!busy.Contains(p)||old.Contains(p));
-                var site=Box(new P(zone.x,zone.y),new P(zone.x+zone.w-1,zone.y+zone.h-1))
-                    .Where(p=>CannonFits(p,zone)&&Valid(p)&&Valid(p+P.right)&&Valid(p+P.up)&&Valid(p+P.one))
-                    .OrderBy(p=>(p-origin).sqrMagnitude).Cast<P?>().FirstOrDefault();
-                Propose("Move cannon",origin,site);
+                bool Fits(P p)=>CannonFits(p,zone)&&Valid(p)&&Valid(p+P.right)&&Valid(p+P.up)&&Valid(p+P.one);
+                var sites=Box(new P(zone.x,zone.y),new P(zone.x+zone.w-1,zone.y+zone.h-1))
+                    .Where(Fits).OrderBy(p=>(p-origin).sqrMagnitude);
+                requests.Add(("Move cannon",origin,sites,Fits));
             }
-            if(!Grid.objects.Any(o=>Bridge(o)&&o.health_percent==0))return;
+            if(!Grid.objects.Any(o=>Bridge(o)&&o.health_percent==0)){Allocate();return;}
             var grid=Map.MatchGrid();
             var gates=grid.objects.Where(Fort).Select(o=>Index(Gate(o)));
             var banks=OzPortfolioGenerator.RepairRoutes(grid,gates).ToArray();
@@ -1128,15 +1170,16 @@ namespace OpenZ.Sim
                 var (landing,reach,distance)=banks[j];
                 if(assigned[j]!=int.MaxValue||!area.Contains(landing))continue;
                 bool Available(P p)=>Free(p)&&!busy.Contains(p);
-                bool Clear(P p)=>Available(p)&&Available(p+P.right)&&Available(p+P.up)&&Available(p+P.one);
-                var site=Enumerable.Range(0,distance.Length).Where(i=>distance[i]>=0&&distance[i]<=reach)
+                bool Clear(P p)=>distance[Index(p)]>=0&&distance[Index(p)]<=reach&&
+                    Available(p)&&Available(p+P.right)&&Available(p+P.up)&&Available(p+P.one);
+                var sites=Enumerable.Range(0,distance.Length)
                     .Select(i=>new P(i%grid.width,i/grid.width)).Where(Clear)
                     .OrderBy(p=>Math.Abs(distance[Index(p)]*2-reach))
                     .ThenBy(p=>!Box(p-P.one,p+P.one*2).All(Dry))
-                    .ThenBy(p=>Box(p,p+P.one).Count(Road))
-                    .Cast<P?>().FirstOrDefault();
-                Propose("Crane",landing,site);
+                    .ThenBy(p=>Box(p,p+P.one).Count(Road));
+                requests.Add(("Crane",landing,sites,Clear));
             }
+            Allocate();
         }
         static P Gate(Obj fort)=>new(fort.x+4,fort.owner=="blue"?fort.y+12:fort.y-2);
         internal sealed class Suggestion
@@ -1144,9 +1187,26 @@ namespace OpenZ.Sim
             internal readonly string Kind;
             internal bool Crane=>Kind=="Crane";
             internal bool Placement=>Crane||Kind=="Move cannon";
-            internal bool CanApply=>!Placement||Cells.Length==2;
             internal P[] Cells;
-            internal bool Selected=true,Available=true;
+            // Roads are filled rectangles enumerated by Box. Placements retain
+            // their source identity even when the proposed destination changes.
+            internal (string,P,P) Key=>(Kind,Cells[0],Placement?Cells[0]:Cells[Cells.Length-1]);
+            internal (string,P,P) OppositeKey(OzMapRetouch editor)
+            {
+                var (kind,first,last)=Key;
+                var offset=Placement?P.one:P.zero;
+                return (kind,editor.Opposite(last)-offset,editor.Opposite(first)-offset);
+            }
+            internal Suggestion Partner;
+            internal bool Mirror,Secondary,Available=true;
+            bool wanted=true;
+            internal bool Paired=>Mirror&&Partner!=null&&Partner.Available&&Partner!=this;
+            internal bool CanApply=>(!Placement||Cells.Length==2)&&(!Mirror||Partner?.Available==true);
+            internal bool Selected
+            {
+                get=>CanApply&&wanted&&(!Paired||Partner.wanted);
+                set{wanted=value;if(Paired)Partner.wanted=value;}
+            }
             internal Suggestion(string kind,IEnumerable<P> cells)
             {
                 Kind=kind;
@@ -1160,37 +1220,50 @@ namespace OpenZ.Sim
         {
             internal readonly P Start,End;
             readonly List<Suggestion> findings=new();
-            internal IEnumerable<Suggestion> Remaining=>findings.Where(s=>s.Available);
-            internal int Total=>findings.Count;
-            internal RoadReport(OzMapRetouch editor,P a,P b)
+            bool mirror;
+            internal IEnumerable<Suggestion> Remaining=>findings.Where(s=>s.Available&&!(s.Paired&&s.Secondary));
+            internal int Total=>mirror?findings.Count(s=>!s.Secondary):findings.Count;
+            internal RoadReport(OzMapRetouch editor,P a,P b,bool mirror=false)
             {
                 Start=P.Min(a,b);End=P.Max(a,b);
-                editor.RepairSuggestions(Start,End,findings);
+                this.mirror=mirror;
+                editor.RepairSuggestions(Start,End,findings,mirror);
                 editor.Scan(Start,End,false,findings);
+                var byKey=findings.ToDictionary(s=>s.Key);
+                foreach(var row in findings)
+                {
+                    row.Mirror=mirror;
+                    if(row.Partner!=null||!byKey.TryGetValue(row.OppositeKey(editor),out var partner))continue;
+                    row.Partner=partner;
+                    partner.Partner=row;
+                    if(partner!=row)partner.Secondary=true;
+                }
+            }
+            internal void SetMirror(OzMapRetouch editor,bool enabled)
+            {
+                mirror=enabled;
+                foreach(var row in findings)row.Mirror=enabled;
+                Refresh(editor);
             }
             internal void Refresh(OzMapRetouch editor)
             {
                 var current=new List<Suggestion>();
-                editor.RepairSuggestions(Start,End,current);
+                editor.RepairSuggestions(Start,End,current,mirror);
                 editor.Scan(Start,End,false,current);
-                var keys=current.Select(s=>(s.Kind,s.Cells[0],s.Cells.Last(),s.Cells.Length)).ToHashSet();
-                foreach(var s in findings)
+                var byKey=current.ToDictionary(s=>s.Key);
+                foreach(var row in findings)
                 {
-                    if(!s.Placement){s.Available=keys.Contains((s.Kind,s.Cells[0],s.Cells.Last(),s.Cells.Length));continue;}
-                    // Re-evaluate the site if another object has moved into it.
-                    var proposal=current.FirstOrDefault(b=>b.Kind==s.Kind&&b.Cells[0]==s.Cells[0]);
-                    s.Available=proposal!=null;
-                    if(proposal==null)continue;
-                    s.Cells=proposal.Cells;
-                    if(!s.CanApply)s.Selected=false;
+                    row.Available=byKey.TryGetValue(row.Key,out var proposal);
+                    if(row.Available&&row.Placement)row.Cells=proposal.Cells;
                 }
             }
             internal void Apply(OzMapRetouch editor,Suggestion only=null)
             {
                 Refresh(editor);
-                var chosen=Remaining.Where(s=>only==null?s.Selected:s==only).ToArray();
+                var chosen=Remaining.Where(s=>only==null?s.Selected:s==only)
+                    .SelectMany(s=>s.Paired?new[]{s,s.Partner}:new[]{s}).ToArray();
                 Require(chosen.Length>0,"No matching sections. Run the scan again.");
-                Require(chosen.All(s=>s.CanApply),"No accessible site. Clear space near the bank or scan a larger area.");
+                Require(chosen.All(s=>s.CanApply),mirror?"No matching fix. Expand the scan or disable Mirror.":"Clear space or scan a larger area.");
                 editor.Clear(chosen.Where(s=>!s.Placement).SelectMany(s=>s.Cells));
                 foreach(var s in chosen.Where(s=>s.Kind=="Move cannon"))editor.Move(s.Cells[0],s.Cells[1],false,"Cannons");
                 foreach(var s in chosen.Where(s=>s.Crane))editor.Place(s.Cells[1],"crane","neutral");

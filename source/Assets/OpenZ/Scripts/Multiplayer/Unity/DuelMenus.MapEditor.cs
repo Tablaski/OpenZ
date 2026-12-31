@@ -308,6 +308,40 @@ namespace OpenZ.Multiplayer
                 if(menus.retouch.CanUndo||JsonUtility.ToJson(menus.retouch.Map)!=before)
                     throw new InvalidOperationException("One undo did not restore the studio");
                 Debug.Log("[Retouch controls] Portraits, tooltips, forbidden drag, same-frame crane drop and undo passed.");
+                menus.ChangeTab(0);
+                if(!useReport)
+                {
+                    menus.retouch.PlacePair(new P(32,44),"gun","neutral",true);
+                    menus.ScanAll();
+                }
+                menus.ToggleMirror();
+                var controls=Hud.Node("Mirror report",panel);
+                menus.BuildRoadReport(controls);
+                var buttons=controls.GetComponentsInChildren<Button>();
+                Button First(string title)=>buttons.First(button=>button.name==title);
+                var locate=First("Locate");
+                var fix=First("Fix");
+                var snapshot=JsonUtility.ToJson(menus.retouch.Map);
+                locate.OnPointerClick(e);
+                if(menus.repairMarks.Count!=(useReport?1:2)||snapshot!=JsonUtility.ToJson(menus.retouch.Map))
+                    throw new InvalidOperationException("Locate must show the pending footprints without editing");
+                if(useReport)
+                {
+                    if(fix.interactable)throw new InvalidOperationException("Unpaired crane must remain locate-only");
+                    menus.ToggleMirror();
+                    if(!bank.CanApply)throw new InvalidOperationException("Independent crane action not restored");
+                }
+                else
+                {
+                    if(!fix.interactable||!First("[x] Cannon pair").interactable)
+                        throw new InvalidOperationException("Paired cannon control disabled");
+                    fix.OnPointerClick(e);
+                    menus.retouch.ValidateSave();
+                    menus.TestChord(keyboard,Key.LeftCtrl,keyboard.FindKeyOnCurrentKeyboardLayout("z")?.keyCode??Key.Z);
+                    if(JsonUtility.ToJson(menus.retouch.Map)!=snapshot)
+                        throw new InvalidOperationException("Mirror button undo failed");
+                }
+                Debug.Log("[Retouch controls] Mirror Locate and "+(useReport?"unpaired crane veto":"paired cannon Fix and Undo")+" passed.");
             }
             finally
             {
@@ -492,8 +526,13 @@ namespace OpenZ.Multiplayer
         }
         void MarkSuggestion(OzMapRetouch.Suggestion row)
         {
-            if(row.Placement)repairMarks.Add(row);
-            else editCells.UnionWith(row.Cells);
+            void Mark(OzMapRetouch.Suggestion item)
+            {
+                if(item.Placement)repairMarks.Add(item);
+                else editCells.UnionWith(item.Cells);
+            }
+            Mark(row);
+            if(row.Paired)Mark(row.Partner);
         }
         void ToggleGroup(HashSet<P> group)
         {
@@ -504,7 +543,7 @@ namespace OpenZ.Multiplayer
         void ScanAll()=>ScanArea(P.zero,new P(retouch.Grid.width-1,retouch.Grid.height-1));
         void ScanArea(P a,P b)
         {
-            roadReport=new OzMapRetouch.RoadReport(retouch,a,b);
+            roadReport=new OzMapRetouch.RoadReport(retouch,a,b,editMirror);
             reportPage=0;
             editTool="Scan area";
             ShowReportSelection();
@@ -583,7 +622,18 @@ namespace OpenZ.Multiplayer
                 string title=row.Crane?(row.CanApply?"Add crane":"No crane site"):row.Placement?row.Kind:row.Kind+"  ("+row.Cells.Length+")";
                 string proposal=row.Placement?(row.Crane?"No repair crane for bank ":"Cannon too close to the border at ")+row.Cells[0]+
                     (row.CanApply?". Proposed site "+row.Cells.Last()+".":". Clear space or expand the scan area."):null;
-                EditButton(panel,(row.Selected?"[x] ":"[ ] ")+title,15,y,198,
+                if(editMirror&&!row.CanApply)
+                {
+                    title=row.Crane?"Crane":row.Placement?"Cannon":row.Kind;
+                    proposal="No matching fix in this area. Scan both sides or turn off Mirror for a single fix.";
+                }
+                else if(row.Paired)
+                {
+                    title=row.Crane?"Crane pair":row.Placement?"Cannon pair":row.Kind+" ×2";
+                    proposal=row.Placement?"Both sites: "+row.Cells[1]+" and "+row.Partner.Cells[1]+". Undo restores both.":
+                        "Remove both highlighted sections together. Undo restores both.";
+                }
+                EditButton(panel,(row.CanApply?row.Selected?"[x] ":"[ ] ":"— ")+title,15,y,198,
                     ()=>{row.Selected=!row.Selected;ShowReportSelection();},selectedChoice:row.Selected,enabled:row.CanApply,
                     tip:proposal);
                 EditButton(panel,"Locate",218,y,92,()=>{
@@ -596,7 +646,7 @@ namespace OpenZ.Multiplayer
                     ClearRoads();MarkSuggestion(row);
                     editMessage=proposal??row.Kind+" at "+row.Cells[0]+"   /   "+row.Cells.Length+" tiles";
                 });
-                EditButton(panel,"Fix",315,y,69,()=>ApplyEdit(()=>Surface(()=>roadReport.Apply(retouch,row))),true,row.CanApply,tip:proposal);
+                EditButton(panel,"Fix",315,y,69,()=>ApplyEdit(()=>roadReport.Apply(retouch,row)),true,row.CanApply,tip:proposal);
                 y+=52;
             }
             if(pages>1)
@@ -610,11 +660,11 @@ namespace OpenZ.Multiplayer
                 foreach(var row in rows)row.Selected=value&&row.CanApply;
                 ShowReportSelection();
             }
-            EditButton(panel,"Select all",15,616,181,()=>SelectAll(true),enabled:chosen<rows.Length);
+            EditButton(panel,"Select all",15,616,181,()=>SelectAll(true),enabled:rows.Any(s=>s.CanApply&&!s.Selected));
             EditButton(panel,"Select none",202,616,181,()=>SelectAll(false),enabled:chosen>0);
             EditButton(panel,"APPLY "+chosen+" SELECTED",15,670,369,
-                ()=>ApplyEdit(()=>Surface(()=>roadReport.Apply(retouch))),true,chosen>0,tip:"Apply the selected corrections together. Undo reverses this batch.");
-            Label(panel,"Drag on the map to scan a new area.",15,732,369,17,OzUi.Ink2);
+                ()=>ApplyEdit(()=>roadReport.Apply(retouch)),true,chosen>0,tip:"Apply the selected corrections together. Undo reverses this batch.");
+            Label(panel,editMirror?"Mirror: scan both sides to fix pairs.":"Drag on the map to scan a new area.",15,732,369,17,OzUi.Ink2);
         }
         void StepEdit(bool redo)
         {
@@ -1015,6 +1065,9 @@ namespace OpenZ.Multiplayer
         {
             editMirror=!editMirror;
             terrainPick.Clear();
+            roadReport.SetMirror(retouch,editMirror);
+            reportPage=0;
+            if(editTool=="Scan area")ShowReportSelection();
         }
         void ChangeTab(int tab)
         {

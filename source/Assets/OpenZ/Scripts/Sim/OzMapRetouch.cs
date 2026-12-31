@@ -53,14 +53,20 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
-        // Initialize terrain exactly as at match load, without spawning actors or changing global rules.
-        internal static ZPathFinder PortfolioTerrainPath(ZMapData grid)
+        // Both the 3D preview and the opening adviser must see the same starting army.
+        internal static ZWorld PortfolioDeployment(OzPortfolioMap map, ZMapData grid, out int authored)
         {
-            var survey=new ZWorld{Map=grid};
-            survey.InitPathfinding();
-            if(grid.PaintedIce&&!survey.IceLive)survey.IceInit(true);
-            return survey.Path;
+            var world = Create(Resources.Load<TextAsset>("OpenZ/default_settings").text, JsonUtility.ToJson(grid), 1);
+            world.SetSkirmishAlliances(new[] { 0, 1 });
+            if (grid.PaintedIce && !world.IceLive) world.IceInit(true);
+            authored = world.Objects.Count;
+            if (map.HasStartingVehicleSlots)
+                foreach (var team in new[] { Team.Red, Team.Blue })
+                    world.PlaceSkirmishStartingUnits(team, map.StartingVehicleChoices(team == Team.Blue));
+            return world;
         }
+
+        internal void SurveyRepairedBridge(ZObject bridge) => SetBridgeCentre(bridge,false);
     }
 
     // One transaction per release, including changes to connected terrain.
@@ -513,6 +519,7 @@ namespace OpenZ.Sim
             }
             var busy=Occupied();
             if(mode=="Eraser"&&category!="Water")allowed.UnionWith(Grid.objects.Where(Rock).Select(Point));
+            if(mode=="Eraser"&&category=="Rocks")return allowed;
             for(int y=0;y<Grid.height;y++)for(int x=0;x<Grid.width;x++)
             {
                 var p=new P(x,y);
@@ -782,7 +789,7 @@ namespace OpenZ.Sim
             var reflected=new P(Grid.width-bounds.xMax,Grid.height-bounds.yMax);
             if(reflected==p&&owner=="neutral")return;
             Place(reflected,type,
-                owner=="blue"?"red":owner=="red"?"blue":"neutral");
+                Enemy(owner));
         }
         internal void Place(P p,string type,string owner)
         {
@@ -967,19 +974,11 @@ namespace OpenZ.Sim
             }
             var delta=b-a;
             Require(remove||delta!=P.zero,"Drag to a new location.");
-            if(o.owner!="neutral" && (o.ot==4 && (Map.HasStartingVehicleSlots || Map.startingVehicles?.Length>0 || Map.vehicleChoice!=0) || o.ot==5 && Map.startingVehicleSlots?.Length==8))
+            if(Map.SuppressedBySlots(o) || o.owner!="neutral" && o.ot==4 && (Map.startingVehicles?.Length>0 || Map.vehicleChoice!=0))
                 throw new InvalidOperationException("Use Starting slots for deployment overrides.");
             if(Rock(o))
             {
-                var all=Grid.objects.Where(Rock).ToDictionary(Point);
-                var cluster=new HashSet<P>{Point(o)};
-                var queue=new Queue<P>(cluster);
-                while(queue.Count>0)
-                {
-                    var p=queue.Dequeue();
-                    foreach(var q in Box(p-P.one,p+P.one))
-                        if(all.ContainsKey(q)&&cluster.Add(q))queue.Enqueue(q);
-                }
+                var cluster=PickTerrain(Point(o),Point(o),true,"Rocks");
                 Grid.objects.RemoveAll(v=>Rock(v)&&cluster.Contains(Point(v)));
                 if(remove)return;
                 var busy=Occupied();
@@ -1059,12 +1058,7 @@ namespace OpenZ.Sim
         {
             if(!Warning)yield break;
             // A proposal cannot change an active match, a reviewed plan or the editor's undo history.
-            var grid=Map.MatchGrid();
-            var world=ZWorld.Create(Resources.Load<TextAsset>("OpenZ/default_settings").text,JsonUtility.ToJson(grid),1);
-            world.SetSkirmishAlliances(new[]{0,1});
-            if(Map.HasStartingVehicleSlots)
-                foreach(var owner in new[]{Team.Red,Team.Blue})
-                    world.PlaceSkirmishStartingUnits(owner,Map.StartingVehicleChoices(owner==Team.Blue));
+            var world=ZWorld.PortfolioDeployment(Map,Map.MatchGrid(),out _);
             var original=world.Objects.ToDictionary(o=>o.Id,o=>new P(o.LocX,o.LocY)/ZConst.TILE);
             world.CompleteOpeningTurrets();
             world.CompleteOpeningMobiles();
@@ -1274,20 +1268,9 @@ namespace OpenZ.Sim
         {
             int w=Grid.width,h=Grid.height;
             var grid=Map.MatchGrid();
-            var path=ZWorld.PortfolioTerrainPath(grid);
-            var decks=new List<Obj>();
-            foreach(var o in grid.objects)
-            {
-                if(!Rock(o)&&o.ot!=2&&o.Type!="hut")continue;
-                if(Bridge(o)&&o.health_percent==0)decks.Add(o);
-                foreach(var p in Bounds(o).allPositionsWithin)
-                {
-                    if(Bridge(o)&&Center(o,p)&&o.health_percent>0)continue;
-                    if(o.Type=="radar"&&p.x==o.x+3&&p.y==o.y+2)continue;
-                    path.SetImpassable(p.x,p.y,true,Rock(o)||o.Type=="hut");
-                }
-            }
-            bool Center(Obj bridge,P p)=>(bridge.oid==6?p.x-bridge.x:p.y-bridge.y) is 1 or 2;
+            var world=ZWorld.PortfolioDeployment(Map,grid,out _);
+            var path=world.Path;
+            var decks=world.Objects.Where(o=>o.IsBridge&&o.Destroyed&&o.Source!=null).ToList();
             var teams=new[]{"red","blue"};
             var starts=teams.Select(t=>{
                 var fort=grid.objects.First(v=>Fort(v)&&v.owner==t);
@@ -1340,13 +1323,12 @@ namespace OpenZ.Sim
                     int count=decks.Count;
                     for(int i=count-1;i>=0;i--)
                     {
-                        var o=decks[i];
+                        var o=decks[i].Source;
                         P along=o.oid==6?P.up:P.right,across=o.oid==6?P.right:P.up;
                         var first=Point(o)+across;
                         var last=first+along*(o.extra_links+4);
                         if(!visited.Contains(first-along*2)&&!visited.Contains(last+along))continue;
-                        foreach(var p in Bounds(o).allPositionsWithin)
-                            if(Center(o,p))path.SetImpassable(p.x,p.y,false);
+                        world.SurveyRepairedBridge(decks[i]);
                         Seed(first-along);Seed(last);
                         decks.RemoveAt(i);repaired=true;
                     }
@@ -1356,41 +1338,33 @@ namespace OpenZ.Sim
                 else
                 {
                     // Initial ruins also receive a timed repair in ZWorld.
-                    foreach(var deck in decks)
-                        foreach(var p in Bounds(deck).allPositionsWithin)
-                            if(Center(deck,p))path.SetImpassable(p.x,p.y,false);
+                    foreach(var deck in decks)world.SurveyRepairedBridge(deck);
                     Access=decks.Count>0&&Reach()?"Auto repair only":"Disconnected";
                 }
             }
             if(reachable!=null)
                 for(int i=0;i<w*h;i++)
                     if(paths[0][i]<Infinity&&paths[1][i]<Infinity)reachable.Add(new P(i%w,i/w));
-            int Value(Obj v)=>v.ot switch {3=>ZWorld.FortTurretPower(v.Type)+1,4=>new[]{2,3,5,7,3,6,1}[v.oid],
-                5=>1+v.oid,_=>0};
-            int[] power=teams.Select(t=>grid.objects.Where(v=>v.owner==t).Sum(Value)).ToArray();
-            for(int s=0;s<2;s++)
-                if(Map.HasStartingVehicleSlots)
-                    foreach(var kind in Map.StartingVehicleChoices(s==1))
-                        if(!string.IsNullOrEmpty(kind))power[s]+=Types[2].Contains(kind)||Types[3].Contains(kind)
-                            ?Value(New(kind,teams[s],P.zero)):4;
-            var defense=teams.Select(t=>{
-                var fort=grid.objects.First(v=>Fort(v)&&v.owner==t);
-                return grid.objects.Where(v=>v.ot==3&&v.owner==t&&Bounds(fort).Contains(Point(v))).Sum(Value);
-            }).ToArray();
-            var army=new[]{power[0]-defense[0],power[1]-defense[1]};
-            var pickups=new int[2];
+            var army=new[]{world.MilitaryValue(Team.Red),world.MilitaryValue(Team.Blue)};
+            var guns=world.Objects.Where(o=>o.Kind==ZKind.Cannon&&!o.Destroyed).ToArray();
+            int[] Guns(bool tower)=>new[]{Team.Red,Team.Blue}.Select(team=>guns
+                .Where(o=>o.Owner==team&&o.IsTowerGun==tower).Sum(o=>ZWorld.FortTurretPower(o.Type))).ToArray();
+            var defense=Guns(true);
+            var field=Guns(false);
+            var pickups=new[]{new List<string>(),new List<string>()};
             foreach(var o in targets.Skip(flags.Count))
             {
                 int j=Index(Point(o)),red=paths[0][j],blue=paths[1][j];
                 int second=Math.Max(red,blue);
                 if(ZWorld.HasNeutralLead(Math.Min(red,blue),second>=Infinity?int.MaxValue:second,out _))
-                    pickups[red<blue?0:1]+=Math.Max(1,Value(o));
+                    pickups[red<blue?0:1].Add(o.Type);
             }
             var avg=paths.Select(v=>flags.Select(f=>v[Index(Point(f))]).OrderBy(i=>i).Take(3).DefaultIfEmpty().Average()/100).ToArray();
             double Gap(double a,double b)=>100*Math.Abs(a-b)/Math.Max(1,Math.Max(a,b));
-            var time=Gap(avg[0],avg[1]);var strength=Gap(power[0],power[1]);
-            Warning=time>12.5||strength>10||defense[0]!=defense[1]||pickups[0]!=pickups[1]||Access!="Open";
-            Report=$"R/B   Army {army[0]}/{army[1]}   Fort {defense[0]}/{defense[1]}   Pickups {pickups[0]}/{pickups[1]}   Flags {avg[0]:0.#} / {avg[1]:0.#}  ({time:0.#}%)";
+            var time=Gap(avg[0],avg[1]);var strength=Gap(army[0],army[1]);
+            Warning=time>12.5||strength>10||defense[0]!=defense[1]||field[0]!=field[1]||Access!="Open"||
+                !pickups[0].OrderBy(t=>t).SequenceEqual(pickups[1].OrderBy(t=>t));
+            Report=$"R/B   Army {army[0]:0}/{army[1]:0}s   Fort {defense[0]}/{defense[1]}   Guns {field[0]}/{field[1]}   Pickups {pickups[0].Count}/{pickups[1].Count}   Flags {avg[0]:0.#}/{avg[1]:0.#} ({time:0.#}%)";
             for(int s=0;s<2;s++)Routes[s]=new List<P>();
             if(targets.Count==0)return;
             Focus=(Focus%targets.Count+targets.Count)%targets.Count;

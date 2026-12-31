@@ -140,6 +140,9 @@ namespace OpenZ.Sim
                     uneven.startingVehicleSlots=null;uneven.startingVehicles=null;uneven.vehicleChoice=0;
                     var unfair=new OzMapRetouch(uneven);
                     unfair.Change(()=>unfair.Place(new P(4,36),"heavy","red"));
+                    var match=ZWorld.Create(Resources.Load<TextAsset>("OpenZ/default_settings").text,JsonUtility.ToJson(unfair.Map.MatchGrid()),1);
+                    Check(unfair.Warning&&unfair.Report.Contains($"Army {match.MilitaryValue(Team.Red):0}/{match.MilitaryValue(Team.Blue):0}s"),
+                        "the editor reports the game's offensive military value");
                     var advice=unfair.BalanceAdvice().ToArray();
                     Debug.Log("[Retouch advice] "+string.Join(" | ",advice.Select(v=>v.text)));
                     Check(advice.Any(v=>v.text.Contains("heavy")),"missing starting heavy advice");
@@ -158,7 +161,7 @@ namespace OpenZ.Sim
                     try
                     {
                         ZWorld.IceDeviation=false;
-                        var preview=ZWorld.PortfolioTerrainPath(ice.Map.MatchGrid());
+                        var preview=ZWorld.PortfolioDeployment(ice.Map,ice.Map.MatchGrid(),out _).Path;
                         Check(!ZWorld.IceDeviation&&preview.IceTileState(16,24)==1,"survey opens fresh ice without setting match rules");
                         ZWorld.IceDeviation=true;
                         var cfg=Resources.Load<TextAsset>("OpenZ/default_settings").text;

@@ -93,13 +93,10 @@ namespace OpenZ.Experimental
             // MatchGrid already applies legacy vehicles and seats the configured guns on their fort tiles.
             var grid = map.MatchGrid();
             if (!map.HasStartingVehicleSlots || !map.startingVehicleSlots.Any(t => !string.IsNullOrEmpty(t))) return grid;
-            var world = ZWorld.Create(Resources.Load<TextAsset>("OpenZ/default_settings").text,JsonUtility.ToJson(grid),1);
-            var original = world.Objects.ToHashSet();
-            foreach (var team in new[] { Team.Red,Team.Blue })
-                world.PlaceSkirmishStartingUnits(team,map.StartingVehicleChoices(team == Team.Blue));
-            foreach (var unit in world.Objects)
+            var world = ZWorld.PortfolioDeployment(map, grid, out int authored);
+            foreach (var unit in world.Objects.Skip(authored))
             {
-                if (!unit.IsMobile || unit.Destroyed || original.Contains(unit)) continue;
+                if (!unit.IsMobile || unit.Destroyed) continue;
                 bool robot = unit.Kind == ZKind.Robot;
                 grid.objects.Add(new ZMapData.Obj
                 {

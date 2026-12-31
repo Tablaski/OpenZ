@@ -28,7 +28,7 @@ namespace OpenZ.Multiplayer
             ("Territories","Choose Territories and drag a divider across the map. Its opposite follows. Rebuild grid replaces every boundary and redistributes flags. Undo reverses the entire change."),
             ("Camera","Zoom with the wheel. Choose Pan or Orbit and drag, then choose Edit. Middle drag pans and right drag orbits in 3D. Click the minimap to navigate. Hide tools to enlarge the battlefield."),
             ("Mirror","Work in the upper half. Each edit turns 180 degrees across the centre and swaps teams. Differences marks unmatched tiles and objects in pink. A single neutral flag can sit at the centre."),
-            ("Balance","Use Balance and the arrow buttons to inspect paths to flags and pickups. Flag cost averages the three nearest flags from each fort in weighted tiles. Army, fort guns and likely pickups have separate estimated values. Warnings begin above 12.5% travel or 10% power difference."),
+            ("Balance","Compare paths with the arrows. Flags shows average travel to the three nearest flags. Army uses production seconds from the HUD. Fort and Guns show turret and field strength. Pickups counts likely captures. Warnings above 12.5% travel or 10% army difference are advisory."),
             ("Save your work","Ctrl Z undoes one gesture. Ctrl Y redoes it. Compare shows the last save. Save updates the selected portfolio map. Save As creates an independent map. Rebuild 3D in Maps Portfolio after changing terrain.")
         };
         static readonly string[] Categories={"Quick fixes","Roads","Robots","Rocks","Territories",
@@ -241,13 +241,38 @@ namespace OpenZ.Multiplayer
                 if(!menus.retouch.Dirty||!menus.retouch.CanUndo)throw new InvalidOperationException("Ctrl Y failed");
                 Chord(Key.K);
                 if(menus.editTool!="Rocks")throw new InvalidOperationException("K failed");
+                Chord(Key.RightBracket);
+                if(menus.brushWidth!=4||menus.brushHeight!=4)throw new InvalidOperationException("Brush increase failed");
+                Chord(Key.LeftBracket);
+                if(menus.brushWidth!=3||menus.brushHeight!=3)throw new InvalidOperationException("Brush decrease failed");
+                Chord(kb.FindKeyOnCurrentKeyboardLayout("m")?.keyCode??Key.M);
+                if(menus.editTool!="Box")throw new InvalidOperationException("M failed");
+                menus.Gesture(new P(13,25),new P(14,26));
+                if(menus.terrainPick.Count!=4)throw new InvalidOperationException("Box selected outside rectangle");
+                Chord(kb.FindKeyOnCurrentKeyboardLayout("w")?.keyCode??Key.W);
+                if(menus.editTool!="Wand")throw new InvalidOperationException("W failed");
+                menus.Gesture(new P(13,25),new P(13,25));
+                if(menus.terrainPick.Count!=8)throw new InvalidOperationException("Wand failed");
+                Chord(Key.R);
+                if(menus.terrainPick.Select(p=>p.x).Distinct().Count()!=2)throw new InvalidOperationException("R failed");
+                Chord(Key.G);
+                if(menus.terrainPick.Count<=8)throw new InvalidOperationException("G failed");
+                Chord(Key.Delete);
+                if(menus.terrainPick.Count!=0)throw new InvalidOperationException("Delete failed");
+                Chord(Key.LeftCtrl,kb.FindKeyOnCurrentKeyboardLayout("z")?.keyCode??Key.Z);
+                if(!menus.retouch.CanRedo)throw new InvalidOperationException("Undo erase failed");
+                Chord(Key.LeftCtrl,Key.LeftShift,kb.FindKeyOnCurrentKeyboardLayout("z")?.keyCode??Key.Z);
+                if(menus.retouch.CanRedo)throw new InvalidOperationException("Ctrl Shift Z failed");
                 Chord(Key.B);
                 if(menus.editTool!="Slow water")throw new InvalidOperationException("B failed");
                 Chord(Key.E);
                 if(menus.editTool!="Eraser"||menus.editTab!=5)throw new InvalidOperationException("Water eraser failed");
+                Chord(Key.LeftCtrl,Key.S);
+                if(menus.editDialog!="Save")throw new InvalidOperationException("Ctrl S failed");
+                menus.editDialog="";
                 Chord(Key.LeftCtrl,Key.LeftShift,Key.S);
                 if(menus.editDialog!="Save As")throw new InvalidOperationException("Ctrl Shift S failed");
-                Debug.Log("[Retouch] Unity keyboard undo, redo and Save As passed.");
+                Debug.Log("[Retouch] Unity keyboard brushes, selection, rotate, grow, delete, undo, redo, Save and Save As passed.");
             }
             finally
             {
@@ -1177,6 +1202,7 @@ namespace OpenZ.Multiplayer
                     var drag=card.gameObject.AddComponent<OzDragItem>();
                     drag.target=()=>activePointer;
                     drag.select=()=>editKind=index;
+                    drag.finished=PortfolioRefresh;
                 }
                 hint="Drag a model onto the map, or select it and click to place. A red cross marks a blocked tile.";
             }
@@ -1342,7 +1368,7 @@ namespace OpenZ.Multiplayer
     internal sealed class OzDragItem : MonoBehaviour,IBeginDragHandler,IDragHandler,IEndDragHandler
     {
         internal Func<OzEditPointer> target;
-        internal Action select;
+        internal Action select,finished;
         public void OnBeginDrag(PointerEventData e)
         {
             if(e.button!=PointerEventData.InputButton.Left)return;
@@ -1350,7 +1376,12 @@ namespace OpenZ.Multiplayer
             select();
         }
         public void OnDrag(PointerEventData e)=>target()?.DropItem(e,false);
-        public void OnEndDrag(PointerEventData e)=>target()?.DropItem(e,true);
+        public void OnEndDrag(PointerEventData e)
+        {
+            if(e.button!=PointerEventData.InputButton.Left)return;
+            target()?.DropItem(e,true);
+            finished();
+        }
     }
 
     internal sealed class OzEditPointer : MonoBehaviour, IPointerDownHandler,IPointerUpHandler,IDragHandler,IScrollHandler,IPointerMoveHandler,IPointerEnterHandler,IPointerExitHandler

@@ -585,6 +585,7 @@ namespace OpenZ.Experimental
             readonly GameObject root;
             readonly Camera camera;
             ZMapData grid;
+            internal OzConversionTerrainV2.AshCache EditorAsh;
             OzConversionTerrainV2 terrainPreview;
             internal bool TryRedrawDetails(ZMapData next)
             {
@@ -791,6 +792,7 @@ namespace OpenZ.Experimental
                 conversion.bakeWithPaletteV3 = true;
                 terrainPreview=conversion;
                 conversion.EditableDetails=editableDetails;
+                conversion.EditorAsh=EditorAsh;
 #if UNITY_EDITOR
                 conversion.InspectPixels = InspectPixels;
 #endif

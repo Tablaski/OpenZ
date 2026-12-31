@@ -100,6 +100,7 @@ namespace OpenZ.Multiplayer
         int previewFrames,settling;
         double previewStarted;
         OzPortfolioKit.Preview editView;
+        OzConversionTerrainV2.AshCache editorAsh;
         IEnumerator editWork;
         readonly HashSet<P> editCells=new();
         readonly List<OzMapRetouch.Suggestion> repairMarks=new();
@@ -195,7 +196,7 @@ namespace OpenZ.Multiplayer
         void StopEditorKeys()
         {
             foreach(var icon in resourceIcons.Values)if(icon)RenderTexture.ReleaseTemporary(icon);
-            resourceIcons.Clear();
+            resourceIcons.Clear();editorAsh=null;
             if(windowKeys){windowKeys.enabled=false;Destroy(windowKeys);windowKeys=null;}
             inputFrame=-1;
             InputSystem.onEvent-=EditorKeyEvent;
@@ -314,6 +315,8 @@ namespace OpenZ.Multiplayer
                 menu.AskSave(true);
                 Require(!OzPortfolioLibrary.Entries.Any(m=>string.Equals(m.title,menu.editTitle,StringComparison.OrdinalIgnoreCase)),"unused proposed name");
                 Require(VariantTitle("City",new[]{"CITY COPY","City copy 2"})=="City copy 3","numbered copy");
+                Require(VariantTitle("City copy",new[]{"CITY COPY"})=="City copy 2","copy of copy");
+                Require(VariantTitle("City copy 2",new[]{"City copy","City copy 2"})=="City copy 3","copy of numbered copy");
                 Require(VariantTitle(new string('A',48),Array.Empty<string>())==new string('A',43)+" copy","long copy");
                 menu.editTitle=original.title;
                 menu.SaveEdit();
@@ -886,6 +889,13 @@ namespace OpenZ.Multiplayer
         static string VariantTitle(string title,IEnumerable<string> titles)
         {
             var taken=new HashSet<string>(titles,StringComparer.OrdinalIgnoreCase);
+            int marker=title.LastIndexOf(" copy",StringComparison.OrdinalIgnoreCase);
+            if(marker>0)
+            {
+                string number=title.Substring(marker+5);
+                if(number==""||number.StartsWith(" ")&&int.TryParse(number,out int n)&&n>=2)
+                    title=title.Substring(0,marker);
+            }
             for(int i=1;;i++)
             {
                 string suffix=i==1?" copy":" copy "+i;
@@ -1283,6 +1293,7 @@ namespace OpenZ.Multiplayer
                 {
                     int edge=Mathf.Min(SystemInfo.maxTextureSize,SystemInfo.graphicsMemorySize>=4096?4096:3072);
                     editView=new OzPortfolioKit.Preview(PortfolioMinimapGrid(map),true,edge);
+                    if(grid.planet=="volcanic")editView.EditorAsh=editorAsh??=new OzConversionTerrainV2.AshCache();
                     previewFrames=settling=0;
                     editWork=editView.Build(editableDetails:true);
                 }

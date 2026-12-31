@@ -90,9 +90,26 @@ namespace OpenZ.Sim
                 if(biome==0)Multiplayer.DuelMenus.CheckStudioControls(source);
                 var grid=Experimental.OzPortfolioKit.PreviewGrid(source);
                 var reference=new System.Collections.Generic.Dictionary<string,Color32[]>();
-                foreach(bool studio in new[]{false,true})
+                var ash=new Experimental.OzConversionTerrainV2.AshCache();
+                var original=grid;
+                int rounds=grid.planet=="volcanic"?10:2;
+                for(int pass=0;pass<rounds;pass++)
                 {
+                    bool studio=(pass&1)!=0;
+                    if(pass==2)
+                    {
+                        grid=JsonUtility.FromJson<ZMapData>(JsonUtility.ToJson(original));
+                        int k=grid.width*(grid.height/3)+grid.width/3;
+                        grid.classes[k]=(int)ZClass.Impassable;
+                        if(!grid.HasLava)grid.lava=new int[grid.classes.Length];
+                        grid.lava[k]=2;
+                        grid.classes[grid.width-1]=(int)ZClass.Road;
+                    }
+                    if(pass==4)grid.tiles=new int[grid.classes.Length];
+                    if(pass==6)grid.tiles[grid.width*grid.height-grid.width]=7;
+                    if(pass==8)grid=original;
                     using var view=new Experimental.OzPortfolioKit.Preview(grid,true);
+                    if(studio)view.EditorAsh=ash;
                     var output=new System.Collections.Generic.Dictionary<string,Color32[]>();
                     view.InspectPixels=(name,pixels)=>output.Add(name,pixels);
                     var work=view.Build(terrainOnly:true,editableDetails:studio);

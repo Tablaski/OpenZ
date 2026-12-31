@@ -105,6 +105,11 @@ namespace OpenZ.Multiplayer
             cameraTool=CameraTool.Edit;heading=0;elevation=60;previewFailed=false;linkedBrush=true;
             InputSystem.onEvent-=EditorKeyEvent;
             InputSystem.onEvent+=EditorKeyEvent;
+            if(Application.isPlaying&&!windowKeys)
+            {
+                windowKeys=gameObject.AddComponent<RetouchWindowKeys>();
+                windowKeys.dispatch=WindowShortcut;
+            }
             editTab=editType=editKind=editTeam=editSlot=0;
             editTool="Scan area";editTitle=active.title;
             editWide=editCompare=editPaths=false;
@@ -141,7 +146,9 @@ namespace OpenZ.Multiplayer
             {
                 DropEditFrame();
                 lastEditFrame=RenderTexture.GetTemporary(editView.Texture.descriptor);
-                Graphics.Blit(editView.Texture,lastEditFrame);
+                var previous=RenderTexture.active;
+                try{Graphics.Blit(editView.Texture,lastEditFrame);}
+                finally{RenderTexture.active=previous;}
                 renderedGrid=editView.Grid;
             }
             ReleaseEditView();
@@ -178,6 +185,8 @@ namespace OpenZ.Multiplayer
         {
             foreach(var icon in resourceIcons.Values)if(icon)RenderTexture.ReleaseTemporary(icon);
             resourceIcons.Clear();
+            if(windowKeys){windowKeys.enabled=false;Destroy(windowKeys);windowKeys=null;}
+            inputFrame=-1;
             InputSystem.onEvent-=EditorKeyEvent;
             pendingKey=EditKey.None;
         }
@@ -207,32 +216,61 @@ namespace OpenZ.Multiplayer
             bool Down(UnityEngine.InputSystem.Controls.KeyControl key)=>
                 key.ReadValueFromEvent(evt,out float value)?value>0:key.isPressed;
             bool Pressed(UnityEngine.InputSystem.Controls.KeyControl key)=>!key.isPressed&&Down(key);
-            if(!Down(kb.leftCtrlKey)&&!Down(kb.rightCtrlKey))
-            {
-                if(Down(kb.leftAltKey)||Down(kb.rightAltKey))return;
-                bool Letter(string key,UnityEngine.InputSystem.Controls.KeyControl fallback)=>
-                    Pressed(kb.FindKeyOnCurrentKeyboardLayout(key)??fallback);
-                if(Letter("b",kb.bKey))pendingKey=EditKey.Water;
-                else if(Letter("k",kb.kKey))pendingKey=EditKey.Stone;
-                else if(Letter("e",kb.eKey))pendingKey=EditKey.Eraser;
-                else if(Letter("m",kb.mKey))pendingKey=EditKey.Box;
-                else if(Letter("w",kb.wKey))pendingKey=EditKey.Wand;
-                else if(Painting)
-                {
-                    if(Letter("r",kb.rKey))pendingKey=EditKey.Rotate;
-                    else if(Letter("g",kb.gKey))pendingKey=EditKey.Grow;
-                    else if(Pressed(kb.deleteKey))pendingKey=EditKey.Erase;
-                    else if(Pressed(kb.leftBracketKey))pendingKey=EditKey.Smaller;
-                    else if(Pressed(kb.rightBracketKey))pendingKey=EditKey.Larger;
-                }
-                return;
-            }
+            if(Down(kb.leftAltKey)||Down(kb.rightAltKey))return;
+            bool ctrl=Down(kb.leftCtrlKey)||Down(kb.rightCtrlKey);
             bool shift=Down(kb.leftShiftKey)||Down(kb.rightShiftKey);
-            if(Pressed(kb.FindKeyOnCurrentKeyboardLayout("z")??kb.zKey))
-                pendingKey=shift?EditKey.Redo:EditKey.Undo;
-            else if(Pressed(kb.FindKeyOnCurrentKeyboardLayout("y")??kb.yKey))pendingKey=EditKey.Redo;
-            else if(Pressed(kb.FindKeyOnCurrentKeyboardLayout("s")??kb.sKey))
-                pendingKey=shift?EditKey.SaveAs:EditKey.Save;
+            foreach(var binding in ShortcutKeys)
+            {
+                var physical=kb[binding.key];
+                if(!Pressed(binding.letter==null?physical:kb.FindKeyOnCurrentKeyboardLayout(binding.letter)??physical))continue;
+                var action=Shortcut(binding.code,ctrl,shift);
+                if(action==EditKey.None)continue;
+                inputFrame=Time.frameCount;
+                pendingKey=action;
+                break;
+            }
+        }
+        static readonly (string letter,Key key,KeyCode code)[] ShortcutKeys={
+            ("z",Key.Z,KeyCode.Z),("y",Key.Y,KeyCode.Y),("s",Key.S,KeyCode.S),
+            ("b",Key.B,KeyCode.B),("k",Key.K,KeyCode.K),("e",Key.E,KeyCode.E),
+            ("m",Key.M,KeyCode.M),("w",Key.W,KeyCode.W),("r",Key.R,KeyCode.R),
+            ("g",Key.G,KeyCode.G),(null,Key.Delete,KeyCode.Delete),
+            (null,Key.LeftBracket,KeyCode.LeftBracket),(null,Key.RightBracket,KeyCode.RightBracket)
+        };
+        EditKey Shortcut(KeyCode code,bool ctrl,bool shift)
+        {
+            if(ctrl)return code switch
+            {
+                KeyCode.Z=>shift?EditKey.Redo:EditKey.Undo,KeyCode.Y=>EditKey.Redo,
+                KeyCode.S=>shift?EditKey.SaveAs:EditKey.Save,_=>EditKey.None
+            };
+            return code switch
+            {
+                KeyCode.B=>EditKey.Water,KeyCode.K=>EditKey.Stone,KeyCode.E=>EditKey.Eraser,
+                KeyCode.M=>EditKey.Box,KeyCode.W=>EditKey.Wand,
+                KeyCode.R when Painting=>EditKey.Rotate,KeyCode.G when Painting=>EditKey.Grow,
+                KeyCode.Delete when Painting=>EditKey.Erase,
+                KeyCode.LeftBracket when Painting=>EditKey.Smaller,
+                KeyCode.RightBracket when Painting=>EditKey.Larger,_=>EditKey.None
+            };
+        }
+        RetouchWindowKeys windowKeys;
+        int inputFrame=-1;
+        bool WindowShortcut(KeyCode code,bool ctrl,bool shift)
+        {
+            if(retouch==null||page!=Page.Portfolio)return false;
+            if(code==KeyCode.Escape)
+            {
+                if(Keyboard.current?.escapeKey.wasPressedThisFrame!=true)EditorBack();
+                return true;
+            }
+            if(editDialog!=""||editCompare)return false;
+            var action=Shortcut(code,ctrl,shift);
+            if(action==EditKey.None)return false;
+            // Windows can deliver a window key message without a raw input event.
+            // When both arrive, Update has already handled the Input System event.
+            if(inputFrame!=Time.frameCount)pendingKey=action;
+            return true;
         }
         #if UNITY_EDITOR
         // Use the ordinary menu commands and Build 3D queue on throwaway copies.
@@ -261,6 +299,9 @@ namespace OpenZ.Multiplayer
                 menu.ApplyEdit(()=>menu.roadReport.Apply(menu.retouch));
                 Require(menu.retouch.CanUndo,"apply suggestions");
                 menu.AskSave(true);
+                Require(!OzPortfolioLibrary.Entries.Any(m=>string.Equals(m.title,menu.editTitle,StringComparison.OrdinalIgnoreCase)),"unused proposed name");
+                Require(VariantTitle("City",new[]{"CITY COPY","City copy 2"})=="City copy 3","numbered copy");
+                Require(VariantTitle(new string('A',48),Array.Empty<string>())==new string('A',43)+" copy","long copy");
                 menu.editTitle=original.title;
                 menu.SaveEdit();
                 Require(menu.editDialog=="Save As"&&menu.retouch.Map.id==source.id,"duplicate name veto");
@@ -622,6 +663,19 @@ namespace OpenZ.Multiplayer
                     if(fix.interactable)throw new InvalidOperationException("Unpaired crane must remain locate-only");
                     menus.ToggleMirror();
                     if(!bank.CanApply)throw new InvalidOperationException("Independent crane action not restored");
+                    menus.ToggleMirror();
+                    menus.ScanArea(new P(42,26),new P(58,44));
+                    var banks=Hud.Node("Bank-only scan",panel);
+                    menus.BuildRoadReport(banks);
+                    buttons=banks.GetComponentsInChildren<Button>();
+                    if(menus.roadReport.Total!=2||!menus.roadReport.Remaining.All(s=>s.Crane&&!s.CanApply)||
+                        !menus.editMessage.Contains("Turn off Mirror")||buttons.Any(b=>b.name.Contains("No crane site")))
+                        throw new InvalidOperationException("A missing twin is not a missing crane site");
+                    First("Turn off Mirror for single fixes").OnPointerClick(e);
+                    if(menus.editMirror||menus.roadReport.Remaining.Count(s=>s.Crane&&s.Selected)!=2||
+                        JsonUtility.ToJson(menus.retouch.Map)!=snapshot)
+                        throw new InvalidOperationException("Review both banks without changing the map");
+                    Debug.Log("[Retouch controls] Bridge-only scan, Mirror explanation and both crane proposals passed.");
                 }
                 else
                 {
@@ -713,6 +767,14 @@ namespace OpenZ.Multiplayer
                 menus.editDialog="";
                 Chord(Key.LeftCtrl,Key.LeftShift,Key.S);
                 if(menus.editDialog!="Save As")throw new InvalidOperationException("Ctrl Shift S failed");
+                if(menus.WindowShortcut(KeyCode.K,false,false))throw new InvalidOperationException("Name input stolen");
+                menus.editDialog="";
+                menus.WindowShortcut(KeyCode.S,true,true);
+                if(menus.pendingKey!=EditKey.None)throw new InvalidOperationException("Duplicate shortcut");
+                menus.inputFrame=-1;
+                menus.WindowShortcut(KeyCode.K,false,false);
+                menus.TickEdit();
+                if(menus.editTool!="Rocks")throw new InvalidOperationException("Window-only shortcut");
                 Debug.Log("[Retouch] Unity keyboard brushes, selection, rotate, grow, delete, undo, redo, Save and Save As passed.");
             }
             finally
@@ -808,10 +870,23 @@ namespace OpenZ.Multiplayer
             ReleaseEditView();
             editMessage="Restored the last saved version.";
         }
+        static string VariantTitle(string title,IEnumerable<string> titles)
+        {
+            var taken=new HashSet<string>(titles,StringComparer.OrdinalIgnoreCase);
+            for(int i=1;;i++)
+            {
+                string suffix=i==1?" copy":" copy "+i;
+                int count=Math.Min(title.Length,48-suffix.Length);
+                if(count>0&&char.IsHighSurrogate(title[count-1]))count--;
+                string candidate=title.Substring(0,count).TrimEnd()+suffix;
+                if(!taken.Contains(candidate))return candidate;
+            }
+        }
         void AskSave(bool variant)
         {
-            editTitle=retouch.Map.title+(variant?" copy":"");
-            if(editTitle.Length>48)editTitle=editTitle.Substring(0,48);
+            editTitle=retouch.Map.title;
+            if(variant)editTitle=VariantTitle(editTitle,OzPortfolioLibrary.Entries.Select(m=>m.title));
+            else if(editTitle.Length>48)editTitle=editTitle.Substring(0,48);
             editDialog=variant?"Save As":"Save";
             editMessage="";
         }
@@ -882,6 +957,9 @@ namespace OpenZ.Multiplayer
         {
             foreach(var row in roadReport.Remaining.Where(s=>s.Selected))MarkSuggestion(row,roads,repairs);
         }
+        // Mirrored allocation deliberately withholds a destination when a bank
+        // or cannon has no twin. It can still have a legal single-sided site.
+        bool MirrorBlocked(OzMapRetouch.Suggestion row)=>editMirror&&!row.CanApply;
         void ShowReportSelection()
         {
             ClearRoads();
@@ -889,6 +967,8 @@ namespace OpenZ.Multiplayer
             ReportPreview(editCells,repairMarks);
             editMessage=repairMarks.Count>0?"Amber marks issues. Green shows proposed sites. Use Locate to inspect.":
                 editCells.Count>0?$"Amber marks {editCells.Count} road tiles for removal. Use Locate to inspect.":
+                roadReport.Remaining.Any(MirrorBlocked)&&!roadReport.Remaining.Any(s=>s.CanApply)?
+                    "No symmetric fix available. Turn off Mirror to check each side.":
                 roadReport.Remaining.Any()?"Nothing selected. Use Locate to inspect individual findings.":
                 roadReport.Total>0?"No pending fixes. Scan again after further edits.":
                 WholeReport?"No automatic fixes found. Drag a box to inspect a smaller area.":
@@ -974,10 +1054,14 @@ namespace OpenZ.Multiplayer
                 string title=row.Crane?(row.CanApply?"Add crane":"No crane site"):row.Placement?row.Kind:row.Kind+"  ("+row.Cells.Length+")";
                 string proposal=row.Placement?(row.Crane?"No repair crane for bank ":"Cannon too close to the border at ")+row.Cells[0]+
                     (row.CanApply?". Proposed site "+row.Cells.Last()+".":". Clear space or expand the scan area."):null;
-                if(editMirror&&!row.CanApply)
+                var at=row.Cells[0];
+                if(row.Crane&&row.CanApply)title=$"Crane {at.x},{at.y}";
+                if(row.Kind=="U spur")title=$"U spur {at.x},{at.y}";
+                if(MirrorBlocked(row))
                 {
-                    title=row.Crane?"Crane":row.Placement?"Cannon":row.Kind;
-                    proposal="No matching fix in the opposite area. Expand the box or turn off Mirror for a single fix.";
+                    if(row.Crane)title=$"Crane {at.x},{at.y}";
+                    else if(row.Placement)title="Cannon";
+                    proposal="No symmetric fix here. Turn off Mirror to check this side, or scan a larger area.";
                 }
                 else if(row.Paired)
                 {
@@ -987,7 +1071,7 @@ namespace OpenZ.Multiplayer
                 }
                 EditButton(panel,(row.CanApply?row.Selected?"[x] ":"[ ] ":"— ")+title,15,y,198,
                     ()=>{row.Selected=!row.Selected;ShowReportSelection();},selectedChoice:row.Selected,enabled:row.CanApply,
-                    tip:proposal);
+                    tip:proposal??$"{row.Kind} at {at}. Remove {row.Cells.Length} tiles. Click to include or exclude this fix.");
                 EditButton(panel,"Locate",218,y,92,()=>{
                     var min=row.Cells.Aggregate(P.Min);var max=row.Cells.Aggregate(P.Max);
                     var p=(Vector2)(min+max+P.one)*.5f;
@@ -1017,7 +1101,10 @@ namespace OpenZ.Multiplayer
             EditButton(panel,"Select none",202,616,181,()=>SelectAll(false),enabled:chosen>0);
             EditButton(panel,"APPLY "+chosen+" SELECTED",15,670,369,
                 ()=>ApplyEdit(()=>roadReport.Apply(retouch)),true,chosen>0,tip:"Apply the selected corrections together. Undo reverses this batch.");
-            Label(panel,editMirror?"Mirror scans this box and its opposite.":"Drag on the map to scan a new area.",15,732,369,17,OzUi.Ink2);
+            if(rows.Any(MirrorBlocked))
+                EditButton(panel,"Turn off Mirror for single fixes",15,728,369,ToggleMirror,
+                    tip:"Grey rows have no symmetric fix. Turn off Mirror to check each side separately.");
+            else Label(panel,editMirror?"Mirror checks both sides.":"Drag on the map to scan a new area.",15,732,369,17,OzUi.Ink2);
         }
         void StepEdit(bool redo)
         {
@@ -1896,6 +1983,20 @@ namespace OpenZ.Multiplayer
             Input(panel,"",33,139,928,editTitle,v=>editTitle=v,48);
             Label(panel,editMessage,33,230,930,18,OzUi.Amber);
             EditButton(panel,editDialog.ToUpperInvariant(),727,302,231,SaveEdit,true);
+        }
+    }
+
+    internal sealed class RetouchWindowKeys : MonoBehaviour
+    {
+        public Func<KeyCode,bool,bool,bool> dispatch;
+        readonly HashSet<KeyCode> held=new();
+        void OnApplicationFocus(bool focused){if(!focused)held.Clear();}
+        void OnGUI()
+        {
+            var e=Event.current;
+            if(e.type==EventType.KeyUp){held.Remove(e.keyCode);return;}
+            if(e.type!=EventType.KeyDown||e.alt||e.keyCode==KeyCode.None||!held.Add(e.keyCode))return;
+            if(dispatch(e.keyCode,e.control,e.shift))e.Use();
         }
     }
 

@@ -224,7 +224,7 @@ namespace OpenZ.Sim
                 if(count>=ZObject.MAX_STORED_CANNONS)yield return (new P(zone.x,zone.y),"Four cannons per territory, including fort turrets.");
                 totals[zone]=count+1;
                 if(forts.Any(f=>f.owner==gun.owner&&ZWorld.IsFortTurretOffset((p.x-f.x)*ZConst.TILE,(p.y-f.y)*ZConst.TILE)))continue;
-                if(p.x<=zone.x||p.y<=zone.y||p.x+2>=zone.x+zone.w||p.y+2>=zone.y+zone.h)
+                if(!CannonFits(p,zone))
                     yield return (p,"Leave one tile between a cannon and the territory border.");
                 if(Box(p,p+P.one).Any(t=>!Dry(t)||Grid.LavaAt(t.x,t.y)))
                     yield return (p,"Cannons need four dry tiles.");
@@ -1004,6 +1004,11 @@ namespace OpenZ.Sim
                 Require(home.Contains(rect.min+delta)&&home.Contains(rect.max+delta-P.one),"Stay in the same territory.");
             }
             Grid.objects.RemoveAll(mounts.Contains);
+            if(o.ot==3&&Map.cannonGuards!=null)
+                foreach(var guard in Map.cannonGuards.Where(c=>c.cannonX==o.x&&c.cannonY==o.y))
+                {
+                    guard.cannonX+=delta.x;guard.cannonY+=delta.y;
+                }
             o.x+=delta.x;o.y+=delta.y;
             CheckSpace(o);
             if(Fort(o))
@@ -1073,13 +1078,39 @@ namespace OpenZ.Sim
                     yield return (cell,"Move "+unit+" from "+from+" to "+cell+".");
             }
         }
+        static bool CannonFits(P p,ZMapData.Zone zone)=>ZWorld.CannonInsideZone(
+            p.x*ZConst.TILE,p.y*ZConst.TILE,zone.x*ZConst.TILE,zone.y*ZConst.TILE,zone.w*ZConst.TILE,zone.h*ZConst.TILE);
+
         void RepairSuggestions(P a,P b,List<Suggestion> report)
         {
+            var area=new RectInt(a,b-a+P.one);
+            var reserved=new HashSet<P>();
+            var busy=Occupied();
+            bool Free(P p)=>area.Contains(p)&&!reserved.Contains(p)&&!HasDetail(p);
+            void Propose(string kind,P source,P? site)
+            {
+                if(site.HasValue)reserved.UnionWith(Box(site.Value,site.Value+P.one));
+                report.Add(new Suggestion(kind,site.HasValue?new[]{source,site.Value}:new[]{source}){Selected=site.HasValue});
+            }
+
+            // A generated field gun may touch a border. A move can overlap its own
+            // previous footprint, but may never push a second object out of the way.
+            foreach(var gun in Grid.objects.Where(o=>o.ot==3))
+            {
+                var origin=Point(gun);
+                if(!area.Contains(origin)||!area.Contains(origin+P.one)||Grid.objects.Any(f=>Fort(f)&&Bounds(f).Contains(origin)))continue;
+                var zone=Grid.zones.FirstOrDefault(z=>new RectInt(z.x,z.y,z.w,z.h).Contains(origin));
+                if(zone==null||CannonFits(origin,zone))continue;
+                var old=Bounds(gun);
+                bool Valid(P p)=>Free(p)&&Dry(p)&&!Grid.LavaAt(p.x,p.y)&&(!busy.Contains(p)||old.Contains(p));
+                var site=Box(new P(zone.x,zone.y),new P(zone.x+zone.w-1,zone.y+zone.h-1))
+                    .Where(p=>CannonFits(p,zone)&&Valid(p)&&Valid(p+P.right)&&Valid(p+P.up)&&Valid(p+P.one))
+                    .OrderBy(p=>(p-origin).sqrMagnitude).Cast<P?>().FirstOrDefault();
+                Propose("Move cannon",origin,site);
+            }
             if(!Grid.objects.Any(o=>Bridge(o)&&o.health_percent==0))return;
             var grid=Map.MatchGrid();
             var gates=grid.objects.Where(Fort).Select(o=>Index(Gate(o)));
-            var sites=new HashSet<P>();
-            var busy=Occupied();
             var banks=OzPortfolioGenerator.RepairRoutes(grid,gates).ToArray();
             var cranes=grid.objects.Where(o=>o.Type=="crane"&&o.health_percent>0).Select(o=>Index(Point(o))).ToArray();
             // The same minimum-cost assignment as the opening race. Count a crane once,
@@ -1092,12 +1123,11 @@ namespace OpenZ.Sim
                     costs[i,j]=d>=0&&d<=banks[j].reach?d:ZWorld.UnreachableOpeningCost;
                 }
             var assigned=ZWorld.OpeningAssignment(costs);
-            var area=new RectInt(a,b-a+P.one);
             for(int j=0;j<banks.Length;j++)
             {
                 var (landing,reach,distance)=banks[j];
                 if(assigned[j]!=int.MaxValue||!area.Contains(landing))continue;
-                bool Available(P p)=>area.Contains(p)&&!busy.Contains(p)&&!sites.Contains(p)&&!HasDetail(p);
+                bool Available(P p)=>Free(p)&&!busy.Contains(p);
                 bool Clear(P p)=>Available(p)&&Available(p+P.right)&&Available(p+P.up)&&Available(p+P.one);
                 var site=Enumerable.Range(0,distance.Length).Where(i=>distance[i]>=0&&distance[i]<=reach)
                     .Select(i=>new P(i%grid.width,i/grid.width)).Where(Clear)
@@ -1105,9 +1135,7 @@ namespace OpenZ.Sim
                     .ThenBy(p=>!Box(p-P.one,p+P.one*2).All(Dry))
                     .ThenBy(p=>Box(p,p+P.one).Count(Road))
                     .Cast<P?>().FirstOrDefault();
-                var cells=site.HasValue?new[]{landing,site.Value}:new[]{landing};
-                if(site.HasValue)sites.UnionWith(Box(site.Value,site.Value+P.one));
-                report.Add(new Suggestion("Crane",cells){Selected=site.HasValue});
+                Propose("Crane",landing,site);
             }
         }
         static P Gate(Obj fort)=>new(fort.x+4,fort.owner=="blue"?fort.y+12:fort.y-2);
@@ -1115,7 +1143,8 @@ namespace OpenZ.Sim
         {
             internal readonly string Kind;
             internal bool Crane=>Kind=="Crane";
-            internal bool CanApply=>!Crane||Cells.Length==2;
+            internal bool Placement=>Crane||Kind=="Move cannon";
+            internal bool CanApply=>!Placement||Cells.Length==2;
             internal P[] Cells;
             internal bool Selected=true,Available=true;
             internal Suggestion(string kind,IEnumerable<P> cells)
@@ -1147,12 +1176,12 @@ namespace OpenZ.Sim
                 var keys=current.Select(s=>(s.Kind,s.Cells[0],s.Cells.Last(),s.Cells.Length)).ToHashSet();
                 foreach(var s in findings)
                 {
-                    if(!s.Crane){s.Available=keys.Contains((s.Kind,s.Cells[0],s.Cells.Last(),s.Cells.Length));continue;}
-                    // The bank is stable. A new obstacle can change the best site without solving the issue.
-                    var bank=current.FirstOrDefault(b=>b.Crane&&b.Cells[0]==s.Cells[0]);
-                    s.Available=bank!=null;
-                    if(bank==null)continue;
-                    s.Cells=bank.Cells;
+                    if(!s.Placement){s.Available=keys.Contains((s.Kind,s.Cells[0],s.Cells.Last(),s.Cells.Length));continue;}
+                    // Re-evaluate the site if another object has moved into it.
+                    var proposal=current.FirstOrDefault(b=>b.Kind==s.Kind&&b.Cells[0]==s.Cells[0]);
+                    s.Available=proposal!=null;
+                    if(proposal==null)continue;
+                    s.Cells=proposal.Cells;
                     if(!s.CanApply)s.Selected=false;
                 }
             }
@@ -1162,7 +1191,8 @@ namespace OpenZ.Sim
                 var chosen=Remaining.Where(s=>only==null?s.Selected:s==only).ToArray();
                 Require(chosen.Length>0,"No matching sections. Run the scan again.");
                 Require(chosen.All(s=>s.CanApply),"No accessible site. Clear space near the bank or scan a larger area.");
-                editor.Clear(chosen.Where(s=>!s.Crane).SelectMany(s=>s.Cells));
+                editor.Clear(chosen.Where(s=>!s.Placement).SelectMany(s=>s.Cells));
+                foreach(var s in chosen.Where(s=>s.Kind=="Move cannon"))editor.Move(s.Cells[0],s.Cells[1],false,"Cannons");
                 foreach(var s in chosen.Where(s=>s.Crane))editor.Place(s.Cells[1],"crane","neutral");
             }
         }

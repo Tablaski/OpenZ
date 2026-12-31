@@ -34,6 +34,12 @@ namespace OpenZ.Sim
         /// <summary>The spot is one of a fort's four tower spots (bfort.cpp:534-548), as the placement rule sees it.</summary>
         public bool GunSpotOnFortPad(int tx, int ty) => AreaIsFortTurret(tx, ty);
 
+        // All coordinates are simulation pixels. Leave one tile around the 2x2 gun.
+        internal static bool CannonInsideZone(int x, int y, int left, int top, int width, int height) =>
+            x >= left + ZConst.TILE && y >= top + ZConst.TILE &&
+            x + 2 * ZConst.TILE <= left + width - ZConst.TILE &&
+            y + 2 * ZConst.TILE <= top + height - ZConst.TILE;
+
         /// <summary>CannonPlacable's answer with the reason for a refusal, in the rule's own order: the zone first, then things in
         /// the way, then the ground. (A bridge stands on water and impassable tiles: pointing at its deck must say "blocked", not
         /// "water" or "rough ground"; the same for a rock or a building at the water's edge.)</summary>
@@ -44,7 +50,7 @@ namespace OpenZ.Sim
             if (z == null) return GunSpot.NoZone;
             int x = tx * 16, y = ty * 16;
             if (tx < 0 || ty < 0 || tx > Map.width || ty > Map.height) return GunSpot.OutsideZone;
-            if (x < z.X + 16 || y < z.Y + 16 || x + 32 > z.X + z.W - 16 || y + 32 > z.Y + z.H - 16) return GunSpot.OutsideZone;
+            if (!CannonInsideZone(x, y, z.X, z.Y, z.W, z.H)) return GunSpot.OutsideZone;
             foreach (var o in Objects)
             {
                 if (o.Kind == ZKind.Vehicle || o.Kind == ZKind.Robot) continue;

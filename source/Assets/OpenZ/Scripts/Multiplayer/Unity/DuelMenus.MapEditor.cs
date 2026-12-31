@@ -57,7 +57,7 @@ namespace OpenZ.Multiplayer
             new[]{"Tile","Lift detail","Move detail"}
         };
         static readonly string[] CategoryTips={
-            "Find road defects, missing cranes and optional balance advice.",
+            "Find road defects, missing cranes, misplaced cannons and balance advice.",
             "Draw, shift, select and remove complete road sections.",
             "Place squads, move them and set their team or starting slot.",
             "Paint, erase, move or reshape rock groups. Water stays protected.",
@@ -481,7 +481,7 @@ namespace OpenZ.Multiplayer
         }
         void MarkSuggestion(OzMapRetouch.Suggestion row)
         {
-            if(row.Crane)repairMarks.Add(row);
+            if(row.Placement)repairMarks.Add(row);
             else editCells.UnionWith(row.Cells);
         }
         void ToggleGroup(HashSet<P> group)
@@ -498,7 +498,7 @@ namespace OpenZ.Multiplayer
             editTool="Scan area";
             ShowReportSelection();
             editMessage=roadReport.Total==0?"No obvious defects. Use Select section for manual edits.":
-                (roadReport.Total==1?"1 suggestion":roadReport.Total+" suggestions")+". Amber: road or bank. Green: new crane.";
+                (roadReport.Total==1?"1 suggestion":roadReport.Total+" suggestions")+". Amber: issue. Green: proposed site.";
         }
         void ShowReportSelection()
         {
@@ -559,7 +559,7 @@ namespace OpenZ.Multiplayer
             if(rows.Length==0)
             {
                 Hud.Label(panel,"No suggestions",roadReport.Total==0?
-                    "No road defects or missing repair cranes found. Use Select section for manual edits.":
+                    "No road, crane or cannon issues found. Use Select section for manual edits.":
                     "No suggestions still match this layout. Scan again to check for new issues.",19,OzUi.Ink2).Body(16,365,364);
                 EditButton(panel,"Edit roads",15,486,369,()=>ChangeTab(1),tip:"Move or draw complete sections.");
                 EditButton(panel,"Paint rocks",15,545,181,()=>ChangeTab(3),tip:"K   Add rock formations.");
@@ -569,21 +569,23 @@ namespace OpenZ.Multiplayer
             int y=349;
             foreach(var row in rows.Skip(reportPage*perPage).Take(perPage))
             {
-                string title=row.Crane?(row.CanApply?"Add crane":"No crane site"):row.Kind+"  ("+row.Cells.Length+")";
+                string title=row.Crane?(row.CanApply?"Add crane":"No crane site"):row.Placement?row.Kind:row.Kind+"  ("+row.Cells.Length+")";
+                string proposal=row.Placement?(row.Crane?"No repair crane for bank ":"Cannon too close to the border at ")+row.Cells[0]+
+                    (row.CanApply?". Proposed site "+row.Cells.Last()+".":". Clear space or expand the scan area."):null;
                 EditButton(panel,(row.Selected?"[x] ":"[ ] ")+title,15,y,198,
                     ()=>{row.Selected=!row.Selected;ShowReportSelection();},selectedChoice:row.Selected,enabled:row.CanApply,
-                    tip:row.Crane?"No available repair crane for the bank at "+row.Cells[0]+(row.CanApply?". Proposed site "+row.Cells.Last()+".":". Clear space or expand the scan area."):null);
+                    tip:proposal);
                 EditButton(panel,"Locate",218,y,92,()=>{
                     var p=(Vector2)(row.Cells[0]+row.Cells.Last()+P.one)*.5f;
                     editCenter=new Vector2(p.x/retouch.Grid.width,1-p.y/retouch.Grid.height);
                     var extent=row.Cells.Last()-row.Cells[0];var span=new P(Math.Abs(extent.x)+1,Math.Abs(extent.y)+1);
-                    if(row.Crane)span+=P.one*8;
+                    if(row.Placement)span+=P.one*8;
                     editZoom=Mathf.Clamp(.75f/Mathf.Max((float)span.x/retouch.Grid.width,(float)span.y/retouch.Grid.height),1,8);
                     heading=0;elevation=60;if(editWork==null)editView?.RenderOverview();
                     ClearRoads();MarkSuggestion(row);
-                    editMessage=row.Crane?"Bank "+row.Cells[0]+(row.CanApply?"  /  Neutral crane at "+row.Cells.Last():"  /  No clear site nearby."):row.Kind+" at "+row.Cells[0]+"   /   "+row.Cells.Length+" tiles";
+                    editMessage=proposal??row.Kind+" at "+row.Cells[0]+"   /   "+row.Cells.Length+" tiles";
                 });
-                EditButton(panel,"Fix",315,y,69,()=>ApplyEdit(()=>Surface(()=>roadReport.Apply(retouch,row))),true,row.CanApply,tip:row.Crane?"Add one neutral repair crane at "+row.Cells.Last()+".":null);
+                EditButton(panel,"Fix",315,y,69,()=>ApplyEdit(()=>Surface(()=>roadReport.Apply(retouch,row))),true,row.CanApply,tip:proposal);
                 y+=52;
             }
             if(pages>1)
@@ -1237,7 +1239,7 @@ namespace OpenZ.Multiplayer
             if(editTool is "Dress area" or "Clear area"){AreaSettings(panel);return;}
             if(editTab==4||Painting&&(Freehand||editTool is "Box" or "Wand")){PaintTools(panel);return;}
             string hint=editTool switch{
-                "Scan area"=>"Find stray roads, duplicate lanes and banks missing a repair crane.",
+                "Scan area"=>"Find stray roads, duplicate lanes, missing cranes and misplaced cannons.",
                 "Select section"=>"Click one or more straight sections. Click again to deselect. Intersections stay in place.",
                 "Bridge"=>"Click to destroy or restore. Drag sideways to a matching span. Check crane access.",
                 "Span"=>"Drag from bank to bank to build a bridge. Start on a deck and drag along it to extend. Maximum 34 tiles.",

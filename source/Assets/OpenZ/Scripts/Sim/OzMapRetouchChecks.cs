@@ -83,46 +83,97 @@ namespace OpenZ.Sim
             Debug.Log($"[Retouch fixture] {map.title} {map.id}");
         }
 
+        // Accept an optional directory of MapGenLab cases without importing the
+        // samples or changing local map identities, history or player settings.
+        public static void CheckGeneratedReports()
+        {
+            string path=Environment.GetCommandLineArgs().SkipWhile(arg=>arg!="-retouchSamples").Skip(1).FirstOrDefault();
+            Check(System.IO.Directory.Exists(path),"missing -retouchSamples directory");
+            var files=System.IO.Directory.GetFiles(path,"*.json")
+                .Where(file=>int.TryParse(System.IO.Path.GetFileNameWithoutExtension(file),out _))
+                .OrderBy(file=>int.Parse(System.IO.Path.GetFileNameWithoutExtension(file))).ToArray();
+            Check(files.Length>0,"empty map sample");
+            int failures=0;
+            foreach(string file in files)
+            {
+                try
+                {
+                    var saved=JsonUtility.FromJson<OzPortfolioMap>(System.IO.File.ReadAllText(file));
+                    Debug.Log($"[Retouch case] {System.IO.Path.GetFileName(file)} {saved.id} {saved.grid.planet} {saved.grid.width}x{saved.grid.height}");
+                    CheckReport(saved);
+                }
+                catch(Exception e)
+                {
+                    failures++;
+                    Debug.Log($"[Retouch failed] {System.IO.Path.GetFileName(file)} {e}");
+                }
+            }
+            Debug.Log($"[Retouch cases] {files.Length} inspected, {failures} failures");
+            Check(failures==0,"generated portfolio scans");
+        }
+
+        static string SaveIssue(OzMapRetouch draft)
+        {
+            try { draft.ValidateSave();return ""; }
+            catch(InvalidOperationException e){return e.Message;}
+        }
+
         static void Exercise(bool saveFixtures)
         {
             Check(!ZWorld.HasNeutralLead(100,400,out int margin)&&margin==300&&
                 ZWorld.HasNeutralLead(100,401,out _)&&!ZWorld.HasNeutralLead(3200,3600,out _)&&
                 ZWorld.HasNeutralLead(3200,3601,out _)&&!ZWorld.HasNeutralLead(100,int.MaxValue,out margin)&&margin==0,
                 "neutral claim tolerance and unreachable rival");
-            foreach(var saved in OzPortfolioLibrary.Entries)
+            foreach(var saved in OzPortfolioLibrary.Entries)CheckReport(saved);
+            ExercisePlanets(saveFixtures);
+        }
+
+        static void CheckReport(OzPortfolioMap saved)
+        {
+            var original=JsonUtility.ToJson(saved);
+            var previewGrid=Experimental.OzPortfolioKit.PreviewGrid(saved);
+            var oldKey=Hash128.Compute("overview-v1/"+OzPortfolioMap.TerrainVersion+"/"+JsonUtility.ToJson(previewGrid)).ToString();
+            Check((Experimental.OzPortfolioKit.CacheKey(previewGrid)!=oldKey)==saved.grid.PaintedIce,
+                "only painted-ice previews change version");
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            var draft=new OzMapRetouch(saved);
+            var grid=draft.Grid;
+            var report=new OzMapRetouch.RoadReport(draft,P.zero,new P(grid.width-1,grid.height-1));
+            var chosen=report.Remaining.Where(row=>row.Selected&&row.CanApply).ToArray();
+            var hits=chosen.Where(row=>!row.Placement).SelectMany(row=>row.Cells).Distinct().ToArray();
+            Debug.Log($"[Retouch saved] {saved.id} {Hash128.Compute(JsonUtility.ToJson(grid))} {draft.Access} {hits.Length} tiles {timer.ElapsedMilliseconds}ms: {chosen.Length} fixes, {chosen.Count(row=>row.Crane)} cranes, {chosen.Count(row=>row.Kind=="Move cannon")} guns");
+            var issue=SaveIssue(draft);
+            if(issue!="")Debug.Log($"[Retouch preexisting] {saved.id} {issue}");
+            if(chosen.Length>0)
             {
-                var original=JsonUtility.ToJson(saved);
-                var previewGrid=Experimental.OzPortfolioKit.PreviewGrid(saved);
-                var oldKey=Hash128.Compute("overview-v1/"+OzPortfolioMap.TerrainVersion+"/"+JsonUtility.ToJson(previewGrid)).ToString();
-                Check((Experimental.OzPortfolioKit.CacheKey(previewGrid)!=oldKey)==saved.grid.PaintedIce,
-                    "only painted-ice previews change version");
-                var timer=System.Diagnostics.Stopwatch.StartNew();
-                var draft=new OzMapRetouch(saved);
-                var grid=draft.Grid;
-                var hits=draft.Scan(P.zero,new P(grid.width-1,grid.height-1),false);
-                Debug.Log($"[Retouch saved] {saved.id} {Hash128.Compute(JsonUtility.ToJson(grid))} {draft.Access} {hits.Count} tiles {timer.ElapsedMilliseconds}ms: {string.Join(" ",hits.Take(12))}");
-                if(hits.Count>0 && draft.Access!="Disconnected")
-                {
-                    draft.Change(()=>draft.Clear(hits));
-                    var edited=JsonUtility.ToJson(draft.Map);
-                    var reopened=JsonUtility.FromJson<OzPortfolioMap>(edited);
-                    Check(OzPortfolioMap.ValidGrid(reopened.grid),"reload edited layout");
-                    draft.History(false);
-                    Check(JsonUtility.ToJson(draft.Map)==original,"undo saved layout");
-                    draft.History(true);
-                    Check(JsonUtility.ToJson(draft.Map)==edited,"redo saved layout");
-                }
-                if(grid.width==120&&grid.height==120&&grid.planet=="arctic"&&grid.zones.Count==9&&
-                    grid.objects.Count(o=>o.Type=="flag")==7&&draft.Differences().Count==0)
-                {
-                    var ice=new OzMapRetouch(saved);
-                    ice.Change(()=>ice.ResizeBorder(new P(40,18),new P(47,18),true));
-                    ice.Change(()=>ice.Regrid(3,5,true));
-                    Check(ice.Differences().Count==0,"paired 120x120 Arctic rebuild");
-                    Debug.Log("[Retouch] Mirrored Arctic grid passed "+saved.id);
-                }
-                Check(JsonUtility.ToJson(saved)==original,"saved entry unchanged");
+                draft.Change(()=>report.Apply(draft));
+                var edited=JsonUtility.ToJson(draft.Map);
+                var reopened=JsonUtility.FromJson<OzPortfolioMap>(edited);
+                Check(OzPortfolioMap.ValidGrid(reopened.grid),"reload edited layout");
+                var restored=new OzMapRetouch(reopened);
+                if(issue=="")restored.ValidateSave();
+                Check(restored.Access==draft.Access,"reopened access");
+                report.Refresh(restored);
+                Check(!chosen.Any(row=>row.Available),"applied suggestion still pending");
+                draft.History(false);
+                Check(JsonUtility.ToJson(draft.Map)==original,"undo saved layout");
+                draft.History(true);
+                Check(JsonUtility.ToJson(draft.Map)==edited,"redo saved layout");
             }
+            if(grid.width==120&&grid.height==120&&grid.planet=="arctic"&&grid.zones.Count==9&&
+                grid.objects.Count(o=>o.Type=="flag")==7&&draft.Differences().Count==0)
+            {
+                var ice=new OzMapRetouch(saved);
+                ice.Change(()=>ice.ResizeBorder(new P(40,18),new P(47,18),true));
+                ice.Change(()=>ice.Regrid(3,5,true));
+                Check(ice.Differences().Count==0,"paired 120x120 Arctic rebuild");
+                Debug.Log("[Retouch] Mirrored Arctic grid passed "+saved.id);
+            }
+            Check(JsonUtility.ToJson(saved)==original,"saved entry unchanged");
+        }
+
+        static void ExercisePlanets(bool saveFixtures)
+        {
             for(int biome=0;biome<5;biome++)
             {
                 var source=OzPortfolioGenerator.ReserveDraw("RetouchFixture",0,
@@ -298,6 +349,19 @@ namespace OpenZ.Sim
                 for(int i=0;i<4;i++)Apply(()=>editor.Place(new P(4+4*i,36),"gun",i%2==0?"neutral":"red"));
                 Denied(()=>editor.Place(new P(24,36),"gun","blue"),"Four cannons");
                 Denied(()=>editor.Place(new P(32,44),"gun","blue"),"one tile");
+                var edge=new OzMapRetouch(source);
+                edge.Place(new P(32,44),"gun","neutral");
+                Check(SaveIssue(edge).Contains("one tile"),"border gun blocks save");
+                var small=new OzMapRetouch.RoadReport(edge,new P(32,44),new P(33,45));
+                Check(small.Remaining.Any(row=>row.Kind=="Move cannon"&&!row.CanApply),"restricted gun repair cannot leave the area");
+                var correction=new OzMapRetouch.RoadReport(edge,new P(32,44),new P(35,45));
+                var move=correction.Remaining.Single(row=>row.Kind=="Move cannon");
+                Check(move.Cells.Last()==new P(33,44),"nearest legal gun placement");
+                edge.Change(()=>correction.Apply(edge,move));
+                edge.ValidateSave();
+                Check(edge.At(new P(33,44))?.Type=="gun","moved gun remains a gun");
+                edge.History(false);
+                Check(edge.At(new P(32,44))?.Type=="gun","gun repair undo");
                 Denied(()=>editor.Move(new P(4,36),new P(4,38),false,"Buildings"),"Click an object");
                 Check(editor.Pick(new P(4,36),"Cannons")!=null,"filtered cannon pick");
                 editor.Place(new P(24,36),"gun","neutral");

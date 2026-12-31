@@ -717,7 +717,7 @@ namespace OpenZ.Sim
             int x = tx * 16, y = ty * 16, right = x + 32, bottom = y + 32;
             if (tx < 0 || ty < 0 || tx > Map.width || ty > Map.height) return false;
             var z = ZoneOf(b); if (z == null) return false;
-            if (x < z.X + 16 || y < z.Y + 16 || x + 32 > z.X + z.W - 16 || y + 32 > z.Y + z.H - 16) return false;
+            if (!CannonInsideZone(x, y, z.X, z.Y, z.W, z.H)) return false;
             bool replace = allowReplacement && ReplaceFortTurrets;
             foreach (var o in Objects)
             {

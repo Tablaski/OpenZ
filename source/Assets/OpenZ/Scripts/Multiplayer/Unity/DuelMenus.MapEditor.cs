@@ -36,6 +36,17 @@ namespace OpenZ.Multiplayer
         static readonly string[] Categories={"Quick fixes","Roads","Robots","Rocks","Territories",
             "Water","Bridges","Forts","Flags","Buildings","Cannons","Vehicles","Supplies","Decor","Forest","Tiles"};
         string Category=>Categories[editTab];
+        string SurfaceName=>retouch.Grid.planet switch
+        {
+            "volcanic"=>"lava","jungle"=>"marsh","arctic"=>"water and ice",_=>"water"
+        };
+        string SurfaceTip=>retouch.Grid.planet switch
+        {
+            "volcanic"=>"B   Paint hot lava or crust. Select a flow to move, rotate or grow it.",
+            "jungle"=>"B   Paint marsh, draw a ravine or fill a ravine.",
+            "arctic"=>"B   Paint shallow water or fresh ice. Thaw ice back into water.",
+            _=>"B   Paint shallow water. Shorelines follow your stroke."
+        };
         bool Painting=>editTab is 3 or 5 or 14 or 15;
         int tileCode,areaCode,density;
         bool Freehand=>editTool is "Slow water" or "Rocks" or "Eraser" or "Forest" or "Thin forest" or "Tile" or "Lift detail" or "Ice" or "Thaw" or "Crust" or "Hot lava" or "Clear lava";
@@ -239,6 +250,8 @@ namespace OpenZ.Multiplayer
         };
         EditKey Shortcut(KeyCode code,bool ctrl,bool shift)
         {
+            if(!ctrl&&(code is KeyCode.M or KeyCode.W)&&(editTab is 14 or 15))return EditKey.None;
+            if(!ctrl&&(code is KeyCode.G or KeyCode.R or KeyCode.Delete)&&editTool is not ("Box" or "Wand"))return EditKey.None;
             if(ctrl)return code switch
             {
                 KeyCode.Z=>shift?EditKey.Redo:EditKey.Undo,KeyCode.Y=>EditKey.Redo,
@@ -805,7 +818,7 @@ namespace OpenZ.Multiplayer
                         editTool=editTab==15?"Lift detail":"Thin forest";cameraTool=CameraTool.Edit;PortfolioRefresh();return;
                     }
                     if(key==EditKey.Eraser&&editTab==5&&retouch.Grid.planet=="volcanic")
-                    {editTool="Clear lava";PortfolioRefresh();return;}
+                    {terrainPick.Clear();editTool="Clear lava";cameraTool=CameraTool.Edit;PortfolioRefresh();return;}
                     ChangeTab(key==EditKey.Water?5:key==EditKey.Stone?3:editTab is 3 or 5?editTab:3);
                     editTool=key switch {EditKey.Water=>editTool,EditKey.Stone=>"Rocks",_=>key.ToString()};PortfolioRefresh();
                 }
@@ -1045,7 +1058,7 @@ namespace OpenZ.Multiplayer
                     "No suggestions still match this layout. Scan again to check for new issues.",19,OzUi.Ink2).Body(16,365,364);
                 EditButton(panel,"Edit roads",15,486,369,()=>ChangeTab(1),tip:"Move or draw complete sections.");
                 EditButton(panel,"Paint rocks",15,545,181,()=>ChangeTab(3),tip:"K   Add rock formations.");
-                EditButton(panel,"Paint water",202,545,181,()=>ChangeTab(5),tip:"B   Paint slow water.");
+                EditButton(panel,retouch.Grid.planet=="arctic"?"Water and ice":"Paint "+SurfaceName,202,545,181,()=>ChangeTab(5),tip:SurfaceTip);
                 return;
             }
             int y=349;
@@ -1498,7 +1511,7 @@ namespace OpenZ.Multiplayer
                 "Place"=>"Drag from the palette to place an item. A red cross marks an invalid drop.",
                 "Move group"=>"Drag any rock to move its entire connected group. Water and occupied cells are skipped.",
                 "Add rocks"=>"Drag a rectangle. Rocks fill free ground and follow existing shores.",
-                "Slow water" when Painting=>"B   Paint shallow water. Shorelines follow your stroke automatically.",
+                "Slow water" when Painting=>SurfaceTip,
                 "Slow water"=>"Fill a rectangle with shallow water. Use Paint for freehand strokes.",
                 "Dry ground"=>"Drain shallow water inside a rectangle. Deep water remains.",
                 "PAINT"=>"Freehand water and rocks, eraser, multiple selection, wand and rotation.",
@@ -1508,8 +1521,8 @@ namespace OpenZ.Multiplayer
                 "Rocks"=>"K   Paint rocks on clear ground. Roads, water and occupied tiles are protected.",
                 "Eraser"=>"E   Restore ground in this category only.",
                 "Forest"=>CategoryTips[14],
-                "Box"=>"M   Drag around rocks or water. Drag inside your selection to move it.",
-                "Wand"=>"W   Click one rock or shallow tile to select the whole connected area.",
+                "Box"=>"M   Select a rectangle in this category. Drag inside the selection to move it.",
+                "Wand"=>"W   Click a tile to select the connected area in this category.",
                 "Multiple"=>"Combine several areas. Click an already selected group to subtract it.",
                 "Deselect"=>"Clear the terrain selection without changing the map.",
                 "Grow"=>"G   Expand by one tile on free ground. Obstacles and shores stay in place.",
@@ -1594,7 +1607,7 @@ namespace OpenZ.Multiplayer
                 int i=0;
                 foreach(string action in new[]{"Grow","Rotate","Erase"})
                     EditButton(panel,action,15+i++*125,430,119,()=>Shape(action),enabled:terrainPick.Count!=0);
-                Hud.Label(panel,"Select hint","Box selects only "+Category.ToLowerInvariant()+". Wand picks one connected area. Use Multiple to combine picks.\n\nDrag a selection to move it.\nW  Wand     M  Box     R  Rotate\nG  Grow     Del  Erase",20,OzUi.Ink2).Body(17,514,364);
+                Hud.Label(panel,"Select hint","Box selects only "+(editTab==5?SurfaceName:Category.ToLowerInvariant())+". Wand picks one connected area. Use Multiple to combine picks.\n\nDrag a selection to move it.\nW  Wand     M  Box     R  Rotate\nG  Grow     Del  Erase",20,OzUi.Ink2).Body(17,514,364);
             }
         }
         void ResizeBrush(int delta)
@@ -1645,7 +1658,7 @@ namespace OpenZ.Multiplayer
             }
             string hint=TerrainHelp(editTool);
             Hud.Label(panel,"Biome tool",hint,19,OzUi.Ink2).Body(20,602,358);
-            Hud.Label(panel,"Brush keys","Ctrl + wheel   Brush size      E   Erase",18,StudioAccent).Body(20,820,358);
+            if(Freehand)Hud.Label(panel,"Brush keys","Ctrl + wheel   Brush size      E   Erase",18,StudioAccent).Body(20,820,358);
         }
         static string TerrainHelp(string mode)=>mode switch
         {
@@ -1746,7 +1759,7 @@ namespace OpenZ.Multiplayer
                 if(index==14&&retouch.Grid.planet!="jungle")continue;
                 int y=12+55*i++;
                 EditButton(rail,Categories[index],5,y,48,()=>{ChangeTab(index);editWide=false;},
-                    enabled:!editCompare,selectedChoice:editTab==index,tip:CategoryTips[index],icon:Categories[index]);
+                    enabled:!editCompare,selectedChoice:editTab==index,tip:index==5?SurfaceTip:CategoryTips[index],icon:Categories[index]);
                 if(editTab==index)Sheet(rail,"Active",0,y+6,3,32,StudioAccent);
             }
         }
@@ -1756,14 +1769,15 @@ namespace OpenZ.Multiplayer
             Label(panel,editTab==5?"Terrain  /  "+retouch.Grid.planet:Category,20,20,362,26,StudioText);
             Sheet(panel,"Divider",18,64,364,1,StudioRaised);
             string toolCaption=editTool=="Tile"?"Brush   /   "+retouch.Palette.First(p=>p.Code==tileCode).Label:editTool;
+            if(editTab==5&&retouch.Grid.planet=="jungle"&&editTool=="Slow water")toolCaption="Marsh";
             Label(panel,cameraTool==CameraTool.Edit?toolCaption:cameraTool.ToString(),20,147,360,20,StudioAccent);
-            var options=editTab==5&&retouch.Grid.planet=="volcanic"?new[]{"Hot lava","Clear lava"}:EditTools[editTab];
+            var options=editTab==5&&retouch.Grid.planet=="volcanic"?new[]{"Hot lava","Clear lava","Box","Wand"}:EditTools[editTab];
             var toolRow=Hud.Node("Tools",panel).TL(16,84,options.Length*61-6,44);
             for(int i=0;i<options.Length;i++)
             {
                 string name=options[i];
                 EditButton(toolRow,name,i*61,0,55,()=>{
-                    if(Painting&&name is "Slow water" or "Rocks" or "Eraser" or "Forest" or "Thin forest")terrainPick.Clear();
+                    if(Painting&&name is "Hot lava" or "Clear lava" or "Slow water" or "Rocks" or "Eraser" or "Forest" or "Thin forest")terrainPick.Clear();
                     cameraTool=CameraTool.Edit;editTool=name;ClearRoads();editKind=0;editMessage="";
                     if(name=="Scan area")ShowReportSelection();
                     if(name=="Place")editTeam=0;

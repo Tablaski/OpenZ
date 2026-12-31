@@ -19,7 +19,7 @@ namespace OpenZ.Multiplayer
         static string TutorialSeen => OzForkPreferences.MapEditorTutorialKey;
         static readonly (string title,string message,int tab,string target)[] Lessons =
         {
-            ("Start with the scan","Drag a box on the map or choose Whole map. Locate previews a fix. Use Fix for one issue or apply the checked rows together. Scan report brings you back here.",0,"Properties"),
+            ("Start with the scan","Drag a box or scan the whole map. Locate previews a fix. Use Fix for one issue or apply the checked rows together. Scan report brings you back here.",0,"Properties"),
             ("Keep both sides in sync","Mirror starts on. Edit the upper half to repeat the change across the centre and swap teams. A scan also checks the opposite box. Turn Mirror off for one side only.",-1,"Mirror"),
             ("Reroute a road","Drag a straight section sideways. Its ends stay connected at right angles. Press E and click a highlighted stretch to erase it. Ctrl Z undoes the last gesture.",1,"Properties/Tools"),
             ("Paint a rock formation","Drag on open ground. Scroll over Width or Height to resize the brush. E erases, W picks connected rocks, and Move group moves a whole formation.",3,"Properties"),
@@ -323,6 +323,9 @@ namespace OpenZ.Multiplayer
                     if(!panel.Find(path)||!focus||!card||Frame(focus).Overlaps(Frame(card))||
                         Frame(card).xMax>1920||Frame(card).yMax>1080||Frame(card).x<0||Frame(card).y<0)
                         throw new InvalidOperationException("Tutorial geometry "+path);
+                    if(i==0&&(menu.activePointer.marks.selection.Count!=36||menu.editCells.Count!=0||
+                        !panel.Find("Properties/Scan whole map")||panel.Find("Properties/Rescan area")))
+                        throw new InvalidOperationException("Tour report preview must be independent of drawing tools");
                     Capture($"tour-{i+1:00}");
                     if(i+1<Lessons.Length)card.Find("NEXT").GetComponent<Button>().OnPointerClick(new PointerEventData(null));
                 }
@@ -375,7 +378,13 @@ namespace OpenZ.Multiplayer
                 var hook=menu.roadReport.Remaining.Single(s=>s.Kind=="U spur");
                 if(!hook.Paired||!hook.CanApply||menu.editCells.Count!=36)
                     throw new InvalidOperationException("Differences overlay obscured the U or its opposite");
-                Rebuild();Capture("u-before");
+                Rebuild();
+                Click("Select none");Rebuild();
+                if(menu.editCells.Count!=0||!menu.editMessage.StartsWith("Nothing selected"))
+                    throw new InvalidOperationException("Cleared suggestions left stale feedback");
+                Click("Select all");Rebuild();
+                if(menu.editCells.Count!=36||!menu.editMessage.Contains("36"))throw new InvalidOperationException("Select all preview");
+                Capture("u-before");
                 Click("Fix");
                 if(menu.roadReport.Remaining.Any()||menu.retouch.Grid.ClassAt(80,32)!=ZClass.Ground||
                     menu.retouch.Grid.ClassAt(17,65)!=ZClass.Ground)
@@ -759,12 +768,12 @@ namespace OpenZ.Multiplayer
             adviceMarker=null;
             editCells.Clear();repairMarks.Clear();
         }
-        void MarkSuggestion(OzMapRetouch.Suggestion row)
+        static void MarkSuggestion(OzMapRetouch.Suggestion row,HashSet<P> roads,List<OzMapRetouch.Suggestion> repairs)
         {
             void Mark(OzMapRetouch.Suggestion item)
             {
-                if(item.Placement)repairMarks.Add(item);
-                else editCells.UnionWith(item.Cells);
+                if(item.Placement)repairs.Add(item);
+                else roads.UnionWith(item.Cells);
             }
             Mark(row);
             if(row.Paired)Mark(row.Partner);
@@ -782,16 +791,23 @@ namespace OpenZ.Multiplayer
             reportPage=0;
             editTool="Scan area";
             ShowReportSelection();
-            editMessage=roadReport.Total==0?"No complete issue found. Include the whole road section or try Whole map.":
-                editCells.Count>0&&roadReport.Remaining.All(row=>!row.Placement)?
-                    $"Amber marks {editCells.Count} road tiles for removal. Use Locate to inspect.":
-                    (roadReport.Total==1?"1 suggestion":roadReport.Total+" suggestions")+". Amber: issue. Green: proposed site.";
+        }
+        bool WholeReport=>roadReport.Start==P.zero&&roadReport.End==new P(retouch.Grid.width-1,retouch.Grid.height-1);
+        void ReportPreview(HashSet<P> roads,List<OzMapRetouch.Suggestion> repairs)
+        {
+            foreach(var row in roadReport.Remaining.Where(s=>s.Selected))MarkSuggestion(row,roads,repairs);
         }
         void ShowReportSelection()
         {
             ClearRoads();
-            if(editTool=="Scan area")
-                foreach(var row in roadReport.Remaining.Where(s=>s.Selected))MarkSuggestion(row);
+            if(editTool!="Scan area")return;
+            ReportPreview(editCells,repairMarks);
+            editMessage=repairMarks.Count>0?"Amber marks issues. Green shows proposed sites. Use Locate to inspect.":
+                editCells.Count>0?$"Amber marks {editCells.Count} road tiles for removal. Use Locate to inspect.":
+                roadReport.Remaining.Any()?"Nothing selected. Use Locate to inspect individual findings.":
+                roadReport.Total>0?"No pending fixes. Scan again after further edits.":
+                WholeReport?"No automatic fixes found. Drag a box to inspect a smaller area.":
+                "Include the whole road section in the box or scan the whole map.";
         }
         void AfterLayoutChange()
         {
@@ -852,9 +868,9 @@ namespace OpenZ.Multiplayer
             const int perPage=4;
             int pages=Math.Max(1,(rows.Length+perPage-1)/perPage);
             reportPage=Mathf.Clamp(reportPage,0,pages-1);
-            bool whole=roadReport.Start==P.zero&&roadReport.End==new P(retouch.Grid.width-1,retouch.Grid.height-1);
-            EditButton(panel,"Whole map",15,245,181,ScanAll);
-            EditButton(panel,whole?"Scan again":"Rescan area",202,245,181,
+            bool whole=WholeReport;
+            EditButton(panel,whole?"Scan whole map":"Whole map",15,245,whole?369:181,ScanAll);
+            if(!whole)EditButton(panel,"Rescan area",202,245,181,
                 ()=>ScanArea(roadReport.Start,roadReport.End));
             Label(panel,(whole?"Map":"Area")+" report    "+(rows.Length==0?"No pending fixes":rows.Length+" of "+roadReport.Total+" remaining"),15,307,369,20,OzUi.Ink);
             if(rows.Length==0)
@@ -888,13 +904,14 @@ namespace OpenZ.Multiplayer
                     ()=>{row.Selected=!row.Selected;ShowReportSelection();},selectedChoice:row.Selected,enabled:row.CanApply,
                     tip:proposal);
                 EditButton(panel,"Locate",218,y,92,()=>{
-                    var p=(Vector2)(row.Cells[0]+row.Cells.Last()+P.one)*.5f;
+                    var min=row.Cells.Aggregate(P.Min);var max=row.Cells.Aggregate(P.Max);
+                    var p=(Vector2)(min+max+P.one)*.5f;
                     editCenter=new Vector2(p.x/retouch.Grid.width,1-p.y/retouch.Grid.height);
-                    var extent=row.Cells.Last()-row.Cells[0];var span=new P(Math.Abs(extent.x)+1,Math.Abs(extent.y)+1);
+                    var span=max-min+P.one;
                     if(row.Placement)span+=P.one*8;
                     editZoom=Mathf.Clamp(.75f/Mathf.Max((float)span.x/retouch.Grid.width,(float)span.y/retouch.Grid.height),1,8);
                     heading=0;elevation=60;if(editWork==null)editView?.RenderOverview();
-                    ClearRoads();MarkSuggestion(row);
+                    ClearRoads();MarkSuggestion(row,editCells,repairMarks);
                     editMessage=proposal??row.Kind+" at "+row.Cells[0]+"   /   "+row.Cells.Length+" tiles";
                 });
                 EditButton(panel,"Fix",315,y,69,()=>ApplyEdit(()=>roadReport.Apply(retouch,row)),true,row.CanApply,tip:proposal);
@@ -1193,7 +1210,13 @@ namespace OpenZ.Multiplayer
             var nav=DrawPortfolioImage(inset,image.texture,4,4,edge,edge);
             var overview=Hud.Node("Live changes",nav.transform).gameObject.AddComponent<OzEditMarks>();
             overview.rectTransform.Fill();overview.raycastTarget=false;overview.pointer=input;
-            if(!editCompare&&interactive&&editTool=="Scan area")
+            if(teaching&&Lessons[lesson].tab==0)
+            {
+                marks.selection=new HashSet<P>();
+                marks.repairs=overview.repairs=new List<OzMapRetouch.Suggestion>();
+                ReportPreview(marks.selection,marks.repairs);
+            }
+            else if(!editCompare&&interactive&&editTool=="Scan area")
             {
                 marks.repairs=overview.repairs=repairMarks;
                 marks.advice=overview.advice=adviceMarker;
@@ -1277,8 +1300,8 @@ namespace OpenZ.Multiplayer
             tip??=title switch
             {
                 "FIX" or "Scan area"=>"Scan a rectangle for short ends, duplicate roads and missing repair cranes.",
-                "Whole map"=>"Scan the entire map again. This replaces the report without changing the map.",
-                "Scan again" or "Rescan area"=>"Update the report for the same area. You decide which changes to apply.",
+                "Scan whole map" or "Whole map"=>"Scan the entire map again. This replaces the report without changing the map.",
+                "Rescan area"=>"Update the report for the same area. You decide which changes to apply.",
                 "Locate"=>"Show this issue and its proposed fix on the map without changing it.",
                 "Fix"=>"Apply this fix only. Other suggestions stay available.",
                 "Select section"=>"Click a route between turns or intersections. Click again to deselect it.",

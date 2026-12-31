@@ -32,8 +32,18 @@ namespace OpenZ.Sim
         }
         internal void Saved(OzPortfolioMap saved)
         {
+            // History tracks layout changes, not library identities. Undo after
+            // Save As must never point a later Save at the original map.
             Map = Baseline = Copy(saved);
-            past.Clear(); future.Clear();
+            foreach (var snapshot in past.Concat(future))
+            {
+                snapshot.id = snapshot.grid.file = saved.id;
+                snapshot.title = saved.title;
+                snapshot.matches = saved.matches;
+                snapshot.favorite = saved.favorite;
+                snapshot.scores = (int[])saved.scores.Clone();
+                snapshot.builtWith = 0;
+            }
             Analyze();
         }
         internal void History(bool redo)
@@ -143,9 +153,23 @@ namespace OpenZ.Sim
                 Require(Dry(p) && (o.ot!=2 || !Road(p)), "Choose free dry ground.");
             Require(!Grid.objects.Any(v=>v!=o && Bounds(v).Overlaps(r)), "Occupied space.");
         }
+        internal void PlacePair(P p,string type,string owner,bool mirror)
+        {
+            Place(p,type,owner);
+            if(!mirror)return;
+            var bounds=Bounds(Grid.objects.Last());
+            Place(new P(Grid.width-bounds.xMax,Grid.height-bounds.yMax),type,
+                owner=="blue"?"red":owner=="red"?"blue":"neutral");
+        }
         internal void Place(P p,string type,string owner)
         {
             var item=New(type,owner,p);
+            if(type=="flag")
+            {
+                var home=Grid.zones.Select(z=>new RectInt(z.x,z.y,z.w,z.h)).FirstOrDefault(z=>z.Contains(p));
+                Require(home.Contains(p)&&!Grid.objects.Any(v=>(v.Type=="flag"||Fort(v))&&home.Contains(Point(v))),
+                    "Move the existing flag or choose a territory without a flag or fort.");
+            }
             if((item.ot is 4 or 5) && owner!="neutral")
             {
                 // Deployment slots supersede placed vehicles. Do not lose existing custom armies.

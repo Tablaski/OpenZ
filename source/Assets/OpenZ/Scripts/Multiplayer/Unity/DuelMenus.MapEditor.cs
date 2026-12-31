@@ -95,7 +95,7 @@ namespace OpenZ.Multiplayer
                 else if(kb.yKey.wasPressedThisFrame)StepEdit(true);
                 else if(kb.sKey.wasPressedThisFrame){AskSave(kb.shiftKey.isPressed);PortfolioRefresh();}
             }
-            if(editWork==null)return;
+            if(editWork==null||editDialog!="")return;
             try
             {
                 if(editWork.MoveNext())return;
@@ -197,9 +197,7 @@ namespace OpenZ.Multiplayer
                     case "Add rocks":case "Slow water":case "Dry ground":retouch.Patch(a,b,editTool);break;
                     case "Place":
                         var kind=Choices()[editKind];
-                        retouch.Place(b,kind,Owners[editTeam]);
-                        if(editMirror)retouch.Place(new P(retouch.Grid.width-1-b.x,retouch.Grid.height-1-b.y),
-                            kind,Owners[editTeam==0?0:3-editTeam]);
+                        retouch.PlacePair(b,kind,Owners[editTeam],editMirror);
                         break;
                     default:throw new InvalidOperationException("Use Apply slot on the left.");
                 }
@@ -209,7 +207,15 @@ namespace OpenZ.Multiplayer
         {
             var map=editCompare?retouch.Baseline:retouch.Map;
             var grid=map.grid;
-            if(!editTexture)editTexture=OzPortfolioMinimap.Build(PortfolioMinimapGrid(map),2304);
+            if(!editTexture)
+            {
+                try { editTexture=OzPortfolioMinimap.Build(PortfolioMinimapGrid(map),2304); }
+                catch(Exception error)
+                {
+                    editMessage="Deployment preview unavailable: "+error.Message;
+                    editTexture=OzPortfolioMinimap.Build(grid,2304);
+                }
+            }
             if(edit3D&&editView==null)
             {
                 try
@@ -289,6 +295,7 @@ namespace OpenZ.Multiplayer
                 int tab=i;
                 PortfolioButton(panel,new[]{"FIX","TERRAIN","PLACE"}[i],15+i*125,61,119,()=>{
                     editTab=tab;editTool=EditTools[tab][0];editType=editTeam=0;editCells.Clear();editKind=0;
+                    editMessage="";
                     if(tab==0)ScanAll();
                 },editTab==tab);
             }
@@ -297,7 +304,7 @@ namespace OpenZ.Multiplayer
             {
                 string name=options[i];
                 PortfolioButton(panel,name,15+i%2*187,129+i/2*57,181,()=>{
-                    editTool=name;editCells.Clear();editKind=0;
+                    editTool=name;editCells.Clear();editKind=0;editMessage="";
                     if(name=="Place"){editType=0;editTeam=0;}
                     if(name=="Starting slots"||name=="Fort turrets")editTeam=1;
                 },selectedChoice:editTool==name);

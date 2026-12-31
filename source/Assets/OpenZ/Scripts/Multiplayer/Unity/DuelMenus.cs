@@ -464,7 +464,7 @@ namespace OpenZ.Multiplayer
             bool inlineHeading = roomLobby || page == Page.Portfolio || page == Page.ReplayLibrary;
             if (!MultiplayerOptionsPage)
             {
-                Label(root, page == Page.ReplayLibrary ? "Replay Games" : page == Page.Portfolio ? "Map Generator" : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
+                Label(root, page == Page.ReplayLibrary ? "Replay Games" : page == Page.Portfolio ? (retouch == null ? "Map Generator" : "Maps Portfolio") : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
                     inlineHeading ? 395 : 80, inlineHeading ? 43 : 108, 800, inlineHeading ? 29 : 22, OzUi.Ink);
                 if (page == Page.Lobby && !OnlineRoomPage) ping = Label(root, "PING", 1570, 90, 250, 18, OzUi.Go);
             }

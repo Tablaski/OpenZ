@@ -147,6 +147,8 @@ namespace OpenZ.Multiplayer
             string instruction = conflict ?? portfolioStatus;
             if (string.IsNullOrEmpty(instruction) && portfolioKeep.Count > 0)
                 instruction = $"{portfolioKeep.Count} held / {portfolioDraw.Length - portfolioKeep.Count} open";
+            if (string.IsNullOrEmpty(instruction))
+                instruction = "Keep a generated map, then choose Edit Map in Maps Portfolio.";
             if (!string.IsNullOrEmpty(instruction))
                 Label(panel, instruction, 490, 748, portfolioEditingDraw ? 704 : 956, 17, conflict == null ? OzUi.Muted : OzUi.Amber);
             if (portfolioEditingDraw)

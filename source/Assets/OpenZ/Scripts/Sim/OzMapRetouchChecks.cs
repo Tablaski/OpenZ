@@ -57,7 +57,20 @@ namespace OpenZ.Sim
                 Check(JsonUtility.ToJson(source)==src,"library source unchanged");
                 Check(editor.Map.MatchGrid()!=null,"match grid");
 
+                Apply(()=>editor.PlacePair(new P(24,35),"gun","neutral",true));
+                Check(editor.Grid.objects.Any(v=>v.Type=="gun"&&v.x==70&&v.y==59),"mirrored two-tile weapon");
+                var fork=OzMapRetouch.Copy(editor.Map);
+                fork.id=fork.grid.file="PM00000000000000000001";
+                fork.title="Editor fork";
+                editor.Saved(fork);
+                Check(!editor.Dirty&&editor.CanUndo,"save preserves undo");
+                editor.History(false);
+                Check(editor.Dirty&&editor.Map.id==fork.id&&editor.Grid.file==fork.id,"undo stays on fork");
+                editor.History(true);
+                Check(!editor.Dirty&&editor.Map.title=="Editor fork","redo to checkpoint");
                 var grid=source.grid;
+                // Keep randomized flags outside the synthetic double lane.
+                foreach(var obj in grid.objects.Where(v=>v.Type=="flag"&&v.y==18&&v.x<30))obj.x=26;
                 void Road(int x,int y)=>grid.classes[x+y*grid.width]=(int)ZClass.Road;
                 Road(12,12);Road(50,13);
                 for(int y=15;y<=24;y++)

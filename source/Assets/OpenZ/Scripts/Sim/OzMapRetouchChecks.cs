@@ -21,6 +21,32 @@ namespace OpenZ.Sim
 
         public static void CreatePlaytestMaps() => Exercise(true);
 
+        // Optional in-memory reproduction using the specified portfolio layout.
+        public static void CheckGuidance()
+        {
+            string id=Environment.GetCommandLineArgs().SkipWhile(arg=>arg!="-retouchCase").Skip(1).FirstOrDefault();
+            var source=OzPortfolioLibrary.Find(id);
+            Check(source!=null,"missing -retouchCase map");
+            var editor=new OzMapRetouch(source);
+            var report=new OzMapRetouch.RoadReport(editor,new P(70,23),new P(83,37));
+            Debug.Log($"[Retouch U] {source.title} findings={report.Total} tiles={report.Remaining.Sum(s=>s.Cells.Length)}");
+            Multiplayer.DuelMenus.CheckGuidance(source);
+            var fix=report.Remaining.Single(s=>s.Kind=="U spur");
+            Check(fix.Cells.Length==18,"U spur includes the elbow and short connector");
+            editor.Change(()=>report.Apply(editor,fix));
+            editor.ValidateSave();
+            for(int y=26;y<=33;y++)
+            {
+                for(int x=77;x<=78;x++)Check(editor.Grid.ClassAt(x,y)==ZClass.Road,"through road");
+                for(int x=79;x<=81;x++)Check(editor.Grid.ClassAt(x,y)!=ZClass.Road,"no U spur residue");
+            }
+            Check(JsonUtility.ToJson(editor.Grid.objects.Single(o=>o.Type=="flag"&&o.x==82&&o.y==32))==
+                JsonUtility.ToJson(source.grid.objects.Single(o=>o.Type=="flag"&&o.x==82&&o.y==32)),"flag intact");
+            editor.History(false);
+            Check(JsonUtility.ToJson(editor.Map)==JsonUtility.ToJson(source),"U spur undo");
+            Debug.Log("[Retouch U] Removed 18 tiles, preserved through road and flag, undo passed");
+        }
+
         // Optional regression against a local portfolio entry with a missing repair crane.
         public static void CheckCraneDrop()
         {
@@ -112,6 +138,18 @@ namespace OpenZ.Sim
                 {
                     var saved=JsonUtility.FromJson<OzPortfolioMap>(System.IO.File.ReadAllText(file));
                     Debug.Log($"[Retouch case] {System.IO.Path.GetFileName(file)} {saved.id} {saved.grid.planet} {saved.grid.width}x{saved.grid.height}");
+                    if(saved.id=="PM2160af7c21fda7d6578b")
+                    {
+                        var editor=new OzMapRetouch(saved);
+                        var report=new OzMapRetouch.RoadReport(editor,new P(13,16),new P(41,26),true);
+                        var detour=report.Remaining.Single(s=>s.Kind=="Double road");
+                        Check(detour.Paired&&detour.CanApply&&detour.Cells.Length==86,"Bitter Waters paired detours");
+                        editor.Change(()=>report.Apply(editor,detour));
+                        Check(editor.Grid.ClassAt(20,25)==ZClass.Road&&editor.Grid.ClassAt(20,16)==ZClass.Ground&&
+                            editor.Grid.ClassAt(13,20)==ZClass.Ground&&editor.Grid.ClassAt(40,20)==ZClass.Ground,
+                            "Bitter Waters keeps the through road without creating dead ends");
+                        Debug.Log("[Retouch parallel] Bitter Waters paired detours and through road passed");
+                    }
                     CheckReport(saved,requireValidResult:true);
                 }
                 catch(Exception e)
@@ -219,6 +257,58 @@ namespace OpenZ.Sim
             Check(JsonUtility.ToJson(saved)==original,"saved entry unchanged");
         }
 
+        static void CheckHookedEnds(OzPortfolioMap source)
+        {
+            foreach(var d in new[]{P.up,P.right,P.down,P.left})
+            foreach(int side in new[]{-1,1})
+            {
+                var editor=new OzMapRetouch(source);
+                var g=editor.Grid;
+                var n=new P(-d.y,d.x)*side;
+                // Rotate inside the same empty patch. The previous pivot put a
+                // reflected arm on the objective near the west-side factory.
+                // Also leave one clear column before the central lane at x=47.
+                var origin=new P(34,35)-P.Min(P.zero,n*4)-P.Min(P.zero,d*11);
+                P Tile(int x,int y)=>origin+n*x+d*y;
+                int Index(P p)=>p.y*g.width+p.x;
+                var expected=new System.Collections.Generic.HashSet<P>();
+                void Road(int x,int y,bool cut)
+                {
+                    var p=Tile(x,y);
+                    g.classes[Index(p)]=(int)ZClass.Road;
+                    if(cut)expected.Add(p);
+                }
+                for(int y=0;y<12;y++)for(int x=0;x<2;x++)Road(x,y,false);
+                for(int x=2;x<5;x++)for(int y=0;y<2;y++)Road(x,y,true);
+                for(int x=3;x<5;x++)for(int y=2;y<8;y++)Road(x,y,true);
+                var min=expected.Aggregate(P.Min);
+                var max=expected.Aggregate(P.Max);
+                var report=new OzMapRetouch.RoadReport(editor,max,min);
+                Check(report.Remaining.Count(s=>s.Kind=="U spur")==1,$"U detection {d} side {side} at {min}..{max}");
+                var issue=report.Remaining.Single(s=>s.Kind=="U spur");
+                Check(expected.SetEquals(issue.Cells),"rotated U spur");
+                var corner=Tile(4,7);
+                var clippedMin=P.Min(Tile(2,0),corner-d);
+                var clippedMax=P.Max(Tile(2,0),corner-d);
+                Check(!editor.Scan(clippedMin,clippedMax,false).Overlaps(expected),"do not cut partial hook");
+                var before=(int[])g.classes.Clone();
+                editor.Change(()=>report.Apply(editor,issue));
+                Check(expected.All(p=>editor.Grid.ClassAt(p.x,p.y)==ZClass.Ground),"no orphan connector");
+                editor.History(false);
+                Check(editor.Grid.classes.SequenceEqual(before),"rotated U undo");
+                g=editor.Grid;
+                if(d==P.left)
+                {
+                    Road(3,-1,false);Road(4,-1,false);
+                    Check(!editor.Scan(min,max,false).Overlaps(expected),"do not detach an elbow joined to the central road");
+                    g.classes[Index(Tile(3,-1))]=g.classes[Index(Tile(4,-1))]=(int)ZClass.Ground;
+                }
+                Road(2,6,false);Road(2,7,false);
+                Check(!editor.Scan(min,max,false).Overlaps(expected),"connected loop is not a spur");
+            }
+            Debug.Log("[Retouch U] Eight rotations and reflections, clipped area, connected loop and undo passed");
+        }
+
         static void ExercisePlanets(bool saveFixtures)
         {
             for(int biome=0;biome<5;biome++)
@@ -228,7 +318,11 @@ namespace OpenZ.Sim
                 var kit=Experimental.OzPortfolioKit.Instance;
                 string scene=Experimental.OzPortfolioKit.ScenePath(kit.For(source.grid.planet).MatchTemplate);
                 Check(UnityEngine.SceneManagement.SceneUtility.GetBuildIndexByScenePath(scene)>=0,"included scene "+scene);
-                if(biome==0)Multiplayer.DuelMenus.CheckEditorKeys(source);
+                if(biome==0)
+                {
+                    Multiplayer.DuelMenus.CheckEditorKeys(source);
+                    CheckHookedEnds(source);
+                }
                 var src=JsonUtility.ToJson(source);
                 var editor=new OzMapRetouch(source);
                 void Apply(Action change)
@@ -421,7 +515,8 @@ namespace OpenZ.Sim
                 edge.History(false);
                 Check(JsonUtility.ToJson(edge.Map)==edgeBefore,"paired gun undo");
                 correction.SetMirror(edge,true);
-                Check(!move.CanApply&&!move.Selected,"one-sided area cannot move a gun outside the scan");
+                Check(move.CanApply&&move.Paired&&move.Partner.Cells[1]==new P(61,50),
+                    "mirror scan checks the exact opposite box");
                 correction.SetMirror(edge,false);
                 Check(move.CanApply&&move.Selected,"switching back restores individual choice");
                 edge.Change(()=>edge.ChangeOwner(new P(62,50),"blue","Cannons"));
@@ -560,6 +655,30 @@ namespace OpenZ.Sim
                 var selection=editor.Scan(new P(10,10),new P(24,25),false);
                 Check(selection.Contains(new P(12,12))&&!selection.Contains(new P(50,13)),"bounded scan");
                 Check(selection.Contains(new P(21,19))&&!selection.Contains(new P(15,19)),"parallel road");
+                var loops=new OzMapRetouch(source);
+                foreach(var obj in loops.Grid.objects.Where(v=>v.Type=="flag"&&v.y==77&&v.x>65))obj.x=69;
+                for(int y=15;y<=24;y++)for(int x=15;x<=22;x++)
+                    if(grid.ClassAt(x,y)==ZClass.Road)loops.Grid.classes[(95-x)+(95-y)*96]=(int)ZClass.Road;
+                var loopReport=new OzMapRetouch.RoadReport(loops,new P(15,15),new P(22,24),true);
+                var doubles=loopReport.Remaining.Where(s=>s.Kind=="Double road").ToArray();
+                Debug.Log($"[Retouch parallel] {doubles.Length} double roads in one loop, {doubles.Count(s=>s.Paired)} paired");
+                Check(doubles.Length==1&&doubles[0].Paired&&doubles[0].CanApply,"one symmetric double lane without a cross cut");
+                Check(doubles[0].Cells.Length==36&&doubles[0].Partner.Cells.Length==36,"trim both unused crossbars");
+                Check(!loops.Scan(new P(21,17),new P(22,22),false).Any(),"partial scan cannot strand the crossbars");
+                var loopBefore=JsonUtility.ToJson(loops.Map);
+                loops.Change(()=>loopReport.Apply(loops));
+                Check(loops.Grid.ClassAt(21,19)==ZClass.Ground&&loops.Grid.ClassAt(74,76)==ZClass.Ground&&
+                    loops.Grid.ClassAt(15,19)==ZClass.Road&&loops.Grid.ClassAt(80,76)==ZClass.Road,"retain both through lanes");
+                loops.History(false);
+                Check(loopBefore==JsonUtility.ToJson(loops.Map),"paired loop undo");
+                for(int y=15;y<=16;y++)for(int x=23;x<=26;x++)loops.Grid.classes[x+y*96]=(int)ZClass.Road;
+                var approach=loops.Scan(new P(15,15),new P(22,24),false);
+                Check(!approach.Contains(new P(21,19))&&approach.Contains(new P(15,19)),
+                    "prefer the lane connected to the rest of the road network");
+                for(int y=15;y<=16;y++)for(int x=11;x<=14;x++)loops.Grid.classes[x+y*96]=(int)ZClass.Road;
+                var joined=loops.Scan(new P(15,15),new P(22,24),false);
+                Check(joined.Contains(new P(21,19))&&!joined.Contains(new P(21,16))&&joined.Contains(new P(21,23)),
+                    "only trim a crossbar with no other junction");
                 var report=new OzMapRetouch.RoadReport(editor,new P(10,10),new P(24,25));
                 var isolated=report.Remaining.Single(s=>s.Kind=="Isolated");
                 foreach(var s in report.Remaining)s.Selected=s==isolated;

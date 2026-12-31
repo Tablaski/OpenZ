@@ -234,7 +234,9 @@ namespace OpenZ.Sim
         }
 
         internal P Opposite(P p)=>new(Grid.width-1-p.x,Grid.height-1-p.y);
-        internal bool North(P p)=>2*p.y<Grid.height-1||2*p.y==Grid.height-1&&2*p.x<=Grid.width-1;
+        bool NorthOfCentre(P twicePosition)=>twicePosition.y<Grid.height-1||
+            twicePosition.y==Grid.height-1&&twicePosition.x<=Grid.width-1;
+        internal bool North(P p)=>NorthOfCentre(p*2);
         static string Enemy(string team)=>team=="red"?"blue":team=="blue"?"red":team;
         P OppositeAnchor(Obj o)
         {
@@ -1089,7 +1091,8 @@ namespace OpenZ.Sim
             var area=new RectInt(a,b-a+P.one);
             var reserved=new HashSet<P>();
             var busy=Occupied();
-            bool Free(P p)=>area.Contains(p)&&!reserved.Contains(p)&&!HasDetail(p);
+            bool InScope(P p)=>area.Contains(p)||mirror&&area.Contains(Opposite(p));
+            bool Free(P p)=>InScope(p)&&!reserved.Contains(p)&&!HasDetail(p);
             // Keep each bank's own reach, and each gun's own territory. A pair
             // needs one common choice after rotation, not two independent optima.
             var requests=new List<(string kind,P origin,IEnumerable<P> sites,Func<P,bool> valid)>();
@@ -1126,6 +1129,8 @@ namespace OpenZ.Sim
                     bool Both(P p)
                     {
                         var q=Opposite(p)-P.one;
+                        var local=area.Contains(origin)?p:q;
+                        if(!area.Contains(local)||!area.Contains(local+P.one))return false;
                         return !new RectInt(p,P.one*2).Overlaps(new RectInt(q,P.one*2))&&twin.valid(q);
                     }
                     var site=sites.Where(Both).Cast<P?>().FirstOrDefault();
@@ -1140,7 +1145,7 @@ namespace OpenZ.Sim
             foreach(var gun in Grid.objects.Where(o=>o.ot==3))
             {
                 var origin=Point(gun);
-                if(!area.Contains(origin)||!area.Contains(origin+P.one)||Grid.objects.Any(f=>Fort(f)&&Bounds(f).Contains(origin)))continue;
+                if(!InScope(origin)||!InScope(origin+P.one)||Grid.objects.Any(f=>Fort(f)&&Bounds(f).Contains(origin)))continue;
                 var zone=Grid.zones.FirstOrDefault(z=>new RectInt(z.x,z.y,z.w,z.h).Contains(origin));
                 if(zone==null||CannonFits(origin,zone))continue;
                 var old=Bounds(gun);
@@ -1168,7 +1173,7 @@ namespace OpenZ.Sim
             for(int j=0;j<banks.Length;j++)
             {
                 var (landing,reach,distance)=banks[j];
-                if(assigned[j]!=int.MaxValue||!area.Contains(landing))continue;
+                if(assigned[j]!=int.MaxValue||!(area.Contains(landing)||mirror&&area.Contains(Opposite(landing)-P.one)))continue;
                 bool Available(P p)=>Free(p)&&!busy.Contains(p);
                 bool Clear(P p)=>distance[Index(p)]>=0&&distance[Index(p)]<=reach&&
                     Available(p)&&Available(p+P.right)&&Available(p+P.up)&&Available(p+P.one);
@@ -1188,8 +1193,7 @@ namespace OpenZ.Sim
             internal bool Crane=>Kind=="Crane";
             internal bool Placement=>Crane||Kind=="Move cannon";
             internal P[] Cells;
-            // Roads are filled rectangles enumerated by Box. Placements retain
-            // their source identity even when the proposed destination changes.
+            // Half turns reverse the ordered endpoints, including those of a hooked spur.
             internal (string,P,P) Key=>(Kind,Cells[0],Placement?Cells[0]:Cells[Cells.Length-1]);
             internal (string,P,P) OppositeKey(OzMapRetouch editor)
             {
@@ -1227,13 +1231,21 @@ namespace OpenZ.Sim
             {
                 Start=P.Min(a,b);End=P.Max(a,b);
                 this.mirror=mirror;
-                editor.RepairSuggestions(Start,End,findings,mirror);
-                editor.Scan(Start,End,false,findings);
+                var current=Collect(editor);
+                var area=new RectInt(Start,End-Start+P.one);
+                findings.AddRange(current.Values.Where(s=>s.Placement?
+                    area.Contains(s.Cells[0])&&(s.Crane||area.Contains(s.Cells[0]+P.one)):s.Cells.All(area.Contains)));
                 var byKey=findings.ToDictionary(s=>s.Key);
                 foreach(var row in findings)
                 {
                     row.Mirror=mirror;
-                    if(row.Partner!=null||!byKey.TryGetValue(row.OppositeKey(editor),out var partner))continue;
+                    if(row.Partner!=null)continue;
+                    var key=row.OppositeKey(editor);
+                    if(!byKey.TryGetValue(key,out var partner))
+                    {
+                        if(mirror&&current.TryGetValue(key,out var outside))row.Partner=outside;
+                        continue;
+                    }
                     row.Partner=partner;
                     partner.Partner=row;
                     if(partner!=row)partner.Secondary=true;
@@ -1245,14 +1257,27 @@ namespace OpenZ.Sim
                 foreach(var row in findings)row.Mirror=enabled;
                 Refresh(editor);
             }
-            internal void Refresh(OzMapRetouch editor)
+            Dictionary<(string,P,P),Suggestion> Collect(OzMapRetouch editor)
             {
                 var current=new List<Suggestion>();
                 editor.RepairSuggestions(Start,End,current,mirror);
                 editor.Scan(Start,End,false,current);
-                var byKey=current.ToDictionary(s=>s.Key);
+                if(mirror&&Start!=editor.Opposite(End))
+                    editor.Scan(editor.Opposite(End),editor.Opposite(Start),false,current);
+                var result=new Dictionary<(string,P,P),Suggestion>();
+                foreach(var row in current)result.TryAdd(row.Key,row);
+                return result;
+            }
+            internal void Refresh(OzMapRetouch editor)
+            {
+                var byKey=Collect(editor);
                 foreach(var row in findings)
                 {
+                    if(row.Partner?.Partner==null)
+                    {
+                        row.Partner=null;
+                        if(mirror&&byKey.TryGetValue(row.OppositeKey(editor),out var outside))row.Partner=outside;
+                    }
                     row.Available=byKey.TryGetValue(row.Key,out var proposal);
                     if(row.Available&&row.Placement)row.Cells=proposal.Cells;
                 }
@@ -1269,18 +1294,135 @@ namespace OpenZ.Sim
                 foreach(var s in chosen.Where(s=>s.Crane))editor.Place(s.Cells[1],"crane","neutral");
             }
         }
+        // Follow a dead end back to a parallel through lane. The entire two-tile
+        // elbow must detach cleanly at a single edge of the surviving road.
+        IEnumerable<P[]> HookedEnds(Run run)
+        {
+            var n=run.Across;
+            foreach(var d in new[]{run.Along,-run.Along})
+            {
+                var tip=d==run.Along?run.Start:run.End;
+                if(Road(tip-d)||Road(tip+n-d))continue;
+                var bend=tip+d*run.Length;
+                foreach(int side in new[]{-1,1})
+                for(int gap=3;gap<=9;gap++)
+                {
+                    var lane=tip+n*(side*gap);
+                    if(!Box(lane,lane+n+d*(run.Length+1)).All(Road))continue;
+                    var mouth=bend+n*(side*gap);
+                    if(!Road(lane-d)||!Road(lane+n-d))continue;
+                    var end=mouth+n*(side>0?-1:2);
+                    var cut=run.Cells.Concat(Box(bend+(side>0?P.zero:n),end+d)).ToHashSet();
+                    if(!cut.All(Road))continue;
+                    var contact=new HashSet<P>{end+n*side,end+n*side+d};
+                    if(cut.Any(p=>Steps.Any(step=>Road(p+step)&&!cut.Contains(p+step)&&!contact.Contains(p+step))))continue;
+                    yield return cut.OrderBy(p=>Index(p)).ToArray();
+                    yield break;
+                }
+            }
+        }
+        // Use the pair's centre to make the same choice after a half turn.
+        // On a compact loop, do not classify its crossbars as a second pair.
+        P[] DoubleLane(Run run,HashSet<P> protectedCells)
+        {
+            if(run.Length<2)return null;
+            var n=run.Across;
+            var d=run.Along;
+            var left=run.Start-d;var right=run.End+d;
+            if(!Road(left)||!Road(right))return null;
+            for(int gap=4;gap<=9;gap++)
+            {
+                if(run.Length+2<gap||run.Length+2==gap&&d==P.right)continue;
+                foreach(int sign in new[]{-1,1})
+                {
+                    var offset=n*(sign*gap);
+                    var centre=run.Start+run.End+n+offset;
+                    if(!Road(run.Start+offset))continue;
+                    var lo=P.Min(P.zero,offset);
+                    var hi=P.Max(P.zero,offset)+n;
+                    if(!Box(run.Start+offset,run.End+offset+n).All(Road)||
+                       !Box(left-d+lo,left+hi).All(Road)||!Box(right+lo,right+d+hi).All(Road))continue;
+                    var origin=left-d+lo;
+                    var bounds=new RectInt(origin,right+d+hi-origin+P.one);
+                    int Connections(P shift)
+                    {
+                        bool Linked(P a)=>Box(a+shift,a+shift+d+n).Any(p=>Steps.Any(step=>
+                            !bounds.Contains(p+step)&&Road(p+step)));
+                        return (Linked(left-d)?1:0)+(Linked(right)?1:0);
+                    }
+                    int links=Connections(P.zero),other=Connections(offset);
+                    if(links>other||links==other&&NorthOfCentre(centre)!=(sign<0))continue;
+                    var cut=run.Cells.ToHashSet();
+                    var keep=Box(left-d+offset,right+d+offset+n).ToHashSet();
+                    void TrimEnd(P a,P b)
+                    {
+                        var end=Box(a+lo,b+hi).Where(p=>!keep.Contains(p)).ToHashSet();
+                        if(end.Overlaps(protectedCells)||end.Any(p=>Steps.Any(step=>
+                            Road(p+step)&&!end.Contains(p+step)&&!cut.Contains(p+step)&&!keep.Contains(p+step))))return;
+                        cut.UnionWith(end);
+                    }
+                    TrimEnd(left-d,left);
+                    TrimEnd(right,right+d);
+                    return cut.OrderBy(Index).ToArray();
+                }
+            }
+            return null;
+        }
+        HashSet<P> ProtectedRoads()
+        {
+            var cells=Occupied();
+            cells.UnionWith(OzPortfolioGenerator.Approaches(Grid));
+            foreach(var fort in Grid.objects.Where(Fort))
+                foreach(var p in new RectInt(fort.x+4,fort.y+(fort.owner=="blue"?12:-6),2,6).allPositionsWithin)
+                    cells.Add(p);
+            return cells;
+        }
+        internal HashSet<P> EraseTarget(P point,bool mirror)
+        {
+            HashSet<P> SectionAt(P p)
+            {
+                if(!Road(p))return new HashSet<P>();
+                var run=Section(p);
+                if(run!=null)return run.Cells.ToHashSet();
+                return Steps.Any(d=>Road(p+d))?new HashSet<P>():new HashSet<P>{p};
+            }
+            var cells=SectionAt(point);
+            if(cells.Count==0)return cells;
+            if(mirror)
+            {
+                var other=SectionAt(Opposite(point));
+                if(!other.SetEquals(cells.Select(Opposite)))return new HashSet<P>();
+                cells.UnionWith(other);
+            }
+            if(cells.Overlaps(ProtectedRoads()))cells.Clear();
+            return cells;
+        }
         internal HashSet<P> Scan(P a,P b,bool manual,List<Suggestion> report=null)
         {
             var found=new HashSet<P>();
             var area=new RectInt(Math.Min(a.x,b.x),Math.Min(a.y,b.y),Math.Abs(a.x-b.x)+1,Math.Abs(a.y-b.y)+1);
             var visited=new HashSet<P>();
-            var protectedCells=Occupied();
+            var protectedCells=ProtectedRoads();
             if(!manual)
             {
-                protectedCells.UnionWith(OzPortfolioGenerator.Approaches(Grid));
-                foreach(var fort in Grid.objects.Where(Fort))
-                    foreach(var p in new RectInt(fort.x+4,fort.y+(fort.owner=="blue"?12:-6),2,6).allPositionsWithin)
-                        protectedCells.Add(p);
+                // A short connector can be visited before its longer dead end.
+                // Claim the complete hook before classifying individual sections.
+                var checkedRuns=new HashSet<P>();
+                foreach(var p in Box(a,b))
+                {
+                    if(!Road(p)||checkedRuns.Contains(p)||visited.Contains(p))continue;
+                    var run=Section(p);
+                    if(run==null)continue;
+                    checkedRuns.UnionWith(run.Cells);
+                    foreach(var hook in HookedEnds(run))
+                    {
+                        if(hook.Any(visited.Contains))continue;
+                        visited.UnionWith(hook);
+                        if(hook.Any(q=>protectedCells.Contains(q)||!area.Contains(q)))continue;
+                        found.UnionWith(hook);
+                        report?.Add(new Suggestion("U spur",hook));
+                    }
+                }
             }
             foreach(var p in Box(a,b))
             {
@@ -1298,16 +1440,23 @@ namespace OpenZ.Sim
                 visited.UnionWith(r.Cells);
                 // Do not cut a lane at the rectangle boundary. Only manual picks expand.
                 if(r.Cells.Any(p=>protectedCells.Contains(p)||(!manual&&!area.Contains(p))))continue;
-                var d=r.Along;var n=r.Across;
+                var d=r.Along;
                 var left=r.Start-d;var right=r.End+d;
                 bool stub=r.Length<=5 && (!Road(left)||!Road(right));
-                bool duplicate=false;
-                // Keep the first through lane. Remove only a second lane connected at both ends.
-                for(int gap=4;gap<=9&&!duplicate;gap++)
-                    duplicate=Box(r.Start-n*gap,r.End-n*(gap-1)).All(Road)
-                        &&Box(left-n*gap,left+n).All(Road)&&Box(right-n*gap,right+n).All(Road);
-                if(duplicate||stub)report?.Add(new Suggestion(duplicate?"Double road":"Short end",r.Cells));
-                if(manual||stub||duplicate)found.UnionWith(r.Cells);
+                if(manual){found.UnionWith(r.Cells);continue;}
+                var duplicate=DoubleLane(r,protectedCells);
+                if(duplicate!=null)
+                {
+                    if(!duplicate.All(area.Contains)||found.Overlaps(duplicate))continue;
+                    visited.UnionWith(duplicate);
+                    found.UnionWith(duplicate);
+                    report?.Add(new Suggestion("Double road",duplicate));
+                }
+                else if(stub)
+                {
+                    found.UnionWith(r.Cells);
+                    report?.Add(new Suggestion("Short end",r.Cells));
+                }
             }
             return found;
         }

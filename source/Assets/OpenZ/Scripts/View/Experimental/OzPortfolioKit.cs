@@ -791,7 +791,7 @@ namespace OpenZ.Experimental
                 conversion.RuntimeGrid = grid;
                 conversion.DeferRuntimeBuild = true;
                 target.SetActive(true);
-                foreach (float terrainProgress in conversion.BuildSteps(grid, true, true))
+                foreach (float terrainProgress in conversion.BuildSteps(grid, true, true, scenePerimeter: false))
                 {
                     ConversionProgress = .70f * terrainProgress;
                     SetLayers(target.transform);

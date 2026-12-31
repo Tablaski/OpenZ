@@ -52,7 +52,7 @@ namespace OpenZ.Experimental
             foreach (var _ in BuildSteps(map, render, false)) { }
         }
 
-        internal IEnumerable<float> BuildSteps(ZMapData map, bool render, bool incremental)
+        internal IEnumerable<float> BuildSteps(ZMapData map, bool render, bool incremental, bool scenePerimeter = true)
         {
             int step = map.width * map.height > 30000 ? 2 : 1;
             int width = (map.width * 2 + Apron * 2) / step, height = (map.height * 2 + Apron * 2) / step;
@@ -264,7 +264,9 @@ namespace OpenZ.Experimental
             }
             BuildWater(map, useV4, arcticEdges, waterUnderBridge, winterWater, vertices, stride, step, jungleRim ? step : 0);
             if (arcticKit) OzArcticV6.BuildRim(map, arcticKit, transform, Height);
-            if (cityV5) BuildCityBorderRuins(map, Height);
+            // Portfolio previews start with an empty terrain root. The imported
+            // street strips beyond the playable area belong to the match scene.
+            if (cityV5 && scenePerimeter) BuildCityBorderRuins(map, Height);
             if (IsPaletteV5 && map.planet == "volcanic")
             {
                 float SceneryHeight(float x,float z) => IsPaletteV7 ? VolcanicShelf(map,x,z,Height(x,z)) : Height(x,z);

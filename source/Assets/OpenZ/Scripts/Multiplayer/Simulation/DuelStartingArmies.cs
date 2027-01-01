@@ -41,7 +41,7 @@ namespace OpenZ.Sim
                 Team team = seat == 0 ? Team.Red : Team.Blue;
                 var army = duelRules.EffectiveFor(seat);
                 var fort = Objects.First(o => o.IsFort && o.Owner == team);
-                PlaceFortTurrets(fort, army.FortTurrets, MAX_UNITS_PER_TEAM);
+                PlaceFortTurrets(fort, army.FortTurrets, MAX_UNITS_PER_TEAM, explicitOverride: true);
                 int budget = army.StartingUnits.Sum(StartingUnitCount);
                 if (budget + army.FortTurrets.Count(t => !string.IsNullOrEmpty(t)) > MAX_UNITS_PER_TEAM)
                     throw new InvalidOperationException("Starting army exceeds the 70 unit limit.");

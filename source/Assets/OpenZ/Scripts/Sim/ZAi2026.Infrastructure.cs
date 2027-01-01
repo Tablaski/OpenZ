@@ -314,13 +314,13 @@ namespace OpenZ.Sim
                         watchTime = seconds;
                     }
                 }
-                if (world.EngageBarrierBetween(unit.CenterX, unit.CenterY, x, y) ||
+                if (level < ZBotDifficulty.Skilled || world.EngageBarrierBetween(unit.CenterX, unit.CenterY, x, y) ||
                     !sight.CanSee(x, y) || !unit.CanFireAtExit(x, y) ||
                     !SafeShot(unit, x, y, world.ShellScatter(unit.Type))) continue;
                 double flight = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, x, y)) / Math.Max(1, unit.MissileSpeed);
                 double traffic = seconds + (repair ? 1.2 : .95);
                 double error = Math.Abs(flight - traffic);
-                if (error > (level == ZBotDifficulty.Zod ? .85 : .6)) continue;
+                if (error > .85) continue;
                 double shotValue = (repair || site.Type == "vehicle_factory" ? 2.6 : 1.8) - error;
                 if (shotValue <= best) continue;
                 best = shotValue;

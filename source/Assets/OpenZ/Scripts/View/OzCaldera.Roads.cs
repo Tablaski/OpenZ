@@ -19,37 +19,42 @@ namespace OpenZ
         Texture2D scoria;
         Texture2D Profile(string key,int x,int y,TextureWrapMode wrap)
         {
+            var surface = Own(ReadProfile(key,x,y,wrap,out var pixels));
+            if(key==level)circulation=pixels;
+            else if(key==level+"_district")
+            {
+                dressing=pixels;
+                if(RoundedBanks)
+                {
+                    coast=new byte[x*y];
+                    for(int k=0;k<coast.Length;k++)coast[k]=pixels[4*k+3];
+                }
+            }
+            return surface;
+        }
+
+        internal static Texture2D ReadProfile(string key,int x,int y,TextureWrapMode wrap,out byte[] pixels)
+        {
             var data=Resources.Load<TextAsset>("OpenZ/Maps/"+key+"_route");
-            if (!data) throw new InvalidDataException("Missing road profile "+level);
+            if (!data) throw new InvalidDataException("Missing road profile "+key);
             using (var stream=new MemoryStream(data.bytes,false))
             using (var reader=new BinaryReader(stream))
             {
                 if(reader.ReadUInt32()!=0x32525a4f || reader.ReadInt32()!=x || reader.ReadInt32()!=y)
-                    throw new InvalidDataException("Unexpected road dimensions "+level);
-                var pixels=new byte[x*y*4];
+                    throw new InvalidDataException("Unexpected road dimensions "+key);
+                pixels=new byte[x*y*4];
                 using(var packed=new DeflateStream(stream,CompressionMode.Decompress))
                 {
                     for(int i=0;i<pixels.Length;)
                     {
                         int n=packed.Read(pixels,i,pixels.Length-i);
-                        if(n==0) throw new EndOfStreamException("Short road profile "+level);
+                        if(n==0) throw new EndOfStreamException("Short road profile "+key);
                         i+=n;
                     }
-                    if(packed.ReadByte()>=0) throw new InvalidDataException("Extra road data "+level);
+                    if(packed.ReadByte()>=0) throw new InvalidDataException("Extra road data "+key);
                 }
-                var surface=Own(new Texture2D(x,y,TextureFormat.RGBA32,true,true)
-                    {name=key+" land profiles",wrapMode=wrap,anisoLevel=4,filterMode=FilterMode.Trilinear});
-                if(key==level)circulation=pixels;
-                else if(key==level+"_district")
-                {
-                    dressing=pixels;
-                    if(RoundedBanks)
-                    {
-                        // Only the quarter-metre contour survives the dressing pass.
-                        coast=new byte[x*y];
-                        for(int k=0;k<coast.Length;k++)coast[k]=pixels[4*k+3];
-                    }
-                }
+                var surface=new Texture2D(x,y,TextureFormat.RGBA32,true,true)
+                    {name=key+" land profiles",wrapMode=wrap,anisoLevel=4,filterMode=FilterMode.Trilinear};
                 surface.SetPixelData(pixels,0);
                 surface.Apply(true,true);
                 return surface;

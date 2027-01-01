@@ -41,7 +41,12 @@ namespace OpenZ.Sim
         public List<(int x, int y)> CheckPath(ZObject o, List<(int x, int y)> pts)
         {
             if (!Enabled || pts == null || pts.Count == 0) return pts;
-            try { return NoBackSteps(o, ParkedPath(o, CalmStraight(o, BridgePath(o, CheckPathCore(o, pts))))); } catch (Exception e) { Fail(e); return pts; }   // boarding_nb_v1 DV36: round parked units; DV44 NoBackSteps (ZCommit.cs)
+            try
+            {
+                var path = NoBackSteps(o, ParkedPath(o, CalmStraight(o, BridgePath(o, CheckPathCore(o, pts)))));
+                return FasterBoardingRoute(o, path);
+            }
+            catch (Exception e) { Fail(e); return pts; }
         }
 
         List<(int x, int y)> CheckPathCore(ZObject o, List<(int x, int y)> pts)

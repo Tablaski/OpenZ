@@ -95,6 +95,8 @@ namespace OpenZ
         RectTransform eyebrowRt, wmRoot, chartRt, flankL, flankR;
         RectTransform resultBody, zodArtRect;
         CanvasGroup zodResultArt;
+        RectTransform sharingPanel;
+        int menuButtonIndex;
         float zodArtExtraWidth, resultTop;
         readonly List<RectTransform> plates = new List<RectTransform>(); readonly List<OzText> plateValues = new List<OzText>(); readonly List<Image> plateFlash = new List<Image>();
         readonly List<System.Func<float, string>> plateFormat = new List<System.Func<float, string>>(); readonly List<float> plateTarget = new List<float>(), plateShown = new List<float>();
@@ -410,7 +412,11 @@ namespace OpenZ
                    win ? "CONTINUE|The next operation.|ENTER" : "RETRY|Fight this battle again.|ENTER");
             Button(2, "MAIN MENU", cx + 110, 220, HudButtonStyle.Normal, OzScenes.MainMenu, OzScenes.HasMenu ? "MAIN MENU|Back to the front end.|ESC" : "MAIN MENU|The front end is not in the build yet: this loads the first level.|ESC");
             }
+            menuButtonIndex = buttons.Count - 1;
             if (largeMatchTable) BuildChartToggle(sx0);
+            sharingPanel = null;
+            if (zodVictory && !game.Replay && !Replay.DebugReportDelivery.CanShareRecordings)
+                StartCoroutine(BuildSharingPrompt(cx));
             focusRing = Hud.Kit(resultBody, "Focus", "Buttons/btn_l_focus", new OzRect(OzAnchor.TC, cx - 104, OzLayout.EndButtonsY - 4, 208, 58), OzUi.Amber);
             focusRing.enabled = OzKit.Available; focus = duelMatch || localSkirmish ? 0 : 1;
             hint = Hud.Label(resultBody, "Hint", duelMatch ? "ENTER  RETURN TO LOBBY     ESC  LEAVE GAME" : $"ENTER  {primary}     R  REPLAY     ESC  MAIN MENU", 9, OzUi.Muted, 0.2f, OzStyle.Plain);
@@ -564,6 +570,79 @@ namespace OpenZ
             }
         }
 
+        System.Collections.IEnumerator BuildSharingPrompt(float cx)
+        {
+            var match = game.World;
+            var archive = Replay.DebugSession.For(game)?.FinishedAnalysis(match);
+            var body = resultBody;
+            // Wait for compression and any in-game report before offering a one-time send.
+            while (archive != null && !archive.IsCompleted) yield return null;
+            if (!body || body != resultBody || !game || game.World != match || Replay.DebugReportDelivery.CanShareRecordings)
+                yield break;
+
+            System.IO.FileInfo recording = null;
+            if (archive != null && archive.IsCompletedSuccessfully)
+            {
+                if (archive.Result == null) yield break; // Already shared with an in-game report.
+                var candidate = new System.IO.FileInfo(archive.Result);
+                if (Replay.DebugReportDelivery.CanSendVictory(candidate)) recording = candidate;
+            }
+
+            var violet = OzForkOptions.Accent;
+            const float width = 1260, top = 978;
+            float left = cx - (width + (zodResultArt ? zodArtExtraWidth : 0)) / 2;
+            sharingPanel = Hud.Node("Game Analysis", body).Place(new OzRect(OzAnchor.TC, left, top, width, 86));
+            Hud.Plate(sharingPanel, "sm");
+            Hud.Img(sharingPanel, "Accent", violet).rectTransform.Place(new OzRect(0, 4, 5, 78));
+            var title = Hud.Label(sharingPanel, "Title", "HELP MAKE ZOD STRONGER", 19, violet, .08f)
+                .At(24, 18, OzH.L, true, 720);
+            Hud.Label(sharingPanel, "Explanation", "Your match data helps me see how you beat Zod and improve his tactics.",
+                17, OzUi.Ink).At(24, 43, OzH.L, true, 720);
+            var message = Hud.Label(sharingPanel, "Scope", recording != null
+                ? "Send only this match to Valkognito without changing your settings."
+                : "No recording is available. Choose what to save and share next time.",
+                16, OzUi.Ink).At(24, 66, OzH.L, true, 720);
+
+            HudButton ActionButton(string label, float x, float w)
+            {
+                var button = HudButton.Make(body, label, label, new Vector2(w, 50),
+                    HudButtonKind.Large, 15, .06f, HudButtonStyle.Normal, true);
+                button.Rt.Place(new OzRect(OzAnchor.TC, left + x, top + 18, w, 50));
+                button.Priority = 100;
+                button.LabelColor = button.SelectedLabelColor = button.SelectedColor = violet;
+                button.Refresh();
+                buttons.Add(button);
+                return button;
+            }
+
+            if (recording != null)
+            {
+                var send = ActionButton("SEND THIS MATCH", 764, 220);
+                send.OnClick = _ =>
+                {
+                    if (!send.Interactable) return;
+                    if (!Revealed || OzMotion.Now - skipAt <= 0.3f) { Skip(); return; }
+                    bool queued = Replay.DebugReportDelivery.SendVictory(recording);
+                    send.Interactable = false;
+                    send.Label.Set(queued ? "QUEUED" : "UNAVAILABLE");
+                    send.Refresh();
+                    if (queued) title.Set("THANK YOU FOR HELPING IMPROVE ZOD");
+                    message.Set(queued
+                        ? "Only this match is queued for upload. Your settings have not changed."
+                        : "This match could not be queued. Your settings have not changed.");
+                    OzSfx.Ui(queued ? "ui_confirm" : "ui_cancel");
+                };
+            }
+            var settings = ActionButton("REPORT SETTINGS", 1000, 240);
+            settings.OnClick = _ =>
+            {
+                if (!Revealed || OzMotion.Now - skipAt <= 0.3f) { Skip(); return; }
+                OzRecordControls.ResultsLeaving();
+                OzSfx.Ui("ui_click");
+                OpenZMainMenu.OpenReportSettings();
+            };
+        }
+
         void BuildChartToggle(float x)
         {
             var toggle = HudButton.Make(resultBody, "Toggle match statistics", "FORCES OVER TIME",
@@ -622,8 +701,7 @@ namespace OpenZ
             else if (kb.escapeKey.wasPressedThisFrame)
             {
                 OzSfx.Ui("ui_click");
-                int leave = OpenZ.Multiplayer.DuelRuntime.Active ? 1 : buttons.Count - 1;
-                buttons[leave].OnClick?.Invoke(default);
+                buttons[menuButtonIndex].OnClick?.Invoke(default);
             }
         }
 
@@ -720,6 +798,7 @@ namespace OpenZ
                 SetA(focusRing, kbtn * (0.75f + 0.25f * Mathf.Sin(now * 4f)));
             }
             hint.Alpha = kbtn;
+            if (sharingPanel) SetGroupAlpha(sharingPanel, kbtn);
             if (lobbyCountdown != null) SetGroupAlpha((RectTransform)lobbyCountdown.rectTransform.parent, kbtn);
         }
 

@@ -381,6 +381,9 @@ namespace OpenZ.Sim
                     IsFortGuard(unit) && !guard || unit == sortieCrew || IsFrontCover(unit) || HasCommittedFormation(unit) ||
                     WithdrawalInProgress(unit) || !unit.CanOverwriteWP()) continue;
                 var leg = unit.Waypoints[0];
+                if (leg.mode == WpMode.Attack && world.Get(leg.refId) is ZObject opponent &&
+                    opponent.CanAttackObject(unit) && (opponent.WithinAttackRadius(unit) ||
+                    unit.Minions.Exists(m => Alive(m) && opponent.WithinAttackRadius(m)))) continue;
                 if (guard && (leg.mode != WpMode.Move || leg.x != fortReserveOrder.x || leg.y != fortReserveOrder.y)) continue;
                 if (leg.refId < 0 && !guard || !leg.playerGiven || leg.mode is not (WpMode.Move or WpMode.Enter or WpMode.Attack) ||
                     !world.ValidateAiWaypoint(unit, ref leg) ||
@@ -400,10 +403,13 @@ namespace OpenZ.Sim
                     if (direct < 0) direct = SalvageTravel(unit, leg.x, leg.y, boarding: true);
                     if (!double.IsFinite(direct)) break;
                     double pickup = SalvageTravel(unit, box.CenterX, box.CenterY, boarding: true, before: direct + bestDelay);
-                    if (!double.IsFinite(pickup)) continue;
+                    if (!double.IsFinite(pickup) || leg.mode == WpMode.Attack && goal.Kind == ZKind.Vehicle && goal.CanAttackObject(unit) &&
+                        TimeToThreatenPosition(goal, unit, box.CenterX, box.CenterY, pickup + .5) <= pickup + .5) continue;
                     double arrival = pickup + RouteTimeFrom(unit, box.CenterX, box.CenterY, leg.x, leg.y, boarding: true);
                     double delay = arrival - direct;
                     if (!double.IsFinite(arrival) || delay > bestDelay ||
+                        InitialRush && leg.mode == WpMode.Enter && goal.Kind == ZKind.Vehicle && goal.Type != "jeep" && delay > 0 &&
+                        unit.Waypoints.Exists(w => world.Get(w.refId)?.Type == "flag") ||
                         guard && ContactBeforeGuardReturns(arrival) ||
                         InitialRush && !KeepsRushDeadlines(unit, goal, arrival) ||
                         ExposedCrateOnLeg(unit, box.CenterX, box.CenterY, pickup + 3) != null ||
@@ -611,6 +617,14 @@ namespace OpenZ.Sim
             }
             var threat = stoppedApproaches.TryGetValue(unit.Id, out var stopped)
                 ? stopped.Threat : FortLaneTurret(unit);
+            // A completed retreat can leave the unit idle without a stopped order.
+            // Look for a new flag before sending it back through the same firing arc.
+            if (threat == null && !EmergencyAtHome && !sight.HasLimitedInformation &&
+                recentApproachRetreats.TryGetValue(unit.Id, out var previous) && previous.Until > world.Time &&
+                !HasCommittedFormation(unit) && !HoldingFront(unit) && !UnderActiveFire(unit) &&
+                world.Get(previous.Threat) is ZObject danger && Alive(danger) && enemies.Contains(danger) &&
+                !danger.Stunned && danger.CanAttackObject(unit) && !unit.WithinAttackRadius(danger))
+                threat = danger;
             if (threat == null) return false;
 
             ZObject target = null;
@@ -703,6 +717,7 @@ namespace OpenZ.Sim
             !RepeatsStoppedApproach(unit, flag.Id, flag.CenterX, flag.CenterY);
 
         bool UnclaimedFlankFlag(ZObject unit, ZObject flag) =>
+            !(unit.HoverCrewed && world.UseAi2026Hovercraft && IsEnemyDedicatedOpeningFlag(flag)) &&
             !assigned.ContainsKey(flag.Id) && !(InitialRush && pendingRouteStops.Contains(flag.Id)) &&
             CanUseFlankFlag(unit, flag);
 

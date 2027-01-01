@@ -122,6 +122,14 @@ namespace OpenZ
             if (openedWithSelect || last != savedLevel) PlayerPrefs.Save();
         }
 
+        static bool openReportsOnArrival;
+
+        internal static void OpenReportSettings()
+        {
+            openReportsOnArrival = true;
+            OzScenes.MainMenu();
+        }
+
         void Start()
         {
             Cursor.visible = true; Cursor.lockState = CursorLockMode.None;
@@ -134,8 +142,11 @@ namespace OpenZ
             scaler = cgo.AddComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(OzLayout.RefW, OzLayout.RefH); scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 1f; scaler.referencePixelsPerUnit = 100f;                             // the front end stays at the reference layout (HUD SCALE is an in-game option)
-            if (openedWithSelect) { view = View.Select; selectK = 1f; selectFrom = selectTo = 1f; }             // back from the last level's CONTINUE
+            bool reports = openReportsOnArrival;
+            openReportsOnArrival = false;
+            if (openedWithSelect && !reports) { view = View.Select; selectK = 1f; selectFrom = selectTo = 1f; }             // back from the last level's CONTINUE
             Build();
+            if (reports) OpenSide(Side.Reports, true);
             introAt = viewAt = OzMotion.Now;
             if (Mouse.current != null) lastMouse = Mouse.current.position.ReadValue();
             StartMusicFallback();
@@ -171,6 +182,7 @@ namespace OpenZ
 #endif
             shownDeployCard = -1; // Refresh against the newly built button, including resolution changes.
             EndVolumeDrag();
+            nightUnitGamma?.FinishDrag();
             hots.Clear(); items.Clear(); sliders.Clear(); toggles.Clear(); optTips.Clear(); hotOver = hotDown = null; dragging = null;
             if (root) Destroy(root.gameObject);
             root = Hud.Node("Root", canvas.transform); root.Fill();
@@ -418,6 +430,10 @@ namespace OpenZ
             AddToggle(p, 9, OzSettingTips.PathV3Label, () => OzSettingTips.PathV3, v => OzSettingTips.PathV3 = v);
             AddToggle(p, 10, OzSettingTips.MinimalLabel, () => OzSettingTips.MinimalUi, v => OzSettingTips.MinimalUi = v);
             AddCycle(p, toggles.Count, NightShadows.Label, () => NightShadows.Name, NightShadows.Step);
+            nightUnitGamma = new OzNightUnitGamma.Slider(p, w);
+            toggles.Add(new Toggle { row = nightUnitGamma.Row, label = OzNightUnitGamma.Label, tab = OzSettingTips.TabGraphics });
+            AddHot(nightUnitGamma.Row.Rt, View.Main, null, null, null, null, Side.Options);
+            optTips[nightUnitGamma.Row.Rt] = nightUnitGamma.Row.Tooltip;
             AddCycle(p, toggles.Count, OzForceBarOption.Label, () => OzForceBarOption.Name, OzForceBarOption.Step);
             toggles[toggles.Count - 1].value.At(OptW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OptW - 2 * OzLayout.OptX - 130);
             AddToggle(p, toggles.Count, CraterField.Label, () => CraterField.Enabled, v => CraterField.Enabled = v);
@@ -448,6 +464,8 @@ namespace OpenZ
             AddCycle(p, toggles.Count, OzTouch.Label, () => OzTouch.ModeName, OzTouch.StepMode);            // touch and gamepad: AUTO / TOUCH ON / OFF (oz_touch, live; OzTouch.cs)
             AddToggle(p, toggles.Count, OzStrikeGroups.Label, () => OzStrikeGroups.On, v => OzStrikeGroups.On = v);   // DV107 enemy strike groups: oz_strike_groups, default ON (ADVANCED tab, first row; OzStrikeGroups.cs)
             AddToggle(p, toggles.Count, OzLavaOption.Label, () => OzLavaOption.On, v => OzLavaOption.On = v);   // DV152 level 7 lava: oz_lava_burns, default ON, read at the next level start (OzLavaOption.cs)
+            AddToggle(p, toggles.Count, OzForkOptions.ColdLabel, () => OzForkOptions.ColdWater, v => OzForkOptions.ColdWater = v);
+            AddToggle(p, toggles.Count, OzForkOptions.IceLabel, () => OzForkOptions.ThinIce, v => OzForkOptions.ThinIce = v);
             AddToggle(p, toggles.Count, OzHighGroundOption.Label, () => OzHighGroundOption.On, v => OzHighGroundOption.On = v);   // DV162 high ground shoots farther: oz_high_ground, default ON, read at the next level start (OzHighGroundOption.cs)
             if (OzFogOfWarOption.InOptions)
             {
@@ -564,7 +582,7 @@ namespace OpenZ
             refreshBorders?.Invoke();
             foreach (var t in toggles)
             {
-                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzMusicMode.Label || t.label == OzTerritoryBorders.Label || t.label == OzTerritoryBorders.SizeLabel) continue;
+                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzMusicMode.Label || t.label == OzTerritoryBorders.Label || t.label == OzTerritoryBorders.SizeLabel || t.label == OzNightUnitGamma.Label || t.label == OzMapReadabilityOptions.TeamRingsLabel) continue;
                 if (t.label == OzSettings.ResLabel) { t.value.Set(OzText.Tab(OzSettings.ResolutionName)); continue; }   // 1.5 issue 8: the value alone, no arrows (the mouse button sets the way: OzSettings.ResolutionClick)
                 if (t.cycleName != null) { t.value.Set(OzText.Tab($"◀  {t.cycleName()}  ▶")); continue; }   // task_night_light_shadows
                 if (t.scale) { int pct = Mathf.RoundToInt(OzText.SavedScale * 100); t.value.Set(OzText.Tab($"◀  {pct}%  ▶")); continue; }
@@ -586,7 +604,9 @@ namespace OpenZ
 
         void DragSliders()
         {
-            var m = Mouse.current; if (m == null) return;
+            var m = Mouse.current;
+            nightUnitGamma?.ReadPointer(m, side == Side.Options && optTab == OzSettingTips.TabGraphics && !OzConfirm.Blocks);
+            if (m == null) return;
             Vector2 mp = m.position.ReadValue();
             if (side == Side.Options && m.leftButton.wasPressedThisFrame)
                 foreach (var s in sliders)
@@ -1086,6 +1106,7 @@ namespace OpenZ
             if (side == Side.None) return;
             optionSearch?.Tick(false);
             buildKeyOptions?.Cancel();
+            nightUnitGamma?.FinishDrag();
             sideClosing = side; side = Side.None; sideAt = OzMotion.Now; dragging = null;
             Sfx("ui_panel_close");
             PlayerPrefs.Save();

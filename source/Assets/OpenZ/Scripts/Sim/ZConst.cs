@@ -18,7 +18,7 @@ namespace OpenZ.Sim
     public enum ZKind { Robot, Vehicle, Cannon, Building, MapItem }
 
     /// <summary>Waypoint modes, same order as zobject.h:77-82. None = Zod's cleared waypoint (mode -1).</summary>
-    public enum WpMode { None = -1, Move = 0, Enter, Attack, ForceMove, CraneRepair, UnitRepair, Agro, EnterFort, Dodge, PickupGrenades }
+    public enum WpMode { None = -1, Move = 0, Enter, Attack, ForceMove, CraneRepair, UnitRepair, Agro, EnterFort, Dodge, PickupGrenades, Ghillie, GhillieObserve }
 
     /// <summary>Zod waypoint record (zobject.h:157-195) with its field-by-field equality.</summary>
     // duel waypoint wire serialization
@@ -48,6 +48,7 @@ namespace OpenZ.Sim
         internal bool humanOrder;
         // The VK planner already assigned a firing lane. Keep it when bots or idle assistance submit an order.
         internal bool aiPlanned;
+        [System.NonSerialized] internal bool aiStationaryReply;
 
         public bool directMove, groupMove;
 

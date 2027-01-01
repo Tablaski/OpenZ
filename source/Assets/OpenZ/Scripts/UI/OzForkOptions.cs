@@ -8,10 +8,25 @@ namespace OpenZ
     {
         public static readonly Color Accent = new Color32(213, 112, 255, 255);
         public static readonly Color Brand = new Color32(200, 90, 32, 255);
+        public const string ColdLabel = "COLD WATER FREEZES ROBOTS";
+        public const string IceLabel = "HEAVY VEHICULES CAN CROSS ICE ONCE";
+        internal const string ColdKey = "oz_vk_cold_water_freezes_robots";
+        internal const string IceKey = "oz_vk_tanks_cross_thin_ice";
+        internal static bool ColdWater
+        {
+            get => PlayerPrefs.GetInt(ColdKey, 0) != 0;
+            set => PlayerPrefs.SetInt(ColdKey, value ? 1 : 0);
+        }
+        internal static bool ThinIce
+        {
+            get => PlayerPrefs.GetInt(IceKey, 0) != 0;
+            set => PlayerPrefs.SetInt(IceKey, value ? 1 : 0);
+        }
         public const string ChatLabel = "CHAT SHORTCUT";
         internal const string AiGenerationLabel = "AI GENERATION";
         internal const string AiHelpLabel = "AI HELP";
         internal const string ProjectileAvoidanceLabel = "Measure projectile avoidance";
+        internal const string GhillieLabel = "SNIPER GHILLIE";
         internal const string InfiniteCombatTestingLabel = "VK Infinite Combat Testing Mode";
         public const string RestartProductionLabel = "Stop + produce hovered unit";
         public const string DuelDiagnosticsLabel = "Diagnostics";
@@ -50,9 +65,9 @@ namespace OpenZ
             foreach (var def in Sim.ZBehaviorSchema.All) if (def.Label == label) return true;
             return false;
         }
-        public static bool IsFork(string label) => IsDynamics(label) ||
+        public static bool IsFork(string label) => label == ColdLabel || label == IceLabel || IsDynamics(label) ||
             label == OzMapReadabilityOptions.TeamRingsLabel || label == OzMapReadabilityOptions.RadarSweepLabel || label == OzTerritoryBorders.Label || label == OzTerritoryBorders.SizeLabel ||
-            label == OzMapReadabilityOptions.RoutePreviewLabel || label == OzMapReadabilityOptions.GroupRouteLabel ||
+            label == OzMapReadabilityOptions.RoutePreviewLabel || label == OzMapReadabilityOptions.GroupRouteLabel || label == OzNightUnitGamma.Label ||
             label == OzBehaviorLibrary.TanksLabel || label == OzBehaviorLibrary.RobotsLabel || label == OzForceBarOption.Label ||
             label == OzLoadingMusic.Label || label == OzMusicMode.Label || label == ChatLabel || label == AiGenerationLabel || label == OzHoverSounds.Label ||
             label == OzSoloAllowedUnits.Label || label == OzSoloMapTech.Label || label == AiHelpLabel || label == RestartProductionLabel || label == OzBuildKeys.Label ||
@@ -63,9 +78,9 @@ namespace OpenZ
             label == OzBattleOptions.AnalysisTab || label == OzBattleOptions.ReplayFpsLabel ||
             label == OzBattleOptions.AutoDebugLabel || label == OzBattleOptions.AnalysisLabel ||
             label == OzBattleOptions.MapBalancingLabel ||
-            label == OpenZ.Multiplayer.DuelRules.HowitzerUnprecisionLabel || label == OpenZ.Multiplayer.DuelRules.FortDefenseLabel || label == OzBattleOptions.NoFortMissilesLabel || label == OzBattleOptions.ReplaceFortTurretsLabel ||
+            label == OpenZ.Multiplayer.DuelRules.HowitzerUnprecisionLabel || label == OpenZ.Multiplayer.DuelRules.FortDefenseLabel || label == OzBattleOptions.NoFortMissilesLabel || label == OzBattleOptions.FortMissileNerf1996Label || label == OzBattleOptions.ReplaceFortTurretsLabel ||
             label == OzBattleOptions.MoveSpeed1996Label || label == OzBattleOptions.OpeningOrdersLabel ||
-            label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
+            label == GhillieLabel || label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
             label == DuelDiagnosticsLabel || label == DuelSnapshotRateLabel || label == DuelReceiveBudgetLabel ||
             label == DuelInterpolationLabel || label == DuelInterpolationDelayLabel ||
             label == DuelBinaryEventsLabel || label == DuelCompressionLabel || label == HeatGuardRuntime.LimitLabel ||

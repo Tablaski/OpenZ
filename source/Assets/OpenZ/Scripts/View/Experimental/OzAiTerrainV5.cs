@@ -10,6 +10,8 @@ namespace OpenZ.Experimental
         public static readonly bool ArcticV6 = Enabled("-oz-ai-arctic-v5");
         public static readonly bool JungleV7 = !Enabled("-oz-ai-jungle-v7");
         static readonly bool BiomesV7 = Enabled("-oz-ai-maps-no-v7");
+        internal static readonly bool BiomesV8 = Enabled("-oz-ai-maps-no-v8");
+        internal static bool ForV8(string world) => BiomesV8 && Active && OzAiTerrainV4.Active(world) && ForV7(world);
         public static bool ForV7(string world) =>
             world == "jungle" ? BiomesV7 || JungleV7 :
             BiomesV7 && (world != "arctic" || ArcticV6) && OzAiTerrainV4.Profile(world) > 0;

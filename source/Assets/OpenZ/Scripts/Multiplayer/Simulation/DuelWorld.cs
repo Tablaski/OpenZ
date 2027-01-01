@@ -269,10 +269,12 @@ namespace OpenZ.Sim
             SetBehavior(tanks); SetBehavior(robots);
             duelRules = rules.Copy(); DuelIsReplica = replica;
             MoveSpeed1996 = !rules.DisableMoveSpeed1996;
+            GhillieEnabled = rules.SniperGhillie;
             ApplyFortDefense(rules.OpenZFortDefense);
             HowitzerUnprecision = rules.HowitzerUnprecision;
             ReplaceFortTurrets = rules.ReplaceFortTurrets;
             NoFortMissiles = rules.NoFortMissiles;
+            FortMissileNerf1996 = rules.FortMissileNerf1996;
             UseHeavy1996 = rules.UseHeavy1996 && rules.Allows(DuelUnitRoster.Heavy);
             ClassicMissileLauncher = rules.ClassicMissileLauncher && rules.Allows(DuelUnitRoster.MissileLauncher);
             Bots.Clear(); Array.Clear(TechBonus, 0, TechBonus.Length);

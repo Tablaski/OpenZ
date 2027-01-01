@@ -260,6 +260,7 @@ namespace OpenZ.Multiplayer
         {
             if (View?.Launched != true || world == null || OzAiMapCatalog.FindSkirmishMap(View.Map)?.File != world.Map.file || battlefieldRevision == View.Revision)
                 throw new InvalidOperationException("A launched room needs a fresh replica of its own battlefield.");
+            world.GhillieEnabled = View.Rules.SniperGhillie;
             world.ConfigureSkirmishReplica();
             battlefield = world;
             battlefieldRevision = View.Revision;

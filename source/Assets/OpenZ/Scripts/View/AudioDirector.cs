@@ -1195,6 +1195,7 @@ namespace OpenZ
         void OnSimEvent(ZEvent e)
         {
             var a = W.GetAny(e.objId); var b = W.GetAny(e.otherId);
+            if (e.type == ZEventType.Hitscan && a?.GhillieHiddenFrom(game.player) == true) return;
             V3SimEvent(e, a, b);                                                                     // sound_v3
             IconicSimEvent(e, a, b);                                                                 // robot_iconic_lines_v1
             switch (e.type)

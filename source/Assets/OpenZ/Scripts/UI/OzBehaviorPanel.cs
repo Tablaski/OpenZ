@@ -301,6 +301,8 @@ namespace OpenZ
         void BuildTesting()
         {
             MakeList(42); var t = World.UnitTesting; float y = 0;
+            ToggleRow(OzForkOptions.GhillieLabel, () => World.GhillieEnabled, World.SetTestingGhillie, ref y,
+                "Place Snipers beside a box or obstacle. Wait 30 seconds, then right-click the selected squad. Select the other team to test detection. Disable immortality and respawn for captures.");
             ToggleRow(OzForkOptions.InfiniteCombatTestingLabel, () => t.InfiniteCombatTesting, enabled =>
             {
                 var camera = OzUnitEditor.I.Rts;
@@ -358,6 +360,7 @@ namespace OpenZ
             var row = Row(label, y, 58); float rw = layout.w - 40;
             Text(row, label, 10, 18, rw - 95, 12, OzForkOptions.IsFork(label) ? OzForkOptions.Accent : (Color?)null);
             var b = Button(row, "Toggle", "", new Rect(rw - 80, 6, 70, 27), tip, () => set(!get()));
+            if (label == OzForkOptions.GhillieLabel) OzForkOptions.Highlight(b, label);
             refresh.Add(() => { b.Label.Set(get() ? "ON" : "OFF"); b.Selected = get(); b.Refresh(); });
             Text(row, ToggleSummary(label), 10, 43, rw - 20, 10, OzUi.Muted); Tip(row, tip); y += 58;
         }
@@ -435,6 +438,7 @@ namespace OpenZ
         }
         static string ToggleSummary(string label)
         {
+            if (label == OzForkOptions.GhillieLabel) return "Wait 30 s beside cover. Right-click Snipers to hide or exit.";
             if (label == OzForkOptions.InfiniteCombatTestingLabel) return "Set up continuous combat with respawn points 19 m apart.";
             if (label == OzForkOptions.ProjectileAvoidanceLabel) return "Show the percentage of projectile damage avoided by dodging.";
             if (label.StartsWith("Immortal", StringComparison.Ordinal)) return "Keep units alive after defeat.";

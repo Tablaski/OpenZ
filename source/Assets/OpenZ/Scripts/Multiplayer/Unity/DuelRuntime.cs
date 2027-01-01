@@ -33,7 +33,7 @@ namespace OpenZ.Multiplayer
         public string HostRelease, GuestRelease;
         public int Revision, Phase, HandicapSlot, PlanningSeconds;
         public bool HostReady, GuestReady, HandicapEnabled, TeamsSwapped, DisableMoveSpeed1996, OpenZFortDefense;
-        public bool NoFortMissiles;
+        public bool NoFortMissiles, FortMissileNerf1996, SniperGhillie;
         public bool ReplaceFortTurrets, PlayerBalancingEnabled;
         public HowitzerSpread HowitzerUnprecision;
         public double TerritoryBonus, MinimumBuildSeconds, FortLoserMaximum, TerritoryReductionCap;
@@ -59,7 +59,7 @@ namespace OpenZ.Multiplayer
         {
             var r = l.Rules;
             return new DuelLobbyData { Map = r.Map, PlanningSeconds = r.PlanningSeconds, DisableMoveSpeed1996 = r.DisableMoveSpeed1996, OpenZFortDefense = r.OpenZFortDefense, HostName = l.Name(0), GuestName = l.Name(1), Revision = l.Revision,
-                ReplaceFortTurrets = r.ReplaceFortTurrets, NoFortMissiles = r.NoFortMissiles, HowitzerUnprecision = r.HowitzerUnprecision, PlayerBalancingEnabled = r.PlayerBalancingEnabled,
+                ReplaceFortTurrets = r.ReplaceFortTurrets, NoFortMissiles = r.NoFortMissiles, FortMissileNerf1996 = r.FortMissileNerf1996, SniperGhillie = r.SniperGhillie, HowitzerUnprecision = r.HowitzerUnprecision, PlayerBalancingEnabled = r.PlayerBalancingEnabled,
                 Phase = (int)l.Phase, HostReady = l.Ready(0), GuestReady = l.Ready(1), HandicapEnabled = r.HandicapEnabled, TeamsSwapped = l.TeamsSwapped,
                 HandicapSlot = r.HandicapSlot, TerritoryBonus = r.TerritoryBonus, MinimumBuildSeconds = r.MinimumBuildSeconds, FortLoserMaximum = r.FortLoserMaximum, TerritoryReductionCap = r.TerritoryReductionCap,
                 FortSpeedup = r.FortSpeedup, ProgressiveTerritoryCap = r.ProgressiveTerritoryCap, ProgressiveFortSpeedup = r.ProgressiveFortSpeedup,
@@ -74,7 +74,7 @@ namespace OpenZ.Multiplayer
         public DuelRules ReadRules()
         {
             var rules = new DuelRules { Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, OpenZFortDefense = OpenZFortDefense, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
-                ReplaceFortTurrets = ReplaceFortTurrets, NoFortMissiles = NoFortMissiles, HowitzerUnprecision = HowitzerUnprecision, PlayerBalancingEnabled = PlayerBalancingEnabled,
+                ReplaceFortTurrets = ReplaceFortTurrets, NoFortMissiles = NoFortMissiles, FortMissileNerf1996 = FortMissileNerf1996, SniperGhillie = SniperGhillie, HowitzerUnprecision = HowitzerUnprecision, PlayerBalancingEnabled = PlayerBalancingEnabled,
                 FortSpeedup = FortSpeedup, ProgressiveTerritoryCap = ProgressiveTerritoryCap, ProgressiveFortSpeedup = ProgressiveFortSpeedup,
                 NerfedHowitzers = NerfedHowitzers, VehicleTech = VehicleTech, RobotTech = RobotTech,
                 Common = Common.Read(), Handicap = Handicap.Read(), HandicapEnabled = HandicapEnabled, HandicapSlot = HandicapSlot,
@@ -89,7 +89,7 @@ namespace OpenZ.Multiplayer
             rules.Validate(); return rules;
         }
     }
-    [Serializable] sealed class DuelReadyData { public int Revision; public bool Ready; public string Release; public bool ReleaseOnly; }
+    [Serializable] sealed class DuelReadyData { public int Revision; public bool Ready; public string Release; public bool ReleaseOnly, SupportsFortMissileNerf1996; }
     [Serializable] sealed class DuelRenameData { public string Name; }
     [Serializable] sealed class DuelProposalData { public int Revision; public bool Cancel; public DuelLobbyData Rules; }
     [Serializable] public sealed class DuelEventData { public ZEvent[] Events; }
@@ -373,7 +373,7 @@ namespace OpenZ.Multiplayer
             try { ValidateArmies(Rules); }
             catch (Exception error) { Status = error.Message; Menus.Refresh(); return; }
             if (IsHost) { lobby.SetReady(0, View.Revision, !View.HostReady); PublishLobby(); }
-            else SendJson(DuelMessage.Ready, new DuelReadyData { Revision = View.Revision, Ready = !View.GuestReady, Release = LocalRelease });
+            else SendJson(DuelMessage.Ready, new DuelReadyData { Revision = View.Revision, Ready = !View.GuestReady, Release = LocalRelease, SupportsFortMissileNerf1996 = true });
         }
 
         internal void SwapTeams()
@@ -633,7 +633,14 @@ namespace OpenZ.Multiplayer
                     // A click sent against an obsolete revision is ignored and the current lobby is resent.
                     if (!ready.ReleaseOnly && ready.Revision == lobby.Revision)
                     {
-                        try { if (ready.Ready) ValidateArmies(lobby.Rules); lobby.SetReady(1, ready.Revision, ready.Ready); }
+                        try
+                        {
+                            var rules = lobby.Rules;
+                            if (ready.Ready && rules.FortMissileNerf1996 && !ready.SupportsFortMissileNerf1996)
+                                throw new ArgumentException(RoomCompatibility.UpdateNotice);
+                            if (ready.Ready) ValidateArmies(rules);
+                            lobby.SetReady(1, ready.Revision, ready.Ready);
+                        }
                         catch (ArgumentException error) { Status = error.Message; }
                     }
                     PublishLobby(); break;

@@ -670,13 +670,16 @@ namespace OpenZ.Multiplayer
                         save(rules);
                     });
                     if (profiles != null) return;
-                    BuildMoveSpeed1996(panel, 30, solo ? 368 : 311, 851, !rules.DisableMoveSpeed1996, editable,
+                    BuildMoveSpeed1996(panel, 30, solo ? 325 : 272, 851, !rules.DisableMoveSpeed1996, editable,
                         enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
-                    BuildHowitzerUnprecision(panel, 30, solo ? 496 : 401, 628, rules.HowitzerUnprecision, editable,
+                    BuildHowitzerUnprecision(panel, 30, solo ? 423 : 344, 628, rules.HowitzerUnprecision, editable,
                         value => { rules.HowitzerUnprecision = value; save(rules); });
+                    BuildBattleSwitch(panel, "SNIPER GHILLIE", "Hide stationary Snipers in cover and ambush vehicles.",
+                        30, solo ? 609 : 488, 851, rules.SniperGhillie, editable,
+                        value => { rules.SniperGhillie = value; save(rules); });
                     if (!rules.FreeForAll)
                         BuildBattleSwitch(panel, "FRIENDLY FIRE", "Explosions can damage allied units.",
-                            30, solo ? 624 : 491, 851, rules.FriendlyFire, editable,
+                            30, solo ? 516 : 416, 851, rules.FriendlyFire, editable,
                             value => { rules.FriendlyFire = value; save(rules); });
                     break;
                 case CommonSection.FortDefense:
@@ -688,6 +691,9 @@ namespace OpenZ.Multiplayer
                     BuildBattleSwitch(panel, OzBattleOptions.NoFortMissilesLabel, OzBattleOptions.NoFortMissilesHelp,
                         30, solo ? 575 : 428, 851, rules.NoFortMissiles, editable,
                         enabled => { rules.NoFortMissiles = enabled; save(rules); });
+                    BuildBattleSwitch(panel, OzBattleOptions.FortMissileNerf1996Label, OzBattleOptions.FortMissileNerf1996Help,
+                        30, solo ? 680 : 510, 851, rules.FortMissileNerf1996, editable,
+                        enabled => { rules.FortMissileNerf1996 = enabled; save(rules); });
                     break;
             }
         }
@@ -915,6 +921,7 @@ namespace OpenZ.Multiplayer
         {
             var previous = localSkirmish.Rules;
             bool moveRuleChanged = previous.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
+            if (previous.SniperGhillie != rules.SniperGhillie) PlayerPrefs.SetInt("oz_vk_ghillie_skirmish", rules.SniperGhillie ? 1 : 0);
             bool fortDefenseChanged = previous.OpenZFortDefense != rules.OpenZFortDefense;
             bool howitzerChanged = previous.HowitzerUnprecision != rules.HowitzerUnprecision;
             bool missilesChanged = previous.NoFortMissiles != rules.NoFortMissiles;
@@ -924,6 +931,8 @@ namespace OpenZ.Multiplayer
             localSkirmish.SetRules(LocalSkirmishHost, rules);
             if (moveRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
             if (fortDefenseChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishOpenZFortDefenseKey, rules.OpenZFortDefense ? 1 : 0);
+            if (previous.FortMissileNerf1996 != rules.FortMissileNerf1996)
+                OzBattleOptions.SaveFortMissileNerf1996(OzBattleOptions.SkirmishFortMissileNerf1996Key, rules.FortMissileNerf1996);
             if (missilesChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishNoFortMissilesKey, rules.NoFortMissiles ? 1 : 0);
             if (turretRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishReplaceFortTurretsKey, rules.ReplaceFortTurrets ? 1 : 0);
             if (howitzerChanged) OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey, rules.HowitzerUnprecision);
@@ -1490,7 +1499,7 @@ namespace OpenZ.Multiplayer
             BuildMapBalancingSwitch(units, 24, 488, 450, rules.PlayerBalancingEnabled, editable,
                 enabled => { rules.PlayerBalancingEnabled = enabled; EditLobbyRules(rules); });
 
-            var battle = Panel("COMMON RULES", 778, 250, 1042, 556);
+            var battle = Panel("COMMON RULES", 778, 250, 1042, 657);
             string tanks = ZWorld.DuelProfile(rules.TankDynamics, ZBehaviorFamily.Tanks).id;
             string robots = ZWorld.DuelProfile(rules.RobotDynamics, ZBehaviorFamily.Robots).id;
             var profileChoices = BuildCombatProfileChoices(battle, 24, 62, 990, tanks, robots, editable, (profile, kind) =>
@@ -1518,6 +1527,12 @@ namespace OpenZ.Multiplayer
             BuildBattleSwitch(battle, OzBattleOptions.NoFortMissilesLabel, OzBattleOptions.NoFortMissilesHelp,
                 24, 507, 811, rules.NoFortMissiles, editable,
                 enabled => { rules.NoFortMissiles = enabled; EditLobbyRules(rules); });
+            BuildBattleSwitch(battle, OzBattleOptions.FortMissileNerf1996Label, OzBattleOptions.FortMissileNerf1996Help,
+                24, 558, 811, rules.FortMissileNerf1996, editable,
+                enabled => { rules.FortMissileNerf1996 = enabled; EditLobbyRules(rules); });
+            BuildBattleSwitch(battle, "SNIPER GHILLIE", "Hide stationary Snipers in cover and ambush vehicles.",
+                24, 609, 811, rules.SniperGhillie, editable,
+                enabled => { rules.SniperGhillie = enabled; EditLobbyRules(rules); });
             profileChoices?.SetAsLastSibling();
         }
 
@@ -1576,7 +1591,7 @@ namespace OpenZ.Multiplayer
             {
                 var settings = Resources.Load<TextAsset>("OpenZ/default_settings");
                 var map = Resources.Load<TextAsset>("OpenZ/Maps/" + rules.Map + "_grid");
-                var world = ZWorld.Create(settings.text, map.text, 1);
+                var world = ZWorld.Create(settings.text, map.text, 1, manualOpening: rules.PlayerBalancingEnabled);
                 mapVehicleTech = world.MapFactoryTech("vehicle_factory");
                 mapRobotTech = world.MapFactoryTech("robot_factory");
                 mapFortTech = world.Objects.Where(o => o.IsFort).Select(o => o.Level + 1).DefaultIfEmpty(0).Max();

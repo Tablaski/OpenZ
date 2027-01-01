@@ -18,7 +18,7 @@ namespace OpenZ
     public partial class BS01Stance
     {
         /// <summary>The rules decide this sniper's stance (DV122 on): the view has no decision of its own.</summary>
-        bool RulesDraw => obj != null && obj.ProneTargetRule;
+        bool RulesDraw => obj != null && (obj.ProneTargetRule || obj.GhillieLocked);
 
         /// <summary>Play report: drawn lie-downs and get-ups under the rules; mismatches of the drawn and the rules' stance longer than
         /// 1 s and their total seconds; per sniper (unit id): drawn lie-downs, get-ups, mismatches.</summary>
@@ -29,6 +29,29 @@ namespace OpenZ
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void RuleStatics() { RuleCounts.Clear(); RuleDownsDrawn = RuleUpsDrawn = RuleMismatches = 0; RuleMismatchSecs = 0f; }
+
+        // A returning runner or a replica can enter concealment without playing the down clip.
+        // Evaluate once even off camera so BakeMesh sees the actual prone skeleton.
+        internal void PrepareGhilliePose()
+        {
+            if (!anim || !anim.isActiveAndEnabled || !Has("sniper_prone_aim")) return;
+            var saved = anim.cullingMode;
+            anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            try
+            {
+                if (st != St.Aim || pose != "prone" || anim.IsInTransition(0) ||
+                    !anim.GetCurrentAnimatorStateInfo(0).IsName("sniper_prone_aim"))
+                {
+                    pose = "prone";
+                    st = St.Aim;
+                    t = 0f;
+                    anim.Play("sniper_prone_aim", 0, 0f);
+                }
+                if (anim.layerCount > 1) anim.SetLayerWeight(1, 0f);
+                anim.Update(0f);
+            }
+            finally { anim.cullingMode = saved; }
+        }
 
         bool RuleSniper(bool throwing, ref string viewState, float animMul, float dt)
         {

@@ -64,6 +64,7 @@ namespace OpenZ
             [OzSettings.FullLabel] = "FULLSCREEN|On: the game fills the screen, at the size the RESOLUTION row sets. Off: a window.|",
             [OzSettings.ResLabel] = "RESOLUTION|Lower it on a slower computer. NATIVE is the sharpest. Left click: one size larger. Right click (or Shift + click): one size smaller. After NATIVE comes the smallest size again. A window always fits on your screen.|",   // 1.5 issue 8
             [NightShadows.Label] = NightShadows.Tip,                                        // task_night_light_shadows
+            [OzNightUnitGamma.Label] = OzNightUnitGamma.Tip,
             [CraterField.Label] = CraterField.Tip,                                         // task_deformable_terrain
             [OzQuality.Label] = OzQuality.Tip,                                             // task_performance_pass
             [OzQuality.FpsLabel] = OzQuality.FpsTip,                                       // task_performance_pass
@@ -89,6 +90,8 @@ namespace OpenZ
             [MinimalLabel] = "MINIMAL UI|Hide the permanent HUD panels; keep the menu button and the minimap. In a match the MINIMAL UI key (U, see CONTROLS) switches it.|",
             [OzTacticalPause.Label] = OzTacticalPause.Tip,                                  // 1.5 TACTICAL PAUSE, default OFF (View/OzTacticalPause.cs)
             [OzStrikeGroups.Label] = OzStrikeGroups.Tip,                                    // enemy strike groups (DV107)
+            [OzForkOptions.ColdLabel] = OzForkOptions.ColdLabel + "|Off (default) lets robots swim in Arctic water without freezing. Ice crossings are unchanged. Applies next match. The host decides in multiplayer.|",
+            [OzForkOptions.IceLabel] = OzForkOptions.IceLabel + "|Off (default) blocks all vehicles that crack ice. Jeeps can cross unscorched ice. On uses OpenZ rules: vehicle weight and ice strength determine how many crossings are safe. Applies next match. The host decides in multiplayer.|",
             [OzLavaOption.Label] = OzLavaOption.Tip,                                        // level 7 lava (DV152, OzLavaOption.cs)
             [OzHighGroundOption.Label] = OzHighGroundOption.Tip,                            // high ground shoots farther (DV162, OzHighGroundOption.cs)
             // 1.4 MAYHEM: not registered, no OPTIONS row (the fog of war is MAYHEM's): [OzFogOfWarOption.Label] = OzFogOfWarOption.Tip,                                // 1.4 fog of war, default OFF (OzFogOfWarOption.cs)
@@ -138,6 +141,7 @@ namespace OpenZ
             (OzQuality.PostAaLabel, TabGraphics),
             (OzQuality.FogLabel, TabGraphics),
             (HeatGuardRuntime.LimitLabel, TabGraphics),
+            (OzNightUnitGamma.Label, TabGraphics),
             (OzStrikeGroups.Label, TabAdvanced), (OzTouch.Label, TabAdvanced), (OzTrackpadScroll.Label, TabAdvanced), (PathV3Label, TabAdvanced), (OzOvertake.Label, TabAdvanced), (CraterField.Label, TabAdvanced), (MechWalk.Label, TabAdvanced), ("PLAY INTRO · ON GAME START", TabAdvanced),
         };
         internal static bool IsCustomGraphics(string label) =>
@@ -156,7 +160,8 @@ namespace OpenZ
         public static string For(string label) => label != null && Tips.TryGetValue(label, out var t) ? t : null;
 
         internal static float RowHeight(string label, float compactHeight) =>
-            label == OzTerritoryBorders.Label || label == OzTerritoryBorders.SizeLabel ? UnityEngine.Mathf.Max(compactHeight, 26f) : compactHeight;
+            label == OzTerritoryBorders.Label || label == OzTerritoryBorders.SizeLabel || label == OzMapReadabilityOptions.TeamRingsLabel
+                ? UnityEngine.Mathf.Max(compactHeight, 26f) : compactHeight;
 
         /// <summary>1.3 item 40 (review): a tab packed tighter than its rows were laid out for (GRAPHICS with 17 rows: plates 24 tall, 28 apart)
         /// gets each row's contents (label, value, switch) moved up to the plate's middle. They are laid out for an OzLayout.OptToggleH (44)

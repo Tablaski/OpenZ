@@ -712,6 +712,7 @@ namespace OpenZ.Multiplayer
         readonly HashSet<string> checkedMatches = new(StringComparer.OrdinalIgnoreCase);
         string checkedAnchor, exportFolder;
         string[] deleteSelection;
+        LibraryItem[] sendSelection;
 
         static OzText AnalysisCell(Transform row,string value,float x,float y,float width,float size,Color color,float height=50)
         {
@@ -829,6 +830,7 @@ namespace OpenZ.Multiplayer
             analysisLoad = null;
             analysisPath = deletePath = null;
             deleteSelection = null;
+            sendSelection = null;
             analysisSlider = null;
             analysisNotes = null;
             activeComment = chosenComment = draftHighlights = null;
@@ -965,6 +967,11 @@ namespace OpenZ.Multiplayer
                 LibraryButton(panel, "OPEN FOLDER", 1330, 14, 200, () => Application.OpenURL(new Uri(exportFolder).AbsoluteUri));
             string DisplayName(string path) => analysisItems.FirstOrDefault(item => item.File.FullName == path)?.Title
                 ?? Path.GetFileName(path);
+            if (sendSelection != null)
+            {
+                BuildSendConfirmation(panel);
+                return;
+            }
             if (deleteSelection != null)
             {
                 Label(panel,$"Delete {deleteSelection.Length} selected recordings, their notes and bookmarks? Pending uploads will be cancelled.",42,155,1680,20,OzUi.Ink);
@@ -1030,9 +1037,17 @@ namespace OpenZ.Multiplayer
             {
                 AnalysisCell(panel,$"{checkedMatches.Count} selected",770,764,160,17,OzUi.Amber,46);
                 string[] SelectedFiles() => visibleAnalysis.Where(f=>checkedMatches.Contains(f.FullName)).Select(f=>f.FullName).ToArray();
-                LibraryButton(panel,"EXPORT SELECTED",938,764,282,() => ExportRecordings(SelectedFiles()),true,canExport);
-                LibraryButton(panel,"DELETE SELECTED",1232,764,282,()=>{ deleteSelection=SelectedFiles(); dirty=true; },enabled:canExport);
-                LibraryButton(panel,"CLEAR",1526,764,208,()=>{ checkedMatches.Clear(); checkedAnchor=null; dirty=true; });
+                LibraryButton(panel,"EXPORT SELECTED",938,764,216,() => ExportRecordings(SelectedFiles()),true,canExport);
+                LibraryButton(panel,"SEND TO VK",1166,764,186,() =>
+                {
+                    sendSelection = items.Where(item => checkedMatches.Contains(item.File.FullName)).ToArray();
+                    dirty = true;
+                }, enabled: canExport && DebugReportDelivery.CanShareRecordings);
+                if (!DebugReportDelivery.CanShareRecordings)
+                    LibraryText(panel, "To send recordings, choose Every match, even without a report in Bug Reports.",
+                        770, 810, 980, 36, 15, LibraryMuted);
+                LibraryButton(panel,"DELETE SELECTED",1364,764,218,()=>{ deleteSelection=SelectedFiles(); dirty=true; },enabled:canExport);
+                LibraryButton(panel,"CLEAR",1594,764,140,()=>{ checkedMatches.Clear(); checkedAnchor=null; dirty=true; });
             }
             else
             {
@@ -1043,6 +1058,45 @@ namespace OpenZ.Multiplayer
             if (!bulk) LibraryButton(panel, "IMPORT .BR", 1416, 764, 318, () => AnalysisAction(() =>
                 LoadAnalysis(WindowsImportPicker.Open("Open analysis", "OpenZ analysis\0*.br\0").FirstOrDefault())), enabled: canExport);
 #endif
+        }
+
+        void BuildSendConfirmation(RectTransform panel)
+        {
+            var ready = new List<LibraryItem>();
+            int sent = 0, pending = 0, unavailable = 0;
+            foreach (var item in sendSelection)
+            {
+                if (item.DefaultLabel == null) { unavailable++; continue; }
+                switch (DebugReportDelivery.CheckRecording(item.File))
+                {
+                    case DebugReportDelivery.RecordingState.Available: ready.Add(item); break;
+                    case DebugReportDelivery.RecordingState.Pending: pending++; break;
+                    case DebugReportDelivery.RecordingState.Sent: sent++; break;
+                    default: unavailable++; break;
+                }
+            }
+            bool allowed = DebugReportDelivery.CanShareRecordings;
+            string prompt = !allowed ? "Sending is disabled in Bug Reports." :
+                ready.Count == 0 ? "No selected recordings are available to send." :
+                ready.Count == 1 ? "Send this match recording to Valkognito?" :
+                $"Send {ready.Count} match recordings to Valkognito?";
+            LibraryText(panel, prompt, 42, 140, 1680, 48, 23, LibraryInk);
+            LibraryText(panel, $"{sendSelection.Length} selected    /    {pending} already queued    /    {sent} already sent    /    {unavailable} imported or unavailable",
+                42, 196, 1680, 40, 17, LibraryMuted);
+            LibraryText(panel, string.Join("    /    ", ready.Take(3).Select(item => item.Title)) +
+                (ready.Count > 3 ? $"    +{ready.Count - 3} more" : ""), 42, 244, 1680, 40, 17, LibraryInk);
+            LibraryButton(panel, "CANCEL", 42, 310, 200, () => { sendSelection = null; dirty = true; });
+            if (!allowed || ready.Count == 0) return;
+            LibraryButton(panel, "SEND TO VALKOGNITO", 258, 310, 300, () =>
+            {
+                if (sendSelection == null) return;
+                int queued = DebugReportDelivery.QueueRecordings(ready.Select(item => item.File));
+                int skipped = sendSelection.Length - queued;
+                checkedMatches.Clear();
+                checkedAnchor = null;
+                ShowAnalysisFiles();
+                analysisNotice = $"Queued for Valkognito: {queued}    /    Skipped: {skipped}";
+            }, true);
         }
 
         void DeleteAnalysis()
@@ -1132,6 +1186,7 @@ namespace OpenZ.Multiplayer
                     dirty = true;
                     return;
                 }
+                if (sendSelection != null) { sendSelection=null; dirty=true; return; }
                 if (deleteSelection != null) { deleteSelection=null; dirty=true; return; }
                 if (deletePath != null || analysisLoad != null) ShowAnalysisFiles();
                 else CloseOverlay();
@@ -1161,7 +1216,13 @@ namespace OpenZ.Multiplayer
                     analysisTexture.SetPixels32(terrain.pixels);
                     analysisTexture.Apply(false,true);
                     var shader = Resources.Load<Shader>("OzAnalysisTerrain");
-                    if (shader && shader.isSupported) terrainMaterial = new Material(shader);
+                    if (shader && shader.isSupported)
+                    {
+                        terrainMaterial = new Material(shader);
+                        var profile = Experimental.OzTerrainV8.For(matchAnalysis.Map.planet);
+                        if (profile != null)
+                            terrainMaterial.SetTexture("_V8Relief",profile.ReliefSource);
+                    }
                     symbols = AnalysisMap.Symbols();
                     if (Math.Max(terrain.width,terrain.height) <= 512 && terrain.width*terrain.height <= 131072)
                         overviewWork = PrepareOverview(matchAnalysis.Map);

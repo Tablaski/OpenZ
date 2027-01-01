@@ -221,8 +221,9 @@ namespace OpenZ.Sim
             var original=JsonUtility.ToJson(saved);
             var previewGrid=Experimental.OzPortfolioKit.PreviewGrid(saved);
             var oldKey=Hash128.Compute("overview-v1/"+OzPortfolioMap.TerrainVersion+"/"+JsonUtility.ToJson(previewGrid)).ToString();
-            Check((Experimental.OzPortfolioKit.CacheKey(previewGrid)!=oldKey)==saved.grid.PaintedIce,
-                "only painted-ice previews change version");
+            bool refreshed = Experimental.OzAiTerrainV5.ForV8(previewGrid.planet) || saved.grid.PaintedIce;
+            Check((Experimental.OzPortfolioKit.CacheKey(previewGrid)!=oldKey)==refreshed,
+                "V8 and painted ice must invalidate legacy previews");
             var timer=System.Diagnostics.Stopwatch.StartNew();
             var draft=new OzMapRetouch(saved);
             var grid=draft.Grid;
@@ -685,6 +686,23 @@ namespace OpenZ.Sim
                 try{editor.Change(()=>editor.Patch(new P(47,20),new P(48,21),"Slow water"));}
                 catch(InvalidOperationException){blockedExit=true;}
                 Check(blockedExit,"fort apron");
+                // The synthetic river and road fixtures below write classes directly.
+                // Exercise the real painted-ground transition before preparing bare terrain.
+                if(OzPortfolioGenerator.AutoDetails)
+                {
+                    editor=new OzMapRetouch(source);
+                    var details=editor.BrushMask("Lift detail");
+                    Check(details.Count>0 && details.IsSubsetOf(editor.BrushMask("Tile",mirror:true)),
+                        "generated scenery must be editable on both sides");
+                    var p=details.OrderBy(t=>t.y).ThenBy(t=>t.x).First();
+                    var original=editor.Grid.tiles.ToArray();
+                    editor.Change(()=>editor.Stroke(new[]{p},"Slow water"));
+                    Check(!editor.HasDetail(p)&&editor.Grid.ClassAt(p.x,p.y)==ZClass.Water,"replace generated scenery");
+                    editor.History(false);
+                    Check(original.SequenceEqual(editor.Grid.tiles),"restore generated scenery");
+                    editor.Change(()=>editor.Stroke(details,"Lift detail"));
+                    source=editor.Map;
+                }
                 var grid=source.grid;
                 // Keep randomized flags outside the synthetic double lane.
                 foreach(var obj in grid.objects.Where(v=>v.Type=="flag"&&v.y==18&&v.x<30))obj.x=26;

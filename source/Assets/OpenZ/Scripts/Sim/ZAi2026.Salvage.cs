@@ -45,6 +45,82 @@ namespace OpenZ.Sim
             return false;
         }
 
+        bool ObstructsFortExit(ZObject target)
+        {
+            if (level != ZBotDifficulty.Zod || target.Kind != ZKind.Vehicle || target.Owner != Team.Neutral ||
+                home == null || !home.GetCreationPoint(out int x, out int y) ||
+                !home.GetCreationMovePoint(out _, out int exitY)) return false;
+            if (!units.Exists(u => u.PathMode == WpMode.ForceMove && u.Waypoints[0].x == x &&
+                u.Waypoints[0].y == exitY)) return false;
+            return target.LocX <= x && target.LocX + target.WidthPix > x &&
+                target.LocY <= Math.Max(y, exitY) && target.LocY + target.HeightPix > Math.Min(y, exitY);
+        }
+
+        void ClearFortExit(ZObject target)
+        {
+            double boarding = double.PositiveInfinity;
+            foreach (var ally in allies)
+            {
+                if (SalvageOrder(ally, target, WpMode.Attack)) return;
+                if (!SalvageOrder(ally, target, WpMode.Enter)) continue;
+                if (ally.Owner != team) return;
+                boarding = Math.Min(boarding, BoardEta(ally, target, false));
+            }
+            foreach (var gun in allies)
+            {
+                if (gun.Owner != team || gun.Kind != ZKind.Cannon || gun.AttackObject != null ||
+                    gun.Stunned || !gun.CanAttackObject(target) || !gun.WithinAttackRadius(target) ||
+                    !SafeShot(gun, target) ||
+                    SalvageFireTime(gun, target, ZAiGeometry.Distance(gun, target), 0) >= boarding ||
+                    !Issue(gun, target, WpMode.Attack, urgent: true,
+                        reason: "Clear an abandoned vehicle from the fort exit")) continue;
+                foreach (var unit in units)
+                    if (SalvageOrder(unit, target, WpMode.Enter)) StopSalvage(unit, target);
+                return;
+            }
+        }
+
+        void ReviewDriverLoss()
+        {
+            if (level != ZBotDifficulty.Zod || EmergencyAtHome) return;
+            foreach (var target in objectives)
+                if (SalvageTarget(target) && ObstructsFortExit(target)) ClearFortExit(target);
+            foreach (var target in objectives)
+            {
+                if (target.SnipedFrom != team || !SalvageTarget(target) || target.Owner != Team.Neutral) continue;
+                var raider = FastestHostileBoarder(target, out double deadline);
+                if (raider == null) continue;
+                if (!raider.IsRunning && !raider.ShowDamaged && raider.Stamina >= .3 && ZWorld.CaptureRunDeviation &&
+                    world.S.run_unit_speed > 1)
+                    deadline -= Math.Min(raider.Stamina, deadline / world.S.run_unit_speed) * (world.S.run_unit_speed - 1);
+                bool protectedClaim = false;
+                foreach (var ally in allies)
+                {
+                    if (SalvageOrder(ally, target, WpMode.Attack) ||
+                        ally.IsRobot && (SalvageOrder(ally, target, WpMode.Enter) ||
+                            ally.Owner == team && SalvageAvailable(ally, true)) &&
+                        BoardEta(ally, target, false, deadline) + SalvageMargin < deadline)
+                    {
+                        protectedClaim = true;
+                        break;
+                    }
+                }
+                if (protectedClaim) continue;
+                foreach (var unit in units)
+                {
+                    if (unit.Kind != ZKind.Vehicle || !unit.DamageIsMissile || unit.HumanDirectOrder ||
+                        !SalvageAvailable(unit, true) || !unit.WithinAttackRadius(target) || unit.AiWeaponWait > 0 ||
+                        unit.Damage < target.Health || IsFortGuard(unit) || WithdrawalInProgress(unit) ||
+                        !CanDenySalvage(unit, target, deadline, Value(target.U) / 1500d, out _, out _)) continue;
+                    if (Issue(unit, target, WpMode.Attack, urgent: true, reason: "Deny a sniped vehicle before hostile boarding"))
+                    {
+                        orders.Reserve(unit.Id);
+                        break;
+                    }
+                }
+            }
+        }
+
         void PlanSalvage(bool contestedOnly = false)
         {
             if (contestedOnly || !AfterOpening)
@@ -62,6 +138,7 @@ namespace OpenZ.Sim
             foreach (var target in objectives)
             {
                 if (target == sortieCannon || !SalvageTarget(target) || !contestedOnly && !PlansSalvage(target)) continue;
+                if (ObstructsFortExit(target) && allies.Exists(a => SalvageOrder(a, target, WpMode.Attack))) continue;
 
                 if (!contestedOnly && contestedSalvage.Contains(target.Id)) continue;
                 if (!ReviewSalvageTarget(target))
@@ -553,9 +630,44 @@ namespace OpenZ.Sim
         static double TerritorialUnitValue(ZObject unit) => unit.Kind == ZKind.Cannon || unit.Type == "crane" ? 0 :
             MobileBuildValue(unit) / Math.Max(1, unit.U?.group_amount ?? 1);
 
+        bool StrandedArmor(ZObject target)
+        {
+            if (level != ZBotDifficulty.Zod || sight.HasLimitedInformation || world.Pathing == null ||
+                target.Owner != Team.Neutral || target.Kind != ZKind.Vehicle ||
+                target.Type is not ("light" or "medium" or "heavy" or "missile_launcher")) return false;
+            using var grid = world.Path.Kind(world.GridKindOf(target));
+            var reach = world.Pathing.Reach;
+            int region = reach.UnitComp(target, false);
+            if (region < 0) return false;
+            bool Connected(int x, int y) => reach.Nearest(x, y, false, false, region, out _, out _, 2);
+            foreach (var flag in world.Flags)
+                if (Connected(flag.CenterX, flag.CenterY)) return false;
+            foreach (var fort in forts)
+                if (fort.GetCreationMovePoint(out int x, out int y) && Connected(x, y)) return false;
+            foreach (var enemy in enemies)
+                if (enemy.IsFort && enemy.GetCreationMovePoint(out int x, out int y) && Connected(x, y) ||
+                    (enemy.IsUnit || enemy.IsFort) && ZAiGeometry.Distance(target, enemy) <= target.AttackRadius)
+                    return false;
+            return true;
+        }
+
+        bool UsefulBoarding(ZObject unit, ZObject target)
+        {
+            if (!StrandedArmor(target)) return true;
+            double deadline = BoardEta(unit, target, false) + 5;
+            if (!double.IsFinite(deadline)) return false;
+            foreach (var enemy in enemies)
+                if (enemy.CanAttackObject(unit) && enemy.WithinAttackRadius(unit) && target.CanAttackObject(enemy) ||
+                    CanBoard(enemy, target) && (SalvageOrder(enemy, target, WpMode.Enter) ||
+                    ZAiGeometry.Distance(enemy, target) <= world.S.auto_grab_vehicle_distance) &&
+                    BoardEta(enemy, target, true) <= deadline) return true;
+            return false;
+        }
+
         bool CanOrderTerritorialRoute(ZObject unit, ZWaypoint waypoint, ZObject objective)
         {
             if (objective == null || objective.IsFort) return true;
+            if (waypoint.mode == WpMode.Enter && !UsefulBoarding(unit, objective)) return false;
             if (waypoint.refId == objective.Id && IsEnemyDedicatedOpeningFlag(objective)) return false;
             if (waypoint.mode == WpMode.Enter && ObservedRouteInterception(unit, waypoint.x, waypoint.y, true,
                 double.PositiveInfinity, out _, out _, out _) != null) return false;
@@ -709,7 +821,14 @@ namespace OpenZ.Sim
             if (opponent == null || !enemies.Contains(opponent) || !unit.WithinAttackRadius(opponent)) return true;
             double currentFight = SalvageFireTime(unit, opponent, ZAiGeometry.Distance(unit, opponent), 0);
             // Finish a quick engagement if there is still time to deny the empty unit afterwards.
-            if (finish + currentFight + SalvageMargin < deadline) return false;
+            if (PreciseSalvage && target.SnipedFrom == team && target.Owner == Team.Neutral && unit.Damage >= target.Health &&
+                opponent.U != null && Value(target.U) > Value(opponent.U)) return true;
+            if (PreciseSalvage && target.SnipedFrom == team)
+            {
+                double nextShot = Math.Max(currentFight, Math.Ceiling((double)opponent.Health / Math.Max(1, unit.Damage)) * unit.AttackSpeed);
+                if (finish + nextShot + SalvageMargin < deadline) return false;
+            }
+            else if (finish + currentFight + SalvageMargin < deadline) return false;
             return quality >= .8 || currentFight > finish * 1.5;
         }
 

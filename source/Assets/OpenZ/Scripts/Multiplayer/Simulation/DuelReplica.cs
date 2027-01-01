@@ -629,6 +629,14 @@ namespace OpenZ.Sim
             writer.Write(cur.x); writer.Write(cur.y); writer.Write((int)cur.stage); writer.Write(cur.gotPfResponse);
             writer.Write(cur.pathFindingId); writer.Write(cur.pfPoints?.Count ?? 0);
             if (cur.pfPoints != null) foreach (var point in cur.pfPoints) { writer.Write(point.x); writer.Write(point.y); }
+            // Optional extension keeps the existing replay field indices unchanged.
+            if (Type == "sniper" && World.GhillieEnabled)
+            {
+                writer.Write((byte)Ghillie);
+                writer.Write(GhillieReady);
+                writer.Write(GhillieMark);
+                if (GhillieFlashUntil > World.Time) writer.Write(GhillieFlashUntil);
+            }
         }
         internal void DuelReadMotion(BinaryReader reader)
         {
@@ -637,6 +645,14 @@ namespace OpenZ.Sim
             if (count < 0 || count > 8192) throw new InvalidDataException("Invalid presentation path.");
             if (cur.pfPoints == null) cur.pfPoints = new List<(int x, int y)>(); else cur.pfPoints.Clear();
             for (int i = 0; i < count; i++) cur.pfPoints.Add((reader.ReadInt32(), reader.ReadInt32()));
+            GhillieFlashUntil = 0;
+            if (Type == "sniper" && reader.BaseStream.Position < reader.BaseStream.Length)
+            {
+                Ghillie = (GhilliePhase)reader.ReadByte();
+                GhillieReady = reader.ReadBoolean();
+                GhillieMark = reader.ReadInt32();
+                if (reader.BaseStream.Position < reader.BaseStream.Length) GhillieFlashUntil = reader.ReadDouble();
+            }
         }
     }
 }

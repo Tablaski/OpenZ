@@ -153,8 +153,11 @@ namespace OpenZ.Sim
                     continue;
                 }
                 if (order.mode != RushClaimMode(target)) continue;
-                double eta = RushClaimTime(unit, target, InitialRushEnd - world.Time);
-                if (!rushReserved.Contains(target.Id) && CanFinishRushClaim(unit, target, eta))
+                double eta = RushClaimTime(unit, target, world.UseAi2026Hovercraft && unit.HoverCrewed &&
+                    openingCrossings.Contains((unit.Id, target.Id)) ? double.PositiveInfinity : InitialRushEnd - world.Time);
+                if (!rushReserved.Contains(target.Id) && (CanFinishRushClaim(unit, target, eta) ||
+                    armorRouteFlags.TryGetValue(unit, out var savedFlag) && savedFlag == target &&
+                    CanKeepArmorRouteFlag(unit, target, eta)))
                 {
                     rushReserved.Add(target.Id);
                     orders.Reserve(unit.Id);
@@ -219,6 +222,26 @@ namespace OpenZ.Sim
                 if (choice.Target.Type == "apc" && choice.Mode == WpMode.Enter && rushChoices.Exists(other =>
                     other.Target == choice.Target && other.Mode == WpMode.Enter && !orders.IsReserved(other.Unit.Id) &&
                     ApcCrewRank(other.Unit) > ApcCrewRank(choice.Unit))) continue;
+                if (choice.Mode == WpMode.Enter && !UsefulBoarding(choice.Unit, choice.Target))
+                {
+                    // Preserve captures on the way without spending the squad on a vehicle that cannot leave.
+                    var path = ObjectiveRoute(choice.Unit, choice.Target.CenterX, choice.Target.CenterY, boarding: true);
+                    foreach (var flag in rushObjectives)
+                    {
+                        if (flag.Type != "flag" || rushReserved.Contains(flag.Id) || pendingRouteStops.Contains(flag.Id) ||
+                            assigned.ContainsKey(flag.Id) || OpeningClaimPriority(flag) < 0 ||
+                            !CrossesCaptureArea(choice.Unit, path, flag) && world.ZoneOf(choice.Target)?.Flag != flag) continue;
+                        double eta = RushClaimTime(choice.Unit, flag, choice.Eta);
+                        if (!double.IsFinite(eta) || eta >= choice.Eta) continue;
+                        if (!CanFinishRushClaim(choice.Unit, flag, eta) && !CanKeepArmorRouteFlag(choice.Unit, flag, eta)) continue;
+                        var capture = new ZWaypoint { mode = WpMode.Move, refId = flag.Id, x = flag.CenterX, y = flag.CenterY };
+                        if (!orders.Send(choice.Unit, capture, urgent: true, reason: "Take the flag before isolated armor")) continue;
+                        armorRouteFlags[choice.Unit] = flag;
+                        rushReserved.Add(flag.Id);
+                        break;
+                    }
+                    continue;
+                }
                 var order = new ZWaypoint
                 {
                     mode = choice.Mode, refId = choice.Target.Id, x = choice.Target.CenterX, y = choice.Target.CenterY,
@@ -235,6 +258,36 @@ namespace OpenZ.Sim
             }
             PlanDisputedRushFight();
             PlanRushBridgeAccess();
+        }
+
+        readonly Dictionary<ZObject, ZObject> armorRouteFlags = new();
+
+        bool CanKeepArmorRouteFlag(ZObject unit, ZObject flag, double eta) =>
+            double.IsFinite(eta) && flag.Owner == Team.Neutral && double.IsPositiveInfinity(RushDeadline(flag)) &&
+            TerritorySteps(unit, flag) <= 1 && world.CanCaptureFlag(team, flag) &&
+            !InWithdrawalArea(unit, flag.CenterX, flag.CenterY) && CanTakeFlagAndExit(unit, flag, eta, out _);
+
+        static bool CrossesCaptureArea(ZObject unit, List<(int X, int Y, double Time)> path, ZObject flag)
+        {
+            if (path == null) return false;
+            for (int i = 1; i < path.Count; i++)
+            {
+                var a = path[i - 1];
+                var b = path[i];
+                double start = 0, end = 1;
+                if (Clip(a.X - flag.CenterX, b.X - a.X, (unit.WidthPix + flag.WidthPix) * .5) &&
+                    Clip(a.Y - flag.CenterY, b.Y - a.Y, (unit.HeightPix + flag.HeightPix) * .5)) return true;
+
+                bool Clip(int offset, int delta, double extent)
+                {
+                    if (delta == 0) return Math.Abs(offset) < extent;
+                    double near = (-extent - offset) / delta, far = (extent - offset) / delta;
+                    start = Math.Max(start, Math.Min(near, far));
+                    end = Math.Min(end, Math.Max(near, far));
+                    return start < end;
+                }
+            }
+            return false;
         }
 
         double nextOpeningSupport;
@@ -469,7 +522,7 @@ namespace OpenZ.Sim
                     (!unit.CanAttackObject(rival) || Engagement(unit, rival) < 1) &&
                     !HasTimelyCoveringFire(unit, rival, eta + 3)) return false;
                 return world.CanCaptureFlag(team, target) && !InWithdrawalArea(unit, target.CenterX, target.CenterY) &&
-                    CanCompleteFlagRun(unit, target, eta, routeChecked: true);
+                    CanCompleteFlagRun(unit, target, eta, routeChecked: true, rushClaim: true);
             }
             return !target.AutoEnterLocked &&
                 SalvageSurvives(unit, target.CenterX, target.CenterY, eta, 0);

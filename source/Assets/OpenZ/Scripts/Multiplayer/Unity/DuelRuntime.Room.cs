@@ -70,6 +70,7 @@ namespace OpenZ.Multiplayer
             if (room == null || room.Launched) return;
             var previous = room.Rules;
             bool moveRuleChanged = previous.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
+            if (previous.SniperGhillie != rules.SniperGhillie) PlayerPrefs.SetInt("oz_vk_ghillie_hosted", rules.SniperGhillie ? 1 : 0);
             bool fortDefenseChanged = previous.OpenZFortDefense != rules.OpenZFortDefense;
             bool howitzerChanged = previous.HowitzerUnprecision != rules.HowitzerUnprecision;
             bool missilesChanged = previous.NoFortMissiles != rules.NoFortMissiles;
@@ -79,6 +80,8 @@ namespace OpenZ.Multiplayer
             room.SetRules(RoomHostId, rules);
             if (moveRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedMoveSpeed1996Key, rules.DisableMoveSpeed1996 ? 0 : 1);
             if (fortDefenseChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedOpenZFortDefenseKey, rules.OpenZFortDefense ? 1 : 0);
+            if (previous.FortMissileNerf1996 != rules.FortMissileNerf1996)
+                OzBattleOptions.SaveFortMissileNerf1996(OzBattleOptions.HostedFortMissileNerf1996Key, rules.FortMissileNerf1996);
             if (missilesChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedNoFortMissilesKey, rules.NoFortMissiles ? 1 : 0);
             if (turretRuleChanged) PlayerPrefs.SetInt(OzBattleOptions.HostedReplaceFortTurretsKey, rules.ReplaceFortTurrets ? 1 : 0);
             if (howitzerChanged) OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.HostedHowitzerKey, rules.HowitzerUnprecision);
@@ -180,13 +183,15 @@ namespace OpenZ.Multiplayer
             room = new MultiplayerRoom(RoomHostId, name, OzAiMapCatalog.ThreePlayerSkirmish.Id);
             var rules = room.Rules;
             rules.DisableMoveSpeed1996 = PlayerPrefs.GetInt(OzBattleOptions.HostedMoveSpeed1996Key, 1) == 0;
+            rules.SniperGhillie = PlayerPrefs.GetInt("oz_vk_ghillie_hosted", 0) != 0;
             rules.OpenZFortDefense = OzBattleOptions.ReadFortDefense(OzBattleOptions.HostedOpenZFortDefenseKey);
+            rules.FortMissileNerf1996 = OzBattleOptions.FortMissileNerf1996(OzBattleOptions.HostedFortMissileNerf1996Key);
             rules.NoFortMissiles = PlayerPrefs.GetInt(OzBattleOptions.HostedNoFortMissilesKey, 0) != 0;
             rules.ReplaceFortTurrets = PlayerPrefs.GetInt(OzBattleOptions.HostedReplaceFortTurretsKey, 0) != 0;
             rules.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.HostedHowitzerKey);
             rules.PlanningSeconds = OzBattleOptions.ReadOpeningOrders(OzBattleOptions.HostedOpeningOrdersKey);
             rules.PlayerBalancingEnabled = PlayerPrefs.GetInt(OzBattleOptions.HostedPlayerBalancingKey, 1) != 0;
-            if (rules.DisableMoveSpeed1996 || rules.OpenZFortDefense || rules.NoFortMissiles || rules.ReplaceFortTurrets ||
+            if (rules.SniperGhillie || rules.DisableMoveSpeed1996 || rules.OpenZFortDefense || rules.NoFortMissiles || rules.FortMissileNerf1996 || rules.ReplaceFortTurrets ||
                 rules.HowitzerUnprecision != HowitzerSpread.Off || rules.PlayerBalancingEnabled || rules.PlanningSeconds != 0)
                 room.SetRules(RoomHostId, rules);
             FillRoomBots();

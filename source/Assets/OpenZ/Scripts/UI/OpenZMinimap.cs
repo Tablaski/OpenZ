@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenZ.Sim;
+using OpenZ.Experimental;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -191,6 +192,7 @@ namespace OpenZ
         void BakeTerrain()
         {
             var p = Palette();
+            var relief = OzTerrainV8.For(W.Map.planet)?.Relief();
             terrain = new Color32[tw * th];
             for (int ty = 0; ty < mh; ty++)
                 for (int tx = 0; tx < mw; tx++)
@@ -207,7 +209,7 @@ namespace OpenZ
                             Color32 q = c;
                             if (solid && !lava && !p.plates && (((ty * k + sy) * k0 / k) % 3 == 0)) q = p.cliffDark;       // striated sandstone (reference rows)
                             if (p.plates && (sx < ek || sy < ek) && cls == ZClass.Ground) q = Mul(q, 0.9f);        // riveted concrete plates
-                            float f = n;
+                            float f = n + OzTerrainV8.Profile.Shade(relief,tx*k+sx,ty*k+sy,k) / 255f;
                             if ((eN && sy < ek) || (eS && sy >= k - ek) || (eW && sx < ek) || (eE && sx >= k - ek)) f *= 0.62f;   // crisp cliff outline
                             q = Mul(q, f);
                             terrain[Idx(tx * k + sx, ty * k + sy)] = q;
@@ -290,7 +292,8 @@ namespace OpenZ
             stampCount = 0;
             stampsChanged = false;
             var sel = hud.input.DisplaySelection;
-            var seat = hud.DisplayPlayer;
+            var seat = W.UnitTesting != null && W.GhillieEnabled && hud.input.GhillieObserver != Team.Neutral
+                ? hud.input.GhillieObserver : hud.DisplayPlayer;
             // texture layer: bridges, rocks, grenade crates (buildings, flags and units are crisp markers on top)
             foreach (var o in W.Objects)
             {
@@ -310,6 +313,7 @@ namespace OpenZ
                 foreach (var pair in loss.Contacts)
                 {
                     var contact = pair.Value;
+                    if (W.Get(pair.Key)?.GhillieHiddenFrom(seat) == true) continue;
                     if (!contact.Fixed || !loss.ShowContact(pair.Key, contact)) continue;
                     if (contact.Type == "bridge_vert" || contact.Type == "bridge_horz")
                         Stamp(contact.Destroyed ? StampKind.BrokenBridge : StampKind.Bridge, contact.Left, contact.Top, contact.Width, contact.Height);
@@ -373,9 +377,10 @@ namespace OpenZ
             foreach (var o in W.UnitObjects)
             {
                 if (o.Destroyed || o.KillAt >= 0) continue;
+                if (o.GhillieHiddenFrom(seat)) continue;
                 if (!radar && !W.AreAllied(seat, o.Owner) && o.Owner != Team.Neutral) continue;
                 if (OzFogOfWar.Covers(o)) continue;   // 1.4 fog_hover_leak (View/OzFogOfWar.cs Covers): no dot for a unit the fog hides (the soft cover let it show through)
-                bool selected = o.Owner == seat && sel.Contains(o.Leader ?? o);
+                bool selected = o.Owner == seat && (o.GhillieHidden || sel.Contains(o.Leader ?? o));
                 string rel = o.Kind == ZKind.Robot ? "Minimap/mm_unit" : o.Kind == ZKind.Vehicle ? "Minimap/mm_vehicle" : "Minimap/mm_cannon";
                 float sz = o.Kind == ZKind.Robot ? 5f : o.Kind == ZKind.Vehicle ? 6f : 5f;
                 var p = PxToLocal((float)o.PosX + o.WidthPix * 0.5f, (float)o.PosY + o.HeightPix * 0.5f);

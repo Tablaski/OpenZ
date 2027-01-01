@@ -121,6 +121,7 @@ namespace OpenZ.Sim
             if (terrain < 0 || !ReferenceSides(unit, target, x, y, 0, !isolated, out var ally, out var enemy) ||
                 expectedPartner != null && ally != expectedPartner) return balance;
             if (ally != null || enemy != null) return JudgeReferenceGroup(unit, target, ally, enemy, x, y, balance);
+            if (!KnowsDuel(unit, target)) return balance;
             return CalibrateEngagement(balance, ZAi2026CombatTables.Solo(terrain,
                 DuelUnitIndex(unit), DuelUnitIndex(target), false), inverted: false, group: false);
         }

@@ -78,6 +78,7 @@ namespace OpenZ.Sim
         readonly Func<ZObject, ZObject, bool> canSwitchToCapture;
         readonly Func<ZObject, List<int>, bool> missionThreat;
         internal Func<ZObject, bool> ProtectOpeningEquipment;
+        internal Func<ZObject, ZObject, bool> AllowFieldAttack;
         internal Func<ZObject, ZObject, bool> CanFinishAttacker;
         internal Func<ZObject, ZWaypoint, ZObject, bool> CheckTerritorialRoute;
         internal Func<ZObject, ZWaypoint, ZObject, bool, bool, bool> AllowFormationDiversion;
@@ -116,6 +117,16 @@ namespace OpenZ.Sim
         internal int Actions { get; private set; }
         internal double FirstActionAt { get; private set; } = -1;
         internal IReadOnlyDictionary<int, int> Assigned => assigned;
+        internal bool KeepQueuedFlag;
+
+        // Native pathing inserts the blocking object ahead of the accepted move.
+        internal bool ClearingFlagApproach(ZObject unit, ZWaypoint order) =>
+            KeepQueuedFlag && order.mode == WpMode.Move && order.refId >= 0 &&
+            unit.Waypoints.Count > 1 && unit.PathMode == WpMode.Attack &&
+            world.Get(unit.Waypoints[0].refId) is { IsDestroyableImpass: true, Destroyed: false } &&
+            unit.Waypoints[1] is { mode: WpMode.Move } next && next.refId == order.refId &&
+            next.x == order.x && next.y == order.y && world.Get(order.refId)?.Type == "flag";
+
         internal ZAiOrders(ZWorld world, Team team, ZAiTuning tuning, Func<ZObject, ZObject, bool> canSwitchToCapture = null,
             Func<ZObject, List<int>, bool> missionThreat = null)
         {
@@ -293,9 +304,9 @@ namespace OpenZ.Sim
 
         internal bool Send(ZObject unit, ZWaypoint wp, bool urgent = false, [CallerMemberName] string reason = "",
             bool suicide = false, ZObject objective = null, bool guard = false, bool priorityCapture = false,
-            bool synchronizedInterception = false, bool productionDeadline = false)
+            bool synchronizedInterception = false, bool productionDeadline = false, bool rushRelief = false)
         {
-            if (!Apply(unit, wp, urgent, reason, suicide: suicide, objective: objective, guard: guard,
+            if (!Apply(unit, wp, urgent, reason, rushRelief: rushRelief, suicide: suicide, objective: objective, guard: guard,
                 priorityCapture: priorityCapture, synchronizedInterception: synchronizedInterception,
                 productionDeadline: productionDeadline)) return false;
             Record();
@@ -312,9 +323,10 @@ namespace OpenZ.Sim
         }
 
         internal bool SendWithdrawal(ZObject unit, ZWaypoint waypoint, bool urgent, string reason,
-            bool escapeConfirmed = false)
+            bool escapeConfirmed = false, bool detachHover = false)
         {
-            if (!Apply(unit, waypoint, urgent, reason, withdrawal: true, escapeConfirmed: escapeConfirmed)) return false;
+            if (!Apply(unit, waypoint, urgent, reason, withdrawal: true, escapeConfirmed: escapeConfirmed,
+                detachHover: detachHover && escapeConfirmed && unit.HoverCrewed)) return false;
             Record();
             return true;
         }
@@ -406,10 +418,14 @@ namespace OpenZ.Sim
         bool Apply(ZObject unit, ZWaypoint wp, bool urgent, string reason, bool replaceReservation = false,
             bool suicide = false, ZObject objective = null, bool guard = false, bool priorityCapture = false,
             bool withdrawal = false, bool validateOnly = false, bool formationOrder = false, bool synchronizedInterception = false,
-            bool formationException = false, bool combatMove = false, bool escapeConfirmed = false, bool productionDeadline = false)
+            bool formationException = false, bool combatMove = false, bool escapeConfirmed = false, bool productionDeadline = false, bool detachHover = false, bool rushRelief = false)
         {
             if (!CanReplaceWaypoint(unit, replaceReservation))
                 return TraceOrder(unit, wp, reason, "Unit unavailable or already assigned");
+            if (AllowFieldAttack != null && !urgent && !guard && !synchronizedInterception && !formationOrder &&
+                !productionDeadline && !withdrawal && wp.mode is WpMode.Attack or WpMode.Agro &&
+                world.Get(wp.refId) is { IsMobile: true } opponent && !AllowFieldAttack(unit, opponent))
+                return TraceOrder(unit, wp, reason, "Keep current orders and automatic fire");
             if (wp.mode is WpMode.Attack or WpMode.Agro && world.Get(wp.refId) is { IsUnit: true } &&
                 ProtectOpeningEquipment?.Invoke(unit) == true)
                 return TraceOrder(unit, wp, reason, "Keep the reachable high-value opening equipment claim");
@@ -423,14 +439,14 @@ namespace OpenZ.Sim
             bool automaticGunPursuit = withdrawal && escapeConfirmed && unit.Waypoints.Count == 1 &&
                 unit.PathMode == WpMode.Agro && world.Get(unit.Waypoints[0].refId) is { Kind: ZKind.Cannon } gun &&
                 gun.Damage >= unit.Health && !unit.WithinAttackRadius(gun);
-            if (!formationOrder && !combatMove && !automaticGunPursuit && !(unit.IsRobot && withdrawal && escapeConfirmed) &&
+            if (!formationOrder && !combatMove && !detachHover && !automaticGunPursuit && !(unit.IsRobot && withdrawal && escapeConfirmed) &&
                 AllowFormationDiversion?.Invoke(unit, wp, objective, fortInterception, suicide) == false)
                 return TraceOrder(unit, wp, reason, "Keep the formation together under nearby threat");
             bool replaceRoutineMission = priorityCapture && wp.mode == WpMode.Move &&
                 unit.Waypoints.Count == 1 && unit.Waypoints[0].mode is WpMode.Enter or WpMode.Attack or WpMode.Agro;
             if (!CanChangeMission(unit, wp, objective, fortInterception || replaceRoutineMission || formationOrder ||
                 withdrawal && escapeConfirmed ||
-                urgent && wp.mode == WpMode.EnterFort, productionDeadline))
+                urgent && wp.mode == WpMode.EnterFort, productionDeadline, rushRelief))
                 return TraceOrder(unit, wp, reason, "Keep the committed mission");
             if (wp.mode == WpMode.Attack && world.EffectiveRadarLoss == OpenZ.Multiplayer.RadarLossRule.Off &&
                 world.Get(wp.refId)?.Type == "radar")
@@ -442,7 +458,7 @@ namespace OpenZ.Sim
             {
                 if (!urgent && OnOrderCooldown(unit)) return TraceOrder(unit, wp, reason, "Order cooldown");
                 var next = unit.Waypoints[0];
-                if (next.mode == wp.mode && next.refId == wp.refId &&
+                if (ClearingFlagApproach(unit, wp) || next.mode == wp.mode && next.refId == wp.refId &&
                     (wp.refId >= 0 || Math.Abs(next.x - wp.x) <= 16 && Math.Abs(next.y - wp.y) <= 16))
                     return TraceOrder(unit, wp, reason, "Existing order equivalent");
             }
@@ -504,13 +520,15 @@ namespace OpenZ.Sim
             lastWaypoint.TryGetValue(unit.Id, out var last) && world.Time - last.At < tuning.OrderCooldown;
 
         bool CanChangeMission(ZObject unit, ZWaypoint? next = null, ZObject objective = null,
-            bool fortInterception = false, bool productionDeadline = false)
+            bool fortInterception = false, bool productionDeadline = false, bool rushRelief = false)
         {
             if (!world.UseAi2026MissionContinuity || !missions.TryGetValue(unit.Id, out var mission) ||
                 !MissionActive(unit, mission) || next.HasValue && SameMission(mission, next.Value, objective))
                 return true;
             if (mission.Suicide) return false;
             if (fortInterception || mission.Formation) return true;
+            if (rushRelief && !mission.Guard && mission.Order.mode == WpMode.Move && mission.Objective == null)
+                return true;
             double age = world.Time - mission.Started + 1e-6;
             if (productionDeadline && mission.Order.mode == WpMode.Move && mission.Objective == null && !mission.Guard) return true;
             if (age >= CommitmentSeconds && !(CompareClaims != null && ComparableClaims(mission, next))) return true;
@@ -708,8 +726,11 @@ namespace OpenZ.Sim
             return accepted;
         }
 
+        internal bool CraneProductionAllowed { get; set; }
+
         internal bool Production(ZObject factory, string type)
         {
+            if (type == "crane" && !CraneProductionAllowed) return false;
             if (factory.CurUnit == type) return false;
             bool ok = type == null ? world.StopBuilding(team, factory)
                 : factory.CurUnit == null ? world.StartBuilding(team, factory, type)
@@ -721,6 +742,7 @@ namespace OpenZ.Sim
 
         internal bool QueueProduction(ZObject factory, string type)
         {
+            if (type == "crane" && !CraneProductionAllowed) return false;
             if (!world.AddBuildingQueue(team, factory, type)) return false;
             Record();
             return true;

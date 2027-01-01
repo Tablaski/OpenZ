@@ -25,14 +25,16 @@ namespace OpenZ.Replay
         public ReplayMode Mode { get; }
         public byte Seat { get; }
         public bool DisableFortMegaMortar { get; }
+        public bool ManualOpening { get; }
         public bool NoFortMissiles { get; }
+        public bool FortMissileNerf1996 { get; }
         public bool ReplaceFortTurrets { get; }
         public bool? OpenZFortDefense { get; }
         public byte RecordingFps { get; }
 
         public ReplayHeader(Guid matchId, DateTime createdUtc, string mapId, string mapName, string mapHash,
             string stateSchema, string build, ReplayMode mode, byte seat, bool disableFortMegaMortar = false, bool replaceFortTurrets = false,
-            bool? openZFortDefense = null, byte recordingFps = 30, bool noFortMissiles = false)
+            bool? openZFortDefense = null, byte recordingFps = 30, bool noFortMissiles = false, bool manualOpening = false, bool fortMissileNerf1996 = false)
         {
             MatchId = matchId;
             CreatedUtc = createdUtc;
@@ -46,6 +48,8 @@ namespace OpenZ.Replay
             DisableFortMegaMortar = disableFortMegaMortar;
             ReplaceFortTurrets = replaceFortTurrets;
             NoFortMissiles = noFortMissiles;
+            FortMissileNerf1996 = fortMissileNerf1996;
+            ManualOpening = manualOpening;
             OpenZFortDefense = openZFortDefense;
             if (recordingFps != 24 && recordingFps != 30 && recordingFps != 60)
                 throw new InvalidDataException("Invalid replay recording rate.");
@@ -250,11 +254,13 @@ namespace OpenZ.Replay
                 if (header.ReplaceFortTurrets || header.OpenZFortDefense.HasValue) fields.Write(header.ReplaceFortTurrets);
                 if (header.OpenZFortDefense.HasValue) fields.Write(header.OpenZFortDefense.Value);
                 // Keep the original header byte-for-byte at the historical 30 FPS rate.
-                if (header.RecordingFps != 30 || header.NoFortMissiles)
+                if (header.RecordingFps != 30 || header.NoFortMissiles || header.ManualOpening || header.FortMissileNerf1996)
                 {
                     if (!header.OpenZFortDefense.HasValue) throw new InvalidDataException("Incomplete replay settings.");
                     fields.Write(header.RecordingFps);
-                    if (header.NoFortMissiles) fields.Write(true);
+                    if (header.NoFortMissiles || header.ManualOpening || header.FortMissileNerf1996) fields.Write(header.NoFortMissiles);
+                    if (header.ManualOpening || header.FortMissileNerf1996) fields.Write(header.ManualOpening);
+                    if (header.FortMissileNerf1996) fields.Write(true);
                 }
             }
             if (bytes.Length > MaxHeader) throw new InvalidDataException("Replay metadata is too large.");
@@ -283,6 +289,8 @@ namespace OpenZ.Replay
                 fields.BaseStream.Position < size && fields.ReadBoolean(),
                 fields.BaseStream.Position < size ? fields.ReadBoolean() : (bool?)null,
                 fields.BaseStream.Position < size ? fields.ReadByte() : (byte)30,
+                fields.BaseStream.Position < size && fields.ReadBoolean(),
+                fields.BaseStream.Position < size && fields.ReadBoolean(),
                 fields.BaseStream.Position < size && fields.ReadBoolean());
             if (id == Guid.Empty || header.MapId.Length == 0 || header.Mode > ReplayMode.Skirmish ||
                 header.Seat > 8 || fields.BaseStream.Position != size)

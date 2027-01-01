@@ -267,6 +267,26 @@ namespace OpenZ.Sim
             orders.Reserve(runner.Id);
         }
 
+        // A stationary ally short of a firing lane is not an arrival if the volley still needs this shooter.
+        internal bool NeedsFiringPost(ZObject unit, ZWaypoint order)
+        {
+            if (level != ZBotDifficulty.Zod || !order.aiPlanned || order.mode != WpMode.Move || order.refId >= 0)
+                return false;
+            foreach (var attack in synchronizedAttacks)
+            {
+                if (attack.Formation == null || !Alive(attack.Target) || !enemies.Contains(attack.Target) ||
+                    unit.WithinAttackRadius(attack.Target)) continue;
+                foreach (var lane in attack.Lanes)
+                {
+                    if (lane.Unit != unit || lane.Released || lane.Route.Count == 0 ||
+                        lane.Post.x != order.x || lane.Post.y != order.y) continue;
+                    int tolerance = lane.Screen || attack.MobileScreen ? FormationScreenPostTolerance : 16;
+                    return ZAiGeometry.DistanceSquared(unit, order.x, order.y) > tolerance * tolerance;
+                }
+            }
+            return false;
+        }
+
         bool ContinueCommittedFormationAttack(SynchronizedAttack attack)
         {
             var formation = attack.Formation;

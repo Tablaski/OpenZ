@@ -59,6 +59,41 @@ namespace OpenZ.Sim
         public int builtWith, matches;
         public bool favorite;
         public bool authoredPickups;
+        public bool fromGameMap;
+
+        // ReadRoomGrid returns a fresh grid. Keep the draft outside the library until Save As.
+        internal static OzPortfolioMap GameDraft(string sourceId, string title, ZMapData grid)
+        {
+            if (grid == null) throw new InvalidOperationException("Map data unavailable.");
+            grid.file = "PMdraft";
+            grid.aiMap = grid.skirmish = true;
+            grid.heroes = null;
+            grid.objects.RemoveAll(o => o.kind.StartsWith("map_item:map_object", StringComparison.Ordinal));
+            foreach (var o in grid.objects)
+            {
+                // Original maps leave unused building fields uninitialized.
+                if (o.ot != 2) o.blevel = 0;
+                if (o.kind != "building:bridge_vert" && o.kind != "building:bridge_horz") o.extra_links = 0;
+                if (o.owner == "null") o.owner = "neutral";
+                if (o.kind == "vehicle:mtank") o.kind = "vehicle:medium";
+            }
+            // Native tile indices are not portfolio brush codes.
+            grid.tiles = new int[grid.classes.Length];
+            if (grid.HasIce)
+                for (int i = 0; i < grid.tiles.Length; i++)
+                    if (grid.ice[i] == 3) grid.tiles[i] = ZMapData.FreshIce;
+            if (!ValidGrid(grid, true))
+            {
+                if (grid.objects.Any(o => o.extra_links > 30))
+                    throw new InvalidOperationException("A bridge exceeds the portfolio length limit.");
+                if (grid.objects.Any(o => o.kind == "building:fort_front" && o.owner != "blue" ||
+                    o.kind == "building:fort_back" && o.owner != "red"))
+                    throw new InvalidOperationException("Fort orientations are incompatible with Maps Portfolio.");
+                throw new InvalidOperationException("The territory or object layout is incompatible with Maps Portfolio.");
+            }
+            return new OzPortfolioMap { title = title, seed = sourceId, grid = grid,
+                authoredPickups = true, fromGameMap = true };
+        }
         public int factoryLevel, vehicleChoice;
         public int vehicleFactoryLevel, robotFactoryLevel, fortLevel;
         public int[] startingVehicles;
@@ -437,7 +472,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-        internal static bool ValidGrid(ZMapData map)
+        internal static bool ValidGrid(ZMapData map, bool allowMargins = false)
         {
             if (map == null || !OzPortfolioGenerator.Planets.Contains(map.planet) ||
                 map.width < 64 || map.width > 192 || map.height < 64 || map.height > 192 ||
@@ -461,7 +496,7 @@ namespace OpenZ.Sim
                     covered[i] = true;
                 }
             }
-            if (covered.Any(cell => !cell)) return false;
+            if (!allowMargins && covered.Any(cell => !cell)) return false;
             var forts = new HashSet<string>();
             foreach (var obj in map.objects)
             {

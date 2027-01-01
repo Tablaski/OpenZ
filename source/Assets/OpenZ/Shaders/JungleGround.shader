@@ -13,6 +13,15 @@ Shader "OpenZ/JungleGround"
         [NoScaleOffset] _BaseMap ("Far ground picture (the layers baked from above)", 2D) = "white" {}
         _BaseColor ("Tint", Color) = (1,1,1,1)
         [HideInInspector] _OzAiTerrainProfile ("AI map terrain V4 profile", Float) = 0
+        [HideInInspector] _V8Grain ("V8 Grain", 2D) = "gray" {}
+        [HideInInspector] _V8Surface ("V8 Surface", 2D) = "gray" {}
+        [HideInInspector] _V8Grass ("V8 Grass", 2D) = "gray" {}
+        [HideInInspector] _V8Soil ("V8 Soil", 2D) = "gray" {}
+        [HideInInspector] _V8Dust ("V8 Dust", 2D) = "gray" {}
+        [HideInInspector] _V8Rock ("V8 Rock", 2D) = "gray" {}
+        [HideInInspector] _V8Noise ("V8 Noise", 2D) = "gray" {}
+        [HideInInspector] _V8Wind ("V8 Wind", 2D) = "gray" {}
+        [HideInInspector] _OzTerrainV8 ("Converted V8", Float) = 0
         [HideInInspector] _OzAiTerrainV5 ("AI map terrain V5 detail", Float) = 0
         [HideInInspector] _OzJungleV7 ("Converted jungle banks", Float) = 0
         [HideInInspector] _OzV7JungleWall ("Mossy cliff", 2D) = "gray" {}
@@ -67,6 +76,7 @@ Shader "OpenZ/JungleGround"
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor; half _Smoothness;
             float _OzAiTerrainProfile;
+            float _OzTerrainV8;
             float _OzAiTerrainV5;
             float _OzJungleV7;
             float _OzAiRockV5Detail;
@@ -133,6 +143,7 @@ Shader "OpenZ/JungleGround"
             TEXTURE2D(_RoadStuds); SAMPLER(sampler_point_clamp);
             #include "OzAiTerrainV4.hlsl"
             #include "OzAiTerrainV5.hlsl"
+            #include "OzTerrainV8.hlsl"
             TEXTURE2D(_CrackMask);                                                  // road wear (read with sampler_linear_clamp)
             TEXTURE2D(_LeafyMask); SAMPLER(sampler_linear_clamp);
             TEXTURE2D(_OzLowPuddleMask);                                            // rain puddles on the low grass and the gravel paths (global: OzJungleWeather.LowPuddles.cs): R = depth of a hollow, B = a path's puddle; read with sampler_linear_clamp
@@ -529,6 +540,8 @@ Shader "OpenZ/JungleGround"
                         }
                         materialHeight += .016 * fleck * (1-road) * V5Resolved(ozPxm,1.65);
                     }
+                    [branch] if (_OzTerrainV8 > .5)
+                        materialHeight += OzSurfaceV8(albedo,P.xz,road,_OzAiTerrainProfile,0);
                     float cliff = _OzJungleV7>.5 ? smoothstep(.096,.50,1-abs(nrm0.y)) : smoothstep(.22,.65,1 - abs(nrm0.y));
                     if (cliff > 0)
                     {

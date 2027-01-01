@@ -106,6 +106,8 @@ namespace OpenZ.Experimental
             var placed = new List<Vector2>();
             var vents = IsPaletteV7 ? Resources.Load<OzBiomeV7Assets>(OzBiomeV7Assets.Resource)?.basaltVents : null;
             int textured = 0;
+            var profile = IsPaletteV7 ? OzTerrainV8.For(map.planet) : null;
+            var steam = profile != null ? new OzCaldera.Batch() : null;
             bool RimRock(int x, int z) => x < 0 || z < 0 || x >= map.width || z >= map.height ||
                 Solid(map, z * map.width + x);
             bool SafeVent(Vector2 point, float radius)
@@ -215,6 +217,26 @@ namespace OpenZ.Experimental
                 }
             }
             if (textured>0) Debug.Log($"[V7 ash] {mapId}: {textured} textured vents");
+            if (steam != null && steam.v.Count > 0)
+            {
+                var plumeMesh = NewMesh("Caldera steam",steam.v);
+                plumeMesh.SetNormals(steam.n);
+                plumeMesh.SetUVs(0,steam.uv);
+                plumeMesh.SetColors(steam.c);
+                plumeMesh.SetTriangles(steam.indices,0);
+                var bounds = plumeMesh.bounds;
+                bounds.Expand(75f);
+                plumeMesh.bounds = bounds;
+                var plumeMaterial = new Material(Shader.Find("OpenZ/CalderaSteam"));
+                generated.Add(plumeMaterial);
+                plumeMaterial.SetTexture("_Grain",profile.noise);
+                var plume = new GameObject("Caldera steam",typeof(MeshFilter),typeof(MeshRenderer));
+                plume.transform.SetParent(transform,false);
+                plume.GetComponent<MeshFilter>().sharedMesh = plumeMesh;
+                var renderer = plume.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = plumeMaterial;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
             if (vertices.Count == 0) return;
             var basalt = new Material(Shader.Find("OpenZ/TeamLit")) { name = "Scoria vent rock" };
             basalt.SetFloat("_UseVertexColor", 1);
@@ -275,6 +297,8 @@ namespace OpenZ.Experimental
                         -t.localRotation*Vector3.Scale(pivot,t.localScale);
                     root.GetComponent<MeshFilter>().sharedMesh=vent.mesh;
                     root.GetComponent<MeshRenderer>().sharedMaterial=vent.material;
+                    if (steam != null)
+                        OzCaldera.AddPlume(steam,new Vector3(center.x,baseY+height,-center.y),2.38f,4.4f,.42f,.48f);
                     textured++;
                     return;
                 }

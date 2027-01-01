@@ -1,0 +1,558 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ea38028934724e14ac220591b33d838f, type: 3}
+  m_Name: TerrainV8
+  m_EditorClassIdentifier: Assembly-CSharp::OpenZ.Experimental.OzTerrainV8
+  grain: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+  profiles:
+  - planet: desert
+    surface: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+    strata: {fileID: 2800000, guid: 8eba9202ec29a6f4faf65a40564d7bd3, type: 3}
+    page: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+    shoulder: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+    overgrowth: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+    noise: {fileID: 2800000, guid: 0686a6cc1a0d4d3ab150a884b95bdccf, type: 3}
+    breeze: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+    models: []
+  - planet: volcanic
+    surface: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+    strata: {fileID: 2800000, guid: d7310a6dcb78d7c43af830d5c0771b2e, type: 3}
+    page: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+    shoulder: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+    overgrowth: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+    noise: {fileID: 2800000, guid: c71582590a0340f1a814620c8792d3b8, type: 3}
+    breeze: {fileID: 2800000, guid: f70b032b387749d98ffc082c428fcda2, type: 3}
+    models: []
+  - planet: city
+    surface: {fileID: 2800000, guid: d695ed0e97ed45a99150cdd05a7bde28, type: 3}
+    strata: {fileID: 2800000, guid: 81e49b58b20547fcb1216e9c7b41a9ff, type: 3}
+    page: {fileID: 2800000, guid: 300be809f25545a5b535370aa16c3b1a, type: 3}
+    shoulder: {fileID: 2800000, guid: c5707ed62b604f6d86c5cbdde850e96f, type: 3}
+    overgrowth: {fileID: 2800000, guid: 2dc71060693044da84ce365c862e8078, type: 3}
+    noise: {fileID: 2800000, guid: 0686a6cc1a0d4d3ab150a884b95bdccf, type: 3}
+    breeze: {fileID: 2800000, guid: 56535689bfdd46c7b6c57255bb46bd24, type: 3}
+    models:
+    - name: stumpA
+      mesh: {fileID: -7057030565503488586, guid: c9540a6c43e549f38d38bec657912db6, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 61e4590a3894ce348976aeb53400af72, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.351114392, y: 1.50000048, z: -0.0358606838}
+      bounds:
+        m_Center: {x: 0.351114392, y: 5.24897385, z: 0.0358606838}
+        m_Extent: {x: 4.09197044, y: 6.74897432, z: 3.02769113}
+    - name: stumpB
+      mesh: {fileID: 2493037427737435761, guid: f99ce1cf1ee04732a6201ff0a3e56db9, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 98f6d9a344e83d84a9aeb6da6cefc4b3, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.00135946274, y: 1.49953794, z: 0.0409136117}
+      bounds:
+        m_Center: {x: 0.00135946274, y: 4.73134041, z: -0.0409136117}
+        m_Extent: {x: 4.58389235, y: 6.23087835, z: 2.75148249}
+    - name: pipes
+      mesh: {fileID: -1493130137507295618, guid: 2460ab045a8f47428ace566ade93f483, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 321b36187ffc3bf40ba0559ab0726fb1, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 2.4887877, y: 1.4916737, z: -0.23219165}
+      bounds:
+        m_Center: {x: -2.4887877, y: 2.3943906, z: 0.23219165}
+        m_Extent: {x: 13.989814, y: 3.8860643, z: 2.0807486}
+    - name: wreck
+      mesh: {fileID: -7947918580338226293, guid: ad9d604f99614955a68bcc256848a686, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 8ad0eec2d646e8346b51e2f6e6d9c98e, type: 2}
+      rotation: {x: 0.7071069, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: 2.9757433, y: 1.4952908, z: -1.6374927}
+      bounds:
+        m_Center: {x: -2.9757433, y: 8.642282, z: 1.6374927}
+        m_Extent: {x: 20.986652, y: 10.137572, z: 8.340709}
+    - name: slab
+      mesh: {fileID: -481598298701880285, guid: 6525a63ed12945fdbac7ea6362b11d9d, type: 3}
+      materials:
+      - {fileID: 2100000, guid: b5c9320f2b952a949b970fa8f033bafe, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.710250854, y: 1.49531221, z: 0.0799037293}
+      bounds:
+        m_Center: {x: -0.710250854, y: 4.85624027, z: -0.0799037293}
+        m_Extent: {x: 9.94380856, y: 6.35155249, z: 5.15769339}
+    - name: hall
+      mesh: {fileID: -3917436463572106261, guid: eee2df1097374132ba22c0338ad08a9d, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 7725d5e7371460a40b89592bf9196939, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.0077471733, y: 0.9671335, z: -0.071783416}
+      bounds:
+        m_Center: {x: -0.0077471733, y: 7.024443, z: 0.071783416}
+        m_Extent: {x: 14.978937, y: 7.9915767, z: 9.686871}
+    - name: crane
+      mesh: {fileID: 2033611851932649993, guid: 80c20d405a5c4bb7b30ec51170552738, type: 3}
+      materials:
+      - {fileID: 2100000, guid: c9142191fd8c98646b3ae53207b3c2f3, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 4.5451612, y: 1.5001383, z: 0.00073513505}
+      bounds:
+        m_Center: {x: -4.5451612, y: 9.239559, z: -0.00073513505}
+        m_Extent: {x: 11.916747, y: 10.739697, z: 4.1107903}
+    - name: crash
+      mesh: {fileID: 5395821940640750843, guid: 22e0d333e15c46b7a67781b2e095e6e9, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 9bbf3839f1bc9354f83f06b88d9f37f0, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.004968643, y: 1.4919701, z: -0.012237338}
+      bounds:
+        m_Center: {x: -0.004968643, y: 2.2460384, z: 0.012237338}
+        m_Extent: {x: 12.99061, y: 3.7380085, z: 4.181065}
+    - name: barge
+      mesh: {fileID: -51939654466545130, guid: 13dc6525b2034269a1d1e8feb65a4b30, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 96e1cf0f2bd84e2ba794346d850da045, type: 2}
+      - {fileID: 2100000, guid: d57f5a7791f84931b075e3e62881e767, type: 2}
+      rotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.0038599968, y: 3.6736467, z: -0.019733703}
+      bounds:
+        m_Center: {x: -0.0038599968, y: 0.30618414, z: 0.019733703}
+        m_Extent: {x: 7.7960105, y: 3.9798307, z: 2.5067184}
+    - name: cargoA
+      mesh: {fileID: 4275955665437180764, guid: de54ae53d383440bb3258d6ebd51940c, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 96e1cf0f2bd84e2ba794346d850da045, type: 2}
+      - {fileID: 2100000, guid: 0dab0b12e46843398a2eac126314d87a, type: 2}
+      - {fileID: 2100000, guid: d57f5a7791f84931b075e3e62881e767, type: 2}
+      rotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -1.7505617, y: 0.35000014, z: 0.32927135}
+      bounds:
+        m_Center: {x: 1.7505617, y: 2.4149997, z: -0.32927135}
+        m_Extent: {x: 6.404354, y: 2.7649999, z: 2.9596238}
+    - name: cargoB
+      mesh: {fileID: 9006607399028478054, guid: 9d588caa4d4a459fba7fa27a1318b03c, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 96e1cf0f2bd84e2ba794346d850da045, type: 2}
+      - {fileID: 2100000, guid: 0dab0b12e46843398a2eac126314d87a, type: 2}
+      - {fileID: 2100000, guid: d57f5a7791f84931b075e3e62881e767, type: 2}
+      rotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.6375561, y: 0.35000038, z: -0.11481719}
+      bounds:
+        m_Center: {x: -0.6375561, y: 2.4149997, z: 0.11481719}
+        m_Extent: {x: 6.8027873, y: 2.765, z: 4.0348167}
+    - name: tanks
+      mesh: {fileID: 7280459143592307664, guid: f3038fdb01394e1cb177af0a72714767, type: 3}
+      materials:
+      - {fileID: 2100000, guid: d57f5a7791f84931b075e3e62881e767, type: 2}
+      - {fileID: 2100000, guid: 96e1cf0f2bd84e2ba794346d850da045, type: 2}
+      rotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0, y: 0.40000057, z: -0.00000042819977}
+      bounds:
+        m_Center: {x: 0, y: 3.5919998, z: 0.00000042819977}
+        m_Extent: {x: 8.5, y: 3.9920003, z: 4.1}
+  - planet: jungle
+    surface: {fileID: 2800000, guid: 2da70aa1dd2386947ae3e3e2e0fd2862, type: 3}
+    strata: {fileID: 2800000, guid: cec22341591d4f24fb2313bcaae630c2, type: 3}
+    page: {fileID: 2800000, guid: 680d2f38ef899af4a9495a528f19de6b, type: 3}
+    shoulder: {fileID: 2800000, guid: a81e1ad24173c7a4a91534323fd92170, type: 3}
+    overgrowth: {fileID: 2800000, guid: 79839238a8aefdf439606eca6721441c, type: 3}
+    noise: {fileID: 2800000, guid: f7f2992923c3c1541a92715615bb0d14, type: 3}
+    breeze: {fileID: 2800000, guid: 56535689bfdd46c7b6c57255bb46bd24, type: 3}
+    models:
+    - name: bush
+      mesh: {fileID: 2965200160276683025, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.033989787, y: 0.00000023841858, z: -0.3206845}
+      bounds:
+        m_Center: {x: 0.033989787, y: 0.6827364, z: 0.3206845}
+        m_Extent: {x: 1.8777248, y: 0.68273664, z: 1.4641099}
+    - name: banana
+      mesh: {fileID: 5839831300907609813, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: e1572bf07aa694c478b99841283a7f54, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.07804674, y: 0.00000023841858, z: 0.19978057}
+      bounds:
+        m_Center: {x: -0.07804674, y: 1.4796144, z: -0.19978057}
+        m_Extent: {x: 1.6385942, y: 1.4796146, z: 1.6166737}
+    - name: mangrove
+      mesh: {fileID: -5576643392475800444, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.2540185, y: 0.36024356, z: -0.05894769}
+      bounds:
+        m_Center: {x: -0.2540185, y: 2.0967422, z: 0.05894769}
+        m_Extent: {x: 1.5686934, y: 2.4569857, z: 1.6684697}
+    - name: fallen
+      mesh: {fileID: -2747934497276449096, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.009033203, y: 0.06310415, z: -0.026128527}
+      bounds:
+        m_Center: {x: -0.009033203, y: 0.47706616, z: 0.026128527}
+        m_Extent: {x: 2.3322027, y: 0.5401703, z: 0.6925991}
+    - name: banyan
+      mesh: {fileID: -5556871546151393399, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: f6ffbb9812190354eb756d838f1d852d, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.27248836, y: 0.12149191, z: -0.07908765}
+      bounds:
+        m_Center: {x: -0.27248836, y: 4.3772383, z: 0.07908765}
+        m_Extent: {x: 2.9494584, y: 4.49873, z: 3.1389453}
+    - name: canopy
+      mesh: {fileID: 3469840613532115944, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 0b8c1d1185bb59b4982e6b2338169b9d, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.09698093, y: -0.19016862, z: 0.05427064}
+      bounds:
+        m_Center: {x: -0.09698093, y: 3.8399923, z: -0.05427064}
+        m_Extent: {x: 2.1967235, y: 3.6498237, z: 2.0922372}
+    - name: kapok
+      mesh: {fileID: -152758765451225649, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 88c9c65912405ca4ab7d0272b18d5a11, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.06498122, y: 0.2600007, z: 0.10703952}
+      bounds:
+        m_Center: {x: 0.06498122, y: 6.369999, z: -0.10703952}
+        m_Extent: {x: 2.2293687, y: 6.6299996, z: 2.3665118}
+    - name: liliesA
+      mesh: {fileID: 8945686563662970137, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.04431069, y: -0.019999903, z: 0.010368105}
+      bounds:
+        m_Center: {x: -0.04431069, y: 0.02, z: -0.010368105}
+        m_Extent: {x: 0.8924987, y: 0.00000009619188, z: 0.80691594}
+    - name: liliesB
+      mesh: {fileID: -2829630461893960271, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.15052211, y: -0.01999993, z: 0.10760706}
+      bounds:
+        m_Center: {x: 0.15052211, y: 0.02000001, z: -0.10760706}
+        m_Extent: {x: 0.5692125, y: 0.000000080072546, z: 0.67169714}
+    - name: tuft
+      mesh: {fileID: 440597448566951105, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.020460457, y: 0.05000007, z: -0.1777194}
+      bounds:
+        m_Center: {x: -0.020460457, y: 1.0299999, z: 0.1777194}
+        m_Extent: {x: 0.5948794, y: 1.0799999, z: 0.789547}
+    - name: rush
+      mesh: {fileID: 2594089032741785068, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.11067113, y: 0.0500001, z: 0.0323461}
+      bounds:
+        m_Center: {x: -0.11067113, y: 0.46788737, z: -0.0323461}
+        m_Extent: {x: 1.0519242, y: 0.5178875, z: 1.0083387}
+    - name: clump
+      mesh: {fileID: -1364394521230973310, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 1ad55e08f4b2a0342a81d5024fa972cb, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.34920764, y: 0.017698765, z: -0.13821617}
+      bounds:
+        m_Center: {x: -0.34920764, y: 3.4053624, z: 0.13821617}
+        m_Extent: {x: 3.3539624, y: 3.4230611, z: 3.0218804}
+    - name: fan
+      mesh: {fileID: 4965882795653167691, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 1ad55e08f4b2a0342a81d5024fa972cb, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.09754491, y: 0.00000023841858, z: 0.07301179}
+      bounds:
+        m_Center: {x: -0.09754491, y: 2.6030927, z: -0.07301179}
+        m_Extent: {x: 2.45204, y: 2.603093, z: 2.550043}
+    - name: fern
+      mesh: {fileID: -7531471405225494878, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.11799574, y: -0.019999802, z: -0.36139396}
+      bounds:
+        m_Center: {x: 0.11799574, y: 0.37901413, z: 0.36139396}
+        m_Extent: {x: 1.4653832, y: 0.35901433, z: 1.3451384}
+    - name: moss
+      mesh: {fileID: 6001105048574565964, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 3fe582c01229c834e881689525a57fa7, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.01066187, y: 0.08000007, z: -0.030988019}
+      bounds:
+        m_Center: {x: 0.01066187, y: 0.36173642, z: 0.030988019}
+        m_Extent: {x: 0.86251235, y: 0.4417365, z: 0.728462}
+    - name: drape
+      mesh: {fileID: 7553574987755666034, guid: f66cb40c8be34e04cacd68a28f6d3537, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 0b8c1d1185bb59b4982e6b2338169b9d, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.026646852, y: -0.23834467, z: 0.0042587738}
+      bounds:
+        m_Center: {x: 0.026646852, y: 4.812791, z: -0.0042587738}
+        m_Extent: {x: 2.9089038, y: 4.574446, z: 2.8503122}
+    - name: hut
+      mesh: {fileID: 7801722779452927034, guid: e01b0801c93681c448c24a51ee4f8aba, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 0554263830aacce49905cb4d35d0c32a, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.00005888939, y: 0.004863143, z: 0.0083194785}
+      bounds:
+        m_Center: {x: -0.00005888939, y: 1.1506382, z: -0.0083194785}
+        m_Extent: {x: 1.1542258, y: 1.1555014, z: 1.178399}
+    - name: temple
+      mesh: {fileID: -2150905807225325629, guid: e01b0801c93681c448c24a51ee4f8aba, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 1a8bb692abd15d245b2404282af7af0c, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.18196917, y: 0.101249695, z: 0.2151734}
+      bounds:
+        m_Center: {x: 0.18196917, y: 4.676586, z: -0.2151734}
+        m_Extent: {x: 8.034967, y: 4.777836, z: 8.103815}
+    - name: damaged
+      mesh: {fileID: 6772010610862336964, guid: e01b0801c93681c448c24a51ee4f8aba, type: 3}
+      materials:
+      - {fileID: 2100000, guid: a1080c7613b899c48a003e721ce0e92f, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.7432399, y: 0.10844612, z: 0.22261266}
+      bounds:
+        m_Center: {x: 0.7432399, y: 5.4779787, z: -0.22261266}
+        m_Extent: {x: 8.582285, y: 5.586425, z: 8.34001}
+    - name: gate
+      mesh: {fileID: 7872371533770051492, guid: e01b0801c93681c448c24a51ee4f8aba, type: 3}
+      materials:
+      - {fileID: 2100000, guid: c4305f0e9c165d348829fe3381ec2567, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0.033203125, y: 0.05243826, z: 0.0072265896}
+      bounds:
+        m_Center: {x: -0.033203125, y: 2.7186167, z: -0.0072265896}
+        m_Extent: {x: 2.544345, y: 2.771055, z: 0.8617713}
+    - name: idol
+      mesh: {fileID: 6850596009629866126, guid: e01b0801c93681c448c24a51ee4f8aba, type: 3}
+      materials:
+      - {fileID: 2100000, guid: c4305f0e9c165d348829fe3381ec2567, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.0034273863, y: 0.08412886, z: 0.034448452}
+      bounds:
+        m_Center: {x: 0.0034273863, y: 1.4092712, z: -0.034448452}
+        m_Extent: {x: 1.6236116, y: 1.4934001, z: 1.9894578}
+    - name: broken
+      mesh: {fileID: 5702455581649745697, guid: e01b0801c93681c448c24a51ee4f8aba, type: 3}
+      materials:
+      - {fileID: 2100000, guid: c4305f0e9c165d348829fe3381ec2567, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.015489399, y: 0.066765666, z: -0.006150626}
+      bounds:
+        m_Center: {x: 0.015489399, y: 1.1965454, z: 0.006150626}
+        m_Extent: {x: 1.1731257, y: 1.263311, z: 1.1645389}
+    - name: arch
+      mesh: {fileID: -4597851798550276665, guid: e01b0801c93681c448c24a51ee4f8aba, type: 3}
+      materials:
+      - {fileID: 2100000, guid: c4305f0e9c165d348829fe3381ec2567, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: 0, y: 0.06535792, z: -0.00000004379463}
+      bounds:
+        m_Center: {x: 0, y: 2.3673756, z: 0.00000004379463}
+        m_Extent: {x: 3.0576363, y: 2.4327335, z: 1.1706893}
+    - name: swamp
+      mesh: {fileID: -5531870751110947298, guid: e01b0801c93681c448c24a51ee4f8aba, type: 3}
+      materials:
+      - {fileID: 2100000, guid: c4305f0e9c165d348829fe3381ec2567, type: 2}
+      - {fileID: 2100000, guid: a1f2f957945ab714b8e9e524524caa68, type: 2}
+      rotation: {x: 0.7071068, y: -0, z: -0, w: 0.7071067}
+      factor: {x: 1, y: 0.9999999, z: 0.9999999}
+      offset: {x: -0.11492419, y: 4.6, z: -0.038410936}
+      bounds:
+        m_Center: {x: 0.11492419, y: -1.1875407, z: 0.038410936}
+        m_Extent: {x: 3.1149242, y: 3.4124591, z: 1.2913203}
+  - planet: arctic
+    surface: {fileID: 2800000, guid: 300be809f25545a5b535370aa16c3b1a, type: 3}
+    strata: {fileID: 2800000, guid: d7310a6dcb78d7c43af830d5c0771b2e, type: 3}
+    page: {fileID: 2800000, guid: 251896445e2d853459bf1c791b336709, type: 3}
+    shoulder: {fileID: 2800000, guid: 4d03541d988edbf47ab00ff53b46270a, type: 3}
+    overgrowth: {fileID: 2800000, guid: 251896445e2d853459bf1c791b336709, type: 3}
+    noise: {fileID: 2800000, guid: 0686a6cc1a0d4d3ab150a884b95bdccf, type: 3}
+    breeze: {fileID: 2800000, guid: 56535689bfdd46c7b6c57255bb46bd24, type: 3}
+    models:
+    - name: pineA
+      mesh: {fileID: -8119951579234874079, guid: 5eae127180f045744928320f078ddc89, type: 3}
+      materials:
+      - {fileID: 2100000, guid: aa827883726dccb438eed60b68d149fd, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: -0.047193527, y: 0.099999666, z: -0.0039200783}
+      bounds:
+        m_Center: {x: 0.047193527, y: 3.9000003, z: 0.0039200783}
+        m_Extent: {x: 2.5985866, y: 4, z: 2.5080764}
+    - name: pineB
+      mesh: {fileID: -3486897460533902713, guid: 1e53eab5319d6944bb15dcd1a2a13a79, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 13f9cf6cfb6af0944addd32a26a8f1ad, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: -0.029295683, y: 0.10000038, z: 0.00301373}
+      bounds:
+        m_Center: {x: 0.029295683, y: 4.3999996, z: -0.00301373}
+        m_Extent: {x: 1.751532, y: 4.5, z: 1.7071573}
+    - name: small
+      mesh: {fileID: 8546151960861004126, guid: d67b62a7960b8114094045f263f02d9d, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 52c285ebbe3b44a42a57b0bdbf2f1341, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: -0.026346028, y: 0.099999905, z: 0.023704112}
+      bounds:
+        m_Center: {x: 0.026346028, y: 2.1500003, z: -0.023704112}
+        m_Extent: {x: 1.4780679, y: 2.2500002, z: 1.3850043}
+    - name: boulders
+      mesh: {fileID: 1551865167731989081, guid: dc3866698a334834681e9a3aafb25341, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 4e0e7e98e80e258478e1b30dfae9272b, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: 0.0032224655, y: 0.100000024, z: 0.026246607}
+      bounds:
+        m_Center: {x: -0.0032224655, y: 0.8358287, z: -0.026246607}
+        m_Extent: {x: 1.9066576, y: 0.93582875, z: 1.9870815}
+    - name: drift
+      mesh: {fileID: -3895532225223741188, guid: 30b1c15c70319a84cad850873c1e5c2c, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 8ab114b3b3e64c642b25bff0c345bdb1, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: -0.008293271, y: 0.1022315, z: 0.014572084}
+      bounds:
+        m_Center: {x: 0.008293271, y: 0.66764414, z: -0.014572084}
+        m_Extent: {x: 2.211287, y: 0.76987565, z: 1.9622245}
+    - name: berries
+      mesh: {fileID: 147987876552885638, guid: 0b38b983547ff6849802a3d380b53c3b, type: 3}
+      materials:
+      - {fileID: 2100000, guid: ecc32d828b705094696642284c9a5a53, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: -0.005109459, y: 0.102627754, z: 0.0039940774}
+      bounds:
+        m_Center: {x: 0.005109459, y: 0.44868612, z: -0.0039940774}
+        m_Extent: {x: 0.6944705, y: 0.5513139, z: 0.6164949}
+    - name: igloo
+      mesh: {fileID: 6274885929565756395, guid: cc3ee03e394f7d14d92ca8bb8918811f, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 284810e35c1600c4bb23423a979ec84d, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: 0, y: 0.100000024, z: 0}
+      bounds:
+        m_Center: {x: 0, y: 0.7334637, z: 0}
+        m_Extent: {x: 1.5703826, y: 0.8334637, z: 1.7}
+    - name: ridge
+      mesh: {fileID: -7461276620355893429, guid: 09f2200b2e086de41868586e02f3c6ce, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 13f262ec84b0a274e9667aa26f4cbb16, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: -0.046749115, y: 0.10000038, z: -0.01746273}
+      bounds:
+        m_Center: {x: 0.046749115, y: 5.9612083, z: 0.01746273}
+        m_Extent: {x: 30.060999, y: 6.0612087, z: 16.263412}
+    - name: blueIce
+      mesh: {fileID: -5029177964141659037, guid: 96a2de52eca7dfc49ab4151e8e309ce5, type: 3}
+      materials:
+      - {fileID: 2100000, guid: 00a6a4906cf30d444b21990ce7340378, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: -0.008597255, y: 0.099999905, z: 0.014329672}
+      bounds:
+        m_Center: {x: 0.008597255, y: 1.6216176, z: -0.014329672}
+        m_Extent: {x: 2.999907, y: 1.7216175, z: 2.9879308}
+    - name: massifA
+      mesh: {fileID: 4231131074874450014, guid: 043e46c27336b704a8e82abff3629eb7, type: 3}
+      materials:
+      - {fileID: 2100000, guid: fcc75a2c05fad4040b9ef6423fefd64e, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: 0, y: 0.099998474, z: 0}
+      bounds:
+        m_Center: {x: 0, y: 44.900005, z: 0}
+        m_Extent: {x: 84.82316, y: 45.000004, z: 89.35328}
+    - name: massifB
+      mesh: {fileID: -8846914915143041640, guid: 575822f7331d4db42a053f807828d26f, type: 3}
+      materials:
+      - {fileID: 2100000, guid: ca6ed83f4611fd24c89704f834f7d947, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: 0, y: 0.099998474, z: 0}
+      bounds:
+        m_Center: {x: 0, y: 37.687695, z: 0}
+        m_Extent: {x: 100, y: 37.787693, z: 80.6517}
+    - name: floe
+      mesh: {fileID: 2540831478509117741, guid: b0d46541d5989184cad98a61acdcb2ae, type: 3}
+      materials:
+      - {fileID: 2100000, guid: c870e4017ea727047b5dad8829721e30, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: 0.001060605, y: 0.289167, z: 0.00027441978}
+      bounds:
+        m_Center: {x: -0.001060605, y: 0.12302086, z: -0.00027441978}
+        m_Extent: {x: 2.496725, y: 0.41218784, z: 2.488336}
+    - name: shelf
+      mesh: {fileID: -2310829297297847404, guid: 2619572f05707734cb113f70d4a9ec69, type: 3}
+      materials:
+      - {fileID: 2100000, guid: e9363f30591244e4188be00f35b125a1, type: 2}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      factor: {x: 1, y: 1, z: 1}
+      offset: {x: -0.003870964, y: 0.38783082, z: 0.009009361}
+      bounds:
+        m_Center: {x: 0.003870964, y: 0.15781036, z: -0.009009361}
+        m_Extent: {x: 1.75316, y: 0.5456412, z: 1.7127217}

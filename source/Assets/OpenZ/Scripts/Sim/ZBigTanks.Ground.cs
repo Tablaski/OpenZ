@@ -299,6 +299,8 @@ namespace OpenZ.Sim
             if (o == null || o.Kind != ZKind.Vehicle) return ZPathFinder.GridZod;
             if (o.IsHovercraft) return ZPathFinder.GridHover;
             if (BizonAmphibDeviation && o.Type == ZBigTanks.Bizon && BizonDeviation) return ZPathFinder.GridAmphib;
+            if (!AllowThinIce && IceLive && IceHit(o) != 0)
+                return IceBig(o) ? ZPathFinder.GridHeavyIce : ZPathFinder.GridZodIce;
             { int ik = IceCpuKind(o); if (ik >= 0) return ik; }   // 1.6 kit l10_polish_ice (IceCpuFordGate): the computer's vehicles see the crossings closed without a ford permit (Sim/ZWorld.Ice.cs)
             if (IceDeviation && iceSlabs.Count > 0 && (o.Type == ZBigTanks.Heavy || o.Type == ZBigTanks.Mammoth)) return IsHumanTeam(o.Owner) ? IceObeyKind(o, ZPathFinder.GridHeavy) : ZPathFinder.GridHeavyIce;   // 1.6 DV213 (kit l10_ice): a player's: crossings x8; the computer's: closed (Sim/ZWorld.Ice.cs)
             if (BigTankWreckDeviation && Path.HeavyGridDiffers && WreckCrusherType(o.Type)) return IceObeyKind(o, ZPathFinder.GridHeavy);

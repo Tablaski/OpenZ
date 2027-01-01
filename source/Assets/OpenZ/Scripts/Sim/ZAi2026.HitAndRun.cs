@@ -17,6 +17,7 @@ namespace OpenZ.Sim
             isolationOrders = new();
         readonly List<int> expiredIsolationOrders = new();
         readonly Dictionary<int, double> isolationRetryAt = new();
+        readonly Dictionary<int, (int Target, bool Corrected)> skilledAngles = new();
         int isolationSearches, movingFireSearches;
 
         void BeginIsolationCycle()
@@ -37,6 +38,13 @@ namespace OpenZ.Sim
             foreach (var (id, retry) in isolationRetryAt)
                 if (world.Time >= retry) expiredIsolationOrders.Add(id);
             foreach (int id in expiredIsolationOrders) isolationRetryAt.Remove(id);
+            expiredIsolationOrders.Clear();
+            foreach (var (id, angle) in skilledAngles)
+                if (!(isolationOrders.TryGetValue(id, out var plan) && plan.Target == angle.Target) &&
+                    !(hitAndRunAssignments.TryGetValue(id, out var attack) && attack.Target == angle.Target) &&
+                    !(world.Get(id) is ZObject actor && Alive(actor) && CurrentHitAndRunTarget(actor)?.Id == angle.Target))
+                    expiredIsolationOrders.Add(id);
+            foreach (int id in expiredIsolationOrders) skilledAngles.Remove(id);
         }
 
         static bool OwnsIsolationOrder(ZObject unit, int target, int x, int y, IsolationPhase phase)
@@ -134,7 +142,7 @@ namespace OpenZ.Sim
                 opportunityCost = Math.Clamp((groupExchange - 1) * .04, 0, .10);
             }
             int own = DuelUnitIndex(unit);
-            int angles = expert ? 4 : skilled ? 2 : 1;
+            int angles = expert ? 4 : 1;
             double maxTravel = expert ? 7 : skilled ? 5 : 4.5;
             double speed = unit.AiTravelSpeed;
             double maxDistance = maxTravel * speed;
@@ -178,14 +186,18 @@ namespace OpenZ.Sim
                         }
                     }
                 }
+                if (skilled && !beforeNextPursuer &&
+                    (!AllowsTactic(Tactic.IsolationAngle, unit.Id, target.Id) ||
+                     skilledAngles.TryGetValue(unit.Id, out var prior) && prior.Target == target.Id && prior.Corrected))
+                    continue;
                 double facing = Math.Atan2(dy, dx);
                 for (int step = -angles; step <= angles; step++)
                 {
-                    if (step == 0 && target == focus && !reengaging) continue;
+                    if (step == 0 && (skilled || target == focus && !reengaging)) continue;
                     double angle = facing + step * Math.PI / (expert ? 9 : skilled ? 12 : 10);
                     contacts.TryGetValue(target.Id, out var movement);
                     double lead = intercepted ? Math.Clamp((gap - range + 24) /
-                        Math.Max(1, target.AiTravelSpeed + speed), 0, 2) : 0;
+                        Math.Max(1, target.AiTravelSpeed + speed), 0, skilled ? 1 : 2) : 0;
                     int x = target.CenterX + (int)(movement.Vx * lead + Math.Cos(angle) * (range - 8));
                     int y = target.CenterY + (int)(movement.Vy * lead + Math.Sin(angle) * (range - 8));
                     long distance = ZAiGeometry.DistanceSquared(unit, x, y);
@@ -205,6 +217,7 @@ namespace OpenZ.Sim
                     best = score;
                     fireInPlace = false;
                     (selected, bestX, bestY, bestTravel) = (target, x, y, arrival);
+                    if (skilled) break;
                 }
             }
             if (selected == null)
@@ -225,6 +238,9 @@ namespace OpenZ.Sim
             if (!(hitAndRun ? SendHitAndRunMove(unit, selected, ZWaypoint.Move(bestX, bestY), "Take a firing angle for hit and run") :
                 SendIsolationMove(unit, bestX, bestY, false, "Angle to isolate an opponent"))) return false;
             if (!keepFocus) hitAndRunAssignments.Remove(unit.Id);
+            if (skilled && !beforeNextPursuer)
+                skilledAngles[unit.Id] = (selected.Id, skilledAngles.TryGetValue(unit.Id, out var previousAngle) &&
+                    previousAngle.Target == selected.Id);
             var wp = unit.Waypoints[0];
             isolationOrders[unit.Id] = (selected.Id, wp.x, wp.y, IsolationPhase.Approach,
                 world.Time + bestTravel + 2 * tuning.Tactics, 0, selected.Health);
@@ -329,7 +345,12 @@ namespace OpenZ.Sim
         {
             var waypoint = ZWaypoint.Move(x, y);
             waypoint.directMove = unit.Minions.Count == 0;
-            if (!orders.Send(unit, waypoint, urgent, reason)) return false;
+            bool escape = fireTarget != null && unit.IsRobot && level == ZBotDifficulty.Zod &&
+                enemies.Exists(tank => ExposedToArmor(unit, tank) &&
+                    ZAiGeometry.DistanceSquared(tank, x, y) > ZAiGeometry.DistanceSquared(tank, unit.CenterX, unit.CenterY) &&
+                    HasRetreatExit(unit, tank, x, y));
+            if (!(escape ? orders.SendWithdrawal(unit, waypoint, urgent, reason, escapeConfirmed: true) :
+                orders.Send(unit, waypoint, urgent, reason))) return false;
             if (!KeepWithdrawalTarget(unit, fireTarget)) unit.Disengage();
             return true;
         }
@@ -401,7 +422,7 @@ namespace OpenZ.Sim
             double health = unit.Health;
             if (damage > health * (level == ZBotDifficulty.Zod ? .30 : level == ZBotDifficulty.Skilled ? .18 : .08))
                 return 0;
-            int match = own < 0 || splash > 0 ? 0 : HitAndRunMatchup(own, target);
+            int match = own < 0 || splash > 0 ? 0 : KnownHitAndRunMatchup(unit, own, target);
             int enemy = DuelUnitIndex(target);
             double liveAdvantage = (health - damage) / Math.Max(1, target.Health) *
                 ExpectedCombatFirepower(unit, target) / Math.Max(1, ExpectedCombatFirepower(target, unit));
@@ -409,7 +430,7 @@ namespace OpenZ.Sim
                 return liveAdvantage * (.5 + splash) >= 1 ? .55 + splash - damage / health : 0;
             if (match == 0 && liveAdvantage < 1.25) return 0;
             double win = match == 0 ? .50 : (match >> 8) / 100d;
-            if (CanUseCombatTables && own >= 0 && enemy >= 0 && MatchesFreshReference(unit) && MatchesFreshReference(target))
+            if (CanUseCombatTables && own >= 0 && enemy >= 0 && KnowsDuel(unit, target) && MatchesFreshReference(unit) && MatchesFreshReference(target))
             {
                 int terrain = ReferenceTerrain(unit, target, x, y);
                 if (terrain >= 0)
@@ -600,6 +621,79 @@ namespace OpenZ.Sim
             pursuitShots[unit] = (shooter, world.Time + 1.5);
         }
 
+        // A path through a rock can consume the shell needed for a pursuing tank.
+        readonly Dictionary<ZObject, (ZObject Foe, ZWaypoint Post, double Gap)> rockPulls = new();
+
+        void FireOnRockPursuers()
+        {
+            if (rockPulls.Count == 0) return;
+            reviewedPursuits.Clear();
+            foreach (var (unit, pull) in rockPulls)
+            {
+                if (!Alive(unit) || unit.Owner != team || !Alive(pull.Foe) || world.AreAllied(team, pull.Foe.Owner) ||
+                    !MaintainsDefense(unit, pull.Post) || unit.HoldPosition || unit.Stunned || unit.PathHeld ||
+                    !ProactiveCombat || sight.HasLimitedInformation || EmergencyAtHome)
+                {
+                    reviewedPursuits.Add(unit);
+                    continue;
+                }
+                if (!unit.WithinAttackRadius(pull.Foe) || !SafeShot(unit, pull.Foe)) continue;
+                if (orders.SendCombatReaction(unit,
+                    new ZWaypoint { mode = WpMode.Attack, refId = pull.Foe.Id, x = pull.Foe.CenterX, y = pull.Foe.CenterY },
+                    "Fire on the exposed pursuer", pull.Foe)) reviewedPursuits.Add(unit);
+            }
+            foreach (var unit in reviewedPursuits) rockPulls.Remove(unit);
+        }
+
+        void ReviewRockPursuit()
+        {
+            if (!ProactiveCombat || sight.HasLimitedInformation || EmergencyAtHome)
+            {
+                rockPulls.Clear();
+                return;
+            }
+            foreach (var unit in units)
+            {
+                bool holding = rockPulls.Remove(unit, out var pull);
+                if (!IsTankThreat(unit) || !CanPlanUnit(unit) || HasCommittedFormation(unit) ||
+                    UnderActiveFire(unit) || unit.HoldPosition) continue;
+                if (holding && Pursuing(pull.Foe) && MaintainsDefense(unit, pull.Post) &&
+                    (unit.PathMode != WpMode.None ||
+                        ZAiGeometry.Distance(unit, pull.Foe) < pull.Gap) &&
+                    FlankSegmentIsClear(unit, unit.CenterX, unit.CenterY,
+                        pull.Post.x, pull.Post.y, duelTarget: pull.Foe))
+                {
+                    rockPulls[unit] = (pull.Foe, pull.Post, ZAiGeometry.Distance(unit, pull.Foe));
+                    orders.Reserve(unit.Id);
+                    continue;
+                }
+                if (unit.PathMode != WpMode.Attack || unit.Waypoints.Count != 2 ||
+                    unit.Waypoints[0].humanOrder || unit.Waypoints[1].humanOrder || unit.Waypoints[1].mode != WpMode.Move ||
+                    world.Get(unit.Waypoints[0].refId) is not { Type: "rock", Owner: Team.Neutral }) continue;
+                foreach (var foe in enemies)
+                {
+                    if (!Pursuing(foe)) continue;
+                    int dx = unit.CenterX - foe.CenterX, dy = unit.CenterY - foe.CenterY;
+                    bool horizontal = Math.Abs(dx) >= Math.Abs(dy);
+                    int x = unit.CenterX + (horizontal ? Math.Sign(dx) * unit.WidthPix : 0);
+                    int y = unit.CenterY + (horizontal ? 0 : Math.Sign(dy) * unit.HeightPix);
+                    if (!Reachable(unit, x, y) ||
+                        !FlankSegmentIsClear(unit, unit.CenterX, unit.CenterY, x, y, duelTarget: foe) ||
+                        !orders.SendCombatReaction(unit, ZWaypoint.Move(x, y), "Draw the pursuer away from the rock", foe)) continue;
+                    unit.Disengage();
+                    rockPulls[unit] = (foe, unit.Waypoints[0], ZAiGeometry.Distance(unit, foe));
+                    orders.Reserve(unit.Id);
+                    break;
+                }
+
+                bool Pursuing(ZObject foe) => Alive(foe) && IsTankThreat(foe) && !foe.Stunned &&
+                    foe.CanAttackObject(unit) && foe.RangeTo(unit) == unit.RangeTo(foe) &&
+                    !unit.WithinAttackRadius(foe) && ZAiGeometry.Distance(unit, foe) <= 1.5 * foe.RangeTo(unit) &&
+                    (foe.AttackObject == unit || foe.PathMode is WpMode.Attack or WpMode.Agro &&
+                        foe.Waypoints[0].refId == unit.Id);
+            }
+        }
+
         void ReviewPursuitShots()
         {
             if (pursuitShots.Count == 0) return;
@@ -694,7 +788,7 @@ namespace OpenZ.Sim
                 target.RangeTo(unit) <= unit.RangeTo(target) || !MatchesFreshReference(unit) || !MatchesFreshReference(target))
                 return false;
             int terrain = ReferenceTerrain(unit, target, target.CenterX, target.CenterY);
-            if (terrain < 0) return false;
+            if (terrain < 0 || !KnowsDuel(unit, target)) return false;
             int result = ZAi2026CombatTables.Solo(terrain, DuelUnitIndex(target), DuelUnitIndex(unit), true);
             if (result == ZAi2026CombatTables.Missing || (result & 15) < CombatReferenceBand ||
                 HasFireSupport(unit, target) || HasImmediateFinishingShot(unit, target)) return false;
@@ -708,6 +802,35 @@ namespace OpenZ.Sim
             unit.AiWeaponReloading && unit.AiLastVolley.Target == (target.Leader ?? target).Id &&
             unit.AiLastVolley.ReloadUntil == unit.AiReloadUntil;
 
+        // An escort has opened fire. A tank retreating from that same opponent
+        // can now return behind the escort instead of leaving it in a solo duel.
+        void CoverArmorEscort(ZObject escort, ZObject foe)
+        {
+            if (!ProactiveCombat || EmergencyAtHome || activeWithdrawalMoves.Count == 0 ||
+                !IsTankThreat(escort) || !IsTankThreat(foe) || !enemies.Contains(foe) ||
+                !Alive(foe) || !Alive(escort) || !foe.CanAttackObject(escort) ||
+                !foe.WithinAttackRadius(escort) || !sight.CanSee(foe.CenterX, foe.CenterY, foe.IsMobile)) return;
+            foreach (var u in units)
+            {
+                if (u == escort || !IsTankThreat(u) || !TryGetActiveWithdrawal(u, out var threat) || threat != foe ||
+                    !Alive(u) || u.Stunned || u.BehaviorDodging || u.HumanDirectOrder || IsFortGuard(u) ||
+                    !u.CanAttackObject(foe) || !SafeShot(u, foe) || UnderActiveFire(u) ||
+                    ZAiGeometry.Distance(u, escort) > escort.RangeTo(foe) ||
+                    ZAiGeometry.Distance(u, foe) <= ZAiGeometry.Distance(escort, foe)) continue;
+                var (x, y) = FiringApproach(u, foe);
+                if (!FlankLegIsClear(u, u.CenterX, u.CenterY, x, y, foe)) continue;
+                var attack = new ZWaypoint { mode = WpMode.Attack, refId = foe.Id, x = foe.CenterX, y = foe.CenterY };
+                const string reason = "Support the escort against the pursuer";
+                bool together = formationOf.TryGetValue(u, out var group) && group.Members.Contains(escort);
+                if (!(together ? orders.SendFormationOrder(u, attack, reason, objective: foe) :
+                    orders.SendCombatReaction(u, attack, reason, foe))) continue;
+                activeWithdrawalMoves.Remove(u);
+                withdrawals.Remove(u.Id);
+                orders.Reserve(u.Id);
+                break;
+            }
+        }
+
         void ReactToStandoffShots(int firstEvent)
         {
             if (home == null) return;
@@ -718,13 +841,23 @@ namespace OpenZ.Sim
                 var shot = world.Events[i];
                 if (shot.type is not (ZEventType.MissileFired or ZEventType.Hitscan or ZEventType.ElectroBolt)) continue;
                 var shooter = world.Get(shot.objId);
-                if (shooter == null) continue;
+                if (shooter == null || shooter.GhillieHiddenFrom(team)) continue;
                 var target = world.Get(shot.otherId);
                 if (target == null) continue;
                 if (shooter.Owner != team)
                 {
                     if (target.Owner == team)
                     {
+                        if (shot.type == ZEventType.MissileFired && target.PathMode == WpMode.Dodge &&
+                            target.Waypoints.Count > 1 && target.Waypoints[1].mode == WpMode.Move &&
+                            world.Get(target.Waypoints[1].refId)?.Type == "flag" && ProactiveCombat)
+                        {
+                            var dodge = target.Waypoints[0];
+                            int length = (int)Math.Round(Math.Sqrt(ZAiGeometry.DistanceSquared(target, dodge.x, dodge.y)));
+                            SeparateArmorDodge(target, shooter.Id, shot.x, shot.y, shot.radius, shot.value, length,
+                                ref dodge.x, ref dodge.y, escape: true);
+                            target.Waypoints[0] = dodge;
+                        }
                         ObservePursuitShot(target.Leader ?? target, shooter);
                         ReturnArmorFire(shooter, target.Leader ?? target);
                     }
@@ -734,6 +867,7 @@ namespace OpenZ.Sim
                 }
                 // A Heavy's already queued second barrel does not restart its withdrawal.
                 if (shot.type == ZEventType.MissileFired && shot.flag2) continue;
+                CoverArmorEscort(shooter, target);
                 shooter.AiLastVolley = ((target.Leader ?? target).Id, shooter.AiReloadUntil);
                 if (!HitAndRunEligible(shooter)) continue;
                 if (MakeRoomDuringReload(shooter, target) || ReverseAfterMediumVolley(shooter, target)) continue;
@@ -902,6 +1036,7 @@ namespace OpenZ.Sim
 
         bool TryStandoffReload(ZObject unit, ZObject target, double reload, bool justFired = false)
         {
+            if (level == ZBotDifficulty.Skilled && !AllowsTactic(Tactic.Standoff, unit.Id, target.Id)) return false;
             int returnRange = target.RangeTo(unit);
             if (reload <= ZConst.TICK || !PrefersHitAndRun(unit, target) || !target.CanAttackObject(unit) ||
                 unit.RangeTo(target) <= returnRange + 4 || !unit.CanAttackObject(target)) return false;
@@ -950,6 +1085,7 @@ namespace OpenZ.Sim
                 bestX = x;
                 bestY = y;
                 bestBoost = boost;
+                if (level == ZBotDifficulty.Skilled) break;
             }
 
             if (best <= buffer) return false;
@@ -1020,7 +1156,7 @@ namespace OpenZ.Sim
 
         }
 
-        bool HitAndRunEligible(ZObject unit) => unit != null && Alive(unit) && unit.Owner == team &&
+        bool HitAndRunEligible(ZObject unit) => level >= ZBotDifficulty.Skilled && unit != null && Alive(unit) && unit.Owner == team &&
             !unit.IsMinion && unit.CanMove && unit.CanAttack() && !unit.Stunned && !unit.BehaviorDodging && !unit.IsShuttle &&
             !HasMissionOtherThanCombat(unit);
 
@@ -1044,7 +1180,13 @@ namespace OpenZ.Sim
                 ? world.Get(unit.Waypoints[0].refId)
                 : unit.AttackObject;
 
-        bool PrefersHitAndRun(ZObject unit, ZObject target)
+        bool PrefersHitAndRun(ZObject unit, ZObject target) =>
+            (level != ZBotDifficulty.Skilled || target != null && (focusedDuel == null || focusedDuel == unit ||
+                hitAndRunAssignments.ContainsKey(unit.Id)) &&
+                AllowsTactic(Tactic.HitAndRun, unit.Id, (target.Leader ?? target).Id)) &&
+            CanUseHitAndRun(unit, target);
+
+        bool CanUseHitAndRun(ZObject unit, ZObject target)
         {
             if (target == null || !Alive(target) || !target.IsUnit || target.Owner == Team.Neutral ||
                 world.AreAllied(unit.Owner, target.Owner) || !unit.CanAttackObject(target) || unit.RangeTo(target) <= 0)
@@ -1057,7 +1199,7 @@ namespace OpenZ.Sim
                     unit.RangeTo(target) <= target.RangeTo(unit)) return false;
                 if (LosingFiringExchange(unit, target)) return false;
             }
-            if (!CanUseCombatTables) return true;
+            if (!CanUseCombatTables || !KnowsDuel(unit, target)) return true;
             int own = NativeReferenceUnit(unit), enemy = NativeReferenceUnit(target);
             if (own < 0 || enemy < 0) return true;
             var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
@@ -1078,7 +1220,7 @@ namespace OpenZ.Sim
             unit.SetNativeHitAndRunTarget(target);
             if (hitAndRunAssignments.TryGetValue(unit.Id, out var assignment) && assignment.Target == target.Id) return;
             int own = DuelUnitIndex(unit);
-            hitAndRunAssignments[unit.Id] = (target.Id, own < 0 ? 0 : HitAndRunMatchup(own, target), false);
+            hitAndRunAssignments[unit.Id] = (target.Id, own < 0 ? 0 : KnownHitAndRunMatchup(unit, own, target), false);
         }
 
         bool TryPrepareHitAndRun(ZObject unit, ZObject target)
@@ -1112,7 +1254,7 @@ namespace OpenZ.Sim
             if (!hitAndRunAssignments.ContainsKey(unit.Id) && CurrentHitAndRunTarget(unit) is ZObject engaged)
                 TrackHitAndRunTarget(unit, engaged);
             bool continuing = hitAndRunAssignments.TryGetValue(unit.Id, out var assignment);
-            if (!continuing && expert && TryStartOrderedDuel(unit, minimumPursuers: 2)) return true;
+            if (!continuing && TryStartOrderedDuel(unit, minimumPursuers: 2)) return true;
             if (!continuing && (!expert || (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Move))) return false;
             double reload = HitAndRunReload(unit);
             var target = continuing ? world.GetAny(assignment.Target) : null;
@@ -1125,7 +1267,7 @@ namespace OpenZ.Sim
                 {
                     target = survivor;
                     int own = DuelUnitIndex(unit);
-                    assignment = (survivor.Id, own >= 0 ? HitAndRunMatchup(own, survivor) : 0, false);
+                    assignment = (survivor.Id, own >= 0 ? KnownHitAndRunMatchup(unit, own, survivor) : 0, false);
                     hitAndRunAssignments[unit.Id] = assignment;
                 }
                 else
@@ -1181,6 +1323,11 @@ namespace OpenZ.Sim
         bool TryReloadManeuver(ZObject unit, ZObject target, double reload, bool justFired = false)
         {
             if (reload <= ZConst.TICK || !target.CanAttackObject(unit)) return false;
+            // A normal withdrawal drops the attack order. Keep the second gun in
+            // the duel while its partner takes fire. Tracked reverses keep aiming.
+            if (!unit.HasNativeHitAndRunTracks && ProactiveCombat && IsTankThreat(unit) && IsTankThreat(target) &&
+                target.AttackObject is ZObject ally && ally != unit && ally.Owner == team && Alive(ally) &&
+                IsTankThreat(ally) && (justFired || ReloadingAfterShotAt(unit, target)) && !UnderActiveFire(unit)) return false;
             if (!unit.HasNativeHitAndRunTracks)
                 return TryStandoffReload(unit, target, reload, justFired) ||
                     TryRetreat(unit, target, false, requireEscape: true, anticipate: true, reloadManeuver: true);
@@ -1273,13 +1420,13 @@ namespace OpenZ.Sim
 
         bool TryStartOrderedDuel(ZObject unit, int minimumPursuers)
         {
-            if (level != ZBotDifficulty.Zod || !HitAndRunEligible(unit)) return false;
+            if (!HitAndRunEligible(unit)) return false;
             ObserveDuelPursuers(unit);
             if (orderedDuelPursuers.Count < minimumPursuers) return false;
             var (target, _) = orderedDuelPursuers[0];
-            if (!PrefersHitAndRun(unit, target) || !SafeShot(unit, target)) return false;
+            if (!CanUseHitAndRun(unit, target) || !SafeShot(unit, target)) return false;
             int own = DuelUnitIndex(unit);
-            int matchup = own >= 0 ? HitAndRunMatchup(own, target) : 0;
+            int matchup = own >= 0 ? KnownHitAndRunMatchup(unit, own, target) : 0;
             var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
             double firstShot = TimeToFire(unit, target, 8);
             double damage = double.IsFinite(firstShot) ? RouteDamage(unit, x, y, firstShot) : unit.Health;
@@ -1357,7 +1504,7 @@ namespace OpenZ.Sim
             long distanceSquared = ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY);
             if (approachLimit < 0 || distanceSquared > approachLimit * approachLimit) return false;
             int enemyReach = target.RangeTo(unit);
-            if (!expert && reach < enemyReach + 24) return false;
+            if (!expert && reach < enemyReach + 32) return false;
             double distance = Math.Sqrt(distanceSquared);
             double approach = unit.WithinAttackRadius(target) ? 0 : Math.Max(0, distance - Math.Max(0, reach - 8));
             double intoRange = approach / Math.Max(1, distance);
@@ -1373,11 +1520,11 @@ namespace OpenZ.Sim
                         duelTarget: target))) return false;
             if (!IsIsolatedDuel(unit, target, firingX, firingY, expert ? 16 : 32)) return false;
 
-            int matchup = knownMatchup != 0 ? knownMatchup : HitAndRunMatchup(own, target);
+            int matchup = knownMatchup != 0 ? knownMatchup : KnownHitAndRunMatchup(unit, own, target);
             int winChance = matchup >> 8;
             int minimumWin = expert ? 45 : 60;
             // Keep the rank of an existing favorable opening. A new measurement can admit a borderline option.
-            if (!outsideReturnFire && winChance < minimumWin && winChance >= minimumWin - 10 &&
+            if (expert && !outsideReturnFire && winChance < minimumWin && winChance >= minimumWin - 10 &&
                 CanUseCombatTables && knownMatchup == 0 &&
                 MatchesFreshReference(unit) && MatchesFreshReference(target))
             {

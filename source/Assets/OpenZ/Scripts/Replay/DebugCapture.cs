@@ -205,6 +205,11 @@ namespace OpenZ.Replay
         public DebugPlayerAi[] aiOpponentsByPlayer;
         public string unityVersion, platform, operatingSystem, graphicsApi, graphicsDevice;
         public DebugBattleSettings battle;
+        public OzForkPreferences.Snapshot preferences;
+        public string settingsSummary, bindings, rulesJson, requestedRulesJson, tankDynamics, robotDynamics;
+        public string[] buildKeys;
+        public int screenWidth, screenHeight;
+        public bool fullscreen;
         public DebugNetworkReport network;
         public long firstTick, triggerTick, pauseTick, bookmarkTick = -1;
         public Vector3 cameraFocus, cameraPosition, cameraRotation;
@@ -239,6 +244,11 @@ namespace OpenZ.Replay
         public string fortDefense, howitzerUnprecision;
         public bool replaceFortTurrets;
         public bool noFortMissiles;
+        public bool fortMissileNerf1996, fortMissileNerf1996Effective;
+        public string fortMissileNerf1996SkipReason;
+        public bool mapBalancingRequested, mapBalancingApplied, mapBalancingOutcomeKnown;
+        public string mapBalancingResult, mapBalancingSource;
+        public bool sniperGhillie, thinIce, repairApron;
         public bool playerBalancingAvailable, playerBalancingEnabled;
         // The legacy pair above describes automatic map balancing.
         public bool balancingRecorded, mapBalancingEnabled, individualPlayerBalancingEnabled;

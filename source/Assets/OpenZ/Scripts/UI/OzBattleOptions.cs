@@ -23,10 +23,10 @@ namespace OpenZ
         }
         internal const string PlayerBalancingLabel = "INDIVIDUAL ADJUSTMENTS", SoloPlayerBalancingKey = "oz_vk_solo_player_balancing";
         internal const string SkirmishPlayerBalancingKey = "oz_vk_skirmish_player_balancing", HostedPlayerBalancingKey = "oz_vk_hosted_player_balancing";
-        internal static bool SkirmishPlayerBalancing => PlayerPrefs.GetInt(SkirmishPlayerBalancingKey, 0) != 0;
+        internal static bool SkirmishPlayerBalancing => PlayerPrefs.GetInt(SkirmishPlayerBalancingKey, 1) != 0;
         internal const string MapBalancingLabel = "MAP BALANCING";
-        internal const string MapBalancingHelpFirst = "Automatically balances unclaimed guns";
-        internal const string MapBalancingHelpLast = "and units plus starting units on 1v1 maps.";
+        internal const string MapBalancingHelpFirst = "Uses manual 1v1 layouts when available,";
+        internal const string MapBalancingHelpLast = "otherwise an approved automatic opening.";
         internal const string MapBalancingHelp = MapBalancingHelpFirst + " " + MapBalancingHelpLast;
         internal const string SoloIdleKey = "oz_vk_solo_idle_help", SoloCaptureKey = "oz_vk_solo_factory_help";
         internal static int SoloIdle => PlayerPrefs.GetInt(SoloIdleKey, 0) switch { 15 => 15, 30 => 30, _ => 0 };
@@ -34,7 +34,7 @@ namespace OpenZ
 
         internal static bool SoloPlayerBalancing
         {
-            get => PlayerPrefs.GetInt(SoloPlayerBalancingKey, ZAiDifficulty.IsModern(OzAiSoloChoice.Level) ? 1 : 0) != 0;
+            get => PlayerPrefs.GetInt(SoloPlayerBalancingKey, 1) != 0;
             set { PlayerPrefs.SetInt(SoloPlayerBalancingKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
         internal const string MoveSpeed1996Label = DuelRules.MoveSpeed1996Label;
@@ -84,6 +84,18 @@ namespace OpenZ
         internal const string SoloNoFortMissilesKey = "oz_vk_solo_no_fort_missiles";
         internal const string SkirmishNoFortMissilesKey = "oz_vk_skirmish_no_fort_missiles";
         internal const string HostedNoFortMissilesKey = "oz_vk_hosted_no_fort_missiles";
+        internal const string FortMissileNerf1996Label = DuelRules.FortMissileNerf1996Label;
+        internal const string FortMissileNerf1996Help = "Fort-mounted Missile Turrets reload in 4 seconds, as in Z DOS (1996).";
+        internal const string SoloFortMissileNerf1996Key = "oz_vk_solo_fort_missile_nerf_1996";
+        internal const string SkirmishFortMissileNerf1996Key = "oz_vk_skirmish_fort_missile_nerf_1996";
+        internal const string HostedFortMissileNerf1996Key = "oz_vk_hosted_fort_missile_nerf_1996";
+        internal static bool FortMissileNerf1996(string key) => PlayerPrefs.GetInt(key, 0) != 0;
+        internal static void SaveFortMissileNerf1996(string key, bool enabled)
+        {
+            PlayerPrefs.SetInt(key, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
         internal static bool SoloNoFortMissiles
         {
             get => PlayerPrefs.GetInt(SoloNoFortMissilesKey, 0) != 0;

@@ -57,6 +57,7 @@ namespace OpenZ.Sim
             if (spring && (!DetailPropsDeviation || Map.width!=94 || Map.height!=120 || Map.planet!="arctic")) return;
             for (int k = 0; k < set.Uids.Length && 2 * k + 1 < set.Tiles.Length; k++)
             {
+                if (OpeningClearsTree(set.Uids[k])) continue;
                 int x = set.Tiles[2 * k], y = set.Tiles[2 * k + 1];
                 // Imported trees already have health, identity and one blocked tile.
                 // Attach their visible crown to that target. Never double the target.

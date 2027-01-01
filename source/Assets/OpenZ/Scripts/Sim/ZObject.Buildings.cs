@@ -160,6 +160,7 @@ namespace OpenZ.Sim
         public bool SetBuildingProduction(string unit)
         {
             if (Owner == Team.Neutral || !IsProducer || unit == null) return false;
+            if (unit == "grunt" && World.RejectsGruntProduction(Owner)) return false;
             if (Destroyed && ZWorld.RuinNoBuildDeviation) { ZWorld.RuinStartsRefused++; return false; }   // DV155: no build clock on a ruin, so nothing comes out of it when it is rebuilt (Sim/ZWorld.RuinProduction.cs)
             if (World.GameOver && ZWorld.EndFreezeDeviation) return false;                                // endgame_ui_v1 (DV10): no production after the win
             if (unit == CurUnit) return false;
@@ -175,6 +176,7 @@ namespace OpenZ.Sim
         public bool AddBuildingQueue(string unit, bool pushToFront = true)
         {
             if (Owner == Team.Neutral || !IsProducer || Queue.Count >= MAX_QUEUE_ITEMS) return false;
+            if (unit == "grunt" && World.RejectsGruntProduction(Owner)) return false;
             if (Destroyed && ZWorld.RuinNoBuildDeviation) { ZWorld.RuinStartsRefused++; return false; }   // DV155: a ruin queues nothing either
             if (World.GameOver && ZWorld.EndFreezeDeviation) return false;                                // endgame_ui_v1 (DV10)
             if (!ZBuildLists.InList(this, unit) || !World.DuelAllowsUnit(unit)) return false;
@@ -192,6 +194,23 @@ namespace OpenZ.Sim
             if (clearQueue) Queue.Clear();
         }
         internal bool ProductionDeniedOnCapture { get; set; }
+
+        // A map can start production before the bot roster is installed. Captures can
+        // also transfer a nearly finished job and a mixed queue from a different owner.
+        internal void DiscardGruntOrdersForBot()
+        {
+            if (IsProducer && !World.DuelDefersOrders && (CurUnit == "grunt" || Queue.Contains("grunt")) &&
+                World.RejectsGruntProduction(Owner)) DiscardGruntOrders();
+        }
+
+        internal void DiscardGruntOrders()
+        {
+            for (int i = Queue.Count - 1; i >= 0; i--)
+                if (Queue[i] == "grunt") World.CancelBuildingQueue(Owner, this, i, "grunt");
+            if (CurUnit != "grunt" || !World.StopBuilding(Owner, this, clearQueue: false) || Queue.Count == 0) return;
+            string next = Queue[0];
+            if (World.CancelBuildingQueue(Owner, this, 0, next)) World.StartBuilding(Owner, this, next);
+        }
 
         /// <summary>zbuilding.cpp:100-113: an idle building starts build-list entry 0.</summary>
         public bool SetBuildingDefaultProduction()
@@ -227,6 +246,7 @@ namespace OpenZ.Sim
         void ProcessBuilding(double time)
         {
             BuildUnitType = null; RepairUnitReady = false;
+            DiscardGruntOrdersForBot();
             if (IsProducer && Building && CurUnit != null && Owner != Team.Neutral && time >= BFinal && !World.UnitLimitReached(Owner)
                 && !(World.GameOver && ZWorld.EndFreezeDeviation))                                   // endgame_ui_v1 (DV10): nothing is built after the win
                 if (World.DuelAllowsUnit(CurUnit)) BuildUnitType = CurUnit;

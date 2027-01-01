@@ -59,9 +59,10 @@ namespace OpenZ.Sim
             }
         }
 
-        public static ZWorld Create(string settingsText, string mapJson, int seed = 1, bool parkedStart = false)
+        public static ZWorld Create(string settingsText, string mapJson, int seed = 1, bool parkedStart = false, bool allowThinIce = true, bool manualOpening = false)
         {
-            var w = new ZWorld { S = ZSettings.Parse(settingsText), Map = ZMapData.FromJson(mapJson), Rng = new ZRng(seed), ParkedStart = parkedStart };
+            var w = new ZWorld { S = ZSettings.Parse(settingsText), Map = ZMapData.FromJson(mapJson), Rng = new ZRng(seed), ParkedStart = parkedStart, AllowThinIce = allowThinIce };
+            if (manualOpening) w.PrepareManualOpening();
             w.ApplyCustomStats();
             w.SetVehicleTech();                                                   // 1.2 item 60 DV142: the Custom unit stats' rows into this world's own rows, before any object is made (ZWorld.CustomStats.cs); off or none: nothing
             w.DuelRng = new ZRng(unchecked(seed * 7919 + 104729));                   // DV9 duel manoeuvres: own stream, Zod's Rng untouched
@@ -92,6 +93,9 @@ namespace OpenZ.Sim
             w.AddCity20Opponent();
             w.AddCampaignStarts();
             w.MarkFortTurretCannons();
+            if (w.ManualOpening) w.MountHomeBatteries();
+            w.EnforceOpeningCannonLimit();
+            if (w.ManualOpening) w.CompleteFixedArmies();
             w.InitRules();
             w.InitL17Crews();                                                       // task_l17_easy_crews DV63: L17 Easy start crews for the player (ZWorld.L17Crews.cs)
             w.InitCrocodiles();                                                     // level 16: the crocodiles' water and places (ZWorld.Crocodiles.cs)
@@ -291,6 +295,13 @@ namespace OpenZ.Sim
             ZObject fort = null;
             foreach (var o in Objects) if (o.Kind == ZKind.Building && o.IsFort && o.Owner == team && (fort == null || o.Type == "fort_front")) fort = o;
             if (fort == null) return made;
+            if (types.Any(ZBuildLists.IsCannon))
+            {
+                made.AddRange(PlaceFortTurrets(fort, types.Where(ZBuildLists.IsCannon).ToArray(),
+                    MAX_UNITS_PER_TEAM - UnitCount(team)));
+                types = types.Where(type => !ZBuildLists.IsCannon(type)).ToArray();
+                if (types.Length == 0) return made;
+            }
             int fx = fort.CenterX / 16, fy = fort.CenterY / 16;
             int ftx0 = fort.LocX / 16 - 1, fty0 = fort.LocY / 16 - 1, ftx1 = (fort.LocX + fort.WidthPix) / 16 + 1, fty1 = (fort.LocY + fort.HeightPix) / 16 + 1;
             bool Free(int tx, int ty, string type)
@@ -340,7 +351,6 @@ namespace OpenZ.Sim
                 }
                 else if (type == "heroes") made.Add(CreateHeroSquad(ZHeroSquads.AlanBrad, team, new[] { c.tx, c.ty }));
                 else if (ZBuildLists.IsRobot(type)) made.Add(CreateRobotGroup(type, c.tx * 16, c.ty * 16, team, 1));
-                else if (ZBuildLists.IsCannon(type)) made.Add(CreateObject("cannon", type, c.tx * 16, c.ty * 16, team));
                 else made.Add(CreateObject("vehicle", type, c.tx * 16, c.ty * 16, empty ? Team.Neutral : team));
                 k++;
             }
@@ -570,6 +580,7 @@ namespace OpenZ.Sim
             DuelUpdateFortBonus();
             ZRuleProf.TickBegin(); TickIndex++;                                                            // electrobot_v1 DV45: the stun / tesla clock (ZObject.Electro.cs)
             Time += dt;
+            GhillieTick(dt);
             ObservePlayerOrders();
             UnitTesting?.Tick();
             L17CrewsTick();
@@ -607,6 +618,7 @@ namespace OpenZ.Sim
                 if (o.DeleteGrenadeBoxId >= 0) { var box = Get(o.DeleteGrenadeBoxId); if (box != null) { box.SetHealth(0); UpdateObjectHealth(box); } }
                 RulesSideEffects(o);
             }
+            FinishGhillieSalvos();
             rp = ZRuleProf.Enter(ZRuleProf.Move); Pathing?.EndTick(dt); ZRuleProf.Exit(rp);                                                   // OpenZ pathing: spacing push, stuck guard, deadlocks
             RunOverTick();                                                          // DV65: moving enemy vehicles knock down / squash robots (ZWorld.RunOver.cs)
             if (!PerfFastRules || HasRammedUnit())
@@ -1203,6 +1215,7 @@ namespace OpenZ.Sim
             if (DuelDefersOrders) return DuelSend(team, o, new DuelOrder { Kind = DuelOrderKind.Waypoints, Points = new List<ZWaypoint>(list).ToArray() });
             if (o == null || o.Owner == Team.Neutral || o.Owner != team) return false;
             if (!CanSetWaypoints(o) || o.IsMinion || o.Destroyed) return false;
+            if (GhillieOrder(team, o, list, out bool handled)) return handled;
             if (RamStillRefuses(o)) return false;                                   // 1.5 DV195 (kit ram_chain_n24_n25): rammed / crushed: no order any more (Sim/ZObject.RamChain.cs)
             if (o.IsShuttle) return ShuttleOrder(team, o, list);                                   // DV118: a move order is the shuttle's flight target; a CPU team's order is refused (Sim/ZWorld.Shuttle.cs)
             if (DuelAiIdleHelp) { o.AiHelpStatus = DuelAiStatus.None; o.AiHelpNextOrder = 0; }

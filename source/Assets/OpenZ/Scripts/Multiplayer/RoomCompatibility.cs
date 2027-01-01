@@ -64,6 +64,7 @@ namespace OpenZ.Multiplayer
 
         public int Schema;
         public string Build, Core;
+        public bool SupportsFortMissileNerf1996;
         string parsedBuild;
         Version parsedVersion;
         internal Version BuildVersion
@@ -113,7 +114,7 @@ namespace OpenZ.Multiplayer
         internal const string UpdateNotice = "This lobby requires a compatible build. Download the latest OpenZ-VK release on GitHub, then rejoin.";
         internal const int ManifestLimit = 96 * 1024, GridLimit = 512 * 1024;
         // Change the rules revision when shared behavior changes without a verified common representation.
-        const int RulesRevision = 21;
+        const int RulesRevision = 23;
         const string ManifestFile = "MULTIPLAYER_COMPATIBILITY.json";
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
         // Admission checks shared simulation rules only. Maps and unit differences are negotiated separately.
@@ -181,7 +182,7 @@ namespace OpenZ.Multiplayer
 
             return new RoomCapabilities
             {
-                Schema = 1, Build = OzForkVersion.Number,
+                Schema = 1, Build = OzForkVersion.Number, SupportsFortMissileNerf1996 = true,
                 Core = Hash(RulesRevision + "\n" + DuelReplica.NetworkSchema + "\n" + string.Join("\n", global)),
                 Units = units.Select(id => new RoomCapabilities.Unit
                 {
@@ -258,10 +259,12 @@ namespace OpenZ.Multiplayer
         internal static string OldestBuild(RoomCapabilities host, IEnumerable<RoomCapabilities> guests) =>
             guests.Select(guest => guest.Build).Append(host.Build).OrderBy(build => Version.Parse(build)).First();
 
-        internal static RoomCompatibilityIssue CheckGuest(RoomCapabilities host, RoomCapabilities guest, RoomCapabilities.Map map)
+        internal static RoomCompatibilityIssue CheckGuest(RoomCapabilities host, RoomCapabilities guest, RoomCapabilities.Map map,
+            bool requiresFortMissileNerf1996 = false)
         {
             if (guest == null) return RoomCompatibilityIssue.Checking;
-            if (guest.Core != host.Core || !SameSeries(host.BuildVersion, guest.BuildVersion))
+            if (guest.Core != host.Core || !SameSeries(host.BuildVersion, guest.BuildVersion) ||
+                requiresFortMissileNerf1996 && !guest.SupportsFortMissileNerf1996)
                 return RoomCompatibilityIssue.Update;
             if (map == null || !guest.CanReceiveMap(map)) return RoomCompatibilityIssue.Map;
             return guest.GetMap(map.Id).Grid == map.Grid ? RoomCompatibilityIssue.None : RoomCompatibilityIssue.Downloading;

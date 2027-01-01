@@ -470,6 +470,7 @@ namespace OpenZ.Sim
             bool regroup = wp.refId == RefRegroup && SameSquad(a, b);                      // a minion walking to its V slot next to its mates
             if (!regroup && (wp.refId == RefStepAside || wp.refId == RefBackOff || wp.refId == RefBay || wp.refId == RefRegroup)) return false;
             if (wp.refId >= 0) return false;                                            // onto a flag / object: must really get there (Zod touch)
+            if (NeedsFiringPost(a, wp)) return false;
             if (a.InFormation) return false;                                            // walking with its squad: its goal is the leader's
             double rem = a.PathRemaining(), tol = a.IsRobot ? ArriveTolRobot : ArriveTolVehicle;
             if (!regroup && wp.refId == -1 && GroupMateStands(a, b) && InGroupFootprint(a) && !InNarrowArea(a) && !LeaderWalksOn(a)

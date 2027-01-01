@@ -38,14 +38,25 @@ namespace OpenZ.Sim
         public bool FortTurretRofSlow => ZWorld.FortTurretRofDeviation && IsTowerGun && Type == FortTurretRofType;
 
         /// <summary>Seconds from one shot of this object to the next: AttackSpeed (its row's attack_speed), x <see cref="FortTurretReloadFactor"/>
-        /// for a fort-mounted missile cannon while DV177 is on. Read only (checks, cards); the rule itself is <see cref="FortTurretRofReload"/>.</summary>
-        public double ReloadSeconds => FortTurretRofSlow ? AttackSpeed * FortTurretReloadFactor : AttackSpeed;
+        /// for DV177, or the Z DOS interval when 1996 Nerf is enabled on a fort mount.</summary>
+        public double ReloadSeconds => FortTurretUsesDosReload ? FortMissileNerf1996Seconds : FortTurretRofSlow ? AttackSpeed * FortTurretReloadFactor : AttackSpeed;
+
+        // ZED.EXE, Missile Cannon type 0x15. The native shot sets a 70-update
+        // cooldown (0x10667f0) at roughly 17.5 simulation updates per second.
+        internal const double FortMissileNerf1996Seconds = 4;
+        bool FortTurretUsesDosReload => World?.FortMissileNerf1996Active == true &&
+            IsTowerGun && Type == FortTurretRofType && World.AreaIsFortTurret(LocX / ZConst.TILE, LocY / ZConst.TILE);
 
         /// <summary>DV177 hook in ProcessAttackDamage, after Zod's <c>nextDamageTime = time + AttackSpeed;</c> and its two no-shot exits
         /// (right after <c>if (LosHoldShot(t)) return;</c>, so only on a real shot): a fort-mounted missile
         /// cannon waits its reload (factor - 1) more times. Anything else: returns at once, nothing changes.</summary>
-        void FortTurretRofReload()
+        void FortTurretRofReload(double time)
         {
+            if (FortTurretUsesDosReload)
+            {
+                nextDamageTime = time + FortMissileNerf1996Seconds;
+                return;
+            }
             if (!FortTurretRofSlow) return;
             for (int k = 1; k < FortTurretReloadFactor; k++) nextDamageTime += AttackSpeed;
             ZWorld.FortTurretRofReloads++;
@@ -54,6 +65,9 @@ namespace OpenZ.Sim
 
     public sealed partial class ZWorld
     {
+        internal bool FortMissileNerf1996 { get; set; }
+        internal bool FortMissileNerf1996Active => FortMissileNerf1996 && !NoFortMissiles;
+
         /// <summary>DV177 a missile cannon on a fort's tower reloads twice as long (Sim/ZObject.FortTurretRof.cs). View/ZGame.cs sets it at every
         /// start (off in 'Zod exact'); off by default so headless worlds, the parity's Zod rows and the tests keep Zod's reload.</summary>
         public static bool FortTurretRofDeviation = false;

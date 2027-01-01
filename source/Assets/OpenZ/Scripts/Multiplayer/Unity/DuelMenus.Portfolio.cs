@@ -16,7 +16,7 @@ namespace OpenZ.Multiplayer
 {
     public sealed partial class DuelMenus
     {
-        enum PortfolioPage { Library, Setup, Draw, Build, Observe }
+        enum PortfolioPage { Library, Setup, Draw, Build, Observe, Editor }
         readonly Dictionary<string, Texture2D> portfolioPosters = new Dictionary<string, Texture2D>();
         readonly List<string> portfolioPosterOrder = new();
         readonly Dictionary<(string Id, bool Detailed), Texture2D> portfolioMinimaps = new();
@@ -60,6 +60,8 @@ namespace OpenZ.Multiplayer
         void OpenPortfolioPage(PortfolioPage next)
         {
             portfolioReferenceGallery = false;
+            editorFiles = null;
+            editorFilePath = null;
             if (next != PortfolioPage.Draw && portfolioSoundSource) portfolioSoundSource.Stop();
             if (next != PortfolioPage.Observe) ClosePortfolioObserver();
             SetPortfolioMinimapMaximized(false);
@@ -92,6 +94,7 @@ namespace OpenZ.Multiplayer
         {
             if (retouch != null) { EditorBack(); return; }
             if (portfolioReferenceGallery) ClosePortfolioReferenceGallery();
+            else if (portfolioPage == PortfolioPage.Editor) BackFromEmptyEditor();
             else if (portfolioMinimapMaximized) SetPortfolioMinimapMaximized(false);
             else if (portfolioPage == PortfolioPage.Setup && portfolioEditingDraw) ReturnToPortfolioDraw();
             else if (portfolioDefaultSlot >= 0)
@@ -124,6 +127,7 @@ namespace OpenZ.Multiplayer
             DropEditFrame();
             ReleaseEditView();
             retouch = null;
+            editorFiles = null;
             ClosePortfolioOverview();
             ClosePortfolioObserver();
             portfolioDrawCancellation?.Cancel();
@@ -177,9 +181,17 @@ namespace OpenZ.Multiplayer
         void BuildPortfolio()
         {
             if (retouch != null) { BuildEditor(); return; }
+            if (portfolioPage == PortfolioPage.Editor) { BuildEmptyEditor(); return; }
             if (portfolioPage == PortfolioPage.Library)
             {
                 Label(root, "Maps Portfolio", 324, 120, 226, 26, OzUi.Ink);
+                PortfolioButton(root, "MAP EDITOR", 1350, 111, 252, () =>
+                {
+                    portfolioStatus = "";
+                    ClosePortfolioOverview();
+                    OpenPortfolioPage(PortfolioPage.Editor);
+                },
+                    enabled: portfolioBuilder == null && !portfolioRename, highlight: true);
                 PortfolioButton(root, "Create Maps", 1620, 111, 240, BeginPortfolioSetup, true);
             }
             else PortfolioButton(root, "BACK TO PORTFOLIO", 1620, 111, 240, ShowPortfolio, highlight: true);
@@ -256,7 +268,7 @@ namespace OpenZ.Multiplayer
             face.rectTransform.Fill(1, 1, 1, 1);
             face.raycastTarget = false;
             var label = Hud.Label(rect, "Caption", title, retouch!=null ? (width<100?17:20) : width < 125 ? 15 : 18, enabled ? primary && !selected ? PortfolioWell : OzUi.Ink : OzUi.Muted);
-            label.FillParent(OzH.C, 8, 0, 8, 0);
+            label.FillParent(OzH.C, 8, 0, 8, 0, portfolioPage == PortfolioPage.Editor ? width : 0);
             if (height >= 73) label.rectTransform.TL(8, height - 23, width - 16, 20);
             var control = rect.gameObject.AddComponent<Button>();
             control.targetGraphic = face;
@@ -322,7 +334,7 @@ namespace OpenZ.Multiplayer
             if (maps.Length == 0)
             {
                 Label(list, "Your saved maps will appear here", 26, 169, 488, 25, OzUi.Ink);
-                Hud.Label(list, "Getting started", "Draw five maps with Create Maps, then hold and keep one. Select it here and choose Edit Map to retouch it.", 20, OzUi.Ink2)
+                Hud.Label(list, "Getting started", "Open Map Editor and use Save As to keep a copy, or draw new maps with Create Maps.", 20, OzUi.Ink2)
                     .Body(26, 206, 488);
                 var example = PortfolioExample("Planet-1");
                 if (example != null)

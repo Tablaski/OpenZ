@@ -88,6 +88,7 @@ namespace OpenZ.Sim
             for (int i = firstEvent; i < world.Events.Count; i++)
             {
                 var evt = world.Events[i];
+                if (evt.type == ZEventType.Hitscan && world.Get(evt.objId)?.GhillieHiddenFrom(team) == true) continue;
                 var target = evt.type switch
                 {
                     ZEventType.ProductionChanged => world.Get(evt.objId),
@@ -136,6 +137,9 @@ namespace OpenZ.Sim
             bool intercepting = PlanFortInterception();
             if (!intercepting && !standingFortReserve) OrderFortReserve();
 
+            if (level == ZBotDifficulty.Zod && enemies.Exists(e => IsTankThreat(e) && e.CanMove &&
+                ZAiGeometry.DistanceSquared(e, gateX, gateY) <= 176L * 176)) RecallGateArmor(gateX, gateY);
+            if (level == ZBotDifficulty.Zod && !intercepting && fortIntents.Count > 0) SupportGateDefense(gateX, gateY);
             var threat = committedFortApproach.Unit != null ? committedFortApproach : fortApproach;
             var attacker = threat.Unit;
             if (attacker == null) return default;
@@ -143,8 +147,111 @@ namespace OpenZ.Sim
             return new ZAiTeamPlay.Threat(home, attacker, 2, deadline, threat.Bombardment ? deadline : double.PositiveInfinity);
         }
 
+        void RecallGateArmor(int gateX, int gateY)
+        {
+            const int radius = LocalFortDefenseRadius + 120;
+            long best = radius * radius + 1;
+            ZObject guard = null;
+            foreach (var unit in units)
+            {
+                if (!IsTankThreat(unit) || !unit.CanMove || !unit.CanAttack()) continue;
+                long distance = ZAiGeometry.DistanceSquared(unit, gateX, gateY);
+                if (distance <= (long)unit.AttackRadius * unit.AttackRadius) return;
+                if (distance >= best || unit == fortReserve || !CanPlanUnit(unit) ||
+                    unit.AttackObject != null || InEngagedFormation(unit) || WithdrawalInProgress(unit) ||
+                    unit.PathMode is not (WpMode.Move or WpMode.None)) continue;
+                (guard, best) = (unit, distance);
+            }
+            if (guard == null) return;
+            var order = ZWaypoint.Move(gateX, gateY);
+            if (MaintainsDefense(guard, order) || orders.Send(guard, order, urgent: true,
+                reason: "Reinforce the entrance against nearby armor", objective: home, guard: true))
+                orders.Reserve(guard.Id);
+        }
+
+        // Back up the gate gun before it falls, even if its predicted fire
+        // alone would stop a runner that never fired back.
+        void SupportGateDefense(int gateX, int gateY)
+        {
+            const int radius = LocalFortDefenseRadius + 120;
+            ZObject threat = null;
+            long nearest = radius * radius + 1;
+            foreach (var enemy in enemies)
+            {
+                if (!fortIntents.Contains(enemy) || !enemy.IsMobile) continue;
+                long distance = ZAiGeometry.DistanceSquared(enemy, gateX, gateY);
+                if (distance >= nearest) continue;
+                var target = FortAttackTarget(enemy);
+                if (!HasFortOrder(enemy) && !(target != null && fortCover.Contains(target) &&
+                    ZAiGeometry.DistanceSquared(target, gateX, gateY) <= 176L * 176)) continue;
+                nearest = distance;
+                threat = enemy;
+            }
+            if (threat == null) return;
+
+            ZObject support = null;
+            double first = FortApproachHorizon;
+            foreach (var unit in units)
+            {
+                if (unit == fortReserve || !unit.CanMove || !unit.CanAttackObject(threat) ||
+                    ZAiGeometry.DistanceSquared(unit, gateX, gateY) > radius * radius) continue;
+                // A reload leg is still an engagement. Do not recall it on every review.
+                if (unit.PathMode == WpMode.Attack && unit.Waypoints[0].refId == threat.Id ||
+                    unit.PathMode == WpMode.Move && hitAndRunAssignments.TryGetValue(unit.Id, out var leg) &&
+                    leg.Withdrawing && leg.Target == threat.Id) return;
+                if (unit.AttackObject != null || !CanPlanUnit(unit) || InEngagedFormation(unit) ||
+                    unit.PathMode != WpMode.None && (unit.PathMode != WpMode.Move || unit.Waypoints[0].refId >= 0) ||
+                    WithdrawalInProgress(unit) || HasMissionOtherThanCombat(unit) ||
+                    !SafeShot(unit, threat) || !CanCommitAttack(unit, threat)) continue;
+                double ready = TimeToFire(unit, threat, first);
+                if (ready >= first) continue;
+                first = ready;
+                support = unit;
+            }
+            if (support != null && orders.Send(support, new ZWaypoint { mode = WpMode.Attack, refId = threat.Id,
+                x = threat.CenterX, y = threat.CenterY, attackTo = true }, urgent: true,
+                reason: "Support the fort entrance under attack", objective: home, guard: true))
+                orders.Reserve(support.Id);
+        }
+
         void OrderFortReserve()
         {
+            const int pursuit = LocalFortDefenseRadius + 120;
+            if (standingFortReserve && fortReserve?.Kind == ZKind.Vehicle && fortReserve.PathMode == WpMode.None &&
+                fortReserve.AttackObject == null && CanPlanUnit(fortReserve) &&
+                home.GetCreationMovePoint(out int postX, out int postY))
+            {
+                foreach (var foe in enemies)
+                {
+                    if (!foe.IsMobile || foe.IsMinion || !fortReserve.CanAttackObject(foe) ||
+                        ZAiGeometry.DistanceSquared(foe, postX, postY) > pursuit * pursuit) continue;
+                    var (x, y) = FiringApproach(fortReserve, foe);
+                    if ((long)(x-postX)*(x-postX) + (long)(y-postY)*(y-postY) >
+                        LocalFortDefenseRadius * LocalFortDefenseRadius ||
+                        !SafeShot(fortReserve, foe) || !CanCommitAttack(fortReserve, foe) ||
+                        ThreatAlongMove(fortReserve, x, y, considerLethalRisk: true) != null) continue;
+                    if (orders.Send(fortReserve, new ZWaypoint { mode = WpMode.Attack, refId = foe.Id,
+                        x = foe.CenterX, y = foe.CenterY, attackTo = true }, urgent: false,
+                        reason: "Fire from inside the fort perimeter", objective: home, guard: true))
+                    {
+                        orders.Reserve(fortReserve.Id);
+                        return;
+                    }
+                }
+            }
+            // Avoid pulling a mobile guard back between the approach and its first shot.
+            if (level == ZBotDifficulty.Zod && fortReserve?.PathMode == WpMode.Attack &&
+                world.Get(fortReserve.Waypoints[0].refId) is ZObject threat && enemies.Contains(threat) &&
+                (standingFortReserve || fortApproach.Unit == threat && !fortApproach.Committed &&
+                    committedFortApproach.Unit == null && fortReserveOrder.mode == WpMode.Move) &&
+                home.GetCreationMovePoint(out int gx, out int gy) &&
+                ZAiGeometry.DistanceSquared(threat, gx, gy) <= pursuit * pursuit &&
+                fortReserve.CanAttackObject(threat) && SafeShot(fortReserve, threat) &&
+                CanCommitAttack(fortReserve, threat))
+            {
+                orders.Reserve(fortReserve.Id);
+                return;
+            }
             // Use a Grunt as mobile support when a committed approach needs it at another post.
             if (standingFortReserve && fortReserve?.Type == "grunt" && CanPlanUnit(fortReserve) &&
                 TryEmergencyFortSupport(fortReserve))
@@ -1016,7 +1123,8 @@ namespace OpenZ.Sim
             }
             bool missingEntranceMissile = hasLightCover && !hasHeavyCover;
             // Let the regular opening pick its first mobile unit before reserving the next build for a turret.
-            if (missingEntranceMissile && home.BuiltCount == 0 && home.CurUnit == "grunt" &&
+            if (missingEntranceMissile && home.BuiltCount == 0 &&
+                (home.CurUnit == "grunt" || level == ZBotDifficulty.Zod && home.CurUnit == null) &&
                 home.ProductionProgress <= .10 && home.Queue.Count == 0) return;
             const string missile = "missile_cannon";
             var buildable = world.ProductionUnits(home);

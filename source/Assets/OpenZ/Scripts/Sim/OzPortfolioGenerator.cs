@@ -118,11 +118,12 @@ namespace OpenZ.Sim
                 string identity = draw == null ? seed : seed + "/landforms-v5";
                 if (layout.Penalty > 0) identity += "/alternative/" + attempt;
                 string hash = Digest(identity);
-                string id = "PM" + hash.Substring(0, 20);
+                string id = "PM" + (AutoDetails ? Digest(identity + "/details-v1") : hash).Substring(0, 20);
                 var words = MapNames[grid.planet];
                 int first = Convert.ToInt32(hash.Substring(20, 4), 16) % words.First.Length;
                 int second = Convert.ToInt32(hash.Substring(24, 4), 16) % words.Second.Length;
                 grid.file = id;
+                Decorate(grid);
                 var candidate = new OzPortfolioMap
                 {
                     grid = grid, id = id, seed = seed, authoredPickups = true, generationStyle = layout.Style,
@@ -205,7 +206,8 @@ namespace OpenZ.Sim
             string recipe = FormattableString.Invariant($"{seed}/reserve-v1/{slot}/{planet}");
             string hash = Digest(recipe);
             var grid = Layout.ReserveGrid(Planets[planet], slot, new RandomSeed(recipe));
-            grid.file = "PM" + hash.Substring(0, 20);
+            grid.file = "PM" + (AutoDetails ? Digest(recipe + "/details-v1") : hash).Substring(0, 20);
+            Decorate(grid);
             var words = MapNames[grid.planet];
             return new OzPortfolioMap
             {

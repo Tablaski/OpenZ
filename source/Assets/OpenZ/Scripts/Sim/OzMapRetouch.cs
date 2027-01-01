@@ -173,6 +173,12 @@ namespace OpenZ.Sim
         }
         internal void ValidateSave()
         {
+            if (Map.fromGameMap)
+            {
+                // Change already rejects lost routes, new violations and weakened crossings.
+                ValidateDelta(Baseline);
+                return;
+            }
             Require(Access!="Disconnected","No route even after bridge repairs.");
             foreach(var issue in Violations())throw new InvalidOperationException(issue.reason+" "+issue.at);
             foreach(var bridge in Grid.objects.Where(Bridge))
@@ -181,7 +187,7 @@ namespace OpenZ.Sim
         void ValidateDelta(OzPortfolioMap before)
         {
             Require(Grid.planet==before.grid.planet,"Keep the original biome.");
-            Require(OzPortfolioMap.ValidGrid(Grid), "Unsupported layout or object outside map.");
+            Require(OzPortfolioMap.ValidGrid(Grid, Map.fromGameMap), "Unsupported layout or object outside map.");
             var issues=Violations().ToList();
             if(issues.Count>0)
             {
@@ -707,7 +713,7 @@ namespace OpenZ.Sim
         }
         void SettleFlags(bool mirror)
         {
-            Require(OzPortfolioMap.ValidGrid(Grid),"Territories must cover the entire map.");
+            Require(OzPortfolioMap.ValidGrid(Grid, Map.fromGameMap),"Territories must cover the entire map.");
             var old=Grid.objects.Where(o=>o.Type=="flag").ToList();
             var forts=Grid.objects.Where(Fort).Select(Bounds).ToArray();
             Grid.objects.RemoveAll(o=>o.Type=="flag");

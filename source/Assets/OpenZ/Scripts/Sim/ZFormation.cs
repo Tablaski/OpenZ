@@ -62,6 +62,18 @@ namespace OpenZ.Sim
 
     public partial class ZObject
     {
+        internal int AiBlastSpacing;
+        internal double AiBlastSpacingUntil;
+        internal Team AiSpacingOwner;
+
+        internal (int back, int side) SquadOffset(int index)
+        {
+            var (back, side) = ZFormation.Offset(index, Type);
+            if (AiBlastSpacing > 0 && AiSpacingOwner == Owner && World.Time < AiBlastSpacingUntil)
+                side = Math.Sign(side) * Math.Max(Math.Abs(side), AiBlastSpacing * ((index + 1) / 2));
+            return (back, side);
+        }
+
         // DV24 state (minions: in formation / re-enter time / counters; leaders: smoothed heading)
         bool formOn; double formRetry = -1, formHx, formHy; bool formHeadingSet; System.Collections.Generic.List<(int x, int y)> formPts;
         /// <summary>DV24: this minion walks in its squad's V right now (view / checks).</summary>
@@ -154,7 +166,7 @@ namespace OpenZ.Sim
             bool nr = NoRocks(m); int c = Reach.UnitComp(m, nr);
             if (c < 0) return false;
             double lx = CX(l), ly = CY(l), mx = CX(m), my = CY(m);
-            var (back, side) = ZFormation.Offset(idx, l.Type);
+            var (back, side) = l.SquadOffset(idx);
             foreach (double k in ZFormation.Squeeze)
             {
                 double px = lx - hx * back + (-hy) * side * k, py = ly - hy * back + hx * side * k;

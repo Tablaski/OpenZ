@@ -11,7 +11,7 @@ namespace OpenZ.Multiplayer
         public int TerritoryCap = 50, FortSpeedup, VehicleTech, RobotTech, PlanningSeconds;
         public bool ProgressiveTerritory, ProgressiveFort, ClassicUnits, NerfedHowitzers, FriendlyFire, ClassicDynamics;
         public bool FreeForAll, AllForOne, DisableMoveSpeed1996, OpenZFortDefense;
-        public bool NoFortMissiles;
+        public bool NoFortMissiles, FortMissileNerf1996, SniperGhillie;
         public bool ReplaceFortTurrets;
         // Legacy wire name for automatic Map Balancing only.
         public bool PlayerBalancingEnabled;
@@ -176,6 +176,7 @@ namespace OpenZ.Multiplayer
         SkirmishRules compatibleRules;
         public SkirmishRules Rules => (compatibleRules ?? rules).Copy();
         internal SkirmishRules RequestedRules => rules.Copy();
+        internal bool RequiresFortMissileNerf1996 => rules.FortMissileNerf1996;
 
         internal void ApplyCompatibleRules(SkirmishRules effective, bool changed)
         {

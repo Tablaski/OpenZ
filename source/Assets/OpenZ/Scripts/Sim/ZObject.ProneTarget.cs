@@ -77,6 +77,7 @@ namespace OpenZ.Sim
         internal void StanceStep(double dt)
         {
             if (psFixed) return;
+            if (GhillieLocked && !Destroyed && KillAt < 0) return;
             if (!ProneTargetRule || Destroyed || KillAt >= 0)
             {
                 if (Stance != ZStance.Stand) SetStance(ZStance.Stand);

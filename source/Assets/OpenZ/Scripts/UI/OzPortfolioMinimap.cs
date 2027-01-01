@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using OpenZ.Sim;
+using OpenZ.Experimental;
 using UnityEngine;
 
 namespace OpenZ
@@ -198,6 +199,9 @@ namespace OpenZ
 
         static void DrawTerrain(Raster raster, ZMapData map, int scale, Color32[] palette, int[] zones, Color32?[] ownership, bool arctic)
         {
+#if UNITY_5_3_OR_NEWER
+            var relief = OzTerrainV8.For(map.planet)?.Relief();
+#endif
             for (int y = 0; y < map.height; y++)
             for (int x = 0; x < map.width; x++)
             {
@@ -226,6 +230,9 @@ namespace OpenZ
                     {
                         float u = (dx + .5f) / scale;
                         int detail = grain + (int)(left + (right - left) * u) + (Noise(px + dx, py + dy) - 127) / 32;
+#if UNITY_5_3_OR_NEWER
+                        detail += OzTerrainV8.Profile.Shade(relief,px+dx,py+dy,scale);
+#endif
                         // Round shore corners within half a tile. Keep roads and bridge approaches exact.
                         if (coast)
                         {

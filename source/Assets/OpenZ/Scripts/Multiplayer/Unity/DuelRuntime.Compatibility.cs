@@ -113,7 +113,7 @@ namespace OpenZ.Multiplayer
 
         RoomCompatibilityIssue CompatibilityFor(RoomCompatibilityPeer peerState, RoomCapabilities.Map map)
         {
-            var issue = RoomCompatibility.CheckGuest(RoomCompatibility.Local, peerState.Capabilities, map);
+            var issue = RoomCompatibility.CheckGuest(RoomCompatibility.Local, peerState.Capabilities, map, room.RequiresFortMissileNerf1996);
             if (issue != RoomCompatibilityIssue.Downloading) return issue;
             if (peerState.RejectedGrid == map.Grid) return RoomCompatibilityIssue.Map;
             return peerState.VerifiedGrid == map.Grid ? RoomCompatibilityIssue.None : issue;

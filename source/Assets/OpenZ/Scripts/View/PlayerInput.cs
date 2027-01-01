@@ -162,6 +162,8 @@ namespace OpenZ
             if (FpsViewStep(kb)) return;                                                              // 1.4 fps_view: Alt+F, and nothing else here while the first-person view is on (View/PlayerInput.FpsView.cs)
             Vector2 mp = mouse.position.ReadValue();
             if (EndLockStep(mouse, mp)) return;                                                   // 1.2 item 68: the match is decided: no selection, order or hover (View/PlayerInput.MatchEnd.cs)
+            if (W.GhillieEnabled) ObserveGhillie(mp);
+            if (GhillieMasked(Hover)) Hover = null;
             if (!ReusePassiveHover(mouse, kb, mp))
             {
                 long started = OzPerfNumbers.Now();
@@ -231,7 +233,7 @@ namespace OpenZ
                 // the whole queue (the units went straight to the last point). It is the queue's last point: the queue is sent with it.
                 bool queueClick = shift || (rightDownShift && pending.Count > 0);
                 bool directMove = false;
-                if (!queueClick && TryEject(mp)) { routeClickUnits.Clear(); }                            // crews_v2: Zod EXIT (zplayer_events.cpp:397-424)
+                if (GhillieClick(mp) || !queueClick && TryEject(mp)) { routeClickUnits.Clear(); }                            // crews_v2: Zod EXIT (zplayer_events.cpp:397-424)
                 else if (game.GroundPoint(Cam.ScreenPointToRay(mp), out var gp))
                 {
                     var pt = ZGame.WorldToPx(gp);
@@ -939,6 +941,7 @@ namespace OpenZ
                     }
                 }
                 var live = objects[i];
+                if (GhillieMasked(live)) continue;
                 var o = OzRadarLoss.Presented(live);
                 bool remembered = o != live;
                 if ((o.Destroyed && o.Kind != ZKind.Building) || (o.IsMinion && o.Owner == game.player && !BothSides)) continue;   // DV16: an ENEMY squad member is a target (Zod hovers minions too); only our own minions are skipped; 1.2 item 6: in the playground every member (both teams pick)
@@ -1053,6 +1056,69 @@ namespace OpenZ
         /// (OpenZCursors) was shown, but the right-click on the unit only ever sent a move waypoint. Zod's runclick_event
         /// (zplayer_events.cpp:397-424): without Shift, ONE selected unit that CanEjectDrivers (APC, ejectable cannon; fort tower
         /// cannons are not, bfort.cpp:534-548 / zcannon.cpp:51) under the cursor -> EJECT_VEHICLE (the dev waypoints are dropped).</summary>
+        // With no selection the playground is a neutral editing surface.
+        internal Team GhillieObserver => BothSides ? Selection.Count == 0 ? Team.Neutral : Selection[0].Owner : game.player;
+        internal bool GhillieMasked(ZObject o) => o != null && GhillieObserver != Team.Neutral && o.GhillieHiddenFrom(GhillieObserver);
+        Team observingSide;
+        int observingSniper = -1;
+        double nextObservation;
+        void ObserveGhillie(Vector2 mp)
+        {
+            if (IsSpectator || W.GameOver) return;
+            var observer = GhillieObserver;
+            if (observer != observingSide)
+            {
+                observingSniper = -1;
+                observingSide = observer;
+            }
+            if (observer == Team.Neutral) return;
+            ZObject issuer = null;
+            int id = -1;
+            bool view = InView(mp) && !(OpenZHud.I && (OpenZHud.I.PointerOverUi || OpenZHud.I.Modal));
+            var ray = Cam.ScreenPointToRay(mp);
+            foreach (var o in W.UnitObjects)
+            {
+                if (o.Destroyed || o.KillAt >= 0) continue;
+                if (o.Owner == observer && !o.IsMinion) issuer ??= o;
+                if (!view || !o.GhillieHiddenFrom(observer) || OzFogOfWar.Covers(o)) continue;
+                if (game.Views.TryGetValue(o.Id,out var model) && model && model.gameObject.activeInHierarchy &&
+                    model.GhillieUnderPointer(ray)) id = o.Id;
+            }
+            if (issuer == null || id == observingSniper && (id < 0 || W.Time < nextObservation)) return;
+            observingSniper = id;
+            nextObservation = W.Time + .125;
+            W.SendWaypoints(observer, issuer, new[] { new ZWaypoint { mode = WpMode.GhillieObserve, refId = id } });
+        }
+
+        internal bool GhillieSelf(ZObject s,Vector2 mp)
+        {
+            if (!W.GhillieEnabled || s.Type != "sniper" || s.IsFortDefender || !Mine(s.Owner)) return false;
+            var ray = Cam.ScreenPointToRay(mp);
+            bool Hit(ZObject unit) => unit.GhillieHidden && game.Views.TryGetValue(unit.Id,out var model) && model
+                ? model.GhillieUnderPointer(ray) : ScreenRect(unit).Contains(mp);
+            if (Hit(s)) return true;
+            foreach (var m in s.Minions)
+                if (m != null && !m.Destroyed && m.KillAt < 0 && m != s.Runner && Hit(m)) return true;
+            return false;
+        }
+
+        bool GhillieClick(Vector2 mp)
+        {
+            if (!W.GhillieEnabled || Selection.Count != 1) return false;
+            var s = Selection[0];
+            if (GhillieSelf(s,mp))
+            {
+                if (s.GhillieReady || s.GhillieHidden || s.Ghillie == GhilliePhase.Dressing)
+                    W.SendWaypoints(SideOf(s),s,new[] { new ZWaypoint { mode = WpMode.Ghillie } });
+                return true;
+            }
+            if (!s.GhillieLocked) return false;
+            if (Hover == null) W.SendStop(SideOf(s),s);
+            else if (Hover.IsUnit && Hover.Owner != Team.Neutral && s.CanAttackObject(Hover))
+                W.SendWaypoints(SideOf(s),s,new[] { new ZWaypoint { mode = WpMode.Attack, refId = Hover.Id, x = Hover.CenterX, y = Hover.CenterY } });
+            return true;
+        }
+
         bool TryEject(Vector2 mp)
         {
             if (Selection.Count != 1) return false;

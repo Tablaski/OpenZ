@@ -205,6 +205,16 @@ namespace OpenZ
             bool hideHover = hud.IsGhostViewer ? view == null || !view.HasMouse || view.PointerOverUi : hud.PointerOverUi;
             var pointer = view != null ? new Vector2(view.MouseX * Screen.width, view.MouseY * Screen.height) : hud.Pointer;
             ZObject hover = hideHover || PlayerInput.MatchDecided(W) ? null : HoverUnit(cam, pointer);   // 1.2 item 68: nothing hovered once the match is decided (View/PlayerInput.MatchEnd.cs)
+            if (W.GhillieEnabled)
+                foreach (var sniper in W.UnitObjects)
+                {
+                    if (!sniper.GhillieHidden || sniper.Owner != hud.input.GhillieObserver || sniper.IsMinion || sniper.Destroyed) continue;
+                    if (!sel.Contains(sniper) && sniper != hover && UnitRect(cam, sniper, out var coverRect))
+                        Draw(coverRect, sf, sniper, OzUi.Mark(sniper.Owner), 1, false, -1, false, .85f);
+                    if (sniper.GhillieMark >= 0 && W.Get(sniper.GhillieMark) is ZObject mark &&
+                        !hud.input.GhillieMasked(mark) && !OzFogOfWar.Covers(mark) && UnitRect(cam, mark, out var markRect))
+                        Draw(markRect, sf, mark, OzUi.Amber, 2, false, -1, false, 1f);
+                }
             var pointed = HoverMember;                                                                       // the robot under the pointer itself (a squad member, not its leader)
             foreach (var u in sel)
             {
@@ -231,7 +241,7 @@ namespace OpenZ
             if (always)
                 foreach (var o in W.UnitObjects)
                 {
-                    if (o.IsMinion || o.Destroyed || o.KillAt >= 0 || o.Health >= o.MaxHealth || sel.Contains(o) || o == hover) continue;
+                    if (hud.input.GhillieMasked(o) || o.IsMinion || o.Destroyed || o.KillAt >= 0 || o.Health >= o.MaxHealth || sel.Contains(o) || o == hover) continue;
                     if (OzFogOfWar.Covers(o)) continue;                                                    // 1.4 FOG OF WAR: no health bar on a unit under the fog (View/OzFogOfWar.cs)
                     if (OzRadarBars.BarAlpha(o) <= OzRadarBars.Hidden) { OzRadarBars.SkippedAlways++; continue; }   // 1.4 DV172: no mark at all on an enemy without a radar (a lone grenade icon or star would tell which enemies are hurt)
                     if (!UnitRect(cam, o, out var ar)) continue;
@@ -814,12 +824,15 @@ namespace OpenZ
         static readonly List<ZObject> hoverHits = new List<ZObject>(); static readonly List<float> hoverDist = new List<float>();
 
         /// <summary>The unit under the pointer (own or not; last in list order like Zod, minion = its leader). Sets HoverMember.</summary>
+        // A visible capture runner must not reveal the rest of the concealed squad.
+        ZObject HoverGroup(ZObject member) => hud.input.GhillieMasked(member.Leader) ? member : member.Leader ?? member;
+
         ZObject HoverUnit(Camera cam, Vector2 mp)
         {
             ZObject hit = null; float best = float.MaxValue;
             foreach (var o in game.World.UnitObjects)
             {
-                if (o.Destroyed || o.KillAt >= 0 || !BoardingView.FigureShown(o)) continue;   // K431: no mouse-over box on the empty spot of a robot still inside its carrier
+                if (hud.input.GhillieMasked(o) || o.Destroyed || o.KillAt >= 0 || !BoardingView.FigureShown(o)) continue;   // K431: no mouse-over box on the empty spot of a robot still inside its carrier
                 if (OzFogOfWar.Covers(o)) continue;                                                        // 1.4 fog_hover_leak: a unit the fog hides is no hover hit (no box, name or bar: an empty spot; View/OzFogOfWar.cs Covers, always false outside MAYHEM)
                 var p = ViewPos(o);
                 var c = cam.WorldToScreenPoint(p + Vector3.up * 0.9f);
@@ -832,12 +845,12 @@ namespace OpenZ
                     if (s.z < 0) continue; mn = Vector2.Min(mn, s); mx = Vector2.Max(mx, s);
                 }
                 if (!Rect.MinMaxRect(mn.x, mn.y, mx.x, mx.y).Contains(mp)) continue;
-                hit = o.Leader ?? o;                                                                         // the last in list order, as before
+                hit = HoverGroup(o);                                                                         // the last in list order, as before
                 hoverHits.Add(o); hoverDist.Add(((mn + mx) * 0.5f - mp).sqrMagnitude);
             }
             HoverMember = null;
             for (int i = 0; i < hoverHits.Count; i++)                                                        // of that unit's robots under the pointer: the nearest
-                if ((hoverHits[i].Leader ?? hoverHits[i]) == hit && hoverDist[i] < best) { HoverMember = hoverHits[i]; best = hoverDist[i]; }
+                if (HoverGroup(hoverHits[i]) == hit && hoverDist[i] < best) { HoverMember = hoverHits[i]; best = hoverDist[i]; }
             hoverHits.Clear(); hoverDist.Clear();
             return hit;
         }

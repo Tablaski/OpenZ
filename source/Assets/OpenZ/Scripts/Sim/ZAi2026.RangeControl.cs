@@ -106,6 +106,14 @@ namespace OpenZ.Sim
                 }
             if (pick == null || InfantryCovered(tank, pick) ||
                 !CanAttackObjective(tank, pick, pick.CenterX, pick.CenterY, true)) return;
+            // Keep the next shot for a tank already closing on us if a diversion costs that shot.
+            if (passing && ProactiveCombat)
+                foreach (var (foe, victim) in closingArmor)
+                {
+                    if (victim != tank || !foe.CanAttackObject(tank)) continue;
+                    double ready = Math.Min(4, TimeToFire(tank, pick, 4) + tank.ReloadSeconds);
+                    if (TimeToFire(foe, tank, ready) <= ready) return;
+                }
             var attack = new ZWaypoint { mode = WpMode.Attack, refId = pick.Id, x = pick.CenterX, y = pick.CenterY, attackTo = true };
             if (!orders.Send(tank, attack, urgent: true, reason: passing ? "Intercept passing infantry" : "Intercept approaching infantry", objective: pick)) return;
             if (passing) rangeMoves[tank] = (tank.Waypoints[0], pick, world.Time + 4);

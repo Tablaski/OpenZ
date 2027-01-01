@@ -25,6 +25,7 @@ namespace OpenZ
             get
             {
                 if (IsOfficial) return "OPENZ";
+                if (OzAiTerrainV5.ForV8(World)) return "V8";
                 if (IsPortfolio) return OzAiTerrainV5.ForV7(World) ? "V7" : "V5";
                 if (!OzAiTerrainV4.Active(World)) return "V3";
                 if (!OzAiTerrainV5.Active) return "V4";

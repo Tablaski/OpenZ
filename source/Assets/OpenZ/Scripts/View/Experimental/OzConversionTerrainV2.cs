@@ -26,6 +26,8 @@ namespace OpenZ.Experimental
         const int Apron = 24;
         const float WaterLevel = -.33f;
         readonly List<Object> generated = new List<Object>();
+        Material previousSky, convertedSky;
+        internal bool OverviewOnly;
 
         protected void Awake()
         {
@@ -70,6 +72,7 @@ namespace OpenZ.Experimental
             IsPaletteV4 = useV4;
             IsPaletteV5 = useV4 && (RuntimeGrid != null || OzAiTerrainV5.Active);
             IsPaletteV7 = IsPaletteV5 && OzAiTerrainV5.ForV7(map.planet);
+            var profileV8 = IsPaletteV7 ? OzTerrainV8.For(map.planet) : null;
             bool biomeV7 = IsPaletteV7 && map.planet != "jungle";
             bool arcticV5 = IsPaletteV5 && map.planet == "arctic";
             var arcticKit = arcticV5 && !generatedMap ? OzArcticV6.For(map) : null;
@@ -244,7 +247,8 @@ namespace OpenZ.Experimental
                 _ => mesh
             } : mesh;
             if (biomeV7)
-                BiomeDetailsV7(map, surfaceGround, terrain.GetComponent<MeshFilter>().sharedMesh, bridgeClearance, arcticKit);
+                BiomeDetailsV7(map, surfaceGround, terrain.GetComponent<MeshFilter>().sharedMesh, bridgeClearance, arcticKit ?? (profileV8 != null && arcticV5 ? OzArcticV6.For(map) : null));
+            profileV8?.Bind(surfaceGround);
             if (biomeV7 && (cityV5 || desertV5)) LayeredRim(map,rockFace,cityV5);
             if (biomeV7 && arcticV5)
                 foreach (var root in gameObject.scene.GetRootGameObjects())
@@ -267,13 +271,25 @@ namespace OpenZ.Experimental
             // Portfolio previews start with an empty terrain root. The imported
             // street strips beyond the playable area belong to the match scene.
             if (cityV5 && scenePerimeter) BuildCityBorderRuins(map, Height);
+            if (profileV8 != null)
+            {
+                if (scenePerimeter && map.planet != "desert")
+                {
+                    previousSky = RenderSettings.skybox;
+                    convertedSky = profileV8.CreateSky();
+                    generated.Add(convertedSky);
+                    RenderSettings.skybox = convertedSky;
+                }
+                if (!OverviewOnly)
+                    BuildV8Horizon(map,profileV8,Height);
+            }
             if (IsPaletteV5 && map.planet == "volcanic")
             {
                 float SceneryHeight(float x,float z) => IsPaletteV7 ? VolcanicShelf(map,x,z,Height(x,z)) : Height(x,z);
                 SeatVolcanicLandmarks(map, SceneryHeight);
                 BuildVolcanicVents(map, SceneryHeight, bridgeClearance);
             }
-            string profile = IsPaletteV7 ? "V7" : IsPaletteV6 ? "V6" : IsPaletteV5 ? "V5" : IsPaletteV4 ? "V4" : IsPaletteV3 ? "V3" : "V2";
+            string profile = profileV8 != null ? "V8" : IsPaletteV7 ? "V7" : IsPaletteV6 ? "V6" : IsPaletteV5 ? "V5" : IsPaletteV4 ? "V4" : IsPaletteV3 ? "V3" : "V2";
             float shaderProfile = surfaceGround.HasProperty("_OzAiTerrainProfile") ? surfaceGround.GetFloat("_OzAiTerrainProfile") : 0;
             Debug.Log($"[AI map terrain] {mapId} {profile}, {surfaceGround.shader.name}, shader profile {shaderProfile}");
             if (terraces?.HasTerraces == true) SeatTerraceViews();
@@ -721,7 +737,7 @@ namespace OpenZ.Experimental
 #if UNITY_EDITOR
         internal System.Action<string, Color32[]> InspectPixels;
 #endif
-        Texture2D NewTexture(int w, int h, Color32[] pixels, bool linear, string name)
+        Texture2D NewTexture(int w, int h, Color32[] pixels, bool linear, string name, bool editable = false)
         {
 #if UNITY_EDITOR
             InspectPixels?.Invoke(name, pixels);
@@ -731,15 +747,61 @@ namespace OpenZ.Experimental
                 name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, anisoLevel = 8
             };
             texture.SetPixels32(pixels);
-            texture.Apply(!linear, true);
+            texture.Apply(!linear, !editable);
             generated.Add(texture);
             return texture;
         }
 
         protected void OnDestroy() => Clear();
 
+        void BuildV8Horizon(ZMapData map,OzTerrainV8.Profile profile,System.Func<float,float,float> height)
+        {
+            if (profile.models.Length == 0) return;
+            var dry = profile.models.Where(model => model.name is "ridge" or "blueIce" or "massifA" or "massifB"
+                or "igloo" or "drape" or "hut" or "temple" or "damaged" or "gate" or "idol" or "broken" or "arch"
+                or "slab" or "hall" or "crane" or "crash" or "cargoA" or "cargoB" or "tanks").ToArray();
+            var wet = profile.models.Where(model => model.name is "barge" or "swamp" or "floe" or "shelf").ToArray();
+            var horizon = new GameObject("Frontier horizon").transform;
+            horizon.SetParent(transform,false);
+            for (int side=0;side<4;side++)
+            {
+                bool horizontal = side < 2;
+                int length = 2 * (horizontal ? map.width : map.height);
+                int depth = 2 * (horizontal ? map.height : map.width);
+                bool far = side % 2 == 1;
+                var random = new System.Random(length * depth + side);
+                for (int along=Apron/2;along<=length-Apron/2;along+=Apron)
+                {
+                    int edge = far ? depth/2-1 : 0;
+                    int index = horizontal ? edge*map.width+along/2 : along/2*map.width+edge;
+                    if (Road(map,index)) continue;
+                    float outside = far ? depth + Apron/2 : -Apron/2;
+                    float x = horizontal ? along : outside;
+                    float z = horizontal ? outside : along;
+                    float y = height(x,z);
+                    bool water = Wet(map,index) && y <= WaterLevel;
+                    if (!water && y < WaterLevel) continue;
+                    var candidates = water ? wet : dry;
+                    if (candidates.Length == 0) continue;
+                    var prop = candidates[random.Next(candidates.Length)];
+                    var size = prop.bounds.size;
+                    float scale = Mathf.Min(1,Apron*.5f / Mathf.Max(size.x,size.y,size.z));
+                    var face = Quaternion.Euler(0,random.Next(360),0);
+                    var piece = new GameObject(prop.name,typeof(MeshFilter),typeof(MeshRenderer));
+                    piece.transform.SetParent(horizon,false);
+                    var foot = new Vector3(x,water ? WaterLevel : y,-z);
+                    piece.transform.SetLocalPositionAndRotation(foot+face*(prop.offset*scale),face*prop.rotation);
+                    piece.transform.localScale = prop.factor*scale;
+                    piece.GetComponent<MeshFilter>().sharedMesh = prop.mesh;
+                    piece.GetComponent<MeshRenderer>().sharedMaterials = prop.materials;
+                }
+            }
+        }
+
         public void Clear()
         {
+            if (convertedSky && RenderSettings.skybox == convertedSky) RenderSettings.skybox = previousSky;
+            convertedSky = previousSky = null;
             foreach (var asset in generated)
             {
                 if (Application.isPlaying) Destroy(asset);

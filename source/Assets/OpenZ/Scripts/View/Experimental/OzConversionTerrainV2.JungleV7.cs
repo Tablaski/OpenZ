@@ -203,6 +203,7 @@ namespace OpenZ.Experimental
             bool[] channel, OzAiTerrainV4.Bridge[] bridges)
         {
             int w = map.width, h = map.height;
+            var profileV8 = OzTerrainV8.For(map.planet);
             var kit = Resources.Load<OzJungleV7Assets>("OpenZ/AiMaps/JungleV7");
             var reserved = new bool[w*h];
             var gravel = new float[w*h];
@@ -213,35 +214,8 @@ namespace OpenZ.Experimental
                 for (int j = Mathf.Max(0, obj.y - 2); j < Mathf.Min(h, obj.y + radius); j++)
                 for (int i = Mathf.Max(0, obj.x - 2); i < Mathf.Min(w, obj.x + radius); i++)
                     reserved[j*w+i] = true;
-                if (obj.ot != 2 || obj.Type.StartsWith("bridge_")) continue;
-                bool fort = obj.Type.StartsWith("fort_");
-                int cx = obj.x + (fort ? 3 : 1);
-                int cy = obj.y + (obj.Type == "fort_back" ? 0 : fort ? 6 : 2);
-                int limit = fort ? 11 : 7;
-                int closest = limit;
-                Vector2Int direction = default;
-                foreach (var axis in new[] { Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right })
-                {
-                    if (fort && axis.y != (obj.Type == "fort_back" ? -1 : 1)) continue;
-                    for (int n=1; n<closest; n++)
-                    {
-                        int x=cx+axis.x*n, y=cy+axis.y*n;
-                        if (x<0 || y<0 || x>=w || y>=h || Wet(map,y*w+x) || Solid(map,y*w+x)) break;
-                        if (!Road(map,y*w+x)) continue;
-                        closest=n;
-                        direction=axis;
-                    }
-                }
-                if (closest==limit) continue;
-                for (int n=0; n<=closest; n++)
-                for (int width=-1; width<=1; width++)
-                {
-                    int x=cx+direction.x*n+direction.y*width, y=cy+direction.y*n-direction.x*width;
-                    if (x<0 || y<0 || x>=w || y>=h) continue;
-                    gravel[y*w+x]=width==0 ? 1 : .45f;
-                    reserved[y*w+x]=true;
-                }
             }
+            OzPortfolioGenerator.ReserveJunglePaths(map,reserved,gravel);
 
             var bands = new Color32[w*h];
             var decor = new GameObject("Jungle V7 understory").transform;
@@ -335,13 +309,27 @@ namespace OpenZ.Experimental
 
             replaced=false;
             sourceTile=-1;
+            Texture2D bandTexture=null;
+            void UpdateShade()
+            {
+                for(int k=0;k<bands.Length;k++)bands[k].a=(byte)(255*Mathf.Clamp01(1-shade[k]));
+                if(!bandTexture)return;
+                bandTexture.SetPixels32(bands);
+                bandTexture.Apply(false,false);
+            }
             if(EditableDetails)
             {
+                var naturalShade=(float[])shade.Clone();
                 RepaintDetails=edited=>{
+                    naturalShade.CopyTo(shade,0);
                     manualParent=layer.Reset(edited);painted=0;
                     for(int i=0;i<eligible.Length;i++)
                         if(eligible[i]&&OzPortfolioMap.DetailAt(edited,i) is {} item)
+                        {
+                            shade[(h-1-i/w)*w+i%w]=0;
                             Place(item.Plant,2*(i%w)+1,2*(i/w)+1,item.Scale,manual:true);
+                        }
+                    UpdateShade();
                     Debug.Log($"[Portfolio refresh] {mapId}: {painted} painted tiles");
                 };
                 RepaintDetails(map);
@@ -360,8 +348,9 @@ namespace OpenZ.Experimental
                     if(Next()<grove*.28f) Place(random.Next(9,13),x,z,.52f+.42f*Next());
                     else if(Next()<grove*.31f) Place(7,x,z,.47f+.34f*Next());
                 }
-            for (int k=0;k<bands.Length;k++) bands[k].a=(byte)(255*Mathf.Clamp01(1-shade[k]));
-            groundLook.SetTexture("_OzJungleBands",NewTexture(w,h,bands,true,"Jungle shore V7"));
+            UpdateShade();
+            bandTexture=NewTexture(w,h,bands,true,"Jungle shore V7",EditableDetails);
+            groundLook.SetTexture("_OzJungleBands",bandTexture);
             var library = Resources.Load<OzBiomeV7Assets>(OzBiomeV7Assets.Resource);
             bool textured = library && library.jungleWall && library.jungleFloor;
             if (textured)
@@ -407,6 +396,29 @@ namespace OpenZ.Experimental
                 go.transform.localScale = plant.scale*size;
                 go.GetComponent<MeshFilter>().sharedMesh = plant.mesh;
                 go.GetComponent<MeshRenderer>().sharedMaterials = plant.materials;
+                if (profileV8 != null)
+                {
+                    var variant = manual ? OzTerrainV8.Brush(type) : type switch
+                    {
+                        0 or 1 => profileV8.Variant(a,7,2),
+                        2 => profileV8.Variant(a,2,1),
+                        13 => profileV8.Variant(a,10,1),
+                        >=9 => profileV8.Variant(a,4,3),
+                        3 or 5 => profileV8.Variant(a,11,4),
+                        _ => profileV8.Variant(a,0,2)
+                    };
+                    if (variant != null)
+                    {
+                        var bounds = Vector3.Scale(plant.mesh.bounds.size,plant.scale);
+                        float fit = OzTerrainV8.Profile.Fit(variant,new Vector3(Mathf.Abs(bounds.x),Mathf.Abs(bounds.y),Mathf.Abs(bounds.z))) * size;
+                        var spin = Quaternion.Euler(0,yaw,0);
+                        go.transform.localPosition += spin * (variant.offset*fit);
+                        go.transform.localRotation = spin * variant.rotation;
+                        go.transform.localScale = variant.factor*fit;
+                        go.GetComponent<MeshFilter>().sharedMesh = variant.mesh;
+                        go.GetComponent<MeshRenderer>().sharedMaterials = variant.materials;
+                    }
+                }
                 instances++;
             }
         }

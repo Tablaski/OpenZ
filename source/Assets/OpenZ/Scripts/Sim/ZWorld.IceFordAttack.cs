@@ -220,7 +220,7 @@ namespace OpenZ.Sim
                 int add = Math.Min(p, Math.Max(0, sl.Strength - sl.Wear - IceFordBurnFloor));
                 if (add <= 0) continue;
                 sl.Wear += add;
-                if (iceBurnScar[k] == 0) { iceBurnScar[k] = 1; iceBurnScarCount++; }
+                if (iceBurnScar[k] == 0) { iceBurnScar[k] = 1; iceBurnScarCount++; if (!AllowThinIce) IceSlabPath(sl, sl.PathState, true); }
                 IceFordBurnStageReached = Math.Max(IceFordBurnStageReached, IceStageOf(sl.Strength - sl.Wear));
             }
         }
@@ -233,7 +233,7 @@ namespace OpenZ.Sim
             for (int k = 0; k < iceBurnScar.Length; k++)
             {
                 var sl = iceSlabs[k];
-                if (iceBurnScar[k] != 0 && (sl.Broken || sl.Strength > IceV2Cracked)) { iceBurnScar[k] = 0; iceBurnScarCount--; }
+                if (iceBurnScar[k] != 0 && (sl.Broken || sl.Strength > IceV2Cracked)) { iceBurnScar[k] = 0; iceBurnScarCount--; if (!AllowThinIce) IceSlabPath(sl, sl.PathState, true); }
                 if (iceBurnHeat[k] > 0) { iceBurnHeat[k]--; burning++; }
                 // the Pyros' stop: once at the floor, then every 50 ticks while the fire still burns (a squad member that was still walking)
                 if (iceBurnHeat[k] <= 0 || sl.Broken || sl.Strength > IceFordBurnFloor || k >= iceFordAttackItems.Length || iceFordAttackItems[k] == null) { iceBurnStopAt[k] = 0; continue; }

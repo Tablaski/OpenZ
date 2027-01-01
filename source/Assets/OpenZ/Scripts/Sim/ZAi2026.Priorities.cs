@@ -5,6 +5,117 @@ namespace OpenZ.Sim
         // Per controller so the previous policy can play the same opponent in either seat.
         internal bool GradedContinuity { get; set; } = true;
 
+        readonly System.Collections.Generic.Dictionary<ZObject, double> armorEscapes = new();
+
+        void ContinueArmorEscapes()
+        {
+            if (level != ZBotDifficulty.Zod || EmergencyAtHome || !world.UseAi2026TacticalGroups) return;
+            foreach (var e in enemies)
+            {
+                if (sight.HasLimitedInformation || !IsTankThreat(e) || e.PathMode is not (WpMode.Attack or WpMode.Agro) ||
+                    world.Get(e.Waypoints[0].refId) is not ZObject lead || lead.Owner != team ||
+                    !Eligible(lead) || !Free(lead) || !IsClosingOn(lead, e)) continue;
+                var mate = units.Find(v => v != lead && Eligible(v) && ZAiGeometry.Distance(lead, v) <= 96);
+                if (mate == null) continue;
+                if (SeekArmorExit(lead, true)) armorEscapes[lead] = world.Time + 10;
+                if (Free(mate) && SeekArmorExit(mate, true)) armorEscapes[mate] = world.Time + 10;
+
+                bool Eligible(ZObject u) => u.Type is "light" or "medium" && LethalContact(u, e) &&
+                    !u.WithinAttackRadius(e) && ZAiGeometry.Distance(u, e) <= e.RangeTo(u) + 96;
+                bool Free(ZObject u) => CanPlanUnit(u) && !IsFortGuard(u) && !armorEscapes.ContainsKey(u) &&
+                    (u.Waypoints.Count == 0 || TryGetActiveWithdrawal(u, out _));
+            }
+            if (armorEscapes.Count == 0) return;
+            foreach (var u in new System.Collections.Generic.List<ZObject>(armorEscapes.Keys))
+            {
+                if (!Alive(u) || u.Owner != team || EmergencyAtHome || world.Time >= armorEscapes[u] ||
+                    !enemies.Exists(e => LethalContact(u, e) && ZAiGeometry.Distance(u, e) <= e.RangeTo(u) + 96))
+                {
+                    armorEscapes.Remove(u);
+                    continue;
+                }
+                if (!CanPlanUnit(u)) continue;
+                if (u.PathMode == WpMode.Move && TryGetActiveWithdrawal(u, out _))
+                {
+                    var post = u.Waypoints[0];
+                    if (ZAiGeometry.DistanceSquared(u, post.x, post.y) <= 8 * 8) SeekArmorExit(u, true);
+                    orders.Reserve(u.Id);
+                    continue;
+                }
+                if (!SeekArmorExit(u)) armorEscapes.Remove(u);
+            }
+        }
+
+        static bool LethalContact(ZObject u, ZObject enemy) => enemy.CanAttack() && !enemy.Stunned &&
+            enemy.Damage >= u.Health && enemy.CanAttackObject(u);
+
+        bool SeekArmorExit(ZObject u, bool extend = false)
+        {
+            if (!extend && u.Waypoints.Count != 0 && (u.PathMode != WpMode.Agro || u.Waypoints.Count != 1 ||
+                u.Waypoints[0].playerGiven)) return false;
+            double best = double.NegativeInfinity;
+            int destX = 0, destY = 0;
+            ZObject threat = null;
+            for (int step = 92; step >= 23; step /= 2)
+            for (int i = 0; i < 16; i++)
+            {
+                double angle = i * System.Math.PI / 8;
+                int x = u.CenterX + (int)(step * System.Math.Cos(angle));
+                int y = u.CenterY + (int)(step * System.Math.Sin(angle));
+                double margin = double.PositiveInfinity;
+                ZObject nearest = null;
+                foreach (var e in enemies)
+                {
+                    if (!LethalContact(u, e)) continue;
+                    double gap = System.Math.Sqrt(ZAiGeometry.DistanceSquared(e, x, y)) - e.RangeTo(u);
+                    if (gap < margin) { margin = gap; nearest = e; }
+                }
+                if (nearest == null || margin <= 0 || !Reachable(u, x, y)) continue;
+                var route = MeasureObjectiveRoute(u, x, y, boarding: false, precise: true);
+                if (route == null || route.Count == 0) continue;
+                double remaining = 23;
+                double trialX = u.CenterX, trialY = u.CenterY;
+                foreach (var point in route)
+                {
+                    double dx = point.X - trialX, dy = point.Y - trialY;
+                    double length = System.Math.Sqrt(dx * dx + dy * dy);
+                    if (length <= 0) continue;
+                    double take = System.Math.Min(remaining, length);
+                    trialX += dx * take / length;
+                    trialY += dy * take / length;
+                    remaining -= take;
+                    if (remaining <= 0) break;
+                }
+                double initial = double.PositiveInfinity;
+                foreach (var e in enemies)
+                {
+                    if (!LethalContact(u, e)) continue;
+                    double current = ZAiGeometry.Distance(u, e);
+                    double gap = System.Math.Sqrt(ZAiGeometry.DistanceSquared(e, (int)trialX, (int)trialY));
+                    if (gap < System.Math.Min(current, e.RangeTo(u))) { initial = double.NegativeInfinity; break; }
+                    initial = System.Math.Min(initial, gap - e.RangeTo(u));
+                }
+                foreach (var other in armorEscapes.Keys)
+                {
+                    if (other == u || other.PathMode != WpMode.Move) continue;
+                    var post = other.Waypoints[0];
+                    double gap = System.Math.Sqrt(SquaredDistance((int)trialX, (int)trialY, post.x, post.y));
+                    initial -= System.Math.Max(0, nearest.DamageRadius - gap);
+                }
+                if (initial <= best || !Reachable(u, (int)trialX, (int)trialY)) continue;
+                best = initial;
+                threat = nearest;
+                destX = (int)trialX;
+                destY = (int)trialY;
+            }
+            if (threat == null || !orders.SendFormationOrder(u, ZWaypoint.Move(destX, destY),
+                "Withdraw a fragile tank pair", withdrawal: true)) return false;
+            u.Disengage();
+            TrackWithdrawalMove(u, threat);
+            orders.Reserve(u.Id);
+            return true;
+        }
+
         // Use the nearby reserve only when both vehicles can take the same fight.
         void ReviewLocalArmorContact()
         {
@@ -40,6 +151,30 @@ namespace OpenZ.Sim
                 var order = new ZWaypoint { mode = WpMode.Attack, refId = target.Id, x = target.CenterX, y = target.CenterY };
                 const string reason = "Join nearby armor against an immediate threat";
                 if (!Ready(anchor) || !Ready(helper)) continue;
+                if (anchor.Health <= target.Damage && helper.Health <= target.Damage &&
+                    target.CanAttackObject(anchor) && target.CanAttackObject(helper))
+                {
+                    double hostile = System.Math.Min(Launch(target, anchor), Launch(target, helper));
+                    if (double.IsFinite(hostile) && hostile < System.Math.Min(Launch(anchor, target), Launch(helper, target)))
+                    {
+                        Disengage(anchor);
+                        Disengage(helper);
+                        continue;
+                    }
+                }
+
+                double Launch(ZObject shooter, ZObject victim) => TimeToFire(shooter, victim, 6, rangeMargin: 0);
+                void Disengage(ZObject u)
+                {
+                    if (SeekArmorExit(u))
+                    {
+                        armorEscapes[u] = world.Time + 10;
+                        return;
+                    }
+                    if (AlreadyRetreating(u, target) || TryRetreat(u, target, true, anticipate: true, reduceExposure: true) ||
+                        u.PathMode == WpMode.Agro && u.Waypoints.Count == 1 && !u.Waypoints[0].playerGiven &&
+                        u.Waypoints[0].refId == target.Id && orders.StopForFormation(u, target)) orders.Reserve(u.Id);
+                }
                 if (Commit(anchor) && Commit(helper)) PlanScoutCapture(target, anchor, helper);
 
                 bool Ready(ZObject u) => !WithdrawalInProgress(u) && SafeShot(u, target) &&
@@ -78,20 +213,69 @@ namespace OpenZ.Sim
             }
         }
 
+        // A faster idle vehicle can reach a disputed flag before the original runner.
+        // Leave multi-stop routes intact and commit the replacement before releasing the runner.
+        void RelieveSlowCapture()
+        {
+            if (!InitialRush || EmergencyAtHome) return;
+            foreach (var runner in units)
+            {
+                if (runner.Waypoints.Count != 1 || runner.PathMode != WpMode.Move ||
+                    world.Get(runner.Waypoints[0].refId) is not { Type: "flag", Owner: Team.Neutral } flag ||
+                    !world.CanCaptureFlag(team, flag) || runner.HumanDirectOrder || runner.AttackObject != null ||
+                    WithdrawalInProgress(runner) || !assigned.TryGetValue(flag.Id, out int n) || n != 1) continue;
+                foreach (var unit in units)
+                {
+                    if (unit.Kind != ZKind.Vehicle || unit.UncoordinatedAiTravelSpeed <= runner.UncoordinatedAiTravelSpeed ||
+                        unit.Waypoints.Count != 0 || unit.HumanDirectOrder || !AvailableFlagRunner(unit) ||
+                        InWithdrawalArea(unit, flag.CenterX, flag.CenterY) ||
+                        ZAiGeometry.Distance(unit, flag) >= ZAiGeometry.Distance(runner, flag) ||
+                        !CanReachTerritory(unit, flag, flag.CenterX, flag.CenterY, out double eta) ||
+                        SalvageTravel(runner, flag.CenterX, flag.CenterY, boarding: true, before: eta + 3) < eta + 3 ||
+                        CaptureDetourExposesDriver(unit, flag, eta) || !CanCompleteFlagRun(unit, flag, eta) ||
+                        RouteDamage(unit, flag.CenterX, flag.CenterY, eta + 1) >= unit.Health * .25) continue;
+                    if (!Issue(unit, flag, WpMode.Move, urgent: true, reason: "Relieve a slower runner on a neutral flag")) continue;
+                    if (runner.Waypoints.Count == 1) orders.Stop(runner, null);
+                    break;
+                }
+            }
+        }
+
+        bool IncomingArmorDuel()
+        {
+            if (level != ZBotDifficulty.Zod || EmergencyAtHome || !world.UseAi2026TacticalGroups) return false;
+            if (armorSupport.Target != null && EngagingGroupTarget(armorSupport.Target, armorSupport.Anchor)) return true;
+            foreach (var enemy in enemies)
+            {
+                if (!IsTankThreat(enemy) || !enemy.CanAttack()) continue;
+                foreach (var lead in units)
+                    if (IsTankThreat(lead) && EngagingGroupTarget(enemy, lead) &&
+                        ZAiGeometry.Distance(lead, enemy) <= 2 * enemy.RangeTo(lead)) return true;
+            }
+            return false;
+        }
+
         void PlanUnitOrders()
         {
             bool afterOpening = AfterOpening;
             if (afterOpening || level == ZBotDifficulty.Zod) StopProductionBeforeCapture();
             ChooseDefense();
             AssessWinningEndgame();
+            ReviewUnsupportedGunOrders();
             ProtectGateColumn();
+            ReviewConvergingArmor();
+            ReviewArmorBalance();
+            ReviewHuntedSquads();
+            ReviewRushRelief();
+            ReviewIsolatedArmor();
             ReviewRangeControl();
             // With territory to spare, evaluate supporting fire before committing tanks to a bridge raid.
             bool supportArmor = afterOpening && !EmergencyAtHome && world.UseAi2026TacticalGroups &&
                 world.TeamFlagFraction(team) > .5 && enemies.Exists(IsTankThreat);
             prioritizeArmor = supportArmor && level >= ZBotDifficulty.Skilled;
 
-            if (!supportArmor) armorSupport = default;
+            bool assistDuel = !supportArmor && IncomingArmorDuel();
+            if (!supportArmor && !assistDuel) armorSupport = default;
             if (level == ZBotDifficulty.Zod && world.UseAi2026TacticalGroups && world.UseAi2026ObservedApproaches)
                 PrepareRobotCounterfire();
             if (!afterOpening && level == ZBotDifficulty.Noob) AssignOpeningCrews();
@@ -100,6 +284,7 @@ namespace OpenZ.Sim
                     e.PathMode is WpMode.Move or WpMode.ForceMove &&
                     world.Get(e.Waypoints[0].refId) is { Type: "flag" } flag && flag.Owner == team)))
                 DefendThreatenedFlag();
+            RelieveSlowCapture();
             ResumeInterruptedCaptures();
             RefreshNearbyFormations();
             ReviewFlagExits();
@@ -108,6 +293,7 @@ namespace OpenZ.Sim
             if (GradedContinuity) ReviewTimeCriticalCaptures();
             TakeImmediateFortOpening();
             PlanAlliance();
+            if (level == ZBotDifficulty.Skilled) AssignFieldDuels();
             if (GradedContinuity && level == ZBotDifficulty.Zod) orders.CompareClaims ??= CompareClaims;
             PlanFortRush();
             if (world.UseAi2026GrenadeTactics) ReviewFallingGrenades();
@@ -133,9 +319,11 @@ namespace OpenZ.Sim
             if (afterOpening && !EmergencyAtHome) ReviewJeepUpgrades();
 
             KeepScoutBypass();
-            if (supportArmor)
+            if (supportArmor || assistDuel)
             {
-                ReviewArmorSupport();
+                if (assistDuel) prioritizeArmor = true;
+                ReviewArmorSupport(assistDuel);
+                if (assistDuel) prioritizeArmor = false;
                 if (armorSupport.Target != null) StageArmorSupport();
             }
             if (prioritizeArmor && lastArmor == null) ReviewSynchronizedAttacks();
@@ -204,7 +392,7 @@ namespace OpenZ.Sim
             }
             if (tuning.AdvancedTacticChance > 0)
             {
-                ManageCrewSortie();
+                if (!expert) ManageCrewSortie();
                 TryDiversion();
             }
             if (tuning.SalvageChance > 0) PlanSalvage();

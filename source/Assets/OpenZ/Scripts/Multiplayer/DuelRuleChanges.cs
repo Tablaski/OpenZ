@@ -21,6 +21,7 @@ namespace OpenZ.Multiplayer
                 DuelRules.HowitzerSpreadName(next.HowitzerUnprecision));
             add(DuelRules.FortDefenseLabel, DuelRules.FortDefenseName(current.OpenZFortDefense), DuelRules.FortDefenseName(next.OpenZFortDefense));
             add("No missile turrets on fort territory", current.NoFortMissiles, next.NoFortMissiles);
+            add(DuelRules.FortMissileNerf1996Label, current.FortMissileNerf1996, next.FortMissileNerf1996);
             add("Fort turret replacement", current.ReplaceFortTurrets, next.ReplaceFortTurrets);
             add(DuelRules.MoveSpeed1996Label, !current.DisableMoveSpeed1996, !next.DisableMoveSpeed1996);
             add("Territory bonus", current.TerritoryBonus, next.TerritoryBonus);
@@ -30,6 +31,7 @@ namespace OpenZ.Multiplayer
             add("Progressive territory cap", current.ProgressiveTerritoryCap, next.ProgressiveTerritoryCap);
             add("Fort construction speedup (%)", current.FortSpeedup * 100, next.FortSpeedup * 100);
             add("Progressive fort speedup", current.ProgressiveFortSpeedup, next.ProgressiveFortSpeedup);
+            add("Sniper ghillie", current.SniperGhillie, next.SniperGhillie);
             add("Nerfed howitzers", current.NerfedHowitzers, next.NerfedHowitzers);
             add("Vehicle factory maximum tech", Tech(current.VehicleTech), Tech(next.VehicleTech));
             add("Robot factory maximum tech", Tech(current.RobotTech), Tech(next.RobotTech));

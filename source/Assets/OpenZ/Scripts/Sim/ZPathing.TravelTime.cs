@@ -46,6 +46,34 @@ namespace OpenZ.Sim
             }
         }
 
+        // Compare detours only. An unobstructed boarding order bypasses CheckPath.
+        List<(int x, int y)> FasterBoardingRoute(ZObject unit, List<(int x, int y)> path)
+        {
+            if (!UseTravelTimeRouting || path == null || path.Count < 2 || !unit.IsRobot || unit.IsMinion ||
+                unit.PathMode != WpMode.Enter || !unit.Waypoints[0].playerGiven ||
+                W.Get(unit.Waypoints[0].refId) is not ZObject target || target.Kind != ZKind.Vehicle ||
+                target.Owner != Team.Neutral || target.IsMoving || !target.CanBeEntered()) return path;
+            var goal = path[path.Count - 1];
+            if (goal != (target.CenterX, target.CenterY) ||
+                !PlanTravelTime(unit, goal.x, goal.y, false, true, true, out var alternative) ||
+                alternative == null || alternative.Count == 0 || alternative[alternative.Count - 1] != goal) return path;
+
+            int pace = FormationTravelCost(unit);
+            return Duration(alternative) < Duration(path) ? alternative : path;
+
+            double Duration(List<(int x, int y)> route)
+            {
+                double cost = 0;
+                int x = unit.CenterX, y = unit.CenterY;
+                foreach (var point in route)
+                {
+                    cost += TravelLegTime(x, y, point.x, point.y, pace);
+                    (x, y) = point;
+                }
+                return cost;
+            }
+        }
+
         bool PlanTravelTime(ZObject unit, int gx, int gy, bool throughRocks, bool forceSearch,
             bool applyTraffic, out List<(int x, int y)> points, (int x, int y)? origin = null, bool preview = false)
         {

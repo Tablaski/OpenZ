@@ -278,12 +278,12 @@ namespace OpenZ
                 if (o.Destroyed || o.KillAt >= 0) continue;
                 if (o.IsUnit)
                 {
-                    if (o.IsFortDefender) continue;
+                    if (o.IsFortDefender || input.GhillieMasked(o)) continue;
                     if (cull && FarFromPointer(cam, g, o, mp, focal, minPx)) { skipped++; continue; }                // 1.3 item 8: no pick box far from the pointer
                     asked++;
                     if (!input.ScreenRect(o).Contains(mp)) continue;
                     var l = o.Leader;
-                    hu = l != null && !l.Destroyed && l.KillAt < 0 && l.Owner == o.Owner ? l : o;
+                    hu = l != null && !input.GhillieMasked(l) && !l.Destroyed && l.KillAt < 0 && l.Owner == o.Owner ? l : o;
                 }
                 else if (OzUePlayground.IsFlag(o) || OzUePlayground.IsObstacle(o) || OzUePlayground.IsCrate(o))
                 {

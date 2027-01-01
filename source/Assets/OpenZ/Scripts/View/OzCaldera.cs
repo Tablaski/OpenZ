@@ -172,6 +172,12 @@ namespace OpenZ
         public void LightClock(DayNight dn, float t)
         {
             if (!sky || dn.gameObject.scene != gameObject.scene) return;
+            ApplyLighting(dn,t,sky,stratovolcano,sulphur,mill);
+            if (mill) foreach(var bay in bays) if (bay) bay.intensity=NightGrade.Night(t)*28f;
+        }
+
+        internal static void ApplyLighting(DayNight dn,float t,Material sky,bool stratovolcano,bool sulphur,bool mill)
+        {
             float night = NightGrade.Night(t);
             float dusk = Mathf.Max(0, 1 - Mathf.Abs(t - .394f) * 9f);
             float dawn = DayNight.MorningK(t);
@@ -179,10 +185,10 @@ namespace OpenZ
             Color mix = stratovolcano ? C(0xa2a19d) : sulphur ? C(0xd8c6a9) : C(0x7d9ecc);
             var horizon = Color.Lerp(Color.Lerp(stratovolcano ? C(0xe4c89d) : sulphur ? C(0xe0c2a0) : C(0x8dbfef), C(0xe4a89e), pink),
                 mill ? C(0x664472) : C(0x423e62), night);
-            sky.SetColor("_Skydome", Color.Lerp(Color.Lerp(stratovolcano ? C(0x564f49) : sulphur ? C(0x66544a) : C(0x174d8c), C(0x63629a), pink), C(0x171742), night));
-            sky.SetColor("_SkyLow", horizon);
-            sky.SetFloat("_Twilight", pink);
-            sky.SetFloat("_Evening", night);
+            sky?.SetColor("_Skydome", Color.Lerp(Color.Lerp(stratovolcano ? C(0x564f49) : sulphur ? C(0x66544a) : C(0x174d8c), C(0x63629a), pink), C(0x171742), night));
+            sky?.SetColor("_SkyLow", horizon);
+            sky?.SetFloat("_Twilight", pink);
+            sky?.SetFloat("_Evening", night);
             RenderSettings.fogColor = Color.Lerp(horizon, mill ? C(0x433756) : C(0x4c4468), night * .70f);
             RenderSettings.ambientSkyColor = Color.Lerp(Color.Lerp(RenderSettings.ambientSkyColor, mix, .57f), C(0xbfbfd5), night * .87f);
             RenderSettings.ambientEquatorColor = Color.Lerp(stratovolcano ? C(0x766858) : sulphur ? C(0xb6aea7) : C(0x928e9d), C(0x90849f), night);
@@ -193,10 +199,14 @@ namespace OpenZ
                 dn.sun.color = Color.Lerp(dn.sun.color, sulphur ? C(0xffdfb8) : (stratovolcano?C(0xffedcd):C(0xffdeb4)), (1-night) * (1-pink));
                 dn.sun.intensity *= Mathf.Lerp(stratovolcano?1.64f:sulphur?1.14f:1.26f, 1.74f, night);
             }
-            if (mill) foreach(var bay in bays) if (bay) bay.intensity=night*28f;
             Shader.SetGlobalFloat("_CalderaNight", night);
         }
         public void Air(float night, float golden)
+        {
+            ApplyAir(night,golden,mill);
+        }
+
+        internal static void ApplyAir(float night,float golden,bool mill)
         {
             Shader.SetGlobalColor("_FogColor", RenderSettings.fogColor);
             Shader.SetGlobalFloat("_FogDensity", Mathf.Lerp(.00048f, mill ? .0005f : .00048f, night));

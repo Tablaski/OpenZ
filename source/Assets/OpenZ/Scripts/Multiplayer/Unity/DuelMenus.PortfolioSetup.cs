@@ -336,6 +336,7 @@ namespace OpenZ.Multiplayer
         void ClosePortfolioReferenceGallery()
         {
             portfolioReferenceGallery = false;
+            if (editDialog == "Select map") editDialog = "";
             dirty = true;
         }
 

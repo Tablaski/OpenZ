@@ -100,6 +100,14 @@ namespace OpenZ
                 foreach (Transform p in cell)
                 {
                     if (p.name == "FAR") continue;
+                    if (w.OpeningClearsTree(p.name))
+                    {
+                        var renderer = p.GetComponent<Renderer>();
+                        HideInFar(new Stand { cell = cell.GetComponent<LODGroup>() }, p,
+                            renderer ? renderer.bounds : new Bounds(p.position, Vector3.zero));
+                        p.gameObject.SetActive(false);
+                        continue;
+                    }
                     int k = Key(Mathf.FloorToInt(p.position.x * 0.5f), Mathf.FloorToInt(-p.position.z * 0.5f));
                     if (!want.Contains(k)) continue;
                     if (!onTile.TryGetValue(k, out var l)) onTile[k] = l = new List<Transform>();

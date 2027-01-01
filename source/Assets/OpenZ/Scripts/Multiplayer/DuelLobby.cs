@@ -28,13 +28,14 @@ namespace OpenZ.Multiplayer
     public sealed class DuelRules
     {
         public const int MaxPlanningSeconds = 20;
+        internal const string FortMissileNerf1996Label = "1996 Nerf";
         internal const string MoveSpeed1996Label = "1996 Move and Speed boost setting";
         public string Map = "L02";
         public int PlanningSeconds;
         public bool DisableMoveSpeed1996, OpenZFortDefense;
         public const string FortDefenseLabel = "FORT DEFENSE";
         public static string FortDefenseName(bool openZ) => openZ ? "OpenZ" : "1996";
-        public bool NoFortMissiles;
+        public bool NoFortMissiles, FortMissileNerf1996, SniperGhillie;
         internal static bool BlockedAtFort(string type, bool restricted) =>
             restricted && type == "missile_cannon";
 
@@ -203,7 +204,7 @@ namespace OpenZ.Multiplayer
         public DuelRules Copy() => new DuelRules
         {
             Map = Map, PlanningSeconds = PlanningSeconds, DisableMoveSpeed1996 = DisableMoveSpeed1996, OpenZFortDefense = OpenZFortDefense, TerritoryBonus = TerritoryBonus, MinimumBuildSeconds = MinimumBuildSeconds, FortLoserMaximum = FortLoserMaximum, TerritoryReductionCap = TerritoryReductionCap,
-            ReplaceFortTurrets = ReplaceFortTurrets, NoFortMissiles = NoFortMissiles, HowitzerUnprecision = HowitzerUnprecision,
+            ReplaceFortTurrets = ReplaceFortTurrets, NoFortMissiles = NoFortMissiles, FortMissileNerf1996 = FortMissileNerf1996, SniperGhillie = SniperGhillie, HowitzerUnprecision = HowitzerUnprecision,
             FortSpeedup = FortSpeedup, ProgressiveTerritoryCap = ProgressiveTerritoryCap, ProgressiveFortSpeedup = ProgressiveFortSpeedup,
             NerfedHowitzers = NerfedHowitzers, VehicleTech = VehicleTech, RobotTech = RobotTech,
             RadarLoss = RadarLoss,

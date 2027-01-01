@@ -100,6 +100,7 @@ namespace OpenZ.Experimental
         {
             var library = Resources.Load<OzBiomeV7Assets>(OzBiomeV7Assets.Resource);
             if (!library) { Debug.LogWarning("V7 biome library unavailable"); return; }
+            var profileV8 = OzTerrainV8.For(map.planet);
             var models = new Dictionary<string,OzBiomeV7Assets.Part[]>();
             foreach (var model in library.models) models[model.key] = model.parts;
             int width = map.width, height = map.height;
@@ -176,8 +177,14 @@ namespace OpenZ.Experimental
                     if(!snowPalette)snowPalette=Resources.Load<OzArcticV6Assets>(OzArcticV6Assets.Resource);
                     if(!snowPalette)return;
                     bool stone=item.Model=="boulder", tall=item.Model=="pine";
-                    Draw(stone?snowPalette.rimBoulder:tall?snowPalette.rimTall:snowPalette.rimSmall,
-                        stone?snowPalette.boulderMaterial:tall?snowPalette.tallMaterial:snowPalette.smallMaterial,
+                    var mesh = stone ? snowPalette.rimBoulder : tall ? snowPalette.rimTall : snowPalette.rimSmall;
+                    var brush = OzTerrainV8.Brush(item.Plant,item.Model);
+                    if (brush != null)
+                    {
+                        float fit = OzTerrainV8.Profile.Fit(brush,mesh.bounds.size)*scale;
+                        Draw(brush.mesh,brush.materials[0],origin+brush.offset*fit,brush.rotation,brush.factor*fit);
+                    }
+                    else Draw(mesh,stone?snowPalette.boulderMaterial:tall?snowPalette.tallMaterial:snowPalette.smallMaterial,
                         origin,rotation,Vector3.one*scale);
                 }
                 else foreach(var part in models[item.Model])
@@ -249,7 +256,6 @@ namespace OpenZ.Experimental
                 float size=.72f+.42f*Next();
                 if (town)
                 {
-                    if(!EditableDetails&&detail!=null)continue;
                     bool curb=lane==1 && rock>1 && coast>1;
                     bool quay=coast==1 && rock>1;
                     if (!curb && !quay) continue;
@@ -300,7 +306,21 @@ namespace OpenZ.Experimental
                 if (elevation<-.27f || (town && elevation>.45f)) continue;
                 var origin=new Vector3(px,elevation-(town ? .025f : rock==0 ? .24f : .07f)*size,-pz);
                 var rotation=Quaternion.Euler(0,yaw,0);
-                if (snow)
+                var variant = town ? profileV8?.Variant(k,0,4) : snow ? key switch
+                {
+                    "pine" => profileV8?.Variant(k,0,2),
+                    "boulder" => profileV8?.Variant(k,3,2),
+                    _ => profileV8?.Variant(k,5,1)
+                } : null;
+                if (variant != null)
+                {
+                    var bounds = snow ? (key=="pine" ? winter.rimTall : key=="boulder" ? winter.rimBoulder : winter.rimSmall).bounds.size
+                        : Vector3.one * 2;
+                    float fit = OzTerrainV8.Profile.Fit(variant,bounds) * size;
+                    Draw(variant.mesh,variant.materials[0],origin+rotation*(variant.offset*fit),
+                        rotation*variant.rotation,variant.factor*fit);
+                }
+                else if (snow)
                 {
                     bool stone=key=="boulder", tall=key=="pine";
                     Draw(stone ? winter.rimBoulder : tall ? winter.rimTall : winter.rimSmall,
@@ -333,21 +353,48 @@ namespace OpenZ.Experimental
                 Draw(mesh,material,Vector3.zero,Quaternion.identity,Vector3.one);
             }
             sourceTile=-1;
+            Texture2D zoneTexture=null;
+            // Keep the original lamp spacing independent of stamps. Hide a lamp
+            // and its baked shadow when a painted item takes its place.
+            void RemoveCoveredLights(ZMapData edited)
+            {
+                if(!town)return;
+                StreetLights.RemoveAll(lamp=>{
+                    int x=(int)(lamp.x/2),y=(int)(-lamp.z/2);
+                    if(OzPortfolioMap.DetailAt(edited,y*width+x)==null)return false;
+                    zones[(height-1-y)*width+x].a=255;
+                    return true;
+                });
+            }
             if(EditableDetails)
             {
+                var original=(Color32[])zones.Clone();
+                var lights=StreetLights.ToArray();
                 RepaintDetails=edited=>{
+                    original.CopyTo(zones,0);
+                    StreetLights.Clear();
+                    StreetLights.AddRange(lights);
+                    RemoveCoveredLights(edited);
                     drawParent=layer.Reset(edited);
                     painted=0;slabs.Clear();faces.Clear();slabUV.Clear();
                     for(int i=0;i<eligible.Length;i++)
                         if(eligible[i]&&OzPortfolioMap.DetailAt(edited,i) is {} item)
+                        {
+                            zones[(height-1-i/width)*width+i%width].a=255;
                             PaintDetail(item,2*(i%width)+1,2*(i/width)+1);
+                        }
+                    if(zoneTexture)
+                    {
+                        zoneTexture.SetPixels32(zones);
+                        zoneTexture.Apply(false,false);
+                    }
                     FinishDetails();
                     drawParent=parent;
                     Debug.Log($"[Portfolio refresh] {mapId}: {painted} painted tiles");
                 };
                 RepaintDetails(map);
             }
-            else FinishDetails();
+            else { RemoveCoveredLights(map); FinishDetails(); }
             if(painted>0)Debug.Log($"[Portfolio details] {mapId}: {painted} painted tiles");
             if (town || hot) BankDetails(map,bridges,reserved,models,parent,SurfaceHeight);
             if (map.planet=="desert") ShadePalms(map,bridges);
@@ -360,7 +407,8 @@ namespace OpenZ.Experimental
                 surface.SetFloat("_ShadowLift",.20f);
             }
             surface.SetFloat("_OzBiomeV7",1);
-            surface.SetTexture("_OzV7Zones",NewTexture(width,height,zones,true,"V7 terrain zones"));
+            zoneTexture=NewTexture(width,height,zones,true,"V7 terrain zones",EditableDetails);
+            surface.SetTexture("_OzV7Zones",zoneTexture);
             Debug.Log($"[Biome V7] {mapId}: {parent.childCount} decorative parts, {surface.shader.name}");
 
             void Draw(Mesh mesh,Material mat,Vector3 position,Quaternion orientation,Vector3 scale)

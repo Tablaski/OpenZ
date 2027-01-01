@@ -415,7 +415,7 @@ namespace OpenZ.Sim
 
         void PlanFortRush()
         {
-            if (level != ZBotDifficulty.Zod) return;
+            if (level < ZBotDifficulty.Skilled) return;
             if (diversionFort != null && !ContinueGateDiversion())
             {
                 diversionFort = null;
@@ -442,6 +442,12 @@ namespace OpenZ.Sim
                     Math.Pow(deadline * NaturalRushSpeed(unit) * ZConst.ROAD_SPEED + 24, 2))) continue;
                 // Prefer a faster safe finish from existing firing positions.
                 double bombardment = EstimateSiegeFire(fort, fort, deadline);
+                if (level == ZBotDifficulty.Skilled)
+                {
+                    if (!double.IsFinite(bombardment) && world.UseAi2026TacticalGroups &&
+                        TryGateDiversion(fort, gateX, gateY, deadline)) return;
+                    continue;
+                }
                 CollectEntrants(fort, gateX, gateY, Math.Min(deadline, bombardment), defended: true);
                 foreach (var (unit, eta) in fortEntrants)
                 {

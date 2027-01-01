@@ -38,6 +38,7 @@ namespace OpenZ
         OzGraphicsQualityButtons graphicsQuality;
         OzHoverSounds hoverSounds;
         OzMusicMode musicMode;
+        OzNightUnitGamma.Slider nightUnitGamma;
         sealed class Toggle { public Func<string> cycleName; public HudButton row; public Image knob, track; public OzText state, value; public Func<bool> get; public Action<bool> set; public bool scale, chatter, robots; public string label; public int tab; }
         readonly List<Toggle> toggles = new List<Toggle>();
         int optTab; readonly List<HudButton> optTabBtns = new List<HudButton>();                             // options tabs (OzSettingTips.TabNames)
@@ -227,6 +228,8 @@ namespace OpenZ
             AddToggle(p, toggles.Count, NightShadows.Label, null, null, true);
             { var ns = toggles[toggles.Count - 1]; ns.row.OnClick = c => { NightShadows.Step(c.right || c.shift ? -1 : Arrow(ns)); OzSfx.Ui("ui_tab_switch"); }; ns.row.OnRightClick = c => NightShadows.Step(-1); }
             AddToggle(p, toggles.Count, CraterField.Label, () => CraterField.Enabled, v => CraterField.Enabled = v);
+            nightUnitGamma = new OzNightUnitGamma.Slider(p, w);
+            toggles.Add(new Toggle { row = nightUnitGamma.Row, label = OzNightUnitGamma.Label, tab = OzSettingTips.TabGraphics });
             graphicsQuality = new OzGraphicsQualityButtons(p, w, (button, preset) =>
             {
                 button.OnClick = _ =>
@@ -276,6 +279,8 @@ namespace OpenZ
             { var rs = toggles[toggles.Count - 1]; rs.value.At(OzLayout.PauseW - 2 * OzLayout.OptX - 16, OzLayout.OptToggleH * 0.5f, OzH.R, true, OzSettings.ResValueW); rs.row.OnClick = c => { OzSettings.ResolutionClick(c.right || c.shift ? -1 : 1); OzSfx.Ui("ui_tab_switch"); }; rs.row.OnRightClick = c => OzSettings.ResolutionClick(-1); }   // 1.5 issue 8: the mouse button sets the way (left: one size larger; right or Shift: one smaller), never the place of the click
             AddToggle(p, toggles.Count, OzStrikeGroups.Label, () => OzStrikeGroups.On, v => OzStrikeGroups.On = v);   // DV107 enemy strike groups: oz_strike_groups, default ON, live (ADVANCED tab, first row; OzStrikeGroups.cs)
             AddToggle(p, toggles.Count, OzLavaOption.Label, () => OzLavaOption.On, v => OzLavaOption.On = v);   // DV152 level 7 lava: oz_lava_burns, default ON, read at the next level start (OzLavaOption.cs)
+            AddToggle(p, toggles.Count, OzForkOptions.ColdLabel, () => OzForkOptions.ColdWater, v => OzForkOptions.ColdWater = v);
+            AddToggle(p, toggles.Count, OzForkOptions.IceLabel, () => OzForkOptions.ThinIce, v => OzForkOptions.ThinIce = v);
             AddToggle(p, toggles.Count, OzHighGroundOption.Label, () => OzHighGroundOption.On, v => OzHighGroundOption.On = v);   // DV162 high ground shoots farther: oz_high_ground, default ON, read at the next level start (OzHighGroundOption.cs)
             if (OzFogOfWarOption.InOptions)
             {
@@ -460,9 +465,14 @@ namespace OpenZ
         void ShowOptTab(int tab)
         {
             optionSearch?.Reset();
+            nightUnitGamma?.FinishDrag();
             optTab = tab; dragging = null;
             foreach (var t in toggles) t.row.Rt.gameObject.SetActiveFast(t.tab == tab && OzSettingTips.Visible(t.label));
-            if (tab == OzSettingTips.TabGraphics) graphicsQuality.Refresh();
+            if (tab == OzSettingTips.TabGraphics)
+            {
+                graphicsQuality.Refresh();
+                nightUnitGamma.Refresh();
+            }
             if (tab == OzSettingTips.TabMain) hoverSounds.Refresh();
             if (tab == OzSettingTips.TabMain) musicMode.Refresh();
             if (optMainPage) optMainPage.gameObject.SetActiveFast(tab == OzSettingTips.TabMain);
@@ -577,6 +587,7 @@ namespace OpenZ
             optionSearch?.Tick(false);
             IsOpen = false; closing = true; closeAt = OzMotion.Now;
             buildKeyOptions?.Cancel();
+            nightUnitGamma?.FinishDrag();
             PlayerPrefs.Save();                                                                              // menu_exe_v1: sliders / speed saved when the menu closes
             game.paused = wasPaused;
             Time.timeScale = Multiplayer.DuelRuntime.MatchPlayPaused ? 0f : prevScale > 0f ? prevScale : 1f;
@@ -706,6 +717,7 @@ namespace OpenZ
 
         void DragSliders(Mouse m)
         {
+            nightUnitGamma?.ReadPointer(m, !showControls && optTab == OzSettingTips.TabGraphics);
             if (m == null) return;
             Vector2 mp = m.position.ReadValue();
             if (m.leftButton.wasPressedThisFrame && optMainPage && optMainPage.gameObject.activeInHierarchy)   // the sliders are on the MAIN tab only, and never under the CONTROLS page
@@ -744,7 +756,7 @@ namespace OpenZ
                 if (t.label == OzTouch.Label) { t.value.Set(OzText.Tab($"◀  {OzTouch.ModeName}  ▶")); continue; }
                 if (t.label == OzTrackpadScroll.Label) { t.value.Set(OzText.Tab($"◀  {OzTrackpadScroll.Name}  ▶")); continue; }   // TRACKPAD SCROLL: ZOOM / MOVE MAP
                 if (t.label == OzShuttleOrdersOption.Label) { t.value.Set(OzText.Tab($"◀  {OzShuttleOrdersOption.Name}  ▶")); continue; }   // K256g SHUTTLE ORDERS: LANDABLE SPOTS ONLY / ANYWHERE
-                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzMusicMode.Label || t.label == OzTerritoryBorders.Label || t.label == OzTerritoryBorders.SizeLabel) continue;
+                if (t.label == OzQuality.Label || t.label == OzHoverSounds.Label || t.label == OzMusicMode.Label || t.label == OzTerritoryBorders.Label || t.label == OzTerritoryBorders.SizeLabel || t.label == OzNightUnitGamma.Label || t.label == OzMapReadabilityOptions.TeamRingsLabel) continue;
                 if (t.cycleName != null) { t.value.Set(OzText.Tab($"◀  {t.cycleName()}  ▶")); continue; }
                 if (t.label == OzFogLookOption.Label) { t.value.Set(OzText.Tab($"◀  {OzFogLookOption.Name}  ▶")); continue; }   // 1.4 FOG LOOK
                 if (t.label == OzFpsCap.Label) { t.value.Set(OzText.Tab($"◀  {OzFpsCap.Name}  ▶")); continue; }

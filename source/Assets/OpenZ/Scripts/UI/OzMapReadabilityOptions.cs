@@ -8,7 +8,7 @@ namespace OpenZ
     public static class OzMapReadabilityOptions
     {
         public const string TeamRingsLabel = "TEAM RINGS", TeamRingsPref = "oz_vk_team_rings";
-        public const string TeamRingsTip = TeamRingsLabel + "|Show a ring in the owner's colour under each visible robot, vehicle and cannon. Neutral units use a dashed grey ring. Default: OFF.|";
+        public const string TeamRingsTip = TeamRingsLabel + "|OFF hides the indicator. NIGHT ONLY uses underglow at night. ALWAYS keeps team rings by day and uses underglow at night.|";
         public const string RoutePreviewLabel = "MOVE ROUTE PREVIEW", RoutePreviewPref = "oz_vk_move_route_preview";
         public const string GroupRouteLabel = "SHARED GROUP ROUTES", GroupRoutePref = "oz_vk_shared_group_routes";
         public const string RadarPref = "oz_vk_minimap_radars";
@@ -27,19 +27,26 @@ namespace OpenZ
             get => (groupRoutes < 0 ? groupRoutes = PlayerPrefs.GetInt(GroupRoutePref, 1) : groupRoutes) != 0;
             set => PlayerPrefs.SetInt(GroupRoutePref, groupRoutes = value ? 1 : 0);
         }
-        public static bool TeamRings
+        public enum TeamRingMode { Off, Always, NightOnly }
+        public static TeamRingMode TeamRings
         {
             get
             {
-                if (teamRings < 0) teamRings = PlayerPrefs.GetInt(TeamRingsPref, 0) == 1 ? 1 : 0;
-                return teamRings == 1;
+                if (teamRings < 0)
+                {
+                    int saved = PlayerPrefs.GetInt(TeamRingsPref);
+                    teamRings = saved >= 0 && saved <= (int)TeamRingMode.NightOnly ? saved : 0;
+                }
+                return (TeamRingMode)teamRings;
             }
             set
             {
-                teamRings = value ? 1 : 0;
+                teamRings = (int)value;
                 PlayerPrefs.SetInt(TeamRingsPref, teamRings);
             }
         }
+        internal static bool TeamRingsVisible(float night) =>
+            TeamRings == TeamRingMode.Always || (TeamRings == TeamRingMode.NightOnly && night > 0f);
         public static bool Radars
         {
             get => RadarSweepSeconds > 0f;

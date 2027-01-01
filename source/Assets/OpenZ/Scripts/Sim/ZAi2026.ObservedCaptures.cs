@@ -537,6 +537,10 @@ namespace OpenZ.Sim
                         !CanReachTerritory(unit, flag, flag.CenterX, flag.CenterY, out double travel))
                         continue;
                     double capture = Math.Max(travel, world.FlagChangedAt(flag) + world.FlagHoldSec - world.Time);
+                    // A short safe claim may finish before the next moving rendezvous review.
+                    if (level == ZBotDifficulty.Zod && coveredRegroups.TryGetValue(unit, out var regroup) &&
+                        regroup.Moving && (world.Time + capture >= regroup.ReviewAt ||
+                        RouteDamage(unit, flag.CenterX, flag.CenterY, capture) > 0)) continue;
                     if (capture >= deadline) continue;
                     // Switching an expensive siege participant costs more than sending a spare scout.
                     double cost = 1 + capture * .14;
@@ -593,6 +597,44 @@ namespace OpenZ.Sim
             return double.PositiveInfinity;
         }
 
+        // Do not turn toward infantry at a flag while a peer tank closes from behind.
+        // Use observed pursuit, never an opponent's queued orders.
+        ZObject FlagPursuer(ZObject unit, ZObject defender, double capture)
+        {
+            if (level != ZBotDifficulty.Zod || !IsTankThreat(unit) || !defender.IsRobot) return null;
+            ZObject first = null;
+            double earliest = capture;
+            foreach (var foe in enemies)
+            {
+                if (foe.Type != unit.Type || foe.Drivers.Count == 0 || foe.Stunned || !foe.CanAttackObject(unit) ||
+                    !unit.CanAttackObject(foe) || !PursuingIsolationUnit(foe, unit)) continue;
+                long dot = (long)(foe.CenterX - unit.CenterX) * (defender.CenterX - unit.CenterX) +
+                           (long)(foe.CenterY - unit.CenterY) * (defender.CenterY - unit.CenterY);
+                if (dot >= 0) continue;
+                double fire = TimeToThreatenPosition(foe, unit, unit.CenterX, unit.CenterY, earliest);
+                if (fire >= earliest || !SafeShot(unit, foe)) continue;
+                // Closing on the pursuer moves away from the screen. Only value the
+                // duel in isolation when the screen cannot cover our firing point.
+                var (x, y) = FiringApproach(unit, foe);
+                bool isolated = unit.Health >= foe.Health && unit.RangeTo(foe) == foe.RangeTo(unit) &&
+                    !withdrawals.ContainsKey(unit.Id) && !CoveredApproach(unit, foe);
+                if (isolated)
+                    foreach (var guard in enemies)
+                        if (guard != foe && guard.CanAttackObject(unit) &&
+                            ZAiGeometry.DistanceSquared(guard, x, y) <= (long)guard.RangeTo(unit) * guard.RangeTo(unit))
+                        {
+                            isolated = false;
+                            break;
+                        }
+                double exchange = Engagement(unit, foe);
+                if (isolated) exchange = Math.Max(exchange, ZAiCombat.Exchange(unit, foe, true));
+                if (!CanCommitAttack(unit, foe, exchange)) continue;
+                earliest = fire;
+                first = foe;
+            }
+            return first;
+        }
+
         void PlanFlagOpportunities(FlagOpportunity opportunity)
         {
             bool safeExit = opportunity == FlagOpportunity.SafeExit;
@@ -644,6 +686,13 @@ namespace OpenZ.Sim
                 if (!safeExit && FlagFireCover(unit, best) is ZObject defender && SafeShot(unit, defender) &&
                     CanCommitAttack(unit, defender) && TimeToFire(unit, defender, bestArrival) <= bestArrival)
                 {
+                    var pursuer = FlagPursuer(unit, defender, bestArrival);
+                    if (pursuer != null && (SalvageOrder(unit, pursuer, WpMode.Attack) ||
+                        Issue(unit, pursuer, WpMode.Attack, urgent: true, reason: "Face the pursuing tank before engaging flag infantry")))
+                    {
+                        orders.Reserve(unit.Id);
+                        continue;
+                    }
                     if (SalvageOrder(unit, defender, WpMode.Attack)) orders.Reserve(unit.Id);
                     else Issue(unit, defender, WpMode.Attack, urgent: true, reason: "Fight the defender of an adjacent flag");
                     if (orders.IsReserved(unit.Id)) continue;
@@ -751,7 +800,7 @@ namespace OpenZ.Sim
                     (!world.UseAi2026MissionContinuity || raid.Factory.ProductionCycle == raid.Cycle);
                 if (flag.Owner == team)
                 {
-                    if (raid.Factory.Owner == team && sameProduction)
+                    if (raid.Factory.Owner == team && sameProduction && NoticesProductionLoss(raid.Factory))
                     {
                         orders.DenyProduction(raid.Factory);
                         suspendedProduction[raid.Factory] = world.Time + 4;
@@ -867,7 +916,7 @@ namespace OpenZ.Sim
                     foreach (var factory in saved.Flag.LinkedObjects)
                     {
                         if (!factory.IsProducer || factory.Owner != team || !factory.Building) continue;
-                        if (orders.DenyProduction(factory)) suspendedProduction[factory] = world.Time + 4;
+                        if (NoticesProductionLoss(factory) && orders.DenyProduction(factory)) suspendedProduction[factory] = world.Time + 4;
                     }
                     if (!unit.WithinAttackRadius(unit.AttackObject) &&
                         orders.Send(unit, saved.Exit, urgent: true, reason: "Leave a captured flag before hostile contact")) continue;

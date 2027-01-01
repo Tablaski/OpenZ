@@ -85,7 +85,7 @@ namespace OpenZ.Sim
         // ------------------------------------------------------------------ classification
         public static bool Separable(ZObject o) => o != null && o.IsUnit && !o.ShuttleAirborne && !o.Destroyed && o.KillAt < 0 && !o.IsFortDefender;   // fort_defender_v1 DV41: on the roof, never in the ground traffic
         /// <summary>Never moves: cannons, empty (neutral) vehicles, units without speed.</summary>
-        public static bool Static(ZObject o) => o.Kind == ZKind.Cannon || ZWorld.RamStillStatic(o) /* 1.5 DV195 (kit ram_chain_n24_n25): rammed / crushed: never moves */ || o.IsShuttle || o.MoveSpeed <= 0 || o.Owner == Team.Neutral || o.Stunned || o.EvilDashing;
+        public static bool Static(ZObject o) => o.GhillieLocked || o.Kind == ZKind.Cannon || ZWorld.RamStillStatic(o) /* 1.5 DV195 (kit ram_chain_n24_n25): rammed / crushed: never moves */ || o.IsShuttle || o.MoveSpeed <= 0 || o.Owner == Team.Neutral || o.Stunned || o.EvilDashing;
         public static int Radius(ZObject o) => o.IsEvilZod ? ZEvilZod.BodyRadius : o.Kind == ZKind.Robot ? (o.Type == "tough" || o.Type == ZElectro.Type ? ToughRadius : RobotRadius) : o.Kind == ZKind.Vehicle ? VehicleRadiusOf(o.Type) : CannonRadius;   // electrobot_v1: Tough radius
 
         /// <summary>

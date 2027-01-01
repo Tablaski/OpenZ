@@ -58,7 +58,7 @@ namespace OpenZ.Sim
                     producers.Exists(b => b != factory && (b.CurUnit == ZHovercraft.Type || b.Queue.Contains(ZHovercraft.Type)) &&
                         CanSupplyCrossing(b, flag))) continue;
                 if (factory.CurUnit == ZHovercraft.Type) return true;
-                return level == ZBotDifficulty.Zod ? RecordZodProduction(factory, ZHovercraft.Type, queue) :
+                return level >= ZBotDifficulty.Skilled ? RecordAdvancedProduction(factory, ZHovercraft.Type, queue) :
                     queue ? orders.QueueProduction(factory, ZHovercraft.Type) : orders.Production(factory, ZHovercraft.Type);
             }
             // The producer can restart the same chassis automatically when no next order exists.
@@ -91,6 +91,92 @@ namespace OpenZ.Sim
                 }
                 if (target != null) Issue(unit, target, WpMode.Move, reason: "Cross water to an isolated flag");
             }
+        }
+
+        bool LethalHoverDuel(ZObject unit, ZObject enemy) =>
+            level == ZBotDifficulty.Zod && world.UseAi2026Hovercraft && unit.HoverCrewed &&
+            !EmergencyAtHome && !sight.HasLimitedInformation && enemy.IsMobile && !enemy.Stunned &&
+            enemy.CanAttackObject(unit) && enemy.Damage >= unit.Health &&
+            enemy.RangeTo(unit) >= unit.RangeTo(enemy) && !unit.WithinAttackRadius(enemy) &&
+            !HasFireSupport(unit, enemy);
+
+        // A group volley should not pull a fragile craft through a longer
+        // firing arc when it cannot live to fire its first shot.
+        void ReviewHoverExposure()
+        {
+            if (!world.UseAi2026Hovercraft || level != ZBotDifficulty.Zod || EmergencyAtHome ||
+                sight.HasLimitedInformation) return;
+            foreach (var unit in units)
+            {
+                if (!unit.HoverCrewed || !CanPlanUnit(unit) || unit.Waypoints.Count != 1 ||
+                    unit.PathMode is not (WpMode.Attack or WpMode.Move or WpMode.Agro) ||
+                    unit.Waypoints[0].humanOrder || WithdrawalInProgress(unit) ||
+                    unit.AttackObject is ZObject engaged && unit.WithinAttackRadius(engaged)) continue;
+                var order = unit.Waypoints[0];
+                var target = world.Get(order.refId);
+                if (target != null && target.IsUnit && unit.WithinAttackRadius(target)) continue;
+                int x = unit.IsMoving ? unit.PathTargetX : order.x;
+                int y = unit.IsMoving ? unit.PathTargetY : order.y;
+                double dx = x - unit.CenterX, dy = y - unit.CenterY;
+                double lengthSquared = dx * dx + dy * dy;
+                if (lengthSquared == 0) continue;
+                foreach (var enemy in enemies)
+                {
+                    if (!enemy.IsMobile || enemy.Stunned || !enemy.CanAttackObject(unit) ||
+                        unit.WithinAttackRadius(enemy) ||
+                        ZAiGeometry.Distance(unit, enemy) > 1.5 * enemy.RangeTo(unit) ||
+                        enemy.AttackObject != unit && HasFireSupport(unit, enemy)) continue;
+                    // Do not split a committed formation for speculative infantry
+                    // fire when nobody has begun shooting at the craft.
+                    if (enemy.IsRobot && enemy.Damage < unit.Health && enemy.AttackObject != unit &&
+                        !enemy.WithinAttackRadius(unit) && HasCommittedFormation(unit) && !UnderActiveFire(unit)) continue;
+                    double projection = ((enemy.CenterX - unit.CenterX) * dx + (enemy.CenterY - unit.CenterY) * dy) / lengthSquared;
+                    if (projection <= 0) continue;
+                    int px = unit.CenterX + (int)(dx * Math.Min(1, projection));
+                    int py = unit.CenterY + (int)(dy * Math.Min(1, projection));
+                    int reach = enemy.RangeTo(unit);
+                    if (ZAiGeometry.DistanceSquared(enemy, px, py) > reach * reach)
+                    {
+                        double eta = Math.Sqrt(lengthSquared) * Math.Min(1, projection) / Math.Max(1, unit.AiTravelSpeed);
+                        if (TimeToThreatenPosition(enemy, unit, px, py, eta, requireApproach: true) > eta) continue;
+                    }
+                    else if (world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, px, py) ||
+                        enemy.LosActive && !world.Sight.Clear(enemy.CenterX, enemy.CenterY, world.Sight.ExemptOf(enemy), px, py, 0)) continue;
+                    double life = TimeBeforeNeutralized(unit, enemy);
+                    bool outranged = reach > unit.RangeTo(enemy);
+                    if (enemy.Damage < unit.Health && life >= TimeToFire(unit, enemy, life, rangeMargin: 0) &&
+                        (!outranged || !LosesImminentContact(unit, enemy, 0) || HasImmediateFinishingShot(unit, enemy))) continue;
+                    if (!(outranged && TryReverseHoverApproach(unit, enemy, dx, dy)) &&
+                        !TryRetreat(unit, enemy, true, requireEscape: true, anticipate: true, hoverEscape: true) &&
+                        (enemy.IsMoving || enemy.WithinAttackRadius(unit) || !LethalHoverDuel(unit, enemy) ||
+                         UnderActiveFire(unit) || !orders.Stop(unit, enemy, hold: true))) continue;
+                    RememberWithdrawal(unit, enemy);
+                    hitAndRunAssignments.Remove(unit.Id);
+                    isolationOrders.Remove(unit.Id);
+                    if (unit.Waypoints.Count != 0) formationDetachedOrders[unit] = unit.Waypoints[0];
+                    orders.Reserve(unit.Id);
+                    break;
+                }
+            }
+        }
+
+        bool TryReverseHoverApproach(ZObject unit, ZObject threat, double dx, double dy)
+        {
+            if (threat.WithinAttackRadius(unit) || UnderActiveFire(unit)) return false;
+            double scale = 184 / Math.Sqrt(dx * dx + dy * dy);
+            int x = unit.CenterX - (int)(dx * scale), y = unit.CenterY - (int)(dy * scale);
+            if (ZAiGeometry.DistanceSquared(threat, x, y) <= ZAiGeometry.DistanceSquared(threat, unit.CenterX, unit.CenterY) ||
+                !Reachable(unit, x, y)) return false;
+            double leg = SalvageTravel(unit, x, y);
+            double turn = Math.Max(unit.HoverLaunchDelay, RetreatTurnTime(unit, x, y));
+            if (!double.IsFinite(leg) || ObjectivePathDamage(unit, x, y, leg) +
+                RouteDamage(unit, unit.CenterX, unit.CenterY, turn) +
+                IncomingEscapeBlast(world.PendingMissiles, unit, x, y, leg + turn) +
+                IncomingEscapeBlast(world.QueuedMissiles, unit, x, y, leg + turn) >= unit.Health * .85 ||
+                !orders.SendWithdrawal(unit, ZWaypoint.Move(x, y), true, "Leave the exposed approach before contact", escapeConfirmed: true, detachHover: true)) return false;
+            TrackWithdrawalMove(unit, threat);
+            unit.Disengage();
+            return true;
         }
 
         // Test the pursuer's reachable firing positions, including the near bank and bridge decks.

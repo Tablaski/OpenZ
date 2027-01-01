@@ -29,11 +29,12 @@ namespace OpenZ
                 var group = root.gameObject.AddComponent<CanvasGroup>(); group.blocksRaycasts = false; group.interactable = false;
             }
             var testing = World.UnitTesting;
+            var input = OzUnitEditor.I.Input;
             usedLines = 0;
             var panel = OzBehaviorPanel.I;
             if (panel && (panel.SimulationDebug || panel.RouteDebug)) foreach (var o in World.Objects)
             {
-                if (!ZPlaygroundTesting.Eligible(o) || o.Destroyed) continue;
+                if (!ZPlaygroundTesting.Eligible(o) || o.Destroyed || input.GhillieMasked(o)) continue;
                 var sim = OzUnitEditor.I.Game.CenterWorld(o) + Vector3.up * .3f;
                 if (panel.SimulationDebug)
                 {
@@ -124,7 +125,7 @@ namespace OpenZ
                     if (b.GoneAt < 0) b.GoneAt = Time.unscaledTime;
                     if (Time.unscaledTime - b.GoneAt > 2.5f) { remove.Add(pair.Key); b.Root.gameObject.SetActive(false); continue; }
                 }
-                bool visible = (show || avoidance || debug) && Place(b.Root, Position(b.Unit) + Vector3.up * (b.Unit.Kind == ZKind.Vehicle ? 3.3f : 2.1f));
+                bool visible = !input.GhillieMasked(o) && (show || avoidance || debug) && Place(b.Root, Position(b.Unit) + Vector3.up * (b.Unit.Kind == ZKind.Vehicle ? 3.3f : 2.1f));
                 b.Root.gameObject.SetActive(visible);
                 if (!visible) continue;
                 var score = testing.For(pair.Key);

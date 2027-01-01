@@ -93,6 +93,10 @@ namespace OpenZ
             }
             Vector2 mp = m.position.ReadValue();
             // Zod: EXIT on the single selected ejectable unit itself
+            if (sel.Count == 1 && input.GhillieSelf(sel[0],mp))
+                return sel[0].GhillieHidden || sel[0].Ghillie == GhilliePhase.Dressing ? "exit" : sel[0].GhillieReady ? "enter" : "nono";
+            if (sel.Count == 1 && sel[0].GhillieLocked)
+                return input.Hover != null && input.Hover.IsUnit && input.Hover.Owner != Team.Neutral && sel[0].CanAttackObject(input.Hover) ? "attack" : "arrow";
             if (sel.Count == 1 && OzShuttleAirOffers.Exit(sel[0]) && input.ScreenRect(sel[0]).Contains(mp)) return "exit";   // apc_v1 DV15: APC = passengers aboard; K430b: never on a shuttle up in the air (UI/OzShuttleAirOffers.cs)
             var h = input.Hover;
             if (h != null)

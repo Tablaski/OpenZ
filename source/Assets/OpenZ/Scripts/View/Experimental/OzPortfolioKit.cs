@@ -127,6 +127,29 @@ namespace OpenZ.Experimental
 
         static float BridgeLength(string family) => family == "arctic" ? 18 : family == "city" ? 12 : family == "jungle" ? 22 : 20.6f;
 
+        internal void BindManualOpening(ZWorld world, Transform root, MeshCollider floor)
+        {
+            var retained = new HashSet<ZMapData.Obj>(world.Map.objects);
+            var original = new HashSet<ZMapData.Obj>(world.OriginalOpeningObjects);
+            var removed = new HashSet<string>();
+            foreach (var o in original)
+                if (!retained.Contains(o)) removed.Add($"{o.Type}_{o.x}_{o.y}");
+            foreach (Transform child in root)
+            {
+                string key = child.name;
+                int suffix = key.LastIndexOf('_');
+                if (!removed.Contains(key) && !(suffix > 0 && removed.Contains(key.Substring(0, suffix)))) continue;
+                child.gameObject.SetActive(false);
+                child.name += "_original";
+            }
+            foreach (var o in world.Map.objects)
+            {
+                if (original.Contains(o) || (o.ot != 2 && o.ot != 7)) continue;
+                var model = Place(o, world.Map, root, floor);
+                model.name = $"{o.Type}_{o.x}_{o.y}";
+            }
+        }
+
         Transform Place(ZMapData.Obj data, ZMapData grid, Transform root, MeshCollider floor)
         {
             string planet = grid.planet;
@@ -242,9 +265,8 @@ namespace OpenZ.Experimental
 #endif
         internal static string CacheKey(ZMapData grid)
         {
-            // Early painted-ice previews used the open water shader. Keep existing
-            // bundled maps and unaffected portfolio thumbnails byte-for-byte compatible.
-            string version = grid.PaintedIce ? "overview-ice-v3/" : "overview-v1/";
+            string version = OzAiTerrainV5.ForV8(grid.planet) ? "overview-v8/" : grid.PaintedIce ? "overview-ice-v3/" : "overview-v1/";
+            if (grid.planet == "volcanic" && OzAiTerrainV5.ForV8(grid.planet)) version = "overview-v8-steam/";
             return Hash128.Compute(version + OzPortfolioMap.TerrainVersion + "/" + JsonUtility.ToJson(grid)).ToString();
         }
 
@@ -263,6 +285,7 @@ namespace OpenZ.Experimental
                 using var json = new StreamReader(gzip);
                 var grid = JsonUtility.FromJson<ZMapData>(json.ReadToEnd());
                 grid.aiMap = true;
+                OzPortfolioGenerator.Decorate(grid);
                 yield return (name,grid);
             }
         }
@@ -341,7 +364,7 @@ namespace OpenZ.Experimental
             var folder = BundledFolder;
             int baked = 0;
             var expected = new HashSet<string>();
-            var index = new Catalog();
+            var index = new Catalog { terrainV8 = OzAiTerrainV5.BiomesV8 };
             // Replay-only grids still resolve old matches, but have no selectable map card.
             var selectable = new HashSet<string>(OzAiMapCatalog.SkirmishMaps
                 .Concat(OzAiMapCatalog.OfficialSkirmishMaps).Select(map => map.Id), StringComparer.Ordinal);
@@ -408,7 +431,7 @@ namespace OpenZ.Experimental
             return input.ReadByte()==255 && input.ReadByte()==217;
         }
 #endif
-        [Serializable] sealed class Catalog { public List<MapEntry> maps = new(); }
+        [Serializable] sealed class Catalog { public bool terrainV8; public List<MapEntry> maps = new(); }
         [Serializable] sealed class MapEntry
         {
             public string id,key;
@@ -425,7 +448,9 @@ namespace OpenZ.Experimental
                 {
                     try
                     {
-                        foreach (var map in JsonUtility.FromJson<Catalog>(File.ReadAllText(path)).maps)
+                        var index = JsonUtility.FromJson<Catalog>(File.ReadAllText(path));
+                        if (index.terrainV8 != OzAiTerrainV5.BiomesV8) return false;
+                        foreach (var map in index.maps)
                             if (map.key?.Length == 32 && map.key.All(Uri.IsHexDigit)) catalog[map.id] = map;
                     }
                     catch (Exception e) { Debug.LogWarning("[Map cache] "+e.Message); }
@@ -533,7 +558,10 @@ namespace OpenZ.Experimental
                         renderer.sharedMaterials=materials;
                         var box=bounds??renderer.bounds;box.Encapsulate(renderer.bounds);bounds=box;
                     }
-                    if(item.Plant>=0)
+                    var brush = OzTerrainV8.Brush(item.Plant,item.Model);
+                    if (brush != null)
+                        Add(brush.mesh,brush.materials,brush.offset,brush.rotation,brush.factor);
+                    else if(item.Plant>=0)
                     {
                         var plant=Resources.Load<OzJungleV7Assets>("OpenZ/AiMaps/JungleV7").plants[item.Plant];
                         Add(plant.mesh,plant.materials,Vector3.zero,plant.rotation,plant.scale);
@@ -740,7 +768,7 @@ namespace OpenZ.Experimental
             Material backdropMaterial;
             Mesh backdropMesh;
 
-            string AnalysisSuffix => $".analysis-v7-{texture.width}x{texture.height}.png";
+            string AnalysisSuffix => $".analysis-{(OzAiTerrainV5.ForV8(grid.planet) ? "v8" : "v7")}-{texture.width}x{texture.height}.png";
             internal void CacheAnalysisTerrain(ZMapData recorded)
             {
                 try
@@ -798,6 +826,7 @@ namespace OpenZ.Experimental
 #endif
                 conversion.RuntimeGrid = grid;
                 conversion.DeferRuntimeBuild = true;
+                conversion.OverviewOnly = overviewModels != null;
                 target.SetActive(true);
                 foreach (float terrainProgress in conversion.BuildSteps(grid, true, true, scenePerimeter: false))
                 {

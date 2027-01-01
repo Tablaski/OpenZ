@@ -274,9 +274,47 @@ namespace OpenZ.Sim
             return false;
         }
 
+        // Preserve the short lateral move until a firing opportunity opens.
+        ZWaypoint lureOrder;
+        bool closeReserve;
+
+        bool DrawPursuit(ZObject helper, ZObject lead, ZObject threat)
+        {
+            if (level != ZBotDifficulty.Zod || !EngagingGroupTarget(threat, lead) ||
+                !closeReserve ||
+                helper.WithinAttackRadius(threat) || lead.WithinAttackRadius(threat) || threat.WithinAttackRadius(lead) ||
+                WithdrawalInProgress(lead) || UnderActiveFire(lead) || lead.HumanDirectOrder ||
+                IsFortGuard(lead) || HasMissionOtherThanCombat(lead) || ClosingOnProductionFlag(lead) ||
+                lead.Waypoints.Count > 0 && lead.Waypoints[0].humanOrder ||
+                enemies.Exists(e => lead.WithinAttackRadius(e) && lead.CanAttackObject(e) && SafeShot(lead, e)) ||
+                !CanPlanUnit(lead) || lead.BehaviorDodging || !lead.CanMove ||
+                hitAndRunAssignments.ContainsKey(lead.Id)) return false;
+            if (lead.PathMode == WpMode.Move && lead.Waypoints[0].Equals(lureOrder))
+            {
+                orders.Reserve(lead.Id);
+                return true;
+            }
+            double d = Math.Max(1, ZAiGeometry.Distance(lead, threat));
+            double dx = (lead.CenterX - threat.CenterX) / d, dy = (lead.CenterY - threat.CenterY) / d;
+            // Travel one blast radius back and one across, opposite the reserve.
+            double side = (helper.CenterY - lead.CenterY) * dx - (helper.CenterX - lead.CenterX) * dy;
+            double offset = threat.DamageRadius * (side > 0 ? -1 : 1);
+            int x = lead.CenterX + (int)Math.Round(dx * threat.DamageRadius - dy * offset);
+            int y = lead.CenterY + (int)Math.Round(dy * threat.DamageRadius + dx * offset);
+            if (ZAiGeometry.DistanceSquared(threat, x, y) <= ZAiGeometry.DistanceSquared(threat, lead.CenterX, lead.CenterY) ||
+                !FlankLegIsClear(lead, lead.CenterX, lead.CenterY, x, y, threat) ||
+                SalvageTravel(lead, x, y, before: SupportHorizon) >= SupportHorizon) return false;
+            if (!orders.Send(lead, ZWaypoint.Move(x, y), urgent: true,
+                reason: "Draw the pursuing tank toward supporting fire", objective: threat)) return false;
+            lureOrder = lead.Waypoints[0];
+            orders.Reserve(lead.Id);
+            return true;
+        }
+
         void StageArmorSupport()
         {
             var (helper, lead, threat, post, _) = armorSupport;
+            if (DrawPursuit(helper, lead, threat)) return;
             if (!CanPlanUnit(lead) || IsFortGuard(lead) || HasMissionOtherThanCombat(lead) ||
                 lead.WithinAttackRadius(threat) || hitAndRunAssignments.ContainsKey(lead.Id) || ReserveClosing(helper, threat, post)) return;
 
@@ -317,7 +355,7 @@ namespace OpenZ.Sim
             orders.Reserve(lead.Id);
         }
 
-        void ReviewArmorSupport()
+        void ReviewArmorSupport(bool incomingOnly = false)
         {
             var (shooter, anchor, target, post, until) = armorSupport;
             if (shooter != null)
@@ -377,7 +415,8 @@ namespace OpenZ.Sim
                         EngagingGroupTarget(anchor, target) && !ReserveClosing(shooter, target, post) &&
                         orders.StopForFormation(anchor, target))
                         orders.Reserve(anchor.Id);
-                    if (!contested && AvailableSupportTank(anchor) && !target.WithinAttackRadius(anchor) &&
+                    if (!contested && (level != ZBotDifficulty.Zod || !EngagingGroupTarget(target, anchor) ||
+                        shooter.WithinAttackRadius(target)) && AvailableSupportTank(anchor) && !target.WithinAttackRadius(anchor) &&
                         !EngagingGroupTarget(anchor, target) && ReserveClosing(shooter, target, post) &&
                         !anchor.WithinAttackRadius(target) && !hitAndRunAssignments.ContainsKey(anchor.Id))
                         ApplyGroupAttack(anchor, target);
@@ -407,7 +446,8 @@ namespace OpenZ.Sim
                     synchronizedAttacks.Exists(attack => attack.Target == enemy)) continue;
                 foreach (var lead in units)
                 {
-                    if (!IsTankThreat(lead) || IsFortGuard(lead) || HasCommittedFormation(lead) ||
+                    if (incomingOnly && !EngagingGroupTarget(enemy, lead) ||
+                        !IsTankThreat(lead) || IsFortGuard(lead) || HasCommittedFormation(lead) ||
                         !EngagingGroupTarget(lead, enemy) && (sight.HasLimitedInformation || level < ZBotDifficulty.Skilled ||
                             !EngagingGroupTarget(enemy, lead) && !SalvageOrder(enemy, lead, WpMode.Attack)) ||
                         !lead.CanAttackObject(enemy) || HasMissionOtherThanCombat(lead) || ClosingOnProductionFlag(lead) ||
@@ -417,7 +457,8 @@ namespace OpenZ.Sim
                     double bearing = Math.Atan2(lead.CenterY - enemy.CenterY, lead.CenterX - enemy.CenterX);
                     foreach (var ally in units)
                     {
-                        if (ally == lead || !AvailableSupportTank(ally) || !CanJoinSynchronizedAttack(ally, enemy) ||
+                        if (ally == lead || ally.HumanDirectOrder || ally.Waypoints.Count > 0 && ally.Waypoints[0].humanOrder ||
+                            !AvailableSupportTank(ally) || !CanJoinSynchronizedAttack(ally, enemy) ||
                             ally.WithinAttackRadius(enemy) || GroupApproachEstimate(ally, enemy, best) >= best) continue;
                         // A mobile lead can vacate its approach while an aligned reserve moves up.
                         double approach = Math.Atan2(ally.CenterY - enemy.CenterY, ally.CenterX - enemy.CenterX);
@@ -460,6 +501,7 @@ namespace OpenZ.Sim
                     }
                     if (helper == null || !orders.Send(helper, post, urgent: true,
                         reason: "Cover an engaged tank from a separate lane", objective: enemy)) continue;
+                    closeReserve = ZAiGeometry.Distance(helper, lead) <= lead.RangeTo(enemy);
                     armorSupport = (helper, lead, enemy, post, world.Time + SupportHorizon);
                     helper.AiFormationSpeedLimit = double.PositiveInfinity;
                     orders.Reserve(helper.Id);
@@ -546,6 +588,8 @@ namespace OpenZ.Sim
             NearbyFormation formation = null, bool lastMobile = false, bool gateVolley = false)
         {
             bool interception = fort != null || openingInterception;
+            if (level == ZBotDifficulty.Skilled && !interception && !gateVolley &&
+                !AllowsTactic(Tactic.SynchronizedAttack, target.Id)) return false;
             attackCandidates.Clear();
             bool engaged = false;
             foreach (var unit in units)
@@ -659,6 +703,21 @@ namespace OpenZ.Sim
             return true;
         }
 
+        // A vehicle can draw the first shell only if a partner can exploit that reload.
+        bool MobileScreenHasSupport(SynchronizedAttack attack, AttackLane lead)
+        {
+            double firstShot = Math.Max(lead.Entry + lead.Delay, attack.Target.AiWeaponWait);
+            double deadline = firstShot + attack.Target.AttackSpeed - tuning.Tactics;
+            foreach (var lane in attack.Lanes)
+            {
+                if (lane == lead || lane.Screen || !Alive(lane.Unit) || lane.Unit.Stunned ||
+                    !lane.Unit.CanAttackObject(attack.Target)) continue;
+                double launch = Math.Max(attack.TargetArrival, Math.Max(lane.Ready + lane.Delay, lane.Unit.AiWeaponWait));
+                if (launch <= deadline) return true;
+            }
+            return false;
+        }
+
         // A slow shell can be drawn by a mobile vehicle while the rest take separate firing posts.
         // Never order a wounded squad into range first merely because it has the shortest route.
         bool TryMobileScreen(SynchronizedAttack attack, ref int previews)
@@ -719,7 +778,8 @@ namespace OpenZ.Sim
                     }
                     attack.Lanes.Add(lane);
                     lead.Screen = true;
-                    bool supported = ForecastSynchronizedAttack(attack);
+                    bool supported = (level != ZBotDifficulty.Zod || MobileScreenHasSupport(attack, lead)) &&
+                        ForecastSynchronizedAttack(attack);
                     lead.Screen = false;
                     if (!supported) attack.Lanes.Remove(lane);
                 }

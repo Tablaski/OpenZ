@@ -14,6 +14,7 @@ namespace OpenZ.Sim
             internal OpeningRoute(ZObject unit) => Unit = unit;
         }
 
+        readonly HashSet<(int Unit, int Flag)> openingCrossings = new();
         bool openingRoutesPlanned;
         readonly HashSet<int> openingFlagRoutes = new();
         readonly HashSet<int> openingRouteStops = new(), pendingRouteStops = new();
@@ -109,6 +110,54 @@ namespace OpenZ.Sim
             }
             foreach (var (target, _, _, _) in targets)
                 if (!retained.Contains(target.Id)) Assign(target, requireEndpoint: true);
+
+            // Free a craft for an isolated flag only if an unused runner can
+            // still win the disputed race under the current enemy orders.
+            if (world.UseAi2026Hovercraft && !sight.HasLimitedInformation && home != null &&
+                home.GetCreationMovePoint(out int exitX, out int exitY))
+            {
+                foreach (var route in routes)
+                {
+                    var craft = route.Unit;
+                    if (!craft.HoverCrewed || route.Stops.Count != 1) continue;
+                    var first = route.Stops[0];
+                    if (first.Type != "flag" || !rushTerritories.TryGetValue(first.Id, out var race) ||
+                        race != RushTerritory.Disputed) continue;
+                    OpeningRoute relief = null;
+                    double fastest = double.PositiveInfinity;
+                    foreach (var other in routes)
+                    {
+                        if (other.Stops.Count != 0 || other.Unit.HoverCrewed) continue;
+                        other.Stops.Add(first);
+                        double arrival = Finish(other, out _);
+                        other.Stops.Clear();
+                        if (arrival >= fastest) continue;
+                        relief = other;
+                        fastest = arrival;
+                    }
+                    if (relief == null) continue;
+                    double best = double.PositiveInfinity;
+                    ZObject crossing = null;
+                    foreach (var flag in rushObjectives)
+                    {
+                        if (!HoverObjective(flag) || retained.Contains(flag.Id) || assigned.ContainsKey(flag.Id) ||
+                            !rushTerritories.TryGetValue(flag.Id, out var territory) || territory != RushTerritory.Dedicated ||
+                            CanLandAt(exitX, exitY, flag, ZPathFinder.GridZod) ||
+                            !CanLandAt(craft.CenterX, craft.CenterY, flag, ZPathFinder.GridHover)) continue;
+                        double eta = RushClaimTime(craft, flag, best, false, true);
+                        if (eta >= best || rushRivals.Exists(r => RushClaimTime(r, flag, double.PositiveInfinity, false, true) <= eta + RushContestWindow) ||
+                            routes.Exists(r => r != route && RushClaimTime(r.Unit, flag, double.PositiveInfinity, false, true) <= eta) ||
+                            !CanFinishRushClaim(craft, flag, eta)) continue;
+                        crossing = flag;
+                        best = eta;
+                    }
+                    if (crossing == null) continue;
+                    relief.Stops.Add(first);
+                    route.Stops[0] = crossing;
+                    openingCrossings.Add((craft.Id, crossing.Id));
+                    retained.Add(crossing.Id);
+                }
+            }
 
             foreach (var route in routes)
             {

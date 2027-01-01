@@ -109,6 +109,94 @@ namespace OpenZ.Multiplayer
         float editZoom=1;
         Vector2 editCenter=Vector2.one*.5f;
 
+        OzPortfolioMap[] editorFiles;
+        string editorFilePath;
+
+        void BackFromEmptyEditor()
+        {
+            portfolioStatus = "";
+            if (editorFiles == null && editorFilePath == null) ShowPortfolio();
+            editorFiles = null;
+            editorFilePath = null;
+            PortfolioRefresh();
+        }
+
+        void ReadEditorFile(string path)
+        {
+            var maps = OzPortfolioLibrary.ReadDrafts(path);
+            editorFilePath = null;
+            portfolioStatus = "";
+            if (maps.Length == 1) EditGameMap(maps[0]);
+            else editorFiles = maps;
+        }
+
+        void PickEditorFile()
+        {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            var paths = WindowsImportPicker.Open("Import map file", "Portfolio maps (*.ozmap, *.json)\0*.ozmap;*.json\0");
+            if (paths.Length > 0) ReadEditorFile(paths[0]);
+#else
+            editorFilePath = "";
+#endif
+        }
+
+        void BuildEmptyEditor()
+        {
+            Sheet(root,"Retouch workspace",0,0,1920,1080,StudioBase);
+            Sheet(root,"Command bar",0,0,1920,68,StudioPanel);
+            PortfolioButton(root,"PORTFOLIO",12,11,150,BackFromEmptyEditor,highlight:true);
+            Label(root,"OpenZ-VK",190,20,145,24,OzForkOptions.Brand);
+            Label(root,"MAP EDITOR",342,20,320,24,StudioText);
+            var tools=Sheet(root,"Map source",12,78,450,990,StudioPanel);
+            Label(tools,"Open a map",24,28,400,26,StudioText);
+            Hud.Label(tools,"Instructions","Import a portfolio file or select a game map. Use Save As to keep your edited copy.",19,OzUi.Ink2).Body(24,78,400);
+            PortfolioButton(tools,"IMPORT MAP FILE",24,195,402,PickEditorFile);
+            PortfolioButton(tools,"SELECT MAP",24,255,402,OpenGameMapGallery,highlight:true);
+            Hud.Label(tools,"File types","Supported files: .ozmap and portfolio .json",16,OzUi.Muted).Body(24,325,400);
+            Hud.Label(tools,"Import status",portfolioStatus,18,OzUi.Amber).Body(24,385,400);
+            Sheet(root,"Editor viewport",474,78,1434,990,new Color32(12,15,20,255));
+            if (portfolioReferenceGallery) DrawOnlineGallery(editingGameMap:true);
+            else if (editorFiles != null)
+            {
+                var panel=PortfolioPanel("Choose a map from this package",260,152,1400,776,true);
+                Label(panel,"Open one map as a draft. The package stays unchanged.",24,65,1320,19,OzUi.Ink2);
+                for(int i=0;i<editorFiles.Length;i++)
+                {
+                    var map=editorFiles[i];
+                    PortfolioButton(panel,(i+1)+"   "+map.title.ToUpperInvariant(),24+i%2*682,110+i/2*56,670,()=>EditGameMap(map));
+                }
+                PortfolioButton(panel,"CANCEL",1156,704,220,BackFromEmptyEditor);
+            }
+            else if (editorFilePath != null)
+            {
+                var panel=PortfolioPanel("Enter a portfolio map file path",410,360,1100,360,true);
+                Input(panel,"File path",30,85,1040,editorFilePath,text=>editorFilePath=text,400);
+                Label(panel,portfolioStatus,30,165,1040,18,OzUi.Amber);
+                PortfolioButton(panel,"CANCEL",550,265,215,BackFromEmptyEditor);
+                PortfolioButton(panel,"OPEN DRAFT",780,265,290,()=>ReadEditorFile(editorFilePath.Trim()),true);
+            }
+        }
+
+        void OpenGameMapGallery()
+        {
+            OpenPortfolioReferenceGallery();
+            portfolioReferenceSaved = false;
+            onlineOfficial = true;
+            onlineProposedMap = null;
+            if (retouch != null) editDialog = "Select map";
+        }
+
+        void EditGameMap(OzPortfolioMap draft) => PortfolioAction(() =>
+        {
+            ClosePortfolioReferenceGallery();
+            if (retouch != null) EndEdit();
+            if (portfolioPage == PortfolioPage.Editor) OpenPortfolioPage(PortfolioPage.Library);
+            BeginEdit(draft);
+            portfolioStatus = "";
+        });
+
+        bool NeedsSaveAs => string.IsNullOrEmpty(retouch.Map.id);
+
         void BeginEdit(OzPortfolioMap active)
         {
             retouch=new OzMapRetouch(active);
@@ -183,7 +271,8 @@ namespace OpenZ.Multiplayer
         }
         void EditorBack()
         {
-            if(editDialog=="Tutorial")FinishLessons();
+            if(editDialog=="Select map")ClosePortfolioReferenceGallery();
+            else if(editDialog=="Tutorial")FinishLessons();
             else if(editDialog!="")editDialog="";
             else if(editCompare){editCompare=false;ReleaseEditView();}
             else if(retouch.Dirty)editDialog="Discard changes?";
@@ -911,6 +1000,7 @@ namespace OpenZ.Multiplayer
         }
         void AskSave(bool variant)
         {
+            variant |= NeedsSaveAs;
             editTitle=retouch.Map.title;
             if(variant)editTitle=VariantTitle(editTitle,OzPortfolioLibrary.Entries.Select(m=>m.title));
             else if(editTitle.Length>48)editTitle=editTitle.Substring(0,48);
@@ -924,6 +1014,7 @@ namespace OpenZ.Multiplayer
                 var m=OzMapRetouch.Copy(retouch.Map);
                 string title=editTitle.Trim();
                 bool variant=editDialog=="Save As";
+                if(NeedsSaveAs&&!variant&&editDialog!="Rename"){AskSave(true);return;}
                 if(title.Length==0||title.Any(char.IsControl))throw new InvalidOperationException("Enter a name.");
                 if(OzPortfolioLibrary.Entries.Any(v=>(variant||v.id!=m.id)&&string.Equals(v.title,title,StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("Choose a different name.");
@@ -1317,7 +1408,7 @@ namespace OpenZ.Multiplayer
             EditButton(root,"PORTFOLIO",12,12,133,EditorBack);
             string caption=map.title.Length>24?map.title.Substring(0,23)+"…":map.title;
             Label(root,(retouch.Dirty?"* ":"")+caption,168,22,273,21,StudioText);
-            EditButton(root,"RENAME",448,12,46,()=>{AskSave(false);editDialog="Rename";},enabled:!editCompare,icon:"Rename");
+            EditButton(root,"RENAME",448,12,46,()=>{AskSave(false);editDialog="Rename";},enabled:!editCompare&&!NeedsSaveAs,icon:"Rename");
             EditButton(root,"UNDO",514,12,46,()=>StepEdit(false),enabled:!editCompare&&retouch.CanUndo,icon:"Undo");
             EditButton(root,"REDO",564,12,46,()=>StepEdit(true),enabled:!editCompare&&retouch.CanRedo,icon:"Redo");
             EditButton(root,"RESET",614,12,46,()=>editDialog="Reset map?",enabled:!editCompare&&(retouch.CanUndo||retouch.CanRedo||retouch.Dirty),
@@ -1337,7 +1428,7 @@ namespace OpenZ.Multiplayer
                 showDifferences,!editCompare,tip:"Pink marks show terrain, objects, teams and territory edges that differ after rotation.");
             EditButton(root,"TUTORIAL",1394,12,112,StartLessons,enabled:!editCompare,
                 tip:live?"Take a guided tour of the editor.":"The tour will start when the map is ready.");
-            EditButton(root,"SAVE",1528,12,86,()=>AskSave(false),enabled:!editCompare);
+            EditButton(root,"SAVE",1528,12,86,()=>AskSave(false),enabled:!editCompare&&!NeedsSaveAs,tip:NeedsSaveAs?"Use Save As to create a portfolio copy.":null);
             EditButton(root,"SAVE AS",1622,12,116,()=>AskSave(true),true,!editCompare);
             EditButton(root,editWide&&!teaching?"SHOW TOOLS":"HIDE TOOLS",1758,12,148,()=>editWide=!editWide);
             float left=editWide&&!teaching?74:482,w=1910-left;
@@ -1370,7 +1461,7 @@ namespace OpenZ.Multiplayer
             if(editTool is "Move detail" or "Move object" or "Move group" or "Place" or "Owner" or "Remove" or "Bridge" or "Span" or "Move road" or "Draw road" or "Erase road")
             {
                 input.inspect=DropTest;
-                var reason=Hud.Label(root,"Drop feedback","",20,new Color32(255,152,125,255)).At(left+444,1028,OzH.L,true,w-460);
+                var reason=Hud.Label(root,"Drop feedback","",20,new Color32(255,152,125,255)).At(left+444,1028,OzH.L,true,w-680);
                 reason.graphic.raycastTarget=false;
                 input.explain=message=>{
                     reason.Set(message??"");
@@ -1450,11 +1541,16 @@ namespace OpenZ.Multiplayer
                     retouch.Focus+=offset;retouch.Analyze();editPaths=true;
                 },enabled:!editCompare,tip:"Inspect the next route to an objective or supply.");
             }
-            statusText=Hud.Label(root,"Status",editWork!=null?"Rendering terrain…":editCompare?"LAST SAVED VERSION":editMessage,19,OzUi.Amber).At(left+444,1028,OzH.L,true,w-460);
+            statusText=Hud.Label(root,"Status",editWork!=null?"Rendering terrain…":editCompare?"LAST SAVED VERSION":editMessage,19,OzUi.Amber).At(left+444,1028,OzH.L,true,w-680);
             statusText.graphic.raycastTarget=false;
             Label(root,editCompare?"":retouch.Access+"    |    "+retouch.Report,20,1058,1480,17,retouch.Warning?OzUi.Amber:OzUi.Ink2);
+            EditButton(root,"EDIT GAME MAP",1690,1007,216,()=>{
+                if(retouch.Dirty)editDialog="Switch map?";
+                else OpenGameMapGallery();
+            },enabled:!editCompare && editWork==null,tip:"Open a game map as a new draft.");
             hoverBox.transform.SetAsLastSibling();
-            if(editDialog!="")EditModal();
+            if(editDialog=="Select map")DrawOnlineGallery(editingGameMap:true);
+            else if(editDialog!="")EditModal();
         }
 
         OzText hoverText,statusText;
@@ -2001,6 +2097,12 @@ namespace OpenZ.Multiplayer
             {
                 Hud.Label(panel,"Reset warning","Return to the last saved version of "+retouch.Baseline.title+"?\n\nAll unsaved edits and the entire Undo and Redo history will be lost. The saved map will stay unchanged.",23,StudioText).Body(33,82,925);
                 EditButton(panel,"RESET MAP",727,302,231,ResetDraft,true);
+                return;
+            }
+            if(editDialog=="Switch map?")
+            {
+                Label(panel,"Opening another map will discard unsaved changes. Cancel to save first.",33,104,930,22,OzUi.Ink);
+                EditButton(panel,"SELECT MAP",727,302,231,OpenGameMapGallery,true);
                 return;
             }
             if(editDialog=="Discard changes?")

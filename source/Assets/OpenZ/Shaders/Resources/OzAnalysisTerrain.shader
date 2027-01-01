@@ -1,6 +1,10 @@
 Shader "OpenZ/AnalysisTerrain"
 {
-    Properties { [PerRendererData] _MainTex ("Terrain", 2D) = "white" {} }
+    Properties
+    {
+        [PerRendererData] _MainTex ("Terrain", 2D) = "white" {}
+        _V8Relief ("Biome relief", 2D) = "gray" {}
+    }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" }
@@ -15,6 +19,7 @@ Shader "OpenZ/AnalysisTerrain"
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
+            sampler2D _V8Relief;
             float4 _MainTex_TexelSize;
             struct Varyings { float4 position : SV_POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
             Varyings vert(appdata_full v)
@@ -52,6 +57,9 @@ Shader "OpenZ/AnalysisTerrain"
                 // A narrow light rim and a shaded shoulder make roads and shorelines easier to trace.
                 float rim = 1 - smoothstep(0.5, 0.5 + max(aa,0.07), best);
                 float shoulder = 1 - smoothstep(0.5, 0.5 + max(aa,0.24), best);
+                float relief = tex2D(_V8Relief,frac((tile+.5)/8)).g;
+                float mean = tex2Dlod(_V8Relief,float4(.5,.5,0,16)).g;
+                rgb *= 1 + clamp(relief-mean,-8.0/255,8.0/255);
                 return float4(rgb * (1 - 0.18*shoulder + 0.44*rim), 1) * i.color;
             }
             ENDCG

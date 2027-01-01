@@ -848,18 +848,19 @@ namespace OpenZ.Multiplayer
                 OzAiMapCatalog.SupportsLobbySize(map, size)).ToArray();
         }
 
-        void DrawOnlineGallery(bool inMatch = false, Action<OzAiMap> chooseReference = null)
+        void DrawOnlineGallery(bool inMatch = false, Action<OzAiMap> chooseReference = null, bool editingGameMap = false)
         {
-            bool reference = chooseReference != null;
+            bool reference = chooseReference != null || editingGameMap;
             bool canApply = reference || inMatch || OnlineEditing;
             var panel = inMatch
                 ? OnlineDialog("SELECT MAP",60,41,1800,998,"BACK TO REQUEST",
                     () => { choosingRequestMap = false; dirty = true; })
+                : editingGameMap ? OnlineDialog("SELECT MAP",60,41,1800,998,"CANCEL",ClosePortfolioReferenceGallery)
                 : reference ? OnlineDialog("CHOOSE A REFERENCE MAP",60,41,1800,998,"BACK TO SETUP",ClosePortfolioReferenceGallery)
                 : OnlineDialog("SELECT MAP",60,41,1800,998,"BACK TO LOBBY");
             bool saved = reference && portfolioReferenceSaved;
             var maps = MapFilters(panel, Catalog(onlineMapSize, onlineOfficial), onlineOfficial && !saved, saved,
-                reference ? true : (bool?)null, !inMatch || Catalog(2, true).Length > 0, onlineMapSize,
+                reference && !editingGameMap ? true : (bool?)null, !inMatch || Catalog(2, true).Length > 0, onlineMapSize,
                 reference ? null : onlineMapSizes, size => Catalog(size, false).Length > 0,
                 SwitchCatalog, onlineSource, onlineWorld, (size, source, world) =>
                 {
@@ -883,13 +884,25 @@ namespace OpenZ.Multiplayer
             int activeCount = reference || inMatch || room != null ? active.Length : R.JoinedRoom.Humans.Count(member => !member.Observer);
             bool needsSelection = !reference && !inMatch && activeCount > onlineMapSize;
             MapPager(panel, onlineMapPage, last, value => onlineMapPage = value);
-            if (candidate != null)
+            OzPortfolioMap draft = null;
+            if (editingGameMap)
+            {
+                string hint = "Edit a copy. Use Save As to add it to Maps Portfolio.";
+                if (candidate != null)
+                {
+                    try { draft = OzPortfolioMap.GameDraft(candidate.Id, candidate.Name, ReadRoomGrid(candidate.Id)); }
+                    catch (InvalidOperationException error) { hint = error.Message; }
+                }
+                Label(panel, hint, 360, 935, 1010, 17, OzUi.Ink);
+            }
+            else if (candidate != null)
                 Label(panel, needsSelection ? $"Choose {onlineMapSize} active players. The others stay as ghosts." :
                     $"{candidate.Title} · {onlineMapSize} active positions", 360, 935, 1010, 17, OzUi.Ink);
-            Button(panel, reference ? "USE AS REFERENCE" : inMatch ? "CONFIRM MAP" : needsSelection ?
+            Button(panel, editingGameMap ? "EDIT MAP" : reference ? "USE AS REFERENCE" : inMatch ? "CONFIRM MAP" : needsSelection ?
                 (canApply ? "CHOOSE ACTIVE PLAYERS" : "VIEW ACTIVE PLAYERS") : "SELECT MAP",
                 1406, 917, 370, () =>
             {
+                if (editingGameMap) { EditGameMap(draft); return; }
                 if (reference) { chooseReference(candidate); return; }
                 if (inMatch) { SelectMapChangeDraft(candidate.Id); return; }
                 if (!canApply) { OpenOnlinePopup(OnlinePopup.ActivePlayers); return; }
@@ -905,7 +918,7 @@ namespace OpenZ.Multiplayer
                     onlineActives.Add(member.Id);
                 onlineRoleRevision = room.Revision;
                 OpenOnlinePopup(OnlinePopup.ActivePlayers);
-            }, true, (canApply || needsSelection) && candidate != null && (!inMatch || candidate.Id != R.Game.level), 53);
+            }, true, (canApply || needsSelection) && (!editingGameMap || draft != null) && candidate != null && (!inMatch || candidate.Id != R.Game.level), 53);
 
             OzAiMap[] Catalog(int size, bool official)
             {

@@ -570,7 +570,7 @@ namespace OpenZ.Sim
             var l = m.Leader; sx = sy = 0; why = null;
             int idx = VIndex(m, l);
             if (idx <= 0) { why = "not in the squad"; return false; }
-            var (back, side) = ZFormation.Offset(idx, l.Type);
+            var (back, side) = l.SquadOffset(idx);
             TrailAt(l, back, out double bx, out double by, out _, out _);
             TrailDir(l, back, out double tx, out double ty);
             double px = bx + -ty * side * k, py = by + tx * side * k;
@@ -766,7 +766,7 @@ namespace OpenZ.Sim
             {
                 int idx = VIndex(m, l);
                 if (idx <= 0) return false;
-                var (back, sd) = ZFormation.Offset(idx, l.Type);
+                var (back, sd) = l.SquadOffset(idx);
                 place = back; side = sd * mc.vk;
             }
             else place = FilePlace(m, l, out pred);

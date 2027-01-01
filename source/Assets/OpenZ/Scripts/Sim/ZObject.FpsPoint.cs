@@ -150,7 +150,7 @@ namespace OpenZ.Sim
             else
             {
                 nextDamageTime = w.Time + Math.Max(AttackSpeed, ZConst.TICK);
-                FortTurretRofReload();
+                FortTurretRofReload(w.Time);
             }
 
             // Do not change the squad's orders, spend grenades or synthesize an enemy.

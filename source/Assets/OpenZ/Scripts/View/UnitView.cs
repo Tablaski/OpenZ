@@ -557,6 +557,7 @@ namespace OpenZ
 
         void OnDestroy()
         {
+            ClearGhillie();
             AnticCancel("destroyed", true);
             Live.Remove(this);
             if (tossLanded) OzWreckTurretRest.Track(this, false);
@@ -668,6 +669,8 @@ namespace OpenZ
         void LateUpdate()
         {
 
+            if (ghillieCoat != null && (Obj == null || Obj.Destroyed || death != Death.None ||
+                (!Obj.GhillieHidden && !Obj.GhillieFlashing(game.player)))) ClearGhillie();
             if (Obj == null || death == Death.Gone) return;
             if (death != Death.None) { UpdateDeath(Time.deltaTime); return; }
             if (OpenZEnding.Holds(Obj.Id)) return;                                  // endings_v1: dead in the sim, dies in the nuke's wave (OpenZEnding moves it)
@@ -676,6 +679,12 @@ namespace OpenZ
             if (game.World.Get(Obj.Id) != Obj) { if (OzShuttleBreakup.KeepsDrawn(this)) return; Hide(); return; }   // entered a vehicle, removed (K256h: a shot-down shuttle stays drawn until its break-up takes it)
             if (((Time.frameCount + Obj.Id) & 31) == 0) UnitLookMotionGate.KeepUnitCrisp(gameObject);     // parts added after the bind (hatch, lid, kit) stay out of the motion blur too; about twice a second per unit, spread over the frames
             if (syncedFrame != Time.frameCount) Sync(Time.deltaTime);
+            if (!Obj.Destroyed && (Obj.GhillieHidden || Obj.GhillieFlashing(game.player)))
+            {
+                bool show = Obj.ShowGhillieCoat(game.player);
+                if (show && !ghillieCoat) WearGhillie();
+                ShowCoat(show);
+            }
             if (exitGrowing) ExitGrowStep(Time.deltaTime);
         }
 

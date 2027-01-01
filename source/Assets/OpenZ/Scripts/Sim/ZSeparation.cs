@@ -162,7 +162,16 @@ namespace OpenZ.Sim
             double da = a.PathRemaining();                                                 // along the path: no arriving through a wall
             double db = Math.Sqrt((CX(b) - gx) * (CX(b) - gx) + (CY(b) - gy) * (CY(b) - gy));
             double radius = aw.refId == RefRegroup ? 32 : ArriveRadius;                     // a minion rejoining its leader gets close
-            return da <= radius && db <= da + 2 && !ParkingInLane(a, gx, gy, da);         // never park on a bridge / in a gap short of the goal
+            return da <= radius && db <= da + 2 && !ParkingInLane(a, gx, gy, da) && !NeedsFiringPost(a, aw);
+        }
+
+        bool NeedsFiringPost(ZObject unit, ZWaypoint order)
+        {
+            if (order.aiPlanned && !unit.IsMinion && order.refId < 0)
+                foreach (var bot in W.Bots)
+                    if (bot.Team == unit.Owner && !bot.Ignored && bot.ModernController?.NeedsFiringPost(unit, order) == true)
+                        return true;
+            return false;
         }
 
         // ------------------------------------------------------------------ walking units push standing team-mates aside

@@ -111,6 +111,66 @@ namespace OpenZ.Replay
             { /* Retry in the next eligible menu. */ }
         }
 
+        internal static bool CanShareRecordings => OzBattleOptions.AnalysisMode == 3;
+
+        internal enum RecordingState { Available, Pending, Sent, Unavailable }
+
+        internal static RecordingState CheckRecording(FileInfo recording)
+        {
+            // Imported recordings have GUID-only names. Only native analyses have a delivery ID.
+            if (!string.Equals(recording.DirectoryName, Path.GetFullPath(DebugSession.DebugDirectory), StringComparison.OrdinalIgnoreCase) ||
+                !recording.Extension.Equals(".br", StringComparison.OrdinalIgnoreCase) ||
+                !TryGetReportId(recording.Name, out _)) return RecordingState.Unavailable;
+            string path = recording.FullName;
+            var current = new FileInfo(path);
+            if (!current.Exists || current.Length == 0 || current.Length != recording.Length ||
+                current.LastWriteTimeUtc != recording.LastWriteTimeUtc ||
+                (current.Attributes & FileAttributes.ReparsePoint) != 0) return RecordingState.Unavailable;
+            if (File.Exists(path + Marker)) return RecordingState.Pending;
+            return File.Exists(path + ".sent") ? RecordingState.Sent : RecordingState.Available;
+        }
+
+        internal static int QueueRecordings(IEnumerable<FileInfo> recordings)
+        {
+            if (!CanShareRecordings) return 0;
+            return QueueAvailable(recordings);
+        }
+
+        internal static bool CanSendVictory(FileInfo recording)
+        {
+            try
+            {
+                if (!File.Exists(recording.FullName + ".private") ||
+                    CheckRecording(recording) != RecordingState.Available) return false;
+                // Preserve the FileInfo snapshot for the second check when the player clicks.
+                using var input = File.OpenRead(recording.FullName);
+                return input.Length > 0;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return false; }
+        }
+
+        // The victory button grants permission for this file only. Library permissions stay unchanged.
+        internal static bool SendVictory(FileInfo recording) =>
+            CanSendVictory(recording) && QueueAvailable(new[] { recording }) == 1;
+
+        static int QueueAvailable(IEnumerable<FileInfo> recordings)
+        {
+            int queued = 0;
+            foreach (var recording in recordings)
+            {
+                try
+                {
+                    if (CheckRecording(recording) != RecordingState.Available) continue;
+                    using (File.Open(recording.FullName + Marker, FileMode.CreateNew, FileAccess.Write)) { }
+                    queued++;
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                { /* Count only successful queue entries and continue with the remaining selection. */ }
+            }
+            if (queued > 0) QueueChanged.Release();
+            return queued;
+        }
+
         internal static string Queue(string path)
         {
             try

@@ -32,7 +32,7 @@ namespace OpenZ.Multiplayer
         {
             using var stream = new MemoryStream();
             using var w = new BinaryWriter(stream);
-            w.Write((byte)(r.NoFortMissiles ? 3 : 2));
+            w.Write((byte)((r.FortMissileNerf1996 ? 4 : 2) + (r.NoFortMissiles ? 1 : 0)));
             w.Write((byte)r.TerritoryCap);
             w.Write((ushort)r.FortSpeedup);
             w.Write((byte)r.VehicleTech);
@@ -62,10 +62,10 @@ namespace OpenZ.Multiplayer
             {
                 using var input = new BinaryReader(new MemoryStream(Convert.FromBase64String(settings)));
                 int version = input.ReadByte();
-                if (version != 1 && version != 2 && version != 3) return null;
+                if (version < 1 || version > 5) return null;
                 int rosterSize = DuelUnitRoster.Lobby.Length - (version == 1 ? 2 : 0);
                 var r = new SkirmishRules {
-                    NoFortMissiles=version == 3, TerritoryCap=input.ReadByte(), FortSpeedup=input.ReadUInt16(), VehicleTech=input.ReadByte(),
+                    NoFortMissiles=version == 3 || version == 5, FortMissileNerf1996=version >= 4, TerritoryCap=input.ReadByte(), FortSpeedup=input.ReadUInt16(), VehicleTech=input.ReadByte(),
                     RobotTech=input.ReadByte(), PlanningSeconds=input.ReadByte(), RadarLoss=(RadarLossRule)input.ReadByte(),
                     HowitzerUnprecision=(HowitzerSpread)input.ReadByte(), ProgressiveTerritory=input.ReadBoolean(),
                     ProgressiveFort=input.ReadBoolean(), FriendlyFire=input.ReadBoolean(), AllForOne=input.ReadBoolean(),

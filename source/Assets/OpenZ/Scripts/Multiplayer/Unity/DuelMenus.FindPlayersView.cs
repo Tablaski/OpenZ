@@ -387,6 +387,7 @@ namespace OpenZ.Multiplayer
             if (!r.FreeForAll) Line($"Friendly fire  {On(r.FriendlyFire)}     /     All for one  {On(r.AllForOne)}");
             Line($"Fort defense  {On(r.OpenZFortDefense)}     /     Replace turrets  {On(r.ReplaceFortTurrets)}");
             Line($"No missile turrets on fort territory  {On(r.NoFortMissiles)}");
+            if (r.FortMissileNerf1996) Line($"{OzBattleOptions.FortMissileNerf1996Label}  {On(true)}");
             Line($"1996 movement  {On(!r.DisableMoveSpeed1996)}     /     Howitzer spread  {DuelRules.HowitzerSpreadName(r.HowitzerUnprecision)}");
             Line("ALLOWED UNITS",true);
             Line(Units(DuelUnitRoster.Lobby.Where(r.Allows)));

@@ -1228,6 +1228,8 @@ namespace OpenZ.Sim
                 if (!unit.IsRobot || !Alive(unit) || unit.Stunned || unit.BehaviorDodging || IsFortGuard(unit) ||
                     ZAiGeometry.Distance(unit, attacked) > tank.RangeTo(unit) || !unit.CanAttackObject(tank)) continue;
                 double gap = ZAiGeometry.Distance(unit, tank) - unit.RangeTo(tank);
+                // Do not turn a verified escape into a chase before the squad can shoot.
+                if (gap > 0 && TryGetActiveWithdrawal(unit, out var pursuer) && pursuer == tank) continue;
                 if (gap > 0 && (!approaching || !HasTransitPartner(unit, tank) ||
                     gap > contact + Math.Min(64, unit.AiTravelSpeed * 3) ||
                     !(unit.HasExplosives() || unit.Type == "pyro") && unit != (attacked.Leader ?? attacked) ||
@@ -1272,7 +1274,8 @@ namespace OpenZ.Sim
                     double gap = ZAiGeometry.Distance(unit, tank) - TransitClearance(unit, tank);
                     if (gap > 64 || gap >= nearest || unit.WithinAttackRadius(tank) ||
                         HasFireSupport(unit, tank) && IsClosingOn(unit, tank)) continue;
-                    if (!HasTransitPartner(unit, tank) || !CutsTankScreen(unit, tank, goal.x, goal.y)) continue;
+                    if (!HasTransitPartner(unit, tank) && !ExposedToArmor(unit, tank) ||
+                        !CutsTankScreen(unit, tank, goal.x, goal.y)) continue;
                     closest = tank;
                     nearest = gap;
                 }
@@ -1282,13 +1285,139 @@ namespace OpenZ.Sim
             }
         }
 
+        // Use tank numbers only when the health-adjusted replacement cost agrees.
+        bool pressArmorLead, rebuildArmor;
+        double nextArmorBalanceReview;
+
+        void ReviewArmorBalance()
+        {
+            if (!ProactiveCombat || EmergencyAtHome) { pressArmorLead = rebuildArmor = false; return; }
+            if (world.Time < nextArmorBalanceReview) return;
+            nextArmorBalanceReview = world.Time + Math.Max(.5, tuning.Tactics);
+            int armor = 0;
+            double power = 0;
+            foreach (var foe in enemies)
+                if (IsTankThreat(foe) && Alive(foe) && foe.CanAttack())
+                {
+                    armor--;
+                    power -= MobileBuildValue(foe) * foe.Health / Math.Max(1, foe.MaxHealth);
+                }
+            foreach (var ally in allies)
+                if (IsTankThreat(ally) && Alive(ally) && ally.CanAttack())
+                {
+                    armor++;
+                    power += MobileBuildValue(ally) * ally.Health / Math.Max(1, ally.MaxHealth);
+                }
+            pressArmorLead = armor > 0 && power > 0;
+            rebuildArmor = armor < 0 && power < 0;
+        }
+
+        bool CanRestoreArmor(ZObject unit, ZObject flag) => rebuildArmor && unit.IsRobot &&
+            flag.LinkedObjects.Exists(site => site.Type == "vehicle_factory" && !site.Destroyed);
+
+        bool ExposedFlagRoute(ZObject unit, ZObject flag)
+        {
+            if (!rebuildArmor || !unit.IsRobot || !recentApproachRetreats.TryGetValue(unit.Id, out var previous) ||
+                previous.Until <= world.Time || ClosingOnProductionFlag(unit)) return false;
+            foreach (var tank in enemies)
+            {
+                if (tank.Id != previous.Threat || !IsTankThreat(tank) || tank.Stunned || !tank.CanAttackObject(unit) ||
+                    tank.WithinAttackRadius(unit) || unit.WithinAttackRadius(tank) ||
+                    ZAiGeometry.Distance(unit, tank) > TransitClearance(unit, tank) +
+                        unit.AiTravelSpeed * ZConst.ROAD_SPEED * CounterattackHorizon ||
+                    HasFireSupport(unit, tank) || !CutsTankScreen(unit, tank, flag.CenterX, flag.CenterY, CounterattackHorizon) ||
+                    Engagement(unit, tank) >= 1) continue;
+                return true;
+            }
+            return false;
+        }
+
+        bool CanPressDuel(ZObject unit, ZObject enemy, double fire)
+        {
+            if (!pressArmorLead || !IsTankThreat(unit) || fire > CounterattackHorizon) return false;
+            if (enemy.IsRobot)
+            {
+                if (enemy.Health > unit.Damage || enemy.HasExplosives() || OtherFireCovers(unit, enemy)) return false;
+                // Check the whole squad at our firing position, including the time the shell is in flight.
+                var (x, y) = unit.WithinAttackRadius(enemy) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, enemy);
+                double impact = fire + (unit.DamageIsMissile ? unit.RangeTo(enemy) / Math.Max(1.0, unit.MissileSpeed) : 0);
+                if (CanReply(enemy)) return false;
+                foreach (var member in enemy.Minions)
+                    if (CanReply(member)) return false;
+                return true;
+
+                bool CanReply(ZObject robot) => Alive(robot) && robot.CanAttackObject(unit) &&
+                    TimeToThreatenPosition(robot, unit, x, y, impact) <= impact;
+            }
+            if (!IsTankThreat(enemy)) return false;
+            foreach (var ally in allies)
+                if (ally != unit && ally.AttackObject == enemy && ProvidesFireSupport(ally, unit, enemy) &&
+                    Math.Abs(TimeToFire(ally, enemy, CounterattackHorizon) - fire) <= 3) return true;
+            return false;
+        }
+
+
+        // A tank can single out a follower while its leader is occupied by a screen.
+        void ReviewHuntedSquads()
+        {
+            if (level != ZBotDifficulty.Zod || EmergencyAtHome || !world.UseAi2026TacticalGroups ||
+                !world.UseAi2026ObservedApproaches) return;
+            foreach (var tank in enemies)
+            {
+                if (!IsTankThreat(tank) || !tank.CanAttack() || tank.Stunned) continue;
+                closingArmor.TryGetValue(tank, out var target);
+                var victim = tank.AttackObject ?? target;
+                if (victim == null || !victim.IsRobot || victim.Owner != team || !Alive(victim)) continue;
+                if (victim != target && !tank.WithinAttackRadius(victim) && !ObservedClosingMotion(victim, tank)) continue;
+                var leader = victim.Leader ?? victim;
+                if (!CanPlanUnit(leader) || !leader.CanMove || IsFortGuard(leader) ||
+                    ClosingOnProductionFlag(leader) || leader.PathMode == WpMode.EnterFort ||
+                    leader.PathMode == WpMode.Enter && world.Get(leader.Waypoints[0].refId)?.Type != "gatling" ||
+                    leader.WithinAttackRadius(tank) || HasFireSupport(leader, tank)) continue;
+                // Keep the existing screen and withdrawal sequence when armor can intervene.
+                int covering = 0;
+                foreach (var ally in units)
+                    if (IsTankThreat(ally) && !ally.Stunned && !IsFortGuard(ally) && !WithdrawalInProgress(ally) &&
+                        (SalvageOrder(ally, tank, WpMode.Attack) || ally.PathMode == WpMode.Move &&
+                            (ally.AttackObject == null || ally.AttackObject == tank)) &&
+                        ally.CanAttackObject(tank) && TimeToFire(ally, tank, CounterattackHorizon) <= CounterattackHorizon &&
+                        ++covering == 2) break;
+                if (covering >= 2 || covering > 0 && leader.HasExplosives()) continue;
+                if (TryGetActiveWithdrawal(leader, out var threat) && threat == tank)
+                {
+                    orders.Reserve(leader.Id);
+                    continue;
+                }
+                if (!ExposedToArmor(victim, tank) && !ExposedToArmor(leader, tank)) continue;
+                double incoming = TimeToFire(tank, victim, tuning.FightHorizon);
+                if (double.IsFinite(incoming) && (leader.Minions.Exists(member => Alive(member) &&
+                    member.CanAttackObject(tank) && TimeToFire(member, tank, tuning.FightHorizon) <= incoming) ||
+                    allies.Exists(ally => IsTankThreat(ally) && ProvidesFireSupport(ally, leader, tank) &&
+                        (ally.AttackObject == tank || ally.Dx * (tank.CenterX - ally.CenterX) +
+                            ally.Dy * (tank.CenterY - ally.CenterY) > 0) &&
+                        (TimeToFire(ally, tank, tuning.FightHorizon) <= incoming + tank.ReloadSeconds ||
+                            !tank.WithinAttackRadius(victim) && ZAiGeometry.Distance(ally, tank) <= TransitClearance(victim, tank) + 64)))) continue;
+                if (SeekArmorCover(victim, tank) ||
+                    TryWideBypass(leader, tank, ZWaypoint.Move(leader.CenterX, leader.CenterY)) ||
+                    TryRetreat(leader, tank, allowCover: true, anticipate: true, reduceExposure: true, urgentExit: true))
+                    orders.Reserve(leader.Id);
+            }
+        }
+
+        bool ExposedToArmor(ZObject unit, ZObject tank) =>
+            level == ZBotDifficulty.Zod && world.UseAi2026TacticalGroups && unit.IsRobot && !IsFortGuard(unit) &&
+            IsTankThreat(tank) && !tank.Stunned && tank.CanAttackObject(unit) && !unit.WithinAttackRadius(tank) &&
+            ZAiGeometry.Distance(unit, tank) <= TransitClearance(unit, tank) + 64 &&
+            !HasFireSupport(unit, tank) && TimeToFire(tank, unit, tuning.FightHorizon) <
+                TimeToFire(unit, tank, tuning.FightHorizon);
+
         static double TransitClearance(ZObject unit, ZObject tank)
         {
             int range = tank.RangeTo(unit);
             return range + Math.Max(range * .5, tank.DamageRadius + unit.WidthPix);
         }
 
-        bool CutsTankScreen(ZObject unit, ZObject tank, int x, int y)
+        bool CutsTankScreen(ZObject unit, ZObject tank, int x, int y, double horizon = double.PositiveInfinity)
         {
             var path = ObjectiveRoute(unit, x, y);
             if (path == null) return true;
@@ -1301,14 +1430,19 @@ namespace OpenZ.Sim
                 vy = Math.Clamp(motion.Vy, -32, 32);
             }
             double ax = unit.CenterX - tank.CenterX, ay = unit.CenterY - tank.CenterY;
+            double priorTime = 0;
             foreach (var p in path)
             {
                 double prediction = Math.Min(2, p.Time);
                 double bx = p.X - tank.CenterX - vx * prediction, by = p.Y - tank.CenterY - vy * prediction;
                 double dx = bx - ax, dy = by - ay;
                 double t = Math.Clamp(-(ax * dx + ay * dy) / Math.Max(1, dx * dx + dy * dy), 0, 1);
+                bool ends = p.Time > horizon;
+                if (ends) t = Math.Min(t, (horizon - priorTime) / (p.Time - priorTime));
                 double limit = Math.Min(radius, start - 2);
                 if (SquaredDistance(ax + dx * t, ay + dy * t, 0, 0) < limit * limit) return true;
+                if (ends) return false;
+                priorTime = p.Time;
                 ax = bx;
                 ay = by;
             }

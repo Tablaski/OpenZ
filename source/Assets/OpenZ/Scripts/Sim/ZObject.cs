@@ -127,6 +127,7 @@ namespace OpenZ.Sim
         public bool CanAttackObject(ZObject o)                                                          // :4767-4777
         {
             if (o == null || !CanAttack() || o.Destroyed || Owner == o.Owner || World?.AreAllied(Owner, o.Owner) == true) return false;
+            if (o.GhillieHiddenFrom(Owner)) return false;
             if (RamFireBarred(o)) return false;   // 1.5 DV188 (kit ram_polish): Sim/ZObject.RamPolish.cs: no fire at the ram / crush target, none from a doomed vehicle
             if (World.UnitTesting != null && (World.UnitTesting.Held(this) || World.UnitTesting.Held(o))) return false;
             if (o.ExitOutAt >= 0 && o.World != null && o.ExitWalking(o.World.Time) && !o.DriverOutTarget) return false;   // DV132: still getting out of the shuttle / an APC: nobody's target yet (Sim/ZObject.ExitWalk.cs); 1.4 DV171 fix round 4: a driver climbing out of a tank or the mech is a target all the same (Sim/ZObject.VehicleExit.cs)
@@ -221,6 +222,7 @@ namespace OpenZ.Sim
             if (GustHold(time)) return;
             if (StunHold(time)) return;                                                                        // electrobot_v1 DV45: stunned: no move, still fires (ZObject.Electro.cs)
             if (AttackObject != null && World.HiddenFromOrders(Owner, AttackObject)) Disengage();
+            if (GhillieProcess(time)) return;
             BehaviorTick();
             if (IsGeneralBike) BikeSight(dt);
             ProcessServerLid(time);
@@ -450,6 +452,7 @@ namespace OpenZ.Sim
                 }
             }
             int inx = (int)Math.Floor(nx), iny = (int)Math.Floor(ny);
+            if (World.EntersForbiddenIce(this, inx, iny)) return ReachedTarget();
             if (IsHovercraft && World.Path.HoverEntersFoot(LocX, LocY, inx, iny, WidthPix, HeightPix, out stopX, out stopY))
                 return false;
             if (IsMinion) stoppable = false;                                           // minions never stoppable
@@ -774,6 +777,13 @@ namespace OpenZ.Sim
         {
             var wp = Waypoints[0];
             var t = World.Get(wp.refId);
+            if (wp.aiStationaryReply && (!IsMinion || t == null || t.Destroyed || World.HiddenFromOrders(Owner, t) ||
+                !WithinAttackRadius(t) || nextDamageTime > World.Time || t.AttackObject != this))
+            {
+                Disengage();
+                KillWP();
+                return;
+            }
             if (World.TryFogAttack(Owner, wp, t, out var point))
             {
                 ProcessFogAttack(dt, point.X, point.Y, isNew);
@@ -942,7 +952,7 @@ namespace OpenZ.Sim
             if (t == null || !EvilMayEnter(t) || !(t.CanBeEntered() || t.CanTakePassengers(this))) { if (!EnterFallback(t, wp)) KillWP(); return; }   // apc_v1 DV15: or an own APC taking passengers; DV59: a player's order walks on to the spot (ZObject.BoardingRules.cs)
             if (!wp.playerGiven && t.AutoEnterLocked) { KillWP(); return; }                    // DV58: a cannon the player just ejected: no auto entry
             if (t.IsShuttle) { if (ShuttleEnterStep(t, dt)) return; }                       // DV118: the shuttle is boarded at its ramp foot, the ramp down (Sim/ZWorld.ShuttleRamp.cs)
-            else if (t.UnderCursor(CenterX, CenterY)) { bool mb = MinionBoards(t); KillWP(); if (!IsMinion || mb) EnteredTargetId = t.Id; return; }   // boarding_nb_v1 DV35: the first on it gets in
+            else if (t.UnderCursor(CenterX, CenterY)) { bool mb = MinionBoards(t) || Leader?.Runner == this && SquadErrand == t; KillWP(); if (!IsMinion || mb) EnteredTargetId = t.Id; return; }   // boarding_nb_v1 DV35: the first on it gets in
             if (FollowBoardTarget(t)) return;                                              // apc_v1 DV15: the APC drove on: aim at where it is now
             if (CheckAttackTo(wp)) return;
             if (!cur.gotPfResponse) return;
@@ -1036,6 +1046,19 @@ namespace OpenZ.Sim
             int nx = (int)(CenterX + (moveDist * Math.Cos(theta))), ny = (int)(CenterY + (moveDist * Math.Sin(theta)));   // int nx = center_x + (move_dist * cos(theta)): Zod truncates the SUM (zobject.cpp:3680-3681)
             if (HoverCrewed) HoverSidestep(tx, ty, Math.Max(4, moveDist), ref nx, ref ny);
             else if (ScoutSteer && !ScoutDodge(tx, ty, moveDist, ref nx, ref ny)) return DebugDodgeRefused("No safe steering path");
+            if (Kind == ZKind.Vehicle && radius > 0 && !HoverCrewed && !ScoutSteer)
+                foreach (var bot in World.Bots)
+                    if (!bot.Ignored && bot.Team == Owner && bot.Difficulty == ZBotDifficulty.Zod)
+                    {
+                        bot.ModernController?.SeparateArmorDodge(this, attacker, tx, ty, radius, timeTillExplode, moveDist, ref nx, ref ny);
+                        if (kind == ZThreatKind.Shell && PathMode == WpMode.Attack && Waypoints[0].refId == attacker &&
+                            !HumanDirectOrder && AiWeaponWait <= 0 && World.Get(attacker) is ZObject peer &&
+                            peer.Type == Type && peer.WithinAttackRadius(this) && RangeTo(peer) == peer.RangeTo(this) &&
+                            WithinAttackRadius(peer) && CanAttackObject(peer) &&
+                            bot.ModernController?.KeepPeerApproach(this, peer, nx, ny, tx, ty) == true)
+                            return DebugDodgeRefused("Keep the first shot in range against the pursuing tank");
+                        break;
+                    }
             World.DebugDecision?.Invoke(this, "Dodging", FormattableString.Invariant(
                 $"Native {(BehaviorDodging ? "replanned" : "started")}: goal=({nx},{ny}); plan_speed={dps:F2}; travel_px={moveDist}; stamina={Stamina:F3}; premium_driver={PremiumDriven}"));
             if (Waypoints.Count > 0 && Waypoints[0].mode == WpMode.Dodge) { var w = Waypoints[0]; w.x = nx; w.y = ny; Waypoints[0] = w; }
@@ -1140,6 +1163,8 @@ namespace OpenZ.Sim
                 !World.HiddenFromOrders(Owner, priority) && !PathUnreachable(priority) &&
                 InWeaponReach(priority, AttackRadius + (int)(MoveSpeed * AttackSpeed)) &&
                 (priority.CenterX - CenterX) * Dx + (priority.CenterY - CenterY) * Dy > 0) return;
+            // Keep defending while the squad checks the route or a sniper is boarding.
+            if (World.GhillieEnabled && (Leader ?? this).SalvageTarget != null) engageOnly = true;
             List<ZObject> agro = null, enter = null, flags = null, crates = null;
             ZObject inRange = null;                                                     // combat_nb_v1 DV27: first enemy in range (an exposed driver goes first)
             bool idle = Waypoints.Count == 0 && Kind != ZKind.Cannon && !engageOnly && !HoldPosition &&
@@ -1275,13 +1300,13 @@ namespace OpenZ.Sim
             nextDamageTime = time + AttackSpeed;
             if (!CanAttackObject(t)) { Disengage(); return; }
             if (LosHoldShot(t)) return;                                                 // DV23: never a direct shot into a wall
-            FortTurretRofReload();                                                      // DV177: a missile cannon on a fort's tower waits its reload twice after a shot that leaves (Sim/ZObject.FortTurretRof.cs); any other unit: returns at once
+            FortTurretRofReload(time);                                                      // DV177: a missile cannon on a fort's tower waits its reload twice after a shot that leaves (Sim/ZObject.FortTurretRof.cs); any other unit: returns at once
             CalmShot(time);                                                             // b49: the squad has fired (ZObject.Calm.cs)
             behaviorShots++;
             bool nades = Grenades > 0 || (Leader != null && Leader.Grenades > 0);
             if (nades && ZWorld.GrenadeRuleDeviation && GrenadeRuleType != "grunt" && t.Kind == ZKind.Robot) nades = false;   // DV40: only grunts throw grenades at robots (KH: Alan throws by the sniper's rule, Sim/ZHeroSquad.Kh.cs)
             bool walking = WalkingShot;                                                 // DV57: fired while walking: the gun only, lower accuracy
-            if (walking) nades = false;
+            if (walking || GhillieHidden) nades = false;
             if (DamageIsMissile || nades)
             {
                 if (!EstimateMissileTarget(t, MissileSpeed, out int tx, out int ty)) { tx = t.CenterX; ty = t.CenterY; }
@@ -1325,13 +1350,31 @@ namespace OpenZ.Sim
             }
             else
             {
+                if (GhillieHidden)
+                {
+                    (Leader ?? this).GhillieFired = t;
+                    if (GhillieVehicle(t)) AmbushedVehicle = t;
+                }
+                bool followUp = IsAmbushFollowUp(t);
+                bool crewAllowed = !followUp || TakeFollowUp();
                 bool miss = CoverMiss(t, World.Rng.Roll(), HitChance() * BehaviorAccuracy * (walking ? ZWorld.WalkHitFactor : 1.0));
                 if (t.Kind == ZKind.MapItem && World.IceLive) World.IceFordBurnShot(this, t);
                 if (IsRobot && Type == "pyro") GroundFireShot(t);                          // DV117: the shot lights the ground at its target, hit or miss (Sim/ZWorld.GroundFire.cs)
                 if (walking) NoteWalkShot(!miss);
                 if (miss) { World.Emit(ZEventType.Hitscan, this, t, t.CenterX, t.CenterY, 0, 0, false); return; }   // miss (veterancy_v1 DV12: HitChance = Zod's damage_chance, veterans x1.10)
-                bool snipe = CanSnipe && t.CanBeSniped() && World.Rng.Roll() <= SnipeChanceAt(t) && !World.SnipeHeld(t);   // combat_nb_v1 DV27: x2 from behind (Zod: SnipeChance); DV82: never on a bridge or in a door lane (the roll is drawn all the same, the hit goes to the hull; ZWorld.SnipeSafe.cs)
-                if (snipe) { t.DamageDriverHealth(World.DriverHitDamage(this, t), Id); UpdatedAttackObjectDriverHealth = true; }   // DC2: Zod = Damage
+                bool ambush = GhillieHidden && GhillieVehicle(t);
+                bool snipe = crewAllowed && CanSnipe && (ambush || t.CanBeSniped()) && World.Rng.Roll() <= (ambush ? GhillieChance(t) : SnipeChanceAt(t) * (followUp ? .5 : 1)) && !World.SnipeHeld(t);   // combat_nb_v1 DV27: x2 from behind (Zod: SnipeChance); DV82: never on a bridge or in a door lane (the roll is drawn all the same, the hit goes to the hull; ZWorld.SnipeSafe.cs)
+                if (snipe)
+                {
+                    t.DamageDriverHealth(ambush ? GhillieDamage(t) : World.DriverHitDamage(this, t) / (followUp ? 2 : 1), Id);
+                    UpdatedAttackObjectDriverHealth = true;
+                    if (followUp && t.CanBeEntered())
+                    {
+                        var squad = Leader ?? this;
+                        squad.SalvageTarget = t;
+                        squad.NextGrabCheck = time;
+                    }
+                }
                 else { t.DamageHealth(HeadshotHit(t, DirectHitDamage(t)), Id); t.LastEnemyHit = time; UpdatedAttackObjectHealth = true; }   // DV78 rifle pair (ZObject.RiflePair.cs), else combat_nb_v1: DV29 chip (off: Zod's Damage), NB31; DV116: a sniper's headshot on a robot (ZObject.Headshot.cs)
                 if (IsRobot && Type == "pyro") t.LastFireHit = time;
                 World.Emit(ZEventType.Hitscan, this, t, t.CenterX, t.CenterY, 0, 0, true, snipe);

@@ -262,6 +262,7 @@ namespace OpenZ.Sim
                 var previousOwner = b.Owner;
                 bool assisted = ApplyDuelAiBeforeCapture(b, team);
                 SetOwnerZod(b, team);
+                b.DiscardGruntOrdersForBot();
                 if (previousOwner != team && b.RepairingUnit && b.CanRepairUnit(team))
                 {
                     var vehicle = Get(b.RepairOccupantId);
@@ -657,6 +658,7 @@ namespace OpenZ.Sim
         }
         public bool RestartBuilding(Team team, ZObject b, string unit)
         {
+            if (unit == "grunt" && RejectsGruntProduction(team)) return false;
             if (DuelDefersOrders) return DuelSend(team, b, new DuelOrder { Kind = DuelOrderKind.RestartBuild, Unit = unit });
             if (!Owns(team, b) || b.Destroyed || !ProductionUnits(b).Contains(unit)) return false;
             return StopBuilding(team, b) && StartBuilding(team, b, unit);

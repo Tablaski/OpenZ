@@ -12,7 +12,8 @@ namespace OpenZ.Sim
             ReturnFire = 40, Standoff, RoadPosition, Retarget, RetreatCover, Crossfire, DriverFlank,
             BridgeAmbush, CannonSortie, Diversion, FortAssault, FortBombardment, CraneAssault,
             Scout, DefendRepair, UseApc, RepairBridge, RaidFactory, ProductionResponse, InterdictInfrastructure,
-            DuelJudgment = 80, FlagInterception = 82
+            DuelJudgment = 80, FlagInterception = 82, HitAndRun, IsolationAngle, SynchronizedAttack, FieldInitiative,
+            AnticipateContact
         }
 
         readonly ZWorld world;
@@ -56,7 +57,9 @@ namespace OpenZ.Sim
             if (CanUseCombatTables) ZAi2026CombatTables.Warm();
             sight = new ZAiSight(world, team);
             orders = new ZAiOrders(world, team, tuning, CanSwitchFromCombatToCapture, MissionThreat);
+            orders.KeepQueuedFlag = level == ZBotDifficulty.Zod;
             orders.ProtectOpeningEquipment = ProtectOpeningEquipment;
+            if (level == ZBotDifficulty.Skilled) orders.AllowFieldAttack = AllowFieldAttack;
             if (level == ZBotDifficulty.Zod) orders.CanFinishAttacker = CanFinishAttacker;
             orders.CheckTerritorialRoute = CanOrderTerritorialRoute;
             orders.SetTerritorialRoute = SetTerritorialRoute;
@@ -136,36 +139,192 @@ namespace OpenZ.Sim
             firstCombatEvent = firstEvent;
             MaintainBridgeTrap();
             RefreshFortRushBoost();
+            FireOnRockPursuers();
             ReactToStandoffShots(firstEvent);
             ObserveFortEvents(firstEvent);
+            ObserveRushLosses(firstEvent);
             if (world.Time + 1e-6 < nextTactics) return;
             int stride = ReviewStride;
             // Spread the first slow review after the opening or a fort emergency.
             int delay = stride > 1 && !spacedReviews ? 1 + ((int)team - 1) % stride : stride;
             spacedReviews = stride > 1;
-            nextTactics = world.Time + tuning.Tactics * delay;
+            double reviewInterval = level switch
+            {
+                ZBotDifficulty.Noob => 20,
+                ZBotDifficulty.Alright => 12.5,
+                _ => tuning.Tactics
+            };
+            nextTactics = world.Time + reviewInterval * delay;
             nextFortReaction = world.Time + tuning.Tactics;
             reviewSearchStart = world.Pathing?.SearchesTotal ?? 0;
             flagReview++;
             Observe();
+            if (level == ZBotDifficulty.Noob && !AfterOpening && flagReview == 1)
+            {
+                // A novice sends the opening force in two waves.
+                for (int i = 1; i < units.Count; i += 2) orders.Reserve(units[i].Id);
+            }
             ObserveHostileApproaches();
             if (home == null) return;
+            ReviewCraneAvailability();
+            if (level == ZBotDifficulty.Zod) ReviewCannonCrew();
             bool reviewAvailable = BeginAvailabilityReview();
             // Capture and defense planning both need the same current production forecast.
-            if (level >= ZBotDifficulty.Skilled && (world.Time >= nextStrategy || productionObservationChanged)) RefreshEnemyProduction();
+            if (level >= ZBotDifficulty.Skilled && (StrategyDue || productionObservationChanged)) RefreshEnemyProduction();
             orders.ExpireOrderCooldowns();
+            ReviewDriverLoss();
+            ContinueArmorEscapes();
+            ReviewRockPursuit();
             ReviewPursuitShots();
+            ReviewTrailingFire();
             AvoidLethalGunPursuits();
+            ReviewHoverExposure();
+            ReviewLauncherApproaches();
+            CoverImminentFactoryExits();
             StopWithdrawalsUnderFire();
             BeginIsolationCycle();
 
             ResolveRedundantFlagRuns();
-            if (ReviewCrowdedField()) { ReviewProduction(); return; }
+            if (ReviewCrowdedField()) { ReviewSquadSpacing(); ReviewProduction(); return; }
             PlanUnitOrders();
             ResolveRedundantFlagRuns();
             AssignAvailableUnits(reviewAvailable);
             if (level == ZBotDifficulty.Zod) PlanGrenadeStops();
+            ReviewSquadSpacing();
             ReviewProduction();
+        }
+
+        // A separated squad member cannot use passive fire while carrying a heavy weapon.
+        void ReviewTrailingFire()
+        {
+            if (level != ZBotDifficulty.Zod || EmergencyAtHome || !world.UseAi2026TacticalGroups) return;
+            foreach (var shooter in enemies)
+            {
+                var mate = shooter.AttackObject;
+                if (mate == null || !mate.IsMinion || mate.Owner != team || !Alive(mate) ||
+                    !shooter.IsRobot || !shooter.CanAttackObject(mate) || !shooter.WithinAttackRadius(mate) ||
+                    mate.FiresOnMove || !mate.IsMoving || mate.Stunned || mate.HoldPosition || mate.SquadReturning ||
+                    mate.SquadErrand != null || mate.PathInBuildingStage || mate.AttackObject != null ||
+                    mate.AiWaitingForFormationVolley || mate.AiWeaponWait > 0 || !mate.CanAttackObject(shooter) ||
+                    !mate.WithinAttackRadius(shooter) || !SafeShot(mate, shooter) ||
+                    mate.Waypoints.Count != 1 || mate.PathMode != WpMode.Move || mate.Waypoints[0].humanOrder ||
+                    mate.Waypoints[0].refId >= 0) continue;
+                var leader = mate.Leader;
+                if (!Alive(leader) || leader.Owner != team || leader.PathMode != WpMode.Move ||
+                    leader.Waypoints[0].humanOrder || leader.Waypoints[0].refId >= 0 ||
+                    leader.WithinAttackRadius(shooter) || IsFortGuard(leader) || approvedFortRush.Contains(leader.Id) ||
+                    TryGetActiveWithdrawal(leader, out _) || RecedingFrom(mate, shooter)) continue;
+                mate.Waypoints.Insert(0, new ZWaypoint {mode=WpMode.Attack, refId=shooter.Id,
+                    x=shooter.CenterX, y=shooter.CenterY, aiPlanned=true, aiStationaryReply=true});
+                mate.UpdatedWaypoints = true;
+            }
+        }
+
+        bool BlastApproaching(ZObject enemy, ZObject member)
+        {
+            if (enemy.WithinAttackRadius(member)) return true;
+            double radius = enemy.RangeTo(member) + enemy.DamageRadius;
+            if (ZAiGeometry.DistanceSquared(enemy, member.CenterX, member.CenterY) > radius * radius ||
+                world.EngageBarrierBetween(enemy.CenterX, enemy.CenterY, member.CenterX, member.CenterY)) return false;
+            return (enemy.Dx - member.Dx) * (member.CenterX - enemy.CenterX) +
+                (enemy.Dy - member.Dy) * (member.CenterY - enemy.CenterY) > 0;
+        }
+
+        bool PreserveSquadFire(ZObject member, int x, int y)
+        {
+            if (member.AiWaitingForFormationVolley) return false;
+            var target = member.AttackObject ?? (member.PathMode is WpMode.Attack or WpMode.Agro
+                ? world.Get(member.Waypoints[0].refId) : null);
+            if (target != null && !member.WithinAttackRadius(target)) return false;
+            foreach (var enemy in enemies)
+            {
+                if (!member.CanAttackObject(enemy) || !member.WithinAttackRadius(enemy) || !SafeShot(member, enemy)) continue;
+                if (member.AiWeaponWait <= ZConst.TICK || !member.InPlannedReach(enemy, x, y, member.RangeTo(enemy)) ||
+                    world.EngageBarrierBetween(x, y, enemy.CenterX, enemy.CenterY) ||
+                    member.LosActive && !world.Sight.ClearFrom(x, y, world.Sight.ExemptOf(member), enemy)) return false;
+                double travel = SalvageTravel(member, x, y, before: member.AiWeaponWait);
+                if (travel + ZConst.TICK > member.AiWeaponWait) return false;
+            }
+            return true;
+        }
+
+        // A squad normally copies its leader's exact waypoint. Preserve that order
+        // behind one lateral step when a visible blast can hit both robots.
+        void ReviewSquadSpacing()
+        {
+            if (level != ZBotDifficulty.Zod) return;
+            foreach (var leader in units)
+            {
+                if (leader.Minions.Count == 0 || leader.IsMinion) continue;
+                leader.AiBlastSpacing = 0;
+                if (leader.SquadReturning ||
+                    leader.SquadErrand != null || leader.PathMode == WpMode.ForceMove ||
+                    approvedFortRush.Contains(leader.Id) || IsFortGuard(leader)) continue;
+                ZObject threat = null;
+                foreach (var enemy in enemies)
+                {
+                    if (enemy.DamageRadius <= (threat?.DamageRadius ?? 0) || !enemy.CanAttack() || enemy.Stunned ||
+                        !sight.CanSee(enemy.CenterX, enemy.CenterY, enemy.IsMobile)) continue;
+                    if (leader.PathMode == WpMode.Move ? enemy.WithinAttackRadius(leader) : BlastApproaching(enemy, leader)) threat = enemy;
+                    else if (leader.PathMode == WpMode.Move)
+                        foreach (var mate in leader.Minions)
+                            if (mate != null && Alive(mate) && mate.Owner == team && mate.PathMode == WpMode.Move &&
+                                mate.Waypoints[0].Equals(leader.Waypoints[0]) && enemy.WithinAttackRadius(mate))
+                            {
+                                threat = enemy;
+                                break;
+                            }
+                }
+                if (threat == null) continue;
+                if (leader.PathMode == WpMode.Move)
+                {
+                    if (leader.Waypoints[0].humanOrder) continue;
+                    leader.AiBlastSpacing = threat.DamageRadius;
+                    leader.AiSpacingOwner = team;
+                    leader.AiBlastSpacingUntil = nextTactics;
+                    continue;
+                }
+                foreach (var u in leader.Minions)
+                {
+                    if (u == null || !Alive(u) || u.Owner != team || !u.CanMove || u.Stunned || u.HoldPosition ||
+                        u.SquadErrand != null || u.SquadReturning || u.PathInBuildingStage ||
+                        u.Waypoints.Count > 1 || u.Waypoints.Count == 1 &&
+                        (u.Waypoints[0].humanOrder || u.PathMode is not (WpMode.Move or WpMode.Attack or WpMode.Agro))) continue;
+                    int r = threat.DamageRadius;
+                    if (ZAiGeometry.DistanceSquared(leader, u.CenterX, u.CenterY) >= r * r) continue;
+                    double dx = u.CenterX - threat.CenterX, dy = u.CenterY - threat.CenterY;
+                    double length = Math.Sqrt(dx * dx + dy * dy);
+                    if (length == 0) continue;
+                    int sign = (u.CenterY - leader.CenterY) * dx >= (u.CenterX - leader.CenterX) * dy ? 1 : -1;
+                    if (!Step(sign)) Step(-sign);
+
+                    bool Step(int side)
+                    {
+                        int x = u.CenterX - (int)(side * Math.Sign(dy) * Math.Ceiling(r * Math.Abs(dy) / length));
+                        int y = u.CenterY + (int)(side * Math.Sign(dx) * Math.Ceiling(r * Math.Abs(dx) / length));
+                        if (!IsolationPointOnMap(x, y) || ZAiGeometry.DistanceSquared(leader, x, y) < r * r ||
+                            !world.Path.DirectPathPossible(u.CenterX, u.CenterY, x, y, true, false)) return false;
+                        if (!PreserveSquadFire(u, x, y)) return false;
+                        foreach (var other in enemies)
+                            if (other.CanAttack() && ZAiGeometry.DistanceSquared(other, x, y) <
+                                ZAiGeometry.DistanceSquared(other, u.CenterX, u.CenterY) &&
+                                ZAiGeometry.DistanceSquared(other, x, y) <= (double)other.RangeTo(u) * other.RangeTo(u)) return false;
+                        foreach (var mate in allies)
+                        {
+                            if (mate == u || !mate.IsMobile) continue;
+                            if (ZAiGeometry.DistanceSquared(mate, x, y) < r * r) return false;
+                            if (mate.IsMinion && (mate.PathMode == WpMode.Move || mate.PathMode == WpMode.Dodge) &&
+                                SquaredDistance(x, y, mate.Waypoints[0].x, mate.Waypoints[0].y) < r * r) return false;
+                        }
+                        foreach (var shot in world.PendingMissiles)
+                            if (shot.team != team && sight.CanSee(shot.x, shot.y) &&
+                                SquaredDistance(x, y, shot.x, shot.y) < shot.radius * shot.radius) return false;
+                        u.Waypoints.Insert(0, new ZWaypoint { mode = WpMode.Dodge, refId = -1, x = x, y = y });
+                        u.UpdatedWaypoints = true;
+                        return true;
+                    }
+                }
+            }
         }
 
         double nextFieldAssignment;
@@ -270,9 +429,12 @@ namespace OpenZ.Sim
             PlanLocalFlagClaims();
         }
 
+        // Skilled reviews strategy on the tactical tick, including its rounding tolerance.
+        bool StrategyDue => level == ZBotDifficulty.Skilled ? world.Time + 1e-6 >= nextStrategy : world.Time >= nextStrategy;
+
         void PlanStrategicMissions()
         {
-            if (world.Time >= nextStrategy)
+            if (StrategyDue)
             {
                 nextStrategy = world.Time + tuning.Strategy;
                 EvaluateStrategy();
@@ -300,7 +462,7 @@ namespace OpenZ.Sim
         void ReviewProduction()
         {
             var context = (frontFlag, frontFlag?.Owner ?? Team.Neutral, secondaryFront.Flag, defenseThreat);
-            bool needsChanged = level == ZBotDifficulty.Zod && context != lastProductionContext;
+            bool needsChanged = level >= ZBotDifficulty.Skilled && context != lastProductionContext;
             if (!needsChanged && world.Time < nextProduction) return;
             nextProduction = world.Time + Math.Max(.6, tuning.Tactics * 2);
             lastProductionContext = context;
@@ -348,11 +510,13 @@ namespace OpenZ.Sim
                     {
                         units.Add(o);
                         orders.ObserveClaim(o);
+                        if (level == ZBotDifficulty.Zod && o.PathMode == WpMode.Move &&
+                            o.Waypoints[0].humanOrder && !o.Waypoints[0].aiPlanned) orders.Reserve(o.Id);
                     }
                     if (o.Type == "repair" || o.Type == "apc" || o.IsBridge) objectives.Add(o);
                     continue;
                 }
-                if (!sight.CanSee(o.CenterX, o.CenterY, o.IsMobile)) continue;
+                if (o.GhillieHiddenFrom(team) || !sight.CanSee(o.CenterX, o.CenterY, o.IsMobile)) continue;
                 if (o.Type == "grenades")
                 {
                     if (o.Grenades > 0 && (world.UseAi2026GrenadeTactics || level == ZBotDifficulty.Zod))
@@ -624,10 +788,30 @@ namespace OpenZ.Sim
             !RepeatsStoppedApproach(unit, -1, x, y) &&
             orders.Send(unit, ZWaypoint.Move(x, y), reason: reason, objective: objective);
 
+        bool AllowFieldAttack(ZObject unit, ZObject target) =>
+            homeThreatened || EmergencyAtHome || WinningEndgame || IsFortGuard(unit) ||
+            target == defenseThreat || EngagingGroupTarget(unit, target) || IsFinishingTarget(unit, target) ||
+            hitAndRunAssignments.ContainsKey(unit.Id) ||
+            AllowsTactic(Tactic.FieldInitiative, unit.Id, (target.Leader ?? target).Id);
+
         // Keep the same decision across repeated reviews of the same opportunity.
-        bool AllowsTactic(Tactic tactic, int actor, int target = 0) =>
-            tuning.AdvancedTacticChance == 1 ||
-            tuning.AdvancedTacticChance > 0 && Occasion(actor, target, (int)tactic) < tuning.AdvancedTacticChance;
+        bool AllowsTactic(Tactic tactic, int actor, int target = 0)
+        {
+            double chance = level != ZBotDifficulty.Skilled ? tuning.AdvancedTacticChance : tactic switch
+            {
+                Tactic.HitAndRun => 0.4,
+                Tactic.Standoff or Tactic.IsolationAngle => 0.25,
+                Tactic.Crossfire or Tactic.SynchronizedAttack => 0.45,
+                Tactic.DriverFlank => 0.4,
+                Tactic.Diversion => .20,
+                Tactic.RoadPosition => .75,
+                Tactic.FieldInitiative => .30,
+                Tactic.AnticipateContact => .20,
+                Tactic.DuelJudgment => tuning.DuelJudgmentChance,
+                _ => tuning.AdvancedTacticChance
+            };
+            return chance == 1 || chance > 0 && Occasion(actor, target, (int)tactic) < chance;
+        }
 
         double Occasion(int a, int b, int use)
         {
@@ -644,7 +828,7 @@ namespace OpenZ.Sim
         }
 
         internal static bool Alive(ZObject o) => o != null && !o.Destroyed && o.KillAt < 0;
-        static bool Commandable(ZObject o) => o.CanMove && !o.IsMinion && !o.IsFortDefender && !o.EvilGuarding &&
+        static bool Commandable(ZObject o) => !o.GhillieLocked && o.CanMove && !o.IsMinion && !o.IsFortDefender && !o.EvilGuarding &&
             !o.IsShuttle && !o.UnmannedHeld && !o.DoAutoRepair;
 
         readonly struct Contact

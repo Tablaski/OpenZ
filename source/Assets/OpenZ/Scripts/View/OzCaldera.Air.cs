@@ -7,6 +7,9 @@ namespace OpenZ
         public Shader plumeShader;
         readonly Batch plumes=new Batch();
         void Plume(Vector3 foot,float width,float height,float kind,float opacity)
+            => AddPlume(plumes,foot,width,height,kind,opacity);
+
+        internal static void AddPlume(Batch plumes,Vector3 foot,float width,float height,float kind,float opacity)
         {
             // Common GPU drift for steam, spatter smoke, chimney plumes and heat leak.
             float offset=Mathf.Repeat(foot.z*.3317f+foot.x*.7213f,1);

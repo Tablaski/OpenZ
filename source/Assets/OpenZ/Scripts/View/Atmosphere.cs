@@ -219,8 +219,9 @@ namespace OpenZ
             Shader.SetGlobalFloat(IdMinT, minTransmittance);
             Shader.SetGlobalColor(IdHorizonColor, RenderSettings.fogColor.linear);   // = camera background (DayNight)
             Shader.SetGlobalFloat(IdHorizonStart, 250f); Shader.SetGlobalFloat(IdHorizonEnd, 1100f);
+            var converted = Experimental.OzTerrainV8.BattleBiome(this);
             float lampK = 0;
-            if (OzFrontier.Active)
+            if (OzFrontier.Active || converted is "city" or "arctic" or "jungle")
             {
                 Shader.SetGlobalFloat(IdNoiseScale, .019f);
                 Shader.SetGlobalFloat(IdNoiseAmount, .27f);
@@ -232,7 +233,8 @@ namespace OpenZ
                 Shader.SetGlobalFloat(IdLowMode, -1f);
                 Shader.SetGlobalFloat(IdShimmer, 0f);
                 lampK = night;
-                OzFrontier.Active.Air(night,golden);
+                if (OzFrontier.Active) OzFrontier.Active.Air(night,golden);
+                else OzFrontier.ApplyAir(RenderSettings.fogColor,golden,converted=="city",converted=="jungle",converted=="arctic");
             }
             else if (preset == Preset.Desert)
             {
@@ -249,6 +251,11 @@ namespace OpenZ
                 Shader.SetGlobalFloat(IdShimmer, 0f);
                 lampK = night * 0.6f;
                 UpdateDesertParticles(1 - night * 0.7f);
+            }
+            else if (converted == "volcanic")
+            {
+                lampK = OzVolcanicAir.Apply(t,night,golden,blue);
+                OzCaldera.ApplyAir(night,golden,false);
             }
             else if (preset == Preset.Volcanic) lampK = OzVolcanicAir.Apply(t, night, golden, blue);   // level 7: its own air (OzVolcanicAir.cs)
             else if (preset == Preset.Jungle) lampK = OzJungleAir.Apply(this, t, night, golden, blue);   // level 16: its own air (OzJungleAir.cs)

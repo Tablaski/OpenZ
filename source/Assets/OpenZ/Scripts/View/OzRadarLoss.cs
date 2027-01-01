@@ -246,6 +246,7 @@ namespace OpenZ
             foreach (var view in game.LiveViewValues)
             {
                 if (!view || view.Obj == null || !view.Obj.IsUnit) continue;
+                if (view.Obj.GhillieHiddenFrom(game.player)) { ForgetContact(view.Obj.Id); continue; }
                 if (mapStart && !ZBattleSight.KnownAtStart(view.Obj)) continue;
                 RecordContact(view.Obj, view.gameObject, mapStart);
             }

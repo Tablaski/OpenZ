@@ -111,6 +111,26 @@ namespace OpenZ.Sim
         int[] iceSlabOf;
         /// <summary>The slabs in slab order (read only for the view and the checks).</summary>
         public IReadOnlyList<IceSlab> IceSlabs => iceSlabs;
+        /// <summary>Allow vehicles that damage ice to attempt crossings under OpenZ rules.</summary>
+        public bool AllowThinIce { get; private set; } = true;
+
+        // Only check newly occupied tiles so a vehicle caught by refreezing can leave.
+        internal bool EntersForbiddenIce(ZObject o, int x, int y)
+        {
+            if (AllowThinIce || !IceLive || o.Kind != ZKind.Vehicle || o.IsHovercraft || o.IsShuttle) return false;
+            int left = (o.LocX + 1) >> 4, right = (o.LocX + o.WidthPix - 2) >> 4;
+            int top = (o.LocY + 1) >> 4, bottom = (o.LocY + o.HeightPix - 2) >> 4;
+            for (int j = (y + 1) >> 4; j <= (y + o.HeightPix - 2) >> 4; j++)
+                for (int i = (x + 1) >> 4; i <= (x + o.WidthPix - 2) >> 4; i++)
+                {
+                    if (i >= left && i <= right && j >= top && j <= bottom) continue;
+                    int slab = IceSlabIndex(i, j);
+                    if (slab >= 0 && !iceSlabs[slab].Broken &&
+                        (IceHit(o) != 0 || IceFordBurn && IceFordBurnIsScorched(slab))) return true;
+                }
+            return false;
+        }
+
         /// <summary>DV213 works on this map (switch on and the map has crossings).</summary>
         public bool IceLive => iceSlabs.Count > 0;
         /// <summary>Counters (checks): slabs broken, vehicles sunk, computer heavy tanks / Mammoths sunk, refreezes, stage events, Bizon breaks,
@@ -147,7 +167,7 @@ namespace OpenZ.Sim
             if (byId.Count == 0) return;
             iceSlabOf = new int[w * h];
             for (int k = 0; k < iceSlabOf.Length; k++) iceSlabOf[k] = -1;
-            Path.IceReset();
+            Path.IceReset(AllowThinIce);
             foreach (var sl in byId.Values)
             {
                 sl.Index = iceSlabs.Count; iceSlabs.Add(sl);
@@ -324,15 +344,15 @@ namespace OpenZ.Sim
         }
 
         /// <summary>The slab's state on the vehicle grids: 1 open, 2 cracked (heavy weight), 3 closed; vehicles bound over it re-plan.</summary>
-        void IceSlabPath(IceSlab sl, int state)
+        void IceSlabPath(IceSlab sl, int state, bool refresh = false)
         {
             state = IceHoleShunState(sl, state);   /* 1.6 kit rules16_ford_hole_and_burn (N98): a critical slab near an open hole is closed for vehicles (Sim/ZWorld.FordHoleBurn.cs) */
-            if (sl.PathState == state) return;
+            if (sl.PathState == state && !refresh) return;
             bool worse = state > sl.PathState, refrozen = sl.PathState == 3 && state == 1; sl.PathState = state;
             int w = Map.width;
-            foreach (int t in sl.Tiles) Path.IceSetTile(t % w, t / w, state);
+            foreach (int t in sl.Tiles) Path.IceSetTile(t % w, t / w, state, !AllowThinIce && IceFordBurnIsScorched(sl.Index));
             Path.IceRewide(sl.TX0, sl.TY0, sl.TX1, sl.TY1);
-            if (worse || refrozen) Pathing?.IceReplan(sl.TX0 * 16, sl.TY0 * 16, (sl.TX1 - sl.TX0 + 1) * 16, (sl.TY1 - sl.TY0 + 1) * 16, refrozen);
+            if (worse || refrozen || refresh) Pathing?.IceReplan(sl.TX0 * 16, sl.TY0 * 16, (sl.TX1 - sl.TX0 + 1) * 16, (sl.TY1 - sl.TY0 + 1) * 16, refrozen);
         }
 
         readonly List<ZObject> iceVictims = new List<ZObject>();
@@ -408,7 +428,7 @@ namespace OpenZ.Sim
         static int IceTeamSlot(Team t) => Math.Max(0, Math.Min(15, (int)t));
         static bool IceCpuType(ZObject o) => o != null && o.Kind == ZKind.Vehicle && o.Type != "jeep" && !o.IsShuttle && !o.IsHovercraft && o.Type != ZBigTanks.Bizon;
         /// <summary>A computer vehicle the ford gate holds (switch on, an ice map, not the jeep / shuttle / Bizon, not a player's).</summary>
-        public bool IceCpuGated(ZObject o) => IceCpuFordGate && IceDeviation && iceSlabs.Count > 0 && IceCpuType(o) && o.Owner != Team.Neutral && !IsHumanTeam(o.Owner);
+        public bool IceCpuGated(ZObject o) => AllowThinIce && IceCpuFordGate && IceDeviation && iceSlabs.Count > 0 && IceCpuType(o) && o.Owner != Team.Neutral && !IsHumanTeam(o.Owner);
         public bool IcePermitHas(int id) { for (int i = 0; i < icePermitId.Count; i++) if (icePermitId[i] == id) return true; return false; }
         /// <summary>This computer team may get a ford permit now (after the quiet minutes, and a minute or more after its last permit).</summary>
         public bool IceCpuPermitFree(Team t) => IceClock >= IceCpuQuietTicks && IceClock >= iceCpuNext[IceTeamSlot(t)];
@@ -538,6 +558,7 @@ namespace OpenZ.Sim
         ulong IceFingerprint(ulong h)
         {
             if (iceSlabs.Count == 0) return h;
+            if (!AllowThinIce) h = PerfMix(h, -1);
             h = PerfMix(h, iceSlabs.Count);
             foreach (var sl in iceSlabs) { h = PerfMix(h, sl.Strength); h = PerfMix(h, sl.Stage); h = PerfMix(h, sl.RefreezeTicks); h = PerfMix(h, sl.CrackedBy); h = PerfMix(h, sl.StillTicks); }
             if (IceRiskyV2 || IceCpuFordGate) h = PerfMix(h, IceClock);   // kit l10_polish_ice: the new state (only with a new switch on: all off = exe g's fingerprint)
@@ -571,14 +592,16 @@ namespace OpenZ.Sim
         /// ford permit), its regions. Only on an ice map with ZWorld.IceCpuFordGate on (else null and never read).</summary>
         Info[,] ziceG, ziceNR; int[,] ziceRegion;
 
-        public void IceReset()
+        bool allowThinIce = true;
+        public void IceReset(bool allowCrossing = true)
         {
+            allowThinIce = allowCrossing;
             iceT = new byte[W, H]; iceAny = false;
             hiceG = new Info[W, H]; hiceNR = new Info[W, H]; hiceRegion = new int[W, H];
             for (int i = 0; i < W; i++) for (int j = 0; j < H; j++) { hiceG[i, j] = heavyG[i, j]; hiceNR[i, j] = heavyNR[i, j]; }
             IceObeyReset();   /* 1.6 kit l10_ice_orders (N36): Sim/ZWorld.IceObey.cs */
             ziceG = ziceNR = null; ziceRegion = null;   // kit l10_polish_ice
-            if (ZWorld.IceCpuFordGate)
+            if (ZWorld.IceCpuFordGate || !allowThinIce)
             {
                 ziceG = new Info[W, H]; ziceNR = new Info[W, H]; ziceRegion = new int[W, H];
                 for (int i = 0; i < W; i++) for (int j = 0; j < H; j++) { ziceG[i, j] = vehicle[i, j]; ziceNR[i, j] = vehicleNoRocks[i, j]; }
@@ -589,6 +612,8 @@ namespace OpenZ.Sim
         void IceMirror(int x, int y)
         {
             if (hiceG == null) return;
+            if (!allowThinIce && iceT[x, y] != 0 && iceT[x, y] != 3)
+                amphG[x, y].passable = amphNR[x, y].passable = false;
             IceObeyMirror(x, y);   /* 1.6 kit l10_ice_orders (N36): Sim/ZWorld.IceObey.cs */
             hiceG[x, y] = heavyG[x, y]; hiceNR[x, y] = heavyNR[x, y];
             if (iceT[x, y] != 0) { hiceG[x, y].passable = false; hiceNR[x, y].passable = false; }
@@ -604,12 +629,12 @@ namespace OpenZ.Sim
         public int IceTileState(int tx, int ty) => iceT == null || !TileOnMap(tx, ty) ? 0 : iceT[tx, ty];
 
         /// <summary>A crossing tile's state on Zod's vehicle grid and the heavy grid (robots and the Bizon's grid never change).</summary>
-        public void IceSetTile(int x, int y, int state)
+        public void IceSetTile(int x, int y, int state, bool scorched = false)
         {
             if (iceT == null || !TileOnMap(x, y) || heavyG == null) return;
             Version++; IceSetCalls++;
             iceT[x, y] = (byte)state; iceAny = true;
-            bool open = state != 3;
+            bool open = state != 3 && !scorched;
             vehicle[x, y].passable = open && !objBlocked[x, y];
             vehicleNoRocks[x, y].passable = open && (!objBlocked[x, y] || objDestroyable[x, y]);
             KindPass(x, y);

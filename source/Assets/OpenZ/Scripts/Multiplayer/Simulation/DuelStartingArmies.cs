@@ -32,6 +32,8 @@ namespace OpenZ.Sim
         public void DuelApplyStartingArmies()
         {
             if (duelRules == null || DuelIsReplica || Time != 0) throw new InvalidOperationException("Fresh authoritative duel required.");
+            // Match the authored grid first. Lobby armies then replace the owned contingent.
+            if (duelRules.PlayerBalancingEnabled) TryOpeningPlan();
             foreach (var o in Objects.ToArray())
                 if (o.IsUnit && (o.Owner != Team.Neutral || !DuelAllowsUnit(o.IsHero ? "heroes" : o.Type))) DeleteObject(o);
             for (int seat = 0; seat < 2; seat++)
@@ -45,6 +47,11 @@ namespace OpenZ.Sim
                     throw new InvalidOperationException("Starting army exceeds the 70 unit limit.");
                 foreach (string type in army.StartingUnits)
                 {
+                    if (ZBuildLists.IsCannon(type))
+                    {
+                        PlaceFortTurrets(fort, new[] { type }, 1);
+                        continue;
+                    }
                     if (type == ShuttleType || type == "heroes")
                     {
                         if (AddHeadStart(team, type).Count != 1)
@@ -57,11 +64,9 @@ namespace OpenZ.Sim
                     var marker = placed[0]; int x = marker.LocX, y = marker.LocY;
                     DeleteObject(marker);
                     if (ZBuildLists.IsRobot(type)) CreateRobotGroup(type, x, y, team);
-                    else CreateObject(ZBuildLists.IsCannon(type) ? "cannon" : "vehicle", type, x, y, team);
+                    else CreateObject("vehicle", type, x, y, team);
                 }
             }
-            if (duelRules.PlayerBalancingEnabled)
-                TryOpeningPlan();
             ApplyStartingMissileRule();
             Events.Clear();
         }
@@ -69,21 +74,28 @@ namespace OpenZ.Sim
         int StartingUnitCount(string type) => type == "heroes" ? ZHeroSquads.Get(ZHeroSquads.AlanBrad).Members.Length :
             ZBuildLists.IsRobot(type) ? Math.Max(1, S.Unit(type)?.group_amount ?? 1) : 1;
 
-        void PlaceFortTurrets(ZObject fort, string[] types, int budget)
+        System.Collections.Generic.List<ZObject> PlaceFortTurrets(ZObject fort, string[] types, int budget)
         {
             if (NoFortMissiles && Array.IndexOf(types, "missile_cannon") >= 0)
                 types = Array.ConvertAll(types, type => DuelRules.StartingAtFort(type, true, DuelAllowsUnit));
+            var added = new System.Collections.Generic.List<ZObject>();
+            budget = System.Math.Min(budget, ZObject.MAX_STORED_CANNONS - CannonsInZone(fort));
             var turrets = OrderedFortTurrets(types).Take(budget).ToArray();
-            if (turrets.Length == 0) return;
+            if (turrets.Length == 0) return added;
             fort.GetCreationMovePoint(out _, out int gateY);
             var mounts = FortTurretMounts(Map, fort.LocX, fort.LocY, gateY < fort.LocY,
                 Objects.Where(bridge => bridge.IsBridge && !bridge.Destroyed)
                     .Select(bridge => (bridge.LocX, bridge.LocY, bridge.WidthPix, bridge.HeightPix)));
-            for (int i = 0; i < turrets.Length; i++)
+            foreach (var mount in mounts)
             {
-                var gun = CreateObject("cannon", turrets[i], mounts[i].x, mounts[i].y, fort.Owner);
+                if (added.Count == turrets.Length) break;
+                if (GetZoneIndex(mount.x, mount.y) != fort.ZoneIndex || Objects.Any(o => o.IsUnit && !o.Destroyed &&
+                    WithinSelection(o, mount.x, mount.x + 32, mount.y, mount.y + 32))) continue;
+                var gun = CreateObject("cannon", turrets[added.Count], mount.x, mount.y, fort.Owner);
                 gun.Ejectable = false;
+                added.Add(gun);
             }
+            return added;
         }
 
         internal static IOrderedEnumerable<string> OrderedFortTurrets(string[] types) =>

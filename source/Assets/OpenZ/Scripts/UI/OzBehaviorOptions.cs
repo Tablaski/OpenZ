@@ -86,7 +86,7 @@ namespace OpenZ
             }
             content = Hud.Node("Gaming options", panel);
             content.Fill();
-            int closeY = tab == GamingTab.Combat ? 774 : 542;
+            int closeY = tab == GamingTab.Combat ? 894 : 542;
             int height = closeY + 69;
             panel.TL(410, (1080 - height) / 2, 1100, height);
             Tab(GamingTab.Combat, "COMBAT");
@@ -117,7 +117,7 @@ namespace OpenZ
 
         int RuleRow(int index, string name, string label, string help)
         {
-            int y = 175 + index * 120;
+            int y = 175 + index * 105;
             if (index > 0) Divider(y - 14);
             Hud.Label(content, name, label, 18, OzForkOptions.Accent, style: OzStyle.Plain)
                 .At(28, y + 20, OzH.L, true, 630);
@@ -142,7 +142,14 @@ namespace OpenZ
             Toggle("Fort missile restriction", "OFF", "ON", y, !OzBattleOptions.SoloNoFortMissiles,
                 off => OzBattleOptions.SoloNoFortMissiles = !off);
 
-            y = RuleRow(4, "Howitzer unprecision setting", DuelRules.HowitzerUnprecisionLabel, OzBattleOptions.HowitzerUnprecisionHelp);
+            y = RuleRow(4, "Fort missile reload setting", OzBattleOptions.FortMissileNerf1996Label, OzBattleOptions.FortMissileNerf1996Help);
+            Toggle("Fort missile reload", "OFF", "ON", y, !OzBattleOptions.FortMissileNerf1996(OzBattleOptions.SoloFortMissileNerf1996Key),
+                off => OzBattleOptions.SaveFortMissileNerf1996(OzBattleOptions.SoloFortMissileNerf1996Key, !off));
+
+            y = RuleRow(5, "Howitzer unprecision setting", DuelRules.HowitzerUnprecisionLabel, OzBattleOptions.HowitzerUnprecisionHelp);
+            int ghillieY = RuleRow(6, "Ghillie setting", "SNIPER GHILLIE", "After 30 seconds in cover, right-click your selected Snipers to hide. Right-click again to stand up.");
+            Toggle("Sniper ghillie", "OFF", "ON", ghillieY, PlayerPrefs.GetInt("oz_vk_ghillie", 0) == 0,
+                off => { PlayerPrefs.SetInt("oz_vk_ghillie", off ? 0 : 1); PlayerPrefs.Save(); });
             var spread = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);
             for (int i = 0; i < OzBattleOptions.HowitzerLevels.Length; i++)
             {

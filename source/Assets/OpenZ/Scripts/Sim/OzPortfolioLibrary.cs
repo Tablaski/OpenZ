@@ -48,7 +48,8 @@ namespace OpenZ.Sim
 #endif
             Application.persistentDataPath, "OpenZ-VK", "Maps Portfolio");
         static string MapPath(string id) => Path.Combine(Folder, id + ".json");
-        static string PreviewPath(string id) => Path.Combine(Folder, id + ".rocks-lava.jpg");
+        static string PreviewPath(string id) => Path.Combine(Folder, id +
+            (Experimental.OzAiTerrainV5.BiomesV8 ? ".v8.jpg" : ".rocks-lava.jpg"));
         internal static IEnumerable<OzPortfolioMap> Entries => EnsureLoaded().Values;
         internal static OzPortfolioMap Find(string id) =>
             ValidId(id) && EnsureLoaded().TryGetValue(id, out var map) ? map : null;
@@ -84,7 +85,8 @@ namespace OpenZ.Sim
         {
             try
             {
-                File.Delete(PreviewPath(map.id));
+                File.Delete(Path.Combine(Folder, map.id + ".v8.jpg"));
+                File.Delete(Path.Combine(Folder, map.id + ".rocks-lava.jpg"));
                 File.Delete(Path.Combine(Folder, map.id + ".jpg"));
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
@@ -120,12 +122,19 @@ namespace OpenZ.Sim
             return null;
         }
 
-        internal static int Import(string path)
+        static OzPortfolioMap[] ReadMaps(string path, bool allowSingle = false)
         {
             var file = new FileInfo(path);
             if (!file.Exists || file.Length <= 0 || file.Length > MaximumPackageBytes)
                 throw new InvalidDataException("The selected map package has an invalid size.");
-            var package = JsonUtility.FromJson<Package>(File.ReadAllText(file.FullName));
+            string json = File.ReadAllText(file.FullName);
+            if (allowSingle && file.Extension.Equals(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                var single = JsonUtility.FromJson<OzPortfolioMap>(json);
+                if (!ValidEntry(single)) throw new InvalidDataException("Choose a portfolio map or an .ozmap package.");
+                return new[] { single };
+            }
+            var package = JsonUtility.FromJson<Package>(json);
             if (package == null || (package.schema != OzPortfolioMap.CurrentSchema && package.schema != PackageSchemaWithSeparateDefaults &&
                 package.schema != PackageSchemaWithArmySlots && package.schema != PackageSchemaWithTeamArmies) ||
                 package.maps == null ||
@@ -133,8 +142,25 @@ namespace OpenZ.Sim
                 package.maps.Any(map => !ValidEntry(map)) ||
                 package.maps.Select(map => map.id).Distinct().Count() != package.maps.Length)
                 throw new InvalidDataException("Unsupported or damaged map package.");
+            return package.maps;
+        }
+
+        internal static OzPortfolioMap[] ReadDrafts(string path)
+        {
+            var maps = ReadMaps(path, allowSingle: true);
+            foreach (var map in maps)
+            {
+                map.id = null;
+                map.grid.file = "PMdraft";
+                map.builtWith = 0;
+            }
+            return maps;
+        }
+
+        internal static int Import(string path)
+        {
             int imported = 0;
-            foreach (var map in package.maps)
+            foreach (var map in ReadMaps(path))
             {
                 if (Find(map.id) != null) continue;
                 map.builtWith = map.matches = 0;
@@ -152,7 +178,7 @@ namespace OpenZ.Sim
                 new OzPortfolioMap { id = entry.id, title = entry.title, seed = entry.seed, grid = entry.grid,
                     // Preserve the validated opening. Without this flag MatchGrid
                     // rerolls neutral equipment on import even with default settings.
-                    authoredPickups = entry.authoredPickups, cannonGuards = entry.cannonGuards,
+                    authoredPickups = entry.authoredPickups, fromGameMap = entry.fromGameMap, cannonGuards = entry.cannonGuards,
                     generationStyle = entry.generationStyle, generationPlan = entry.generationPlan,
                     generationFeature = entry.generationFeature, generationBatchSeed = entry.generationBatchSeed,
                     factoryLevel = entry.factoryLevel, vehicleFactoryLevel = entry.vehicleFactoryLevel,
@@ -207,7 +233,7 @@ namespace OpenZ.Sim
             entry.fortTurrets.All(turret => turret >= 0 && turret <= 5) &&
             ValidSlots(entry.fortTurretSlots, OzPortfolioMap.CannonTypes) &&
             ValidSlots(entry.startingVehicleSlots, OzPortfolioMap.StartingArmyTypes) &&
-            entry.scores?.Length == 3 && entry.scores.All(score => score >= 0) && OzPortfolioMap.ValidGrid(entry.grid) &&
+            entry.scores?.Length == 3 && entry.scores.All(score => score >= 0) && OzPortfolioMap.ValidGrid(entry.grid, entry.fromGameMap) &&
             entry.ValidCannonGuards() &&
             (entry.startingVehicles == null || entry.startingVehicles.Length == 0 ||
                 entry.startingVehicles.All(choice => choice >= 0 && choice <= OzPortfolioMap.VehicleTypes.Length + 1) &&

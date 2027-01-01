@@ -8,6 +8,7 @@ namespace OpenZ.Sim
     {
         int[] skirmishAlliances;
         SkirmishRules skirmishRules;
+        internal SkirmishRules RequestedSkirmishRules { get; private set; }
         DuelRules skirmishProduction;
         readonly double[] alliancePower = new double[8], allianceFlags = new double[8], skirmishTerritory = new double[8], skirmishFort = new double[8];
         internal bool HasSkirmishProduction => skirmishProduction != null;
@@ -23,10 +24,15 @@ namespace OpenZ.Sim
             rules = rules.Copy();
             skirmishRules = rules;
             MoveSpeed1996 = !rules.DisableMoveSpeed1996;
+            GhillieEnabled = rules.SniperGhillie;
             ApplyFortDefense(rules.OpenZFortDefense);
             HowitzerUnprecision = rules.HowitzerUnprecision;
             ReplaceFortTurrets = rules.ReplaceFortTurrets;
             NoFortMissiles = rules.NoFortMissiles;
+            FortMissileNerf1996 = rules.FortMissileNerf1996;
+            RequestedSkirmishRules = officialMap ? rules.Copy() : rules;
+            if (replica) OpeningPlanResult = "Replica";
+            else if (rules.PlayerBalancingEnabled && closed.Length != 0) OpeningPlanResult = "ClosedSeats";
             bool applyPerPlayer = !officialMap;
             if (!applyPerPlayer)
             {

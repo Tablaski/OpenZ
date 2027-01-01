@@ -105,8 +105,8 @@ namespace OpenZ.Sim
                 foreach (var target in Objects)
                 {
                     if (!target.IsUnit && target.Kind != ZKind.Building && !target.IsDestroyableImpass) continue;
-                    bool visible = AreAllied(pair.Key, target.Owner) ||
-                        state.Sight.CanSee(target.CenterX, target.CenterY);
+                    bool visible = !target.GhillieHiddenFrom(pair.Key) && (AreAllied(pair.Key, target.Owner) ||
+                        state.Sight.CanSee(target.CenterX, target.CenterY));
                     if (visible)
                     {
                         if (target.Destroyed || target.KillAt >= 0)
@@ -135,8 +135,8 @@ namespace OpenZ.Sim
         }
 
         internal bool HiddenFromOrders(Team team, ZObject obj) =>
-            obj != null && orderSight.TryGetValue(team, out var state) &&
-            !AreAllied(team, obj.Owner) && !state.Sight.CanSee(obj.CenterX, obj.CenterY);
+            obj != null && (obj.GhillieHiddenFrom(team) || orderSight.TryGetValue(team, out var state) &&
+            !AreAllied(team, obj.Owner) && !state.Sight.CanSee(obj.CenterX, obj.CenterY));
 
         internal bool TryFogAttack(Team team, ZWaypoint wp, ZObject target, out (int X, int Y) point, bool knownOnly = false)
         {

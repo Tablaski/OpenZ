@@ -22,10 +22,70 @@ namespace OpenZ.Sim
             return true;
         }
 
+        readonly Dictionary<int, (int Threat, double Until)> recentApproachRetreats = new();
+
+        // Match ProcessMoveWP's flag trigger without invoking CaptureRun or consuming RNG.
+        List<(int X, int Y, double Time)> RallyTravelTimes(ZObject unit, int x, int y, List<(int X, int Y, double Time)> route)
+        {
+            if (!ZWorld.CaptureRunDeviation || !unit.IsRobot || unit.IsEvilZod || unit.ShowDamaged ||
+                unit.Stamina <= 0 || !unit.IsRunning && unit.Stamina < .3) return route;
+            foreach (var flag in world.Flags)
+            {
+                if (SquaredDistance(flag.LocX, flag.LocY, x, y) > 32L * 32 ||
+                    flag.Owner != unit.Owner && !world.CanCaptureFlag(unit.Owner, flag)) continue;
+                double terrain = TravelTerrain(unit, unit.CenterX, unit.CenterY);
+                if (terrain <= 0) return route;
+                double speed = Math.Max(1, unit.UncoordinatedAiTravelSpeed / terrain);
+                double run = world.S.run_unit_speed;
+                var timed = new List<(int X, int Y, double Time)>(route.Count) { route[0] };
+                double elapsed = 0;
+                for (int i = 1; i < route.Count; i++)
+                {
+                    var from = route[i - 1];
+                    var to = route[i];
+                    double walk = RushLegTime(unit, from.X, from.Y, to.X, to.Y, speed, unit.AiFormationSpeedLimit);
+                    double sprint = RushLegTime(unit, from.X, from.Y, to.X, to.Y, speed * run, unit.AiFormationSpeedLimit);
+                    double available = Math.Max(0, unit.Stamina - elapsed);
+                    elapsed += sprint <= available ? sprint : available + (1 - available / sprint) * walk;
+                    timed.Add((to.X, to.Y, elapsed));
+                }
+                return timed;
+            }
+            return route;
+        }
+
+        // The last pursuer may have changed orders too recently for a confirmed approach.
+        ZObject ReturningIntoArmor(ZObject unit, int x, int y, double eta)
+        {
+            if (!world.UseAi2026ObservedApproaches || EmergencyAtHome ||
+                !recentApproachRetreats.TryGetValue(unit.Id, out var previous) || previous.Until <= world.Time ||
+                world.Get(previous.Threat) is not ZObject tank || !enemies.Contains(tank) || !Alive(tank) ||
+                tank.Stunned || !tank.CanAttackObject(unit) || HasFireSupport(unit, tank) ||
+                !LosesImminentContact(unit, tank, eta)) return null;
+            var route = ObjectiveExposureRoute(unit, x, y, false);
+            if (route == null || route.Count < 2) return null;
+            route = RallyTravelTimes(unit, x, y, route);
+            double limit = Math.Min(eta, Math.Min(route[route.Count - 1].Time, ApproachHorizon));
+            int segment = 1;
+            double gap = ZAiGeometry.DistanceSquared(unit, tank.CenterX, tank.CenterY);
+            for (double t = 0; t < limit;)
+            {
+                t = Math.Min(limit, t + .75);
+                var (px, py) = SampleObjectiveRoute(route, t, ref segment);
+                if (ZAiGeometry.DistanceSquared(tank, px, py) >= gap) continue;
+                if (TimeToThreatenPosition(tank, unit, px, py, t, requireApproach: true) <= t) return tank;
+            }
+            return null;
+        }
+
         void TrackWithdrawalMove(ZObject unit, ZObject threat)
         {
             var post = unit.Waypoints[0];
             activeWithdrawalMoves[unit] = (threat, post);
+            if (level == ZBotDifficulty.Zod && (unit.IsRobot && IsTankThreat(threat) ||
+                AfterOpening && world.UseAi2026ObservedApproaches && unit.Kind == ZKind.Vehicle &&
+                (!unit.HoverCrewed || world.UseAi2026Hovercraft) && threat.CanAttackObject(unit)))
+                recentApproachRetreats[unit.Id] = (threat.Id, world.Time + 8);
             if (withdrawals.TryGetValue(unit.Id, out var withdrawal) && withdrawal.Enemy == threat.Id)
             {
                 withdrawal.RetreatX = post.x;
@@ -235,6 +295,49 @@ namespace OpenZ.Sim
             foreach (var unit in finishedWithdrawalMoves) activeWithdrawalMoves.Remove(unit);
         }
 
+        readonly List<(ZObject Unit, ZObject Target)> fieldDuels = new();
+        ZObject focusedDuel;
+
+        void AssignFieldDuels()
+        {
+            focusedDuel = null;
+            if (homeThreatened || WinningEndgame) return;
+            fieldDuels.Clear();
+            long closest = long.MaxValue;
+            foreach (var unit in units)
+            {
+                if (!CanPlanUnit(unit) || unit.IsMinion || !unit.CanMove || !unit.CanAttack() ||
+                    IsFortGuard(unit) || HasMissionOtherThanCombat(unit) || HasCommittedFormation(unit) ||
+                    HoldingSalvageOrder(unit) || ClosingOnProductionFlag(unit) || WithdrawalInProgress(unit) ||
+                    isolationOrders.ContainsKey(unit.Id) || hitAndRunAssignments.ContainsKey(unit.Id) ||
+                    synchronizedAttacks.Exists(a => a.Lanes.Exists(l => l.Unit == unit))) continue;
+                long nearest = long.MaxValue;
+                ZObject target = null;
+                foreach (var enemy in enemies)
+                {
+                    if (!enemy.IsMobile || enemy.IsMinion || !enemy.CanAttackObject(unit) ||
+                        !unit.CanAttackObject(enemy)) continue;
+                    long distance = ZAiGeometry.DistanceSquared(unit, enemy.CenterX, enemy.CenterY);
+                    if (distance >= nearest || !unit.WithinAttackRadius(enemy) && !enemy.WithinAttackRadius(unit) ||
+                        !SafeShot(unit, enemy)) continue;
+                    nearest = distance;
+                    target = enemy;
+                }
+                if (target == null) continue;
+                fieldDuels.Add((unit, target));
+                if (nearest >= closest) continue;
+                closest = nearest;
+                focusedDuel = unit;
+            }
+            foreach (var (unit, target) in fieldDuels)
+            {
+                if (unit == focusedDuel || !unit.WithinAttackRadius(target) || ShouldWithdraw(unit, target) ||
+                    IsFinishingTarget(unit, target) || target == defenseThreat || unit.Waypoints.Count == 0 &&
+                    unit.AttackObject == null) continue;
+                orders.Reserve(unit.Id);
+            }
+        }
+
         bool HandleTactics(ZObject unit)
         {
             if (AfterOpening && unit.PathMode == WpMode.CraneRepair && world.Get(unit.Waypoints[0].refId) is { IsBridge: true } bridge &&
@@ -246,6 +349,18 @@ namespace OpenZ.Sim
                 hitAndRunAssignments.Remove(unit.Id);
                 return true;
             }
+            if (InitialRush && unit.Type == "grunt" && unit.Grenades == 0 && !EmergencyAtHome && !IsFortGuard(unit) &&
+                !ClosingOnProductionFlag(unit) && unit.PathMode is WpMode.Move or WpMode.None &&
+                !WithdrawalInProgress(unit))
+                foreach (var jeep in units)
+                {
+                    if (jeep.Type != "jeep" || !unit.WithinAttackRadius(jeep)) continue;
+                    var rival = jeep.AttackObject ?? (jeep.PathMode == WpMode.Attack ? world.Get(jeep.Waypoints[0].refId) : null);
+                    if (rival?.Type == "jeep" && enemies.Contains(rival) && unit.WithinAttackRadius(rival) &&
+                        unit.CanAttackObject(rival) &&
+                        SafeShot(unit, rival) && Issue(unit, rival, WpMode.Attack, urgent: true,
+                            reason: "Support the nearby Jeep in a driver duel")) return true;
+                }
             if (TryHitAndRun(unit)) return true;
             if (ReviewApproachingThreat(unit)) return true;
             if (AfterOpening && TryCaptureAttackedFactory(unit)) return true;
@@ -416,10 +531,10 @@ namespace OpenZ.Sim
 
             bool standoff = unit.AttackRadius > closest.AttackRadius + 28 &&
                 CanOpenGap(unit, closest);
-            if (micro && standoff && distance < closest.AttackRadius + 12 && unit.AiWeaponReloading &&
+            if (level >= ZBotDifficulty.Skilled && micro && standoff && distance < closest.AttackRadius + 12 && unit.AiWeaponReloading &&
                 AllowsTactic(Tactic.Standoff, unit.Id, closest.Id))
                 return TryRetreat(unit, closest, false);
-            if (micro && standoff && distance > closest.AttackRadius + 38 &&
+            if (level >= ZBotDifficulty.Skilled && micro && standoff && distance > closest.AttackRadius + 38 &&
                 AllowsTactic(Tactic.RoadPosition, unit.Id, closest.Id) && TryRoadPosition(unit, closest)) return true;
             if (unit.Waypoints.Count > 0)
             {
@@ -459,12 +574,15 @@ namespace OpenZ.Sim
                 {
                     if (!enemy.IsUnit || enemy.IsMinion || !unit.CanAttackObject(enemy) || !SafeShot(unit, enemy) ||
                         !MatchesFreshReference(enemy)) continue;
+                    if (level == ZBotDifficulty.Skilled && enemy.IsMobile && !AllowFieldAttack(unit, enemy) &&
+                        !HasFireSupport(unit, enemy) && !FiringAtGroup(enemy, unit)) continue;
                     if (!ReviewApproach(unit, enemy, enemy.CenterX, enemy.CenterY, unit.RangeTo(enemy))) continue;
                     double eta = TimeToFire(unit, enemy, tuning.FightHorizon);
                     if (eta >= tuning.FightHorizon) continue;
                     var (x, y) = unit.WithinAttackRadius(enemy) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, enemy);
                     int terrain = ReferenceTerrain(unit, enemy, x, y);
                     if (terrain < 0 || !ReferenceSides(unit, enemy, x, y, 0, true, out var ally, out var hostile)) continue;
+                    if (ally == null && hostile == null && !KnowsDuel(unit, enemy)) continue;
                     bool inverted = false;
                     int result = ally == null && hostile == null
                         ? ZAi2026CombatTables.Solo(terrain, DuelUnitIndex(unit), DuelUnitIndex(enemy), false)
@@ -622,6 +740,11 @@ namespace OpenZ.Sim
             return RouteDamage(unit, x, y, eta + 1) < unit.Health * .12 ? eta : double.PositiveInfinity;
         }
 
+        bool AnticipatesContact(ZObject unit, ZObject threat) =>
+            level != ZBotDifficulty.Skilled || !threat.IsMobile || homeThreatened || EmergencyAtHome ||
+            IsFortGuard(unit) || threat.WithinAttackRadius(unit) || UnderActiveFire(unit) ||
+            AllowsTactic(Tactic.AnticipateContact, unit.Id, threat.Id);
+
         bool ReviewApproachingThreat(ZObject unit)
         {
             if (tuning.WithdrawalChance <= 0 || unit == fortReserve || HasMissionOtherThanCombat(unit) ||
@@ -648,7 +771,7 @@ namespace OpenZ.Sim
                 if (threat != null && ZAiGeometry.Distance(unit, threat) >
                     1.5 * threat.RangeTo(unit) + ContactLeadDistance(unit, threat)) threat = null;
             }
-            if (threat == null || AlreadyRetreating(unit, threat) ||
+            if (threat == null || !AnticipatesContact(unit, threat) || AlreadyRetreating(unit, threat) ||
                 withdrawals.TryGetValue(unit.Id, out var previous) && previous.Enemy == threat.Id &&
                 world.Time < previous.Since + previous.Delay) return false;
             if (unit.PathMode == WpMode.Move && world.Get(unit.Waypoints[0].refId) is { Type: "flag" } flag &&
@@ -1102,6 +1225,12 @@ namespace OpenZ.Sim
 
         bool StandAndFight(ZObject unit, ZObject threat, bool urgent = false)
         {
+            if (LethalHoverDuel(unit, threat) && !threat.WithinAttackRadius(unit) &&
+                (unit.HoldPosition || unit.PathMode == WpMode.Move && AlreadyRetreating(unit, threat)))
+            {
+                orders.Reserve(unit.Id);
+                return true;
+            }
             if (LethalGunApproach(unit, threat))
             {
                 if (TryRetreat(unit, threat, allowCover: true, anticipate: true)) return true;
@@ -1210,7 +1339,15 @@ namespace OpenZ.Sim
                     !orders.Stop(unit, unit.AttackObject)) return false;
             }
             orders.Reserve(unit.Id);
-            if (HasProductionRaidOrder(unit)) return true;
+            RememberWithdrawal(unit, threat);
+            return true;
+        }
+
+        void RememberWithdrawal(ZObject unit, ZObject threat)
+        {
+            if (HasProductionRaidOrder(unit)) return;
+            // Recheck the exchange before retreating beyond supporting fire.
+            if (level == ZBotDifficulty.Skilled) nextTactics = Math.Min(nextTactics, world.Time + tuning.Tactics);
             double delay = 8;
             if (withdrawals.TryGetValue(unit.Id, out var previous) && world.Time < previous.Since + 60 &&
                 (previous.Enemy == threat.Id || NearWithdrawalPoint(previous.X, previous.Y, threat.CenterX, threat.CenterY)))
@@ -1218,7 +1355,6 @@ namespace OpenZ.Sim
             var retreat = unit.Waypoints.Count > 0 ? unit.Waypoints[0] : ZWaypoint.Cleared;
             withdrawals[unit.Id] = (threat.Id, threat.CenterX, threat.CenterY, retreat.x, retreat.y, world.Time, delay,
                 ZAiGeometry.Distance(unit, threat), world.Time);
-            return true;
         }
 
         bool TryRegroupUnderThreat(ZObject unit, ZObject threat)
@@ -1327,9 +1463,9 @@ namespace OpenZ.Sim
 
         bool TryRetreat(ZObject unit, ZObject threat, bool allowCover, bool replaceStalled = false,
             bool requireEscape = false, bool useReference = false, bool anticipate = false, bool reduceExposure = false,
-            bool reloadManeuver = false, bool urgentExit = false)
+            bool reloadManeuver = false, bool urgentExit = false, bool hoverEscape = false)
         {
-            if (!reloadManeuver && (UnderActiveFire(unit, threat) || HasImmediateFinishingShot(unit, threat))) return false;
+            if (!reloadManeuver && (!hoverEscape && UnderActiveFire(unit, threat) || HasImmediateFinishingShot(unit, threat))) return false;
             bool clearFlag = level == ZBotDifficulty.Zod && world.UseAi2026MissionContinuity && !reloadManeuver &&
                 IsTankThreat(threat) && !threat.WithinAttackRadius(unit) && IsClosingOn(unit, threat) &&
                 unit.MoveSpeed > threat.MoveSpeed && !DecisiveDuelRole(unit) &&
@@ -1413,6 +1549,7 @@ namespace OpenZ.Sim
                 if (lastResort && !LastResortEscape(unit, threat, x, y)) continue;
                 double turnTime = anticipate ? RetreatTurnTime(unit, x, y) : 0;
                 bool canEscape = !checkEscape && turn != sharedExit || CanEscapeAfterTurning(unit, threat, x, y, cover, turnTime);
+                if (hoverEscape && !canEscape) continue;
                 if (!canEscape)
                 {
                     if (turn == sharedExit || lastResort || !anticipate || bestCanEscape) continue;
@@ -1483,7 +1620,7 @@ namespace OpenZ.Sim
                 clearFlag && leastExposure == 0 && Math.Sqrt(ZAiGeometry.DistanceSquared(threat, bestX, bestY)) >
                     ZAiGeometry.Distance(threat, unit) + 64) &&
                 threat.CanAttackObject(unit) && !unit.WithinAttackRadius(threat) &&
-                (clearFlag || unit.Health <= threat.Damage || TimeBeforeNeutralized(unit, threat) <
+                (clearFlag || unit.Health <= threat.Damage || ExposedToArmor(unit, threat) || TimeBeforeNeutralized(unit, threat) <
                     TimeToFire(unit, threat, tuning.FightHorizon)) &&
                 ZAiGeometry.DistanceSquared(threat, bestX, bestY) >
                     ZAiGeometry.DistanceSquared(threat, unit.CenterX, unit.CenterY);
@@ -1572,8 +1709,11 @@ namespace OpenZ.Sim
             double damage = RouteDamage(unit, x, y, travel) + RouteDamage(unit, unit.CenterX, unit.CenterY, turn)
                 + IncomingEscapeBlast(world.PendingMissiles, unit, x, y, travel + turn)
                 + IncomingEscapeBlast(world.QueuedMissiles, unit, x, y, travel + turn);
-            // A stationary weapon cannot follow a retreat that starts and stays outside its reach.
-            if (threat.Kind == ZKind.Cannon && !threat.WithinAttackRadius(unit) && damage == 0 &&
+            // Do not charge a hypothetical lethal volley to a wounded squad when the pursuer
+            // cannot catch it after the turn and the entire escape predicts zero damage.
+            bool safeScreen = level == ZBotDifficulty.Zod && unit.IsRobot && unit.Health < unit.MaxHealth &&
+                LethalContact(unit, threat);
+            if ((threat.Kind == ZKind.Cannon || safeScreen) && !threat.WithinAttackRadius(unit) && damage == 0 &&
                 ZAiGeometry.DistanceSquared(threat, x, y) > ZAiGeometry.DistanceSquared(threat, unit.CenterX, unit.CenterY))
                 return true;
             // A route outside the reference grid's conditions uses live damage and timing.

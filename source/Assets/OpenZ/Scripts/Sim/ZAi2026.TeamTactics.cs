@@ -511,6 +511,126 @@ namespace OpenZ.Sim
             bridgeShooter = preparedBridge = null;
         }
 
+        bool returningCrew;
+        double sortieMargin;
+
+        static bool CrewUpgrade(ZObject gun, ZObject target) =>
+            target.Kind == ZKind.Vehicle && target.CanBeEntered() &&
+            (target.Type == "missile_launcher" && 10L * target.Health >= 3L * target.MaxHealth ||
+             gun.Type != "missile_cannon" && target.Type == "heavy");
+
+        // Bound every point of the walk, including both ends and the empty gun.
+        bool SafeCrewWalk(ZObject crew, ZObject gun, ZObject target, out double duration)
+        {
+            duration = 0;
+            var outward = TimedRouteFrom(crew, crew.CenterX, crew.CenterY, target.CenterX, target.CenterY,
+                target.Type != "flag");
+            if (outward == null) return false;
+            var end = outward[outward.Count - 1];
+            var back = TimedRouteFrom(crew, end.X, end.Y, gun.CenterX, gun.CenterY, true);
+            if (back == null) return false;
+            double radius = ZAiGeometry.Distance(gun, target);
+            foreach (var point in outward) radius = Math.Max(radius, Math.Sqrt(ZAiGeometry.DistanceSquared(gun, point.X, point.Y)));
+            foreach (var point in back) radius = Math.Max(radius, Math.Sqrt(ZAiGeometry.DistanceSquared(gun, point.X, point.Y)));
+            duration = end.Time + back[back.Count - 1].Time + 2 * tuning.Tactics * ReviewStride;
+            double horizon = Math.Max(duration, sortieDeadline - world.Time) + Math.Max(sortieMargin, Math.Max(5, duration / 2));
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsMobile && !enemy.CanAttack()) continue;
+                double travel = enemy.IsMobile ? Math.Max(enemy.MoveSpeed, NaturalRushSpeed(enemy)) * ZConst.ROAD_SPEED * horizon : 0;
+                double reach = radius + travel + Math.Max(enemy.AttackRadius, enemy.RangeTo(crew)) + gun.WidthPix;
+                if (ZAiGeometry.DistanceSquared(enemy, gun.CenterX, gun.CenterY) <= reach * reach) return false;
+            }
+            return Clear(world.PendingMissiles) && Clear(world.QueuedMissiles);
+
+            bool Clear(IReadOnlyList<ZMissile> shots)
+            {
+                foreach (var shot in shots)
+                    if (shot.explodeTime >= world.Time && shot.explodeTime <= world.Time + horizon &&
+                        ZAiGeometry.DistanceSquared(gun, shot.x, shot.y) <= (radius + shot.radius) * (radius + shot.radius))
+                        return false;
+                return true;
+            }
+        }
+
+        bool FreeCrewFor(ZObject gun, ZObject target)
+        {
+            foreach (var robot in units)
+                if (robot != sortieCrew && robot.IsRobot && CanPlanUnit(robot) && !IsFortGuard(robot) &&
+                    robot.Waypoints.Count == 0 && CanBoard(robot, target) &&
+                    ZAiGeometry.DistanceSquared(robot, target.CenterX, target.CenterY) <= 104L * 104 &&
+                    SafeCrewWalk(robot, gun, target, out _) && Issue(robot, target, WpMode.Enter)) return true;
+            return false;
+        }
+
+        void ReviewCannonCrew()
+        {
+            if (sortieCrew != null)
+            {
+                var gun = sortieCannon;
+                var target = sortieFlag;
+                bool flag = target.Type == "flag";
+                if (Alive(gun) && gun.CanBeEntered() && Alive(sortieCrew) && sortieCrew.Owner == team)
+                {
+                    if (!returningCrew && (world.Time >= sortieDeadline ||
+                        (flag ? world.AreAllied(team, target.Owner) || !world.CanCaptureFlag(team, target) :
+                         !CrewUpgrade(gun, target)) || !SafeCrewWalk(sortieCrew, gun, target, out _)))
+                        returningCrew = true;
+                    var goal = returningCrew ? gun : target;
+                    var mode = returningCrew || !flag ? WpMode.Enter : WpMode.Move;
+                    if (sortieCrew.Waypoints.Count == 0 || sortieCrew.Waypoints[0].refId != goal.Id)
+                    {
+                        if (returningCrew)
+                            orders.SendWithdrawal(sortieCrew, new ZWaypoint { mode = WpMode.Enter, refId = gun.Id,
+                                x = gun.CenterX, y = gun.CenterY }, true, "Return the crew to its cannon", escapeConfirmed: true);
+                        else Issue(sortieCrew, goal, mode, urgent: true);
+                    }
+                    if (!flag && !returningCrew && !assigned.ContainsKey(gun.Id)) FreeCrewFor(gun, gun);
+                    orders.Reserve(sortieCrew.Id);
+                    return;
+                }
+                if (!flag && Alive(target) && target.Owner == team && Alive(gun) && gun.CanBeEntered() &&
+                    !FreeCrewFor(gun, gun) && !assigned.ContainsKey(gun.Id) && target.CanAttackObject(gun))
+                    Issue(target, gun, WpMode.Attack, urgent: true);
+                sortieCrew = sortieCannon = sortieFlag = null;
+                sortieMargin = sortieDeadline = 0;
+                return;
+            }
+            if (homeThreatened || sight.HasLimitedInformation) return;
+            foreach (var gun in allies)
+            {
+                if (gun.Owner != team || gun.Kind != ZKind.Cannon || !gun.CanEjectDrivers() ||
+                    gun.AttackObject != null || gun.Drivers.Count == 0 ||
+                    ZAiGeometry.DistanceSquared(gun, home.CenterX, home.CenterY) < 260L * 260) continue;
+                foreach (var target in objectives)
+                {
+                    bool flag = target.Type == "flag";
+                    if (assigned.ContainsKey(target.Id) ||
+                        ZAiGeometry.DistanceSquared(gun, target.CenterX, target.CenterY) > 104L * 104 ||
+                        (flag ? world.AreAllied(team, target.Owner) || !world.CanCaptureFlag(team, target)
+                              : !CrewUpgrade(gun, target) || StrandedArmor(target))) continue;
+                    if (flag && units.Exists(u => u.Waypoints.Exists(wp => wp.refId == target.Id) ||
+                        (u.IsRobot && u.Waypoints.Count == 0 || !u.IsRobot && u.PathMode == WpMode.Move && u.AttackObject == null) &&
+                        CanPlanUnit(u) && !IsFortGuard(u) &&
+                        ZAiGeometry.DistanceSquared(u, target.CenterX, target.CenterY) <= 104L * 104 &&
+                        Reachable(u, target.CenterX, target.CenterY, 1))) continue;
+                    var driver = ProducedRouteUnit(team, world.S.Unit(gun.DriverType), gun.LocX + 8, gun.LocY + 8);
+                    if (!SafeCrewWalk(driver, gun, target, out double duration) ||
+                        !flag && FreeCrewFor(gun, target)) continue;
+                    var crew = orders.Eject(gun);
+                    if (crew == null) return;
+                    sortieCannon = gun;
+                    sortieCrew = crew;
+                    sortieFlag = target;
+                    returningCrew = false;
+                    sortieMargin = Math.Max(5, duration / 2);
+                    sortieDeadline = world.Time + duration;
+                    Issue(crew, target, flag ? WpMode.Move : WpMode.Enter, urgent: true);
+                    return;
+                }
+            }
+        }
+
         void ManageCrewSortie()
         {
             if (sortieCrew != null)

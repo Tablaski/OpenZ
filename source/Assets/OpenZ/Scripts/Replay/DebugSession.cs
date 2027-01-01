@@ -25,6 +25,7 @@ namespace OpenZ.Replay
         OpenZHud hud;
         ZWorld world;
         DebugCapture capture;
+        Task<string> finishedAnalysis;
         DebugClip clip;
         byte[] incidentImage;
         bool incidentDuringPlacement;
@@ -102,6 +103,7 @@ namespace OpenZ.Replay
                 Close(false);
                 ClearModels();
                 FinishRecording();
+                finishedAnalysis = null;
                 world = game.World;
                 armed = !SuppressAutomaticCapture && OzBattleOptions.AutoDebug;
                 pressedAt = double.NegativeInfinity;
@@ -488,6 +490,40 @@ namespace OpenZ.Replay
             report.graphicsDevice = SystemInfo.graphicsDeviceName;
 
             var world = game.World;
+            var custom = OzPortfolioLibrary.Find(game.level);
+            report.seed = custom?.seed;
+            report.generatorVersion = custom?.builtWith ?? 0;
+            report.generatorFactoryLevel = custom?.factoryLevel ?? 0;
+            var generatorTech = custom?.FactoryOverrides ?? default;
+            report.generatorVehicleFactoryLevel = generatorTech.Vehicles;
+            report.generatorRobotFactoryLevel = generatorTech.Robots;
+            report.generatorFortLevel = generatorTech.Fort;
+            report.generatorStartingVehicles = custom?.vehicleChoice ?? 0;
+            report.generatorStartingVehicleSlots = custom?.startingVehicles;
+            report.generatorFortTurrets = custom?.fortTurrets;
+            report.generatorFortTurretTypes = custom?.fortTurretSlots;
+            report.generatorStartingVehicleTypes = custom?.startingVehicleSlots;
+            report.preferences = OzForkPreferences.CaptureDebugPreferences();
+            report.settingsSummary = OzSettings.Describe();
+            report.bindings = OzBindings.Summary();
+            report.buildKeys = OzBuildKeys.Units.Concat(OzBuildKeys.Actions)
+                .Select(unit => unit + "=" + OzBuildKeys.Get(unit)).ToArray();
+            report.tankDynamics = world.BehaviorProfile(ZBehaviorFamily.Tanks).Encode();
+            report.robotDynamics = world.BehaviorProfile(ZBehaviorFamily.Robots).Encode();
+            report.screenWidth = Screen.width;
+            report.screenHeight = Screen.height;
+            report.fullscreen = Screen.fullScreen;
+            var skirmishRules = world.DebugSkirmishRules;
+            var duelRules = world.DuelConfiguration;
+            report.rulesJson = skirmishRules != null ? JsonUtility.ToJson(skirmishRules) :
+                duelRules != null ? JsonUtility.ToJson(duelRules) : JsonUtility.ToJson(new SoloRules {
+                    Difficulty = game.ShownDifficulty.ToString(), Tech = world.TechBonus,
+                    PlayerBalancingEnabled = game.LocalMapBalancingRequested,
+                    FortMissileNerf1996 = world.FortMissileNerf1996,
+                    AiLevel = game.SoloAi2026.ToString(), IdleSeconds = OzBattleOptions.SoloIdle,
+                    FactoryCapture = OzBattleOptions.SoloCapture, HeadStart = game.SoloHeadStartSelected });
+            report.requestedRulesJson = world.RequestedSkirmishRules != null ?
+                JsonUtility.ToJson(world.RequestedSkirmishRules) : report.rulesJson;
             var bots = world.Bots.Select(bot => (team: bot.Team, difficulty: bot.Difficulty));
             IEnumerable<Team> players = new[] { game.player };
             if (DuelRuntime.Active)
@@ -530,6 +566,8 @@ namespace OpenZ.Replay
             bool solo = duel == null && !world.Map.skirmish;
             bool balancingAvailable = world.IsOpeningDuel && (duel != null || skirmish != null || solo);
             bool mapBalance = world.OpeningPlanApplied;
+            bool requested = skirmish?.PlayerBalancingEnabled ?? duel?.PlayerBalancingEnabled ?? game.LocalMapBalancingRequested;
+            bool replica = world.DuelIsReplica || world.OpeningPlanResult == "Replica";
             var tanks = world.BehaviorProfile(ZBehaviorFamily.Tanks);
             var robots = world.BehaviorProfile(ZBehaviorFamily.Robots);
             var customStats = world.CustomStatsInUse;
@@ -569,6 +607,17 @@ namespace OpenZ.Replay
                 fortDefense = world.OpenZFortDefense is bool openZ ? DuelRules.FortDefenseName(openZ) : null,
                 replaceFortTurrets = world.ReplaceFortTurrets,
                 noFortMissiles = world.NoFortMissiles,
+                fortMissileNerf1996 = world.FortMissileNerf1996,
+                fortMissileNerf1996Effective = world.FortMissileNerf1996Active,
+                fortMissileNerf1996SkipReason = world.FortMissileNerf1996
+                    ? world.NoFortMissiles ? "fort-missiles-prohibited" : ""
+                    : "disabled",
+                mapBalancingRequested = requested, mapBalancingApplied = mapBalance,
+                mapBalancingOutcomeKnown = !replica,
+                mapBalancingSource = world.OpeningSource,
+                mapBalancingResult = replica ? "Replica" : mapBalance ? world.OpeningPlanResult : !requested ? "Disabled" :
+                    world.OpeningPlanResult == "NotRequested" ? "NotAttempted" : world.OpeningPlanResult,
+                sniperGhillie = world.GhillieEnabled, thinIce = ZWorld.IceDeviation, repairApron = ZWorld.RepairApronDeviation,
                 playerBalancingAvailable = balancingAvailable,
                 playerBalancingEnabled = mapBalance,
                 balancingRecorded = balancingAvailable,
@@ -647,36 +696,19 @@ namespace OpenZ.Replay
                 match = DuelRuntime.Active ? DuelRuntime.I.DebugMatchId : null
             };
             RecordMatchMetadata(game, report);
-            var custom = OzPortfolioLibrary.Find(game.level);
             string grid = JsonUtility.ToJson(world.Map);
             report.mapHash = DebugClip.Hash(grid);
-            report.seed = custom?.seed;
-            report.generatorVersion = custom?.builtWith ?? 0;
-            report.generatorFactoryLevel = custom?.factoryLevel ?? 0;
-            var generatorTech = custom?.FactoryOverrides ?? default;
-            report.generatorVehicleFactoryLevel = generatorTech.Vehicles;
-            report.generatorRobotFactoryLevel = generatorTech.Robots;
-            report.generatorFortLevel = generatorTech.Fort;
-            report.generatorStartingVehicles = custom?.vehicleChoice ?? 0;
-            report.generatorStartingVehicleSlots = custom?.startingVehicles;
-            report.generatorFortTurrets = custom?.fortTurrets;
-            report.generatorFortTurretTypes = custom?.fortTurretSlots;
-            report.generatorStartingVehicleTypes = custom?.startingVehicleSlots;
-            var skirmish = world.DebugSkirmishRules;
-            var duel = world.DuelConfiguration;
-            string configuration = skirmish != null ? JsonUtility.ToJson(skirmish) :
-                duel != null ? JsonUtility.ToJson(duel) : JsonUtility.ToJson(new SoloRules { Difficulty = game.ShownDifficulty.ToString(), Tech = world.TechBonus });
             var dynamics = new CombatDynamics
             {
-                tanks = world.BehaviorProfile(ZBehaviorFamily.Tanks).Encode(),
-                robots = world.BehaviorProfile(ZBehaviorFamily.Robots).Encode(),
+                tanks = report.tankDynamics,
+                robots = report.robotDynamics,
                 authoritative = !world.DuelIsReplica,
                 nativePremiumDodge = ZWorld.PremiumDodgeDeviation,
                 nativePremiumMultiplier = ZWorld.PremiumDodgeSpeedMul,
                 nativeRunMultiplier = world.S.run_unit_speed
             };
             string brotli = Path.Combine(Application.streamingAssetsPath, DebugBrotli.FolderName);
-            var recording = new DebugMatch(report, grid, configuration, JsonUtility.ToJson(dynamics), brotli);
+            var recording = new DebugMatch(report, grid, report.rulesJson, JsonUtility.ToJson(dynamics), brotli);
             return new DebugCapture(game, review && !companion, recording);
         }
 
@@ -701,8 +733,11 @@ namespace OpenZ.Replay
             var reports = reportWrites.ToArray();
             reportWrites.Clear();
             var info = previous.RecordingInfo;
-            Track(FinalizeAnalysis(previous.Finish(DebugDirectory), armed && analysis, reports, info));
+            finishedAnalysis = Track(FinalizeAnalysis(previous.Finish(DebugDirectory), armed && analysis, reports, info));
         }
+
+        // Never substitute another recording from the library for the displayed match.
+        internal Task<string> FinishedAnalysis(ZWorld match) => world == match ? finishedAnalysis : null;
 
         static async Task<string> FinalizeAnalysis(Task<string> file, bool share, Task[] reports, DebugReport info = null)
         {
@@ -713,7 +748,11 @@ namespace OpenZ.Replay
                 try { await reportWrite.ConfigureAwait(false); share = true; }
                 catch (Exception) { /* Track logs a failed report independently. */ }
             }
-            if (share) return DebugReportDelivery.Queue(path);
+            if (share)
+            {
+                DebugReportDelivery.Queue(path);
+                return null;
+            }
             using (File.Create(path + ".private")) { }
             return path;
         }
@@ -752,7 +791,13 @@ namespace OpenZ.Replay
             noticeUntil = Time.unscaledTimeAsDouble + 8;
         }
 
-        [Serializable] sealed class SoloRules { public string Difficulty; public int[] Tech; }
+        [Serializable] sealed class SoloRules
+        {
+            public string Difficulty, AiLevel;
+            public int[] Tech;
+            public int IdleSeconds, FactoryCapture;
+            public bool PlayerBalancingEnabled, HeadStart, FortMissileNerf1996;
+        }
 
         long ReviewTick(long tick)
         {

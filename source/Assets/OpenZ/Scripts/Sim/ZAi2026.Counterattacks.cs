@@ -30,6 +30,67 @@ namespace OpenZ.Sim
         readonly List<ZObject> counterattackOrders = new(3);
         double nextCounterattackSearch;
 
+        readonly Dictionary<ZObject, int> rushLosses = new();
+
+        void ObserveRushLosses(int firstEvent)
+        {
+            if (!InitialRush || !world.UseAi2026TacticalGroups) return;
+            for (int i = firstEvent; i < world.Events.Count; i++)
+            {
+                var e = world.Events[i];
+                if (e.type != ZEventType.Death || world.GetAny(e.objId) is not ZObject lost ||
+                    lost.Owner != team || !IsTankThreat(lost) || world.Get(e.otherId) is not ZObject foe ||
+                    !IsTankThreat(foe) || world.AreAllied(team, foe.Owner) ||
+                    !sight.CanSee(foe.CenterX, foe.CenterY, foe.IsMobile)) continue;
+                rushLosses[foe] = world.GetZoneIndex(lost.CenterX, lost.CenterY);
+            }
+        }
+
+        void ReviewRushRelief()
+        {
+            if (rushLosses.Count == 0 || EmergencyAtHome || !world.UseAi2026TacticalGroups) return;
+            foreach (var (foe, sector) in rushLosses)
+            {
+                if (!Alive(foe) || !enemies.Contains(foe) || !foe.CanAttack() ||
+                    !AreAdjacentTerritories(sector, world.GetZoneIndex(foe.CenterX, foe.CenterY)))
+                {
+                    rushLosses.Remove(foe);
+                    return;
+                }
+                ZObject reserve = null;
+                double earliest = double.PositiveInfinity;
+                foreach (var tank in units)
+                {
+                    if (!IsTankThreat(tank) || !CanPlanUnit(tank) || IsFortGuard(tank) ||
+                        HasMissionOtherThanCombat(tank) || WithdrawalInProgress(tank) ||
+                        !tank.CanAttackObject(foe) || !SafeShot(tank, foe)) continue;
+                    double exchange = Engagement(tank, foe);
+                    if (exchange < 1 || !CanCommitAttack(tank, foe, exchange)) continue;
+                    double fire = TimeToFire(tank, foe, earliest);
+                    if (fire >= earliest) continue;
+                    if (tank.Waypoints.Count > 0 && tank.Waypoints[0].mode == WpMode.Move &&
+                        world.Get(tank.Waypoints[0].refId) is { Type: "flag" } flag &&
+                        SalvageTravel(tank, flag.CenterX, flag.CenterY) <= fire) continue;
+                    earliest = fire;
+                    reserve = tank;
+                }
+                bool supported = reserve != null && (SalvageOrder(reserve, foe, WpMode.Attack) ||
+                    CanAttackObjective(reserve, foe, foe.CenterX, foe.CenterY, true) &&
+                    orders.Send(reserve, new ZWaypoint { mode = WpMode.Attack, refId = foe.Id,
+                        x = foe.CenterX, y = foe.CenterY, attackTo = true }, urgent: true,
+                        reason: "Counter the survivor of a rush duel", rushRelief: true));
+                if (supported) orders.Reserve(reserve.Id);
+                double horizon = supported ? earliest : CounterattackHorizon;
+                foreach (var squad in units)
+                    if (squad.IsRobot && !squad.IsMinion && CanPlanUnit(squad) && !IsFortGuard(squad) &&
+                        !HasMissionOtherThanCombat(squad) && !WithdrawalInProgress(squad) && foe.CanAttackObject(squad) &&
+                        TimeToThreatenPosition(foe, squad, squad.CenterX, squad.CenterY, horizon) < horizon &&
+                        Engagement(squad, foe) < 1 &&
+                        TryRetreat(squad, foe, allowCover: true, requireEscape: true, anticipate: true))
+                        orders.Reserve(squad.Id);
+            }
+        }
+
         double CounterattackHorizon => level switch
         {
             ZBotDifficulty.Noob => 5, ZBotDifficulty.Alright => 5.5, ZBotDifficulty.Skilled => 6, _ => 6.5
@@ -47,6 +108,25 @@ namespace OpenZ.Sim
             foreach (var unit in units)
                 if (LocalCounterfire(unit, target, out var fire)) counterfire.Add(fire);
             return TryCommitLocalCounterattack(target, out _, preview: true);
+        }
+
+        void ReviewIsolatedArmor()
+        {
+            if (!ProactiveCombat || EmergencyAtHome || world.Time < nextCounterattackSearch) return;
+            ZObject target = null;
+            foreach (var foe in enemies)
+            {
+                if (!IsTankThreat(foe) || !Alive(foe) || !foe.CanAttack()) continue;
+                if (target != null) return;
+                target = foe;
+            }
+            if (target == null || CounterattackInProgress(target)) return;
+            counterfire.Clear();
+            foreach (var tank in units)
+                if (IsTankThreat(tank) && !WithdrawalInProgress(tank) &&
+                    LocalCounterfire(tank, target, out var fire)) counterfire.Add(fire);
+            if (TryCommitLocalCounterattack(target, out var members, isolateArmor: true))
+                localCounterattacks.Add((target, members, world.Time + CounterattackHorizon + 2.5));
         }
 
         void ReviewLocalCounterattacks()
@@ -214,11 +294,12 @@ namespace OpenZ.Sim
             }
         }
 
-        bool TryCommitLocalCounterattack(ZObject target, out ZObject[] members, ZObject[] previous = null, bool preview = false)
+        bool TryCommitLocalCounterattack(ZObject target, out ZObject[] members, ZObject[] previous = null,
+            bool preview = false, bool isolateArmor = false)
         {
             members = null;
             if (counterfire.Count < 2) return false;
-            if (previous == null && !counterfire.Exists(fire => UnsupportedRobotChase(fire.Unit, target) ||
+            if (!isolateArmor && previous == null && !counterfire.Exists(fire => UnsupportedRobotChase(fire.Unit, target) ||
                 Engagement(fire.Unit, target, assessDuel: false) < tuning.EngageRatio)) return false;
             counterfire.Sort((a, b) =>
             {
@@ -233,7 +314,7 @@ namespace OpenZ.Sim
                     var second = counterfire[j];
                     if (CounterfireCanWin(target, first, second) && Commit(first, second, default, out members)) return true;
                 }
-            if (level < ZBotDifficulty.Skilled) return false;
+            if (isolateArmor || level < ZBotDifficulty.Skilled) return false;
             for (int i = 0; i < limit; i++)
                 for (int j = i + 1; j < limit; j++)
                     for (int k = j + 1; k < limit; k++)
@@ -255,7 +336,8 @@ namespace OpenZ.Sim
                     (pair || Array.IndexOf(previous, third.Unit) >= 0) ? previous :
                     pair ? new[] { first.Unit, second.Unit } : new[] { first.Unit, second.Unit, third.Unit };
                 counterattackOrders.Clear();
-                const string reason = "Counterattack with nearby allies in a shared firing window";
+                string reason = isolateArmor ? "Concentrate armor against the isolated tank" :
+                    "Counterattack with nearby allies in a shared firing window";
                 bool coordinated = level == ZBotDifficulty.Zod && WinningEndgame && !sight.HasLimitedInformation &&
                     IsTankThreat(target) && target == LastMobileOpponent() &&
                     Array.TrueForAll(chosen, u => !formationOf.TryGetValue(u, out var group) ||

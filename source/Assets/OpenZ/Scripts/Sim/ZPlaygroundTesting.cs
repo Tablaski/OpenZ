@@ -349,6 +349,9 @@ namespace OpenZ.Sim
     {
         internal void TestingStop()
         {
+            if (GhillieLocked) ChangeCover(GhilliePhase.Free);
+            GhillieReady = false;
+            StillSince = -1;
             Waypoints.Clear(); lastWp = ZWaypoint.Cleared; cur = default;
             ClearOrderModes(); Disengage(); StopMove();
             behaviorPending = behaviorWasDodging = behaviorReversing = false;

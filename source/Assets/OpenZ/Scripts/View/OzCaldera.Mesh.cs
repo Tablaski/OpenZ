@@ -8,7 +8,7 @@ namespace OpenZ
     {
         // Faceted surfaces share one buffer per patch. Soft gradients run up faces while
         // their normals stay separate. No per-stone behaviours, lights or game objects.
-        sealed class Batch
+        internal sealed class Batch
         {
             public readonly List<Vector3> v = new List<Vector3>(4096);
             public readonly List<Vector3> n = new List<Vector3>(4096);

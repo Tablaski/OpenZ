@@ -48,6 +48,15 @@ Shader "OpenZ/Sand"
         [HideInInspector] _OzV7Soil ("Soil pigment", Color) = (1,1,1,1)
         [HideInInspector] _OzV7Ledge ("City scree", 2D) = "gray" {}
         [HideInInspector] _OzV7Zones ("Coast, rock, patch and shade", 2D) = "white" {}
+        [HideInInspector] _V8Grain ("V8 Grain", 2D) = "gray" {}
+        [HideInInspector] _V8Surface ("V8 Surface", 2D) = "gray" {}
+        [HideInInspector] _V8Grass ("V8 Grass", 2D) = "gray" {}
+        [HideInInspector] _V8Soil ("V8 Soil", 2D) = "gray" {}
+        [HideInInspector] _V8Dust ("V8 Dust", 2D) = "gray" {}
+        [HideInInspector] _V8Rock ("V8 Rock", 2D) = "gray" {}
+        [HideInInspector] _V8Noise ("V8 Noise", 2D) = "gray" {}
+        [HideInInspector] _V8Wind ("V8 Wind", 2D) = "gray" {}
+        [HideInInspector] _OzTerrainV8 ("Converted V8", Float) = 0
         [HideInInspector] _OzAiTerrainV5 ("AI map terrain V5 detail", Float) = 0
         [NoScaleOffset] _ArcticSnowColor ("Arctic snow base color", 2D) = "white" {}
         [NoScaleOffset][Normal] _ArcticSnowNormal ("Arctic snow normal", 2D) = "bump" {}
@@ -73,6 +82,7 @@ Shader "OpenZ/Sand"
             half4 _PlateBevel; half _DetailOn; float4 _DetailTiles; half4 _DetailStr; half _DetailNormalStr; float4 _DetailFade;
             half _OzCraterRole; half _OzCraterDecalMul;
             float _OzAiTerrainProfile;
+            float _OzTerrainV8;
             float _OzAiTerrainV5;
             float _OzBiomeV7;
             float4 _OzV7Road, _OzV7Soil;
@@ -121,6 +131,7 @@ Shader "OpenZ/Sand"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             #include "OzAiTerrainV4.hlsl"
             #include "OzAiTerrainV5.hlsl"
+            #include "OzTerrainV8.hlsl"
             TEXTURE2D(_OzV7Zones);
             TEXTURE2D(_OzV7Ledge);
             TEXTURE2D(_GroundSdf); SAMPLER(sampler_GroundSdf);
@@ -581,6 +592,8 @@ Shader "OpenZ/Sand"
                         }
                         albedo = local * lerp(zone.a,1,road7);
                         materialHeight += relief7*detail;
+                        [branch] if (_OzTerrainV8 > .5)
+                            materialHeight += OzSurfaceV8(albedo,w,road7,_OzAiTerrainProfile,iceGlaze);
                     }
                 }
                 if (_OzCraterRole > 1.5)

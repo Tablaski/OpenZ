@@ -13,7 +13,7 @@ namespace OpenZ
     /// (TeamPaint.PanelRules), a light livery tint on owned paint, flat grey paint and dark unlit accents on neutral (empty)
     /// objects, a thin team rim by day on vehicles / cannons / buildings and a stronger team rim at night (robots too).</item>
     /// <item>Ground team discs under every owned vehicle, cannon and robot: a soft fill and a ring, drawn on the ground under
-    /// the unit (depth tested, the unit covers its middle), a little brighter at night.</item>
+    /// the unit (depth tested, the unit covers its middle). The Team Rings option uses a soft underglow at night.</item>
     /// <item>The empty marker: a dashed grey ring under every neutral (empty) vehicle and cannon, the ones any robot can take, and
     /// (fainter, just outside the footprint) around every neutral factory, radar and repair station (never forts or bridges).</item>
     /// </list>
@@ -22,7 +22,7 @@ namespace OpenZ
     /// the discs), OpenZ/Overlay material (queue 3049: under the selection rings, 3050).
     /// </summary>
     [DefaultExecutionOrder(80)]
-    public class TeamReadability : MonoBehaviour
+    public partial class TeamReadability : MonoBehaviour
     {
         [Header("TeamLit: vehicles, cannons, buildings")]
         [Range(0, 1), Tooltip("Accents (lenses, stripes, bands) in the vivid team colour; neutral: dark unlit grey")] public float accentVivid = 1f;
@@ -202,50 +202,25 @@ namespace OpenZ
                 groundCursor = 0;
                 groundY.Clear();
                 radii.Clear();
+                glowFootprints?.Clear();
                 buildingRing.Clear();
                 neutralBuildings.Clear();
                 nextBuildingScan = 0f;
             }
             if (world == null) return;
-            bool teamRings = OzMapReadabilityOptions.TeamRings;
-            if (!discs && !teamRings) return;
-            if (!EnsureMaterials()) return;
-            EnsureMeshes();
             float n = NightGrade.NightK;
-            // Team rings render before the tactical pause grade. Offset its exposure and
-            // loss of colour contrast throughout the freeze and thaw, including at time scale zero.
-            float pause = teamRings ? Mathf.SmoothStep(0f, 1f, OzTacticalPause.Amount) : 0f;
-            float exposure = Mathf.Pow(2f, -pause * OzTacticalPause.VignetteExposure);
-            float saturation = Mathf.Max(.5f, 1f + pause * OzTacticalPause.VignetteSaturation * .01f);
-            for (int i = 1; i < unitDiscs.Length; i++)
-            {
-                var team = (Team)i;
-                float nightGain = TeamColors.Shown(team) == Team.Blue ? nightGainBlue : nightGainRed;
-                float gain = Mathf.Lerp(dayGain, nightGain, n) * exposure;
-                var disc = TeamColors.Disc(team);
-                if (pause <= 0f)
-                {
-                    unitDiscs[i].SetColor(ColorId, Lin(disc, gain, 1f));
-                    robotTeamDiscs[i].SetColor(ColorId, Lin(disc, gain, robotAlpha));
-                    continue;
-                }
-                // Invert saturation around luminance. A shader Color property clips
-                // negative channels on assignment. Pass the signed correction directly instead.
-                var color = disc.linear;
-                float luma = color.r * .2126f + color.g * .7152f + color.b * .0722f;
-                float grey = luma * (1f - 1f / saturation);
-                var tint = new Vector4((color.r / saturation + grey) * gain,
-                    (color.g / saturation + grey) * gain, (color.b / saturation + grey) * gain, 1f);
-                (pausedUnits[i] ??= new MaterialPropertyBlock()).SetVector(ColorId, tint);
-                tint.w = robotAlpha;
-                (pausedRobots[i] ??= new MaterialPropertyBlock()).SetVector(ColorId, tint);
-            }
-            emptyMat.SetColor(ColorId, Lin(TeamColors.DiscEmpty, Mathf.Lerp(dayGain, nightGainEmpty, n) * exposure, emptyAlpha));
-            emptyBuildingMat.SetColor(ColorId, Lin(TeamColors.DiscEmpty, Mathf.Lerp(dayGain, nightGainEmpty, n), emptyAlpha * buildingEmptyAlpha));
-            if (discs && emptyMarkers && emptyBuildings) DrawNeutralBuildings(g);
+            bool indicator = OzMapReadabilityOptions.TeamRingsVisible(n);
+            bool underglow = indicator && n > 0f && BeginUnderglow(n);
+            float ringWeight = indicator && !underglow ? 1f : 0f;
+            if (underglow && OzMapReadabilityOptions.TeamRings == OzMapReadabilityOptions.TeamRingMode.Always)
+                ringWeight = 1f - n;
+            bool teamRings = ringWeight > 0f;
+            bool drawRings = (discs || teamRings) && EnsureMaterials();
+            if (!drawRings && !underglow) return;
+            if (drawRings) PrepareRings(g, n, ringWeight);
 
             var views = g.LiveViewValues;
-            // the walk surface under a unit: its own drawn y, or the render ground when that sits higher (12 raycasts a frame)
+            // The walk surface under a unit: its own drawn y, or the render ground when that sits higher.
             for (int k = 0; k < 12 && views.Count > 0; k++)
             {
                 var v = views[(groundCursor + k) % views.Count];
@@ -255,35 +230,86 @@ namespace OpenZ
 
             foreach (var v in views)
             {
-                if (!v || !v.isActiveAndEnabled || !v.gameObject.activeInHierarchy || v.Dying || ZodBriefing.EndingHides(v)) continue;   // version 1.1: not in the level 16 ending's picture (ZodBriefing.EndingEnemies.cs)
+                if (!v || !v.isActiveAndEnabled || !v.gameObject.activeInHierarchy || v.Dying || ZodBriefing.EndingHides(v)) continue;
                 var o = v.Obj;
                 if (o == null || o.Destroyed || o.KillAt >= 0 || OzFogOfWar.Covers(o)) continue;
                 bool robot = o.Kind == ZKind.Robot;
                 if (!robot && o.Kind != ZKind.Vehicle && o.Kind != ZKind.Cannon) continue;
                 var pos = v.transform.position;
                 if (robot && !BoardingView.FigureAt(o, ref pos)) continue;
-                Material m; Mesh mesh;
-                if (o.Owner == Team.Neutral)
-                {
-                    if (!teamRings && (robot || !discs || !emptyMarkers)) continue;
-                    m = emptyMat; mesh = dashMesh;
-                }
-                else
-                {
-                    if (robot && !robotDiscs && !teamRings) continue;
-                    m = (robot ? robotTeamDiscs : unitDiscs)[(int)o.Owner];
-                    mesh = discMesh;
-                }
-                float r = Radius(v);
                 if (!v.OnTower && groundY.TryGetValue(o.Id, out var gy) && gy > pos.y && gy - pos.y < 1.5f) pos.y = gy;
                 if (o.IsHovercraft && OzWaterLanding.OpenWaterAt(pos, out var water)) pos.y = Mathf.Max(pos.y, water);
-                OzLavaWade.Lift(ref pos, 0f);                                                                 // 1.3 level 7
-                pos.y += teamRings ? Mathf.Max(lift, .24f) : lift;
-                var tintOverride = pause > 0f && o.Owner != Team.Neutral
-                    ? (robot ? pausedRobots : pausedUnits)[(int)o.Owner] : null;
-                Graphics.DrawMesh(mesh, Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(r, 1f, r)), m, 0, null, 0, tintOverride,
-                                  ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
+                OzLavaWade.Lift(ref pos, 0f);
+                if (underglow) QueueUnderglow(v, pos);
+                if (drawRings) DrawUnitRing(v, pos, robot, teamRings);
             }
+            if (underglow) FlushUnderglow();
+        }
+
+        bool compensateRingPause;
+
+        void PrepareRings(ZGame g, float night, float ringWeight)
+        {
+            EnsureMeshes();
+            // Team rings render before the tactical pause grade. Offset its exposure and
+            // loss of colour contrast throughout the freeze and thaw, including at time scale zero.
+            float pause = ringWeight > 0f ? Mathf.SmoothStep(0f, 1f, OzTacticalPause.Amount) : 0f;
+            compensateRingPause = pause > 0f;
+            float exposure = Mathf.Pow(2f, -pause * OzTacticalPause.VignetteExposure);
+            float saturation = Mathf.Max(.5f, 1f + pause * OzTacticalPause.VignetteSaturation * .01f);
+            float unitAlpha = discs ? 1f : ringWeight;
+            float botAlpha = robotAlpha * (discs && robotDiscs ? 1f : ringWeight);
+            for (int i = 1; i < unitDiscs.Length; i++)
+            {
+                var team = (Team)i;
+                float nightGain = TeamColors.Shown(team) == Team.Blue ? nightGainBlue : nightGainRed;
+                float gain = Mathf.Lerp(dayGain, nightGain, night) * exposure;
+                var disc = TeamColors.Disc(team);
+                if (pause <= 0f)
+                {
+                    unitDiscs[i].SetColor(ColorId, Lin(disc, gain, unitAlpha));
+                    robotTeamDiscs[i].SetColor(ColorId, Lin(disc, gain, botAlpha));
+                    continue;
+                }
+                // Invert saturation around luminance. A shader Color property clips
+                // negative channels on assignment. Pass the signed correction directly instead.
+                var color = disc.linear;
+                float luma = color.r * .2126f + color.g * .7152f + color.b * .0722f;
+                float grey = luma * (1f - 1f / saturation);
+                var tint = new Vector4((color.r / saturation + grey) * gain,
+                    (color.g / saturation + grey) * gain, (color.b / saturation + grey) * gain, unitAlpha);
+                (pausedUnits[i] ??= new MaterialPropertyBlock()).SetVector(ColorId, tint);
+                tint.w = botAlpha;
+                (pausedRobots[i] ??= new MaterialPropertyBlock()).SetVector(ColorId, tint);
+            }
+            float neutralGain = Mathf.Lerp(dayGain, nightGainEmpty, night);
+            emptyMat.SetColor(ColorId, Lin(TeamColors.DiscEmpty, neutralGain * exposure, emptyAlpha * (discs && emptyMarkers ? 1f : ringWeight)));
+            emptyBuildingMat.SetColor(ColorId, Lin(TeamColors.DiscEmpty, neutralGain, emptyAlpha * buildingEmptyAlpha));
+            if (discs && emptyMarkers && emptyBuildings) DrawNeutralBuildings(g);
+        }
+
+        void DrawUnitRing(UnitView view, Vector3 position, bool robot, bool teamRings)
+        {
+            var owner = view.Obj.Owner;
+            Material material;
+            Mesh mesh;
+            if (owner == Team.Neutral)
+            {
+                if (!teamRings && (robot || !discs || !emptyMarkers)) return;
+                material = emptyMat;
+                mesh = dashMesh;
+            }
+            else
+            {
+                if (robot && !robotDiscs && !teamRings) return;
+                material = (robot ? robotTeamDiscs : unitDiscs)[(int)owner];
+                mesh = discMesh;
+            }
+            float radius = Radius(view);
+            position.y += teamRings ? Mathf.Max(lift, .24f) : lift;
+            var tint = compensateRingPause && owner != Team.Neutral ? (robot ? pausedRobots : pausedUnits)[(int)owner] : null;
+            Graphics.DrawMesh(mesh, Matrix4x4.TRS(position, Quaternion.identity, new Vector3(radius, 1f, radius)),
+                material, 0, null, 0, tint, ShadowCastingMode.Off, false, null, LightProbeUsage.Off);
         }
 
         /// <summary>The empty marker for buildings: a dashed ring just outside every neutral factory / radar / repair station
@@ -343,6 +369,6 @@ namespace OpenZ
             return r;
         }
 
-        void OnValidate() { meshKey = -1f; radii.Clear(); buildingRing.Clear(); nextBuildingScan = 0f; }
+        void OnValidate() { meshKey = -1f; radii.Clear(); glowFootprints?.Clear(); buildingRing.Clear(); nextBuildingScan = 0f; }
     }
 }

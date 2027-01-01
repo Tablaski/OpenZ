@@ -442,7 +442,7 @@ namespace OpenZ.Sim
                 own = Math.Min(own, firepower);
                 opposition += ExpectedCombatFirepower(enemy, unit);
                 if ((selected != null || group.NearbyThreats.Count == 1) &&
-                    CanUseCombatTables && MatchesFreshReference(unit) && MatchesFreshReference(enemy))
+                    CanUseCombatTables && KnowsDuel(unit, enemy) && MatchesFreshReference(unit) && MatchesFreshReference(enemy))
                 {
                     int terrain = ReferenceTerrain(unit, enemy, x, y);
                     int result = terrain < 0 ? ZAi2026CombatTables.Missing :
@@ -1050,6 +1050,8 @@ namespace OpenZ.Sim
 
         internal (string Kind, int Target) ReportAvailableUnitMission(ZObject unit)
         {
+            if (rockPulls.TryGetValue(unit, out var pull) && Alive(pull.Foe) && MaintainsDefense(unit, pull.Post))
+                return ("interception_cover", pull.Foe.Id);
             if (flankFlags.TryGetValue(unit, out var flank) && !world.AreAllied(team, flank.Flag.Owner) &&
                 unit.PathMode == WpMode.Move && MaintainsDefense(unit, flank.Post))
                 return ("capture", flank.Flag.Id);
@@ -1207,6 +1209,19 @@ namespace OpenZ.Sim
                 if (ZAiGeometry.DistanceSquared(unit, x, y) < 36L * 36 || InWithdrawalArea(unit, x, y)) return false;
                 double eta = SalvageTravel(unit, x, y, before: fortResponseDeadline);
                 if (!double.IsFinite(eta)) return false;
+                if (ReturningIntoArmor(unit, x, y, eta) is ZObject pursuer)
+                {
+                    blockingFire ??= pursuer;
+                    return false;
+                }
+                // A retreat can make the current location safe while its former route remains exposed.
+                if (level == ZBotDifficulty.Zod && world.UseAi2026ObservedApproaches && !EmergencyAtHome &&
+                    finishedApproachRepositions.Contains(unit) &&
+                    ObservedRouteInterception(unit, x, y, false, eta, out _, out _, out _) is ZObject interceptor)
+                {
+                    blockingFire ??= interceptor;
+                    return false;
+                }
                 if ((ExposedRallyPost(unit, x, y) ?? SquadCannonExposure(unit, x, y)) is ZObject gun)
                 {
                     if (AfterOpening && blockingFire != gun && essentialCover == null &&

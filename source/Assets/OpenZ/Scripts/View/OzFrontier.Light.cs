@@ -9,6 +9,12 @@ namespace OpenZ
         public void LightClock(DayNight dn,float t)
         {
             if(!sky||dn.gameObject.scene!=gameObject.scene)return;
+            horizon = ApplyLighting(dn,t,id,sky,tide);
+        }
+
+        internal static Color ApplyLighting(DayNight dn,float t,int id,Material sky,Material tide)
+        {
+            bool winter=id<=12, tropical=id>=13 && id<=15, port=id==19, wall=id==10;
             float dark=NightGrade.Night(t);
             float gold=Max(Max(0,1-Abs(t-.35f)*8.9f),DayNight.MorningK(t));
             float late=Max(0,1-Abs(t-.421f)*12);
@@ -18,18 +24,18 @@ namespace OpenZ
             Color evening=Color.Lerp(C(0xefaa72),C(0xff9982),late);
             float g=Clamp01(Max(late,gold));
             if(id==12)g=Max(g,.753f*(1-Smooth(.065f,.174f,t)));
-            horizon=Color.Lerp(Color.Lerp(horizonDay,evening,g),horizonNight,dark);
-            sky.SetColor("_Skydome",Color.Lerp(Color.Lerp(over,C(0x706692),g),C(winter?0x061432:0x101931),dark));
-            sky.SetColor("_SkyLow",horizon);
+            Color horizon=Color.Lerp(Color.Lerp(horizonDay,evening,g),horizonNight,dark);
+            sky?.SetColor("_Skydome",Color.Lerp(Color.Lerp(over,C(0x706692),g),C(winter?0x061432:0x101931),dark));
+            sky?.SetColor("_SkyLow",horizon);
             if(port&&tide)tide.SetColor("_OuterHaze",horizon);
-            sky.SetFloat("_Twilight",gold);
-            sky.SetFloat("_Evening",dark);
+            sky?.SetFloat("_Twilight",gold);
+            sky?.SetFloat("_Evening",dark);
             if(winter)
             {
                 float storm=OzL10Weather.WCalm;
-                sky.SetFloat("_Squall",storm);
+                sky?.SetFloat("_Squall",storm);
                 horizon=Color.Lerp(horizon,Color.Lerp(C(0x9caec1),C(0x354157),dark),.72f*storm);
-                sky.SetColor("_SkyLow",horizon);
+                sky?.SetColor("_SkyLow",horizon);
             }
             RenderSettings.fogColor=horizon;
             RenderSettings.ambientSkyColor=Color.Lerp(C(winter?0x9abff4:tropical?0x959f8a:0xb0bece),C(winter?0x768cbb:port?0x9eb4d8:0x95aabc),dark);
@@ -45,6 +51,7 @@ namespace OpenZ
             }
             Shader.SetGlobalFloat("_OzFrontNight",dark);
             Shader.SetGlobalFloat("_OzSalvageMoon",dark*(id==15?.87f:id==14?.53f:port?.46f:0f));
+            return horizon;
         }
         bool shareHaze;
         Vector4 FarVolume=>tropical?new Vector4(38,142,0,1):new Vector4(83,296,0,1);
@@ -78,6 +85,11 @@ namespace OpenZ
         public void Air(float dark,float gold)
         {
             LandscapeHorizon();
+            ApplyAir(horizon,gold,port,tropical,wall);
+        }
+
+        internal static void ApplyAir(Color horizon,float gold,bool port,bool tropical,bool wall)
+        {
             Shader.SetGlobalColor("_FogColor",horizon);
             Shader.SetGlobalFloat("_FogDensity",port?.00134f:tropical?.00066f:Lerp(.0006f,wall?.0028f:.0051f,OzL10Weather.WCalm));
             Shader.SetGlobalFloat("_FogHeightFalloff",29f);

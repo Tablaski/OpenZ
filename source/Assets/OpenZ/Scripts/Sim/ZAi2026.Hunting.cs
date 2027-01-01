@@ -92,6 +92,113 @@ namespace OpenZ.Sim
             }
         }
 
+        // Avoid losing a ready first reply to a dodge that closes on impact.
+        internal bool KeepPeerApproach(ZObject unit, ZObject peer, int x, int y, int tx, int ty) =>
+            (x - tx) * (x - tx) + (y - ty) * (y - ty) <= ZAiGeometry.DistanceSquared(unit, tx, ty) &&
+            IsTankThreat(unit) && unit.AiLastVolley.Target != peer.Id &&
+            sight.CanSee(peer.CenterX, peer.CenterY, peer.IsMobile) &&
+            !unit.PathUnreachable(peer) && !WithdrawalInProgress(unit);
+
+        // Keep the native dodge roll and distance. Prefer a clear lane
+        // that reduces blast exposure or formation overlap without worsening either.
+        internal void SeparateArmorDodge(ZObject u, int attacker, int tx, int ty, int radius,
+            double delay, int distance, ref int x, ref int y, bool escape = false)
+        {
+            if (level != ZBotDifficulty.Zod || u.Owner != team || !IsTankThreat(u) || radius <= 0 ||
+                distance <= 0 || delay <= 0 || u.HumanDirectOrder || u.PathInBuildingStage ||
+                world.Get(attacker) is not ZObject source || source.Owner == Team.Neutral ||
+                world.AreAllied(source.Owner, team) || !sight.CanSee(source.CenterX, source.CenterY, source.IsMobile) ||
+                !sight.CanSee(tx, ty)) return;
+            double limit = (double)radius * radius;
+            double bestGap = Clearance(x, y);
+            if (escape)
+            {
+                var route = u.Waypoints[1];
+                if (route.humanOrder || !IsTankThreat(source) || u.WithinAttackRadius(source) ||
+                    source.RangeTo(u) <= u.RangeTo(source)) return;
+                double startGap = ZAiGeometry.DistanceSquared(u, source.CenterX, source.CenterY);
+                if (SquaredDistance(x, y, source.CenterX, source.CenterY) >= startGap ||
+                    SquaredDistance(route.x, route.y, source.CenterX, source.CenterY) <= startGap) return;
+                double risk = 0;
+                foreach (var m in world.PendingMissiles)
+                    if (sight.CanSee(m.x, m.y) && ZAiGeometry.DistanceSquared(u, m.x, m.y) <=
+                        (double)(distance + m.radius) * (distance + m.radius))
+                        risk += Math.Max(m.damage, m.areaDamage);
+                if (risk >= u.Health) return;
+                double remaining = double.PositiveInfinity, clearance = -1;
+                for (int i = 0; i < 8; i++)
+                {
+                    double angle = i * Math.PI / 4;
+                    int px = u.CenterX + (int)Math.Round(distance * Math.Cos(angle));
+                    int py = u.CenterY + (int)Math.Round(distance * Math.Sin(angle));
+                    double gap = SquaredDistance(px, py, source.CenterX, source.CenterY);
+                    double next = SquaredDistance(px, py, route.x, route.y);
+                    double score = Safety(px, py);
+                    if (score < clearance || score == clearance && next >= remaining ||
+                        gap <= Math.Max(startGap, (double)source.RangeTo(u) * source.RangeTo(u)) ||
+                        Clearance(px, py) < bestGap || !IsolationPointOnMap(px, py) ||
+                        !world.Path.DirectPathPossible(u.CenterX, u.CenterY, px, py, false, false)) continue;
+                    x = px;
+                    y = py;
+                    remaining = next;
+                    clearance = score;
+                }
+                return;
+            }
+            if (bestGap >= limit && Safety(x, y) >= limit) return;
+            double currentRange = SquaredDistance(u.CenterX, u.CenterY, source.CenterX, source.CenterY);
+            bool reversing = hitAndRunAssignments.ContainsKey(u.Id) &&
+                SquaredDistance(x, y, source.CenterX, source.CenterY) > currentRange;
+            double originalGap = bestGap, bestSafety = Safety(x, y);
+            for (int i = 0; i < 8; i++)
+            {
+                double angle = i * Math.PI / 4;
+                int px = u.CenterX + (int)Math.Round(distance * Math.Cos(angle));
+                int py = u.CenterY + (int)Math.Round(distance * Math.Sin(angle));
+                double gap = Clearance(px, py);
+                if (u.AiWeaponWait <= 0 && SquaredDistance(px, py, source.CenterX, source.CenterY) > (double)u.RangeTo(source) * u.RangeTo(source)) continue;
+                if (reversing && SquaredDistance(px, py, source.CenterX, source.CenterY) < currentRange) continue;
+                if (gap < originalGap || !IsolationPointOnMap(px, py) ||
+                    !world.Path.DirectPathPossible(u.CenterX, u.CenterY, px, py, false, false)) continue;
+                double safety = Safety(px, py);
+                if (safety < bestSafety || safety == bestSafety && gap <= bestGap || OtherBlast(px, py)) continue;
+                bestSafety = safety;
+                bestGap = gap;
+                x = px;
+                y = py;
+            }
+
+            double Clearance(int px, int py)
+            {
+                double gap = limit;
+                foreach (var mate in allies)
+                {
+                    if (mate == u || !mate.IsMobile || !Alive(mate)) continue;
+                    double dx = px - mate.CenterX - mate.Dx * delay;
+                    double dy = py - mate.CenterY - mate.Dy * delay;
+                    gap = Math.Min(gap, dx * dx + dy * dy);
+                }
+                return gap;
+            }
+            double Safety(int px, int py)
+            {
+                double dx = px - u.CenterX, dy = py - u.CenterY;
+                double travel = u.AiTravelSpeed * (escape ? delay : Math.Max(0, delay - BlastTurnTime(u, px, py)));
+                if (u.CenterX == tx && u.CenterY == ty)
+                    return Math.Min(limit, Math.Min(travel * travel, dx * dx + dy * dy));
+                double fraction = Math.Min(1, travel / Math.Max(1, Math.Sqrt(dx * dx + dy * dy)));
+                double ax = u.CenterX + dx * fraction - tx, ay = u.CenterY + dy * fraction - ty;
+                return Math.Min(limit, ax * ax + ay * ay);
+            }
+            bool OtherBlast(int px, int py)
+            {
+                foreach (var m in world.PendingMissiles)
+                    if (m.team != team && m.radius > 0 && !(m.attackerId == attacker && m.x == tx && m.y == ty) &&
+                        sight.CanSee(m.x, m.y) && SquaredDistance(px, py, m.x, m.y) < (double)m.radius * m.radius) return true;
+                return false;
+            }
+        }
+
         static double BlastTurnTime(ZObject unit, int x, int y)
         {
             if (!IsTankThreat(unit) || !unit.BehaviorSteersHull) return 0;
@@ -450,6 +557,29 @@ namespace OpenZ.Sim
             return false;
         }
 
+        bool CaptureOnHuntLine(ZObject unit, ZObject target)
+        {
+            if (unit.IsRobot || !AvailableFlagRunner(unit) || unit.WithinAttackRadius(target) ||
+                !units.Exists(ally => ally != unit && hunts.TryGetValue(ally, out var hunt) &&
+                    hunt.Target == target && ally.PathMode == WpMode.Attack && ally.Waypoints[0].refId == target.Id)) return false;
+            foreach (var flag in world.Flags)
+            {
+                int x = flag.CenterX, y = flag.CenterY;
+                if (Math.Abs(target.CenterX - unit.CenterX) >= Math.Abs(target.CenterY - unit.CenterY)) y = unit.CenterY;
+                else x = unit.CenterX;
+                if (!double.IsFinite(RushFlagIntersection(unit, flag, unit.CenterX, unit.CenterY, x, y)) ||
+                    !UnclaimedFlankFlag(unit, flag) || !sight.CanSee(flag.CenterX, flag.CenterY) ||
+                    !double.IsFinite(RushFlagIntersection(unit, flag, unit.CenterX, unit.CenterY, target.CenterX, target.CenterY)) ||
+                    !world.Path.DirectPathPossible(unit.CenterX, unit.CenterY, x, y, false, false)) continue;
+                double travel = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true, before: CaptureDeadline(unit));
+                if (!CanCompleteFlagRun(unit, flag, travel, requireClearWin: true)) continue;
+                var order = ZWaypoint.Move(x, y);
+                order.refId = flag.Id;
+                if (orders.Send(unit, order, urgent: true, reason: "Take the flag under cover of a parallel attack", priorityCapture: true)) return true;
+            }
+            return false;
+        }
+
         void ReviewHunting()
         {
             if (!ProactiveCombat || EmergencyAtHome)
@@ -516,6 +646,7 @@ namespace OpenZ.Sim
                     }
                 if (best != null)
                 {
+                    if (plan == null && !transit.HasValue && CaptureOnHuntLine(unit, best)) continue;
                     var attack = new ZWaypoint { mode = WpMode.Attack, refId = best.Id, x = best.CenterX,
                         y = best.CenterY, attackTo = true };
                     if (orders.Send(unit, attack, urgent: true, reason: "Hunt a vulnerable unit", objective: best))

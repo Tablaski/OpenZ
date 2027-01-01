@@ -13,6 +13,8 @@ namespace OpenZ
         static readonly Color32 LavaCoreStop = new Color32(255, 92, 0, 255), LavaMoltenStop = new Color32(235, 38, 2, 255), LavaRedStop = new Color32(135, 18, 6, 255);   // deep red-orange, yellow only in the clumps
 
         const string PocketsRes = "OpenZ/Lava/L07_border_pockets";
+        // Caldera uses all field slots for the map itself, leaving no IDs for L07's four border sheets.
+        bool HasAuthoredBorders => OzVolcanic.Is(game.level) && FirstBorderId + 4 <= OzLavaIds.FieldSlots;
         int FirstBorderId => game && OzVolcanic.IsCaldera(game.level) ? OzLavaIds.FieldSlots : 6;
         // the drawn-lava grid, 0.5 m a cell (x -24 .., z 24 ..): map tiles + border pockets. Static so SurfaceAt asks one null test on every other level
         static sbyte[] drawn; static int gw, gh; static float gx0, gz1, gRcp; static float gLavaY;
@@ -57,7 +59,7 @@ namespace OpenZ
             Shader.SetGlobalFloat(OzLavaIds.Lite, OzLavaFx.Lite ? 1f : 0f);
             FloodFields();
             BuildGrid();
-            if (OzLavaFx.Off || !OzVolcanic.Is(game.level)) return;
+            if (OzLavaFx.Off || !HasAuthoredBorders) return;
             BuildBorders();
         }
 
@@ -123,7 +125,7 @@ namespace OpenZ
         void BuildGrid()
         {
             gx0 = -24f; gz1 = 24f; gRcp = 2f; gw = (map.width * 2 + 48) * 2; gh = (map.height * 2 + 48) * 2; gLavaY = lavaY;
-            bool authoredLayout = OzVolcanic.Is(game.level);
+            bool authoredLayout = HasAuthoredBorders;
             var ta = authoredLayout ? Resources.Load<TextAsset>(PocketsRes) : null; byte[] bits = null;
             if (ta != null && ta.bytes.Length > 20)
             {

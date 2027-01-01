@@ -203,6 +203,7 @@ Shader "OpenZ/TeamLit"
         half4 _OZNightRim;
         half _OzSalvageMoon;
             half4 _OZNightFill;
+            float _OzNightUnitGammaLift;
         // rocks_v2 (VX18): see-through cutout. RockSeeThru.cs fills _OZSeeThru with up to 16 units hidden behind a rock pillar
         // (xyz = world centre, w = hole radius in m, animated 0 -> radius). Only materials with _SeeThru = 1 (the RockZ rocks)
         // react: a rock pixel between the camera and such a unit is dithered away, in the colour and the depth passes alike.
@@ -1094,6 +1095,13 @@ Shader "OpenZ/TeamLit"
                         half lUp = saturate(1.0 - (half)(i.positionWS.y - lSurf) / max(lTop * 3.2, 0.5));
                         c.rgb += albedo * OzLavaRamp(0.75) * ((0.35 + 0.65 * saturate(0.4 - d.normalWS.y)) * lUp * lUp * lg * lOver * (0.55 + 0.35 * saturate(_OZNight)));
                     }
+                }
+                float gammaLift = _OzNightUnitGammaLift * saturate(_OZNight);
+                [branch] if (gammaLift > 0.0 && nClass > 0.5h && nClass < 1.5h)
+                {
+                    // Lift shadow luminance while keeping material and team hues and HDR highlights.
+                    float luminance = dot(c.rgb, float3(0.2126, 0.7152, 0.0722));
+                    c.rgb *= pow(clamp(luminance, 1e-4, 1.0), -gammaLift);
                 }
                 c.rgb = MixFog(c.rgb, i.fogFactor);
                 // An isolated crossing vehicle supplies premultiplied

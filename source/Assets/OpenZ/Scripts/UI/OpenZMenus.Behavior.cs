@@ -24,7 +24,16 @@ namespace OpenZ
                 hots.Insert(labelHotIndex, new Hot { rt = row.Rt, view = View.Main, side = Side.Options, sfx = "" });
                 optTips[row.Rt] = row.Tooltip;
             }
-            AddToggle(p, toggles.Count, OzMapReadabilityOptions.TeamRingsLabel, () => OzMapReadabilityOptions.TeamRings, v => OzMapReadabilityOptions.TeamRings = v);
+            int ringsLabelIndex = hots.Count;
+            var rings = OzTeamRingButtons.Build(p, OptW - 2 * OzLayout.OptX, out var refreshRings, (button, select) =>
+            {
+                AddHot(button.Rt, View.Main, select, null, button, "ui_tab_switch", Side.Options);
+                optTips[button.Rt] = button.Tooltip;
+            });
+            refreshBorders += refreshRings;
+            toggles.Add(new Toggle { row = rings, label = OzMapReadabilityOptions.TeamRingsLabel, tab = OzSettingTips.TabGame });
+            hots.Insert(ringsLabelIndex, new Hot { rt = rings.Rt, view = View.Main, side = Side.Options, sfx = "" });
+            optTips[rings.Rt] = rings.Tooltip;
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.RoutePreviewLabel, () => OzMapReadabilityOptions.RoutePreview, v => OzMapReadabilityOptions.RoutePreview = v);
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.GroupRouteLabel, () => OzMapReadabilityOptions.GroupRoutes, v => OzMapReadabilityOptions.GroupRoutes = v);
             AddCycle(p, toggles.Count, OzMapReadabilityOptions.RadarSweepLabel, () => OzMapReadabilityOptions.RadarSweepName, OzMapReadabilityOptions.StepRadarSweep);
@@ -51,10 +60,75 @@ namespace OpenZ
                 refreshBorders += refresh;
                 toggles.Add(new Toggle { row = row, label = size ? OzTerritoryBorders.SizeLabel : OzTerritoryBorders.Label, tab = OzSettingTips.TabGame });
             }
-            AddToggle(p, toggles.Count, OzMapReadabilityOptions.TeamRingsLabel, () => OzMapReadabilityOptions.TeamRings, v => OzMapReadabilityOptions.TeamRings = v);
+            var rings = OzTeamRingButtons.Build(p, OzLayout.PauseW - 2 * OzLayout.OptX, out var refreshRings,
+                (button, select) => button.OnClick = _ => { select(); OzSfx.Ui("ui_tab_switch"); });
+            refreshBorders += refreshRings;
+            toggles.Add(new Toggle { row = rings, label = OzMapReadabilityOptions.TeamRingsLabel, tab = OzSettingTips.TabGame });
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.RoutePreviewLabel, () => OzMapReadabilityOptions.RoutePreview, v => OzMapReadabilityOptions.RoutePreview = v);
             AddToggle(p, toggles.Count, OzMapReadabilityOptions.GroupRouteLabel, () => OzMapReadabilityOptions.GroupRoutes, v => OzMapReadabilityOptions.GroupRoutes = v);
             AddGraphicsCycle(p, OzMapReadabilityOptions.RadarSweepLabel, () => OzMapReadabilityOptions.RadarSweepName, OzMapReadabilityOptions.StepRadarSweep);
+        }
+    }
+
+    static class OzTeamRingButtons
+    {
+        static readonly (string label, OzMapReadabilityOptions.TeamRingMode mode, float width)[] Choices =
+        {
+            ("OFF", OzMapReadabilityOptions.TeamRingMode.Off, 46f),
+            ("NIGHT ONLY", OzMapReadabilityOptions.TeamRingMode.NightOnly, 90f),
+            ("ALWAYS", OzMapReadabilityOptions.TeamRingMode.Always, 68f),
+        };
+
+        internal static HudButton Build(RectTransform panel, float width, out Action refresh, Action<HudButton, Action> bind)
+        {
+            const float padding = 12f, gap = 4f, inset = 2f;
+            float start = width - padding + gap;
+            foreach (var choice in Choices) start -= choice.width + gap;
+
+            var row = HudButton.Make(panel, "TeamRings", null, new Vector2(width, OzLayout.OptToggleH), HudButtonKind.Small);
+            row.Tooltip = OzMapReadabilityOptions.TeamRingsTip;
+            row.Priority = 100;
+            Hud.Label(row.Content, "Label", OzMapReadabilityOptions.TeamRingsLabel, OzLayout.OptRowText, OzUi.Ink, 0.1f, OzStyle.Plain)
+                .FillParent(OzH.L, 16f, 0f, width - start + 8f, 0f, width);
+            OzForkOptions.Highlight(row, OzMapReadabilityOptions.TeamRingsLabel);
+
+            var buttons = new HudButton[Choices.Length];
+            float x = start;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                var (label, mode, buttonWidth) = Choices[i];
+                var button = HudButton.Make(row.Rt, label, label, new Vector2(buttonWidth, 22f), HudButtonKind.Small, 11f, 0.04f, flat: true);
+                button.Label.FillParent(OzH.C, 2f, 0f, 2f, 0f, buttonWidth);
+                button.Rt.anchorMin = Vector2.zero;
+                button.Rt.anchorMax = Vector2.up;
+                button.Rt.offsetMin = new Vector2(x, inset);
+                button.Rt.offsetMax = new Vector2(x + buttonWidth, -inset);
+                button.Priority = 101;
+                button.LabelColor = button.SelectedColor = button.SelectedLabelColor = OzForkOptions.Accent;
+                button.Tooltip = row.Tooltip;
+                buttons[i] = button;
+                bind(button, () =>
+                {
+                    if (button.Selected) return;
+                    OzMapReadabilityOptions.TeamRings = mode;
+                    PlayerPrefs.Save();
+                    Refresh();
+                });
+                x += buttonWidth + gap;
+            }
+            refresh = Refresh;
+            Refresh();
+            return row;
+
+            void Refresh()
+            {
+                var mode = OzMapReadabilityOptions.TeamRings;
+                for (int i = 0; i < buttons.Length; i++)
+                {
+                    buttons[i].Selected = Choices[i].mode == mode;
+                    buttons[i].Refresh();
+                }
+            }
         }
     }
 

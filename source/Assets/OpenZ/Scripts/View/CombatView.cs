@@ -45,7 +45,7 @@ namespace OpenZ
         {
             if (game == null || game.World == null) return;
             var a = game.World.GetAny(e.objId); var b = game.World.GetAny(e.otherId);
-            if (e.type == ZEventType.Hitscan) Hitscan(e, a, b, FxManager.I, CombatAudio.I);
+            if (e.type == ZEventType.Hitscan && a?.GhillieHiddenFrom(game.player) != true) Hitscan(e, a, b, FxManager.I, CombatAudio.I);
             else if (e.type == ZEventType.MissileFired) MissileFired(e, a, b, FxManager.I, CombatAudio.I);
         }
 
@@ -54,6 +54,7 @@ namespace OpenZ
         public void DrawHeld(ZEvent e)
         {
             if (game == null || game.World == null || e.type != ZEventType.Hitscan) return;
+            if (game.World.GetAny(e.objId)?.GhillieHiddenFrom(game.player) == true) return;
             DrawShot(e, game.World.GetAny(e.objId), game.World.GetAny(e.otherId), FxManager.I, CombatAudio.I);
         }
 
@@ -133,6 +134,7 @@ namespace OpenZ
             {
                 var e = ev[i]; Handled++;
                 var a = game.World.GetAny(e.objId); var b = game.World.GetAny(e.otherId);   // deleted earlier this frame still counts
+                if (e.type == ZEventType.Hitscan && a?.GhillieHiddenFrom(game.player) == true) continue;
                 if (OzEvilZodFx.Wants(e.type)) OzEvilZodFx.Handle(e, a);
                 if (e.otherId < 0 && (e.type == ZEventType.EvilShot || e.type == ZEventType.Hitscan))
                     PointVisual(e, a, fx, au);                     // DV161: his shot and his power dash (View/OzEvilZodFx.cs)

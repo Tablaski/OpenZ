@@ -36,6 +36,7 @@ namespace OpenZ
         internal ZBotDifficulty SoloAi2026 { get; private set; }
         internal Multiplayer.DuelUnitPreset SoloUnitPreset { get; set; }
         internal bool SoloHeadStartSelected { get; private set; }
+        internal bool LocalMapBalancingRequested { get; private set; }
         internal bool SoloPlayerBalancingApplied { get; private set; }
         [Tooltip("Easy / Medium / Hard: CPU handicap, the player's unit unlocks and the L02 head start. Hard = the Zod CPU and build lists, plus a missile cannon on each fort")]
         public GameDifficulty gameDifficulty = GameDifficulty.Hard;
@@ -114,11 +115,12 @@ namespace OpenZ
                 try
                 {
                     OzLevelStatics.NewWorld();
-                    World = ZWorld.Create(st.text, mapJson, seed, false);
+                    World = ZWorld.Create(st.text, mapJson, seed, false, manualOpening: playback.Header.ManualOpening);
                     if (playback.Header.OpenZFortDefense is bool openZ) World.ApplyFortDefense(openZ);
                     else World.DisableFortMegaMortar = playback.Header.DisableFortMegaMortar;
                     World.ReplaceFortTurrets = playback.Header.ReplaceFortTurrets;
                     World.NoFortMissiles = playback.Header.NoFortMissiles;
+                    World.FortMissileNerf1996 = playback.Header.FortMissileNerf1996;
                     World.ConfigureReplayReplica(playback.Header.Mode == OpenZ.Replay.ReplayMode.Skirmish);
                     Replay = gameObject.AddComponent<OpenZ.Replay.ReplayPlayback>();
                     Replay.Initialize(this, playback);
@@ -326,7 +328,8 @@ namespace OpenZ
             bool onlineWinter = OzWinter.Is(level) && OpenZ.Multiplayer.DuelRuntime.Active;
             bool soloWinter = OzWinter.Is(level) && useOpenZRules;
             ZWorld.IceDeviation = runtimeGrid?.PaintedIce==true || onlineWinter || soloWinter && PlayerPrefs.GetInt("oz_l10_ice", 1) == 1;
-            OzColdSwim.On = onlineWinter || soloWinter && OzColdSwim.Game;
+            bool guest = OpenZ.Multiplayer.DuelRuntime.Active && !OpenZ.Multiplayer.DuelRuntime.I.IsHost;
+            OzColdSwim.On = (onlineWinter || soloWinter && OzColdSwim.Game) && (guest || OzForkOptions.ColdWater);
             ZWorld.UnderFireSprint = useOpenZRules;
             ZWorld.DamagedAt40Deviation = useOpenZRules;
             ZWorld.RepairApronDeviation = useOpenZRules && PlayerPrefs.GetInt("oz_repair_apron", 1) == 1;
@@ -339,7 +342,15 @@ namespace OpenZ
             OpenZ.Multiplayer.DuelRuntime.PrepareGame(this);
             ZWorld.L10StartShuttle = !skirmish && !OpenZ.Multiplayer.DuelRuntime.Active && !demo && blueBot != redBot
                 && OzShuttleStart.L10StartAtStart(level, gameDifficulty);
-            World = ZWorld.Create(st.text, mapJson, seed, !skirmish && ParkedStartOn(level)); if (onlineSkirmish) World.Map.skirmish = true; OzBehaviorLibrary.AtWorldStart(this); OpenZ.Multiplayer.DuelRuntime.WorldCreated(this);
+            LocalMapBalancingRequested = skirmish ? OzBattleOptions.SkirmishPlayerBalancing : OzBattleOptions.SoloPlayerBalancing;
+            var session = OpenZ.Multiplayer.DuelRuntime.I;
+            bool applyManual = onlineSkirmish
+                ? session.RoomRules?.PlayerBalancingEnabled == true &&
+                    (session.HostedRoom?.ClosedPositions ?? session.JoinedRoom?.Closed)?.Length == 0
+                : OpenZ.Multiplayer.DuelRuntime.Active ? session.Rules.PlayerBalancingEnabled
+                : localSkirmish != null ? localSkirmish.Rules.PlayerBalancingEnabled && localSkirmish.ClosedPositions.Length == 0
+                : LocalMapBalancingRequested && !demo && !OzUeHooks.Active && soloCampaign;
+            World = ZWorld.Create(st.text, mapJson, seed, !skirmish && ParkedStartOn(level), guest || OzForkOptions.ThinIce, applyManual); World.GhillieEnabled = PlayerPrefs.GetInt("oz_vk_ghillie", 0) != 0 && PlayerPrefs.GetInt("oz_zod_exact", 0) == 0; if (onlineSkirmish) World.Map.skirmish = true; OzBehaviorLibrary.AtWorldStart(this); OpenZ.Multiplayer.DuelRuntime.WorldCreated(this);
             World.UseAi2026CombatTables = !OpenZ.Multiplayer.DuelRuntime.Active && OzBattleOptions.AiCombatTables;
             World.UseAi2026IsolationManeuvers = OzBattleOptions.AiIsolationManeuvers &&
                 (!OpenZ.Multiplayer.DuelRuntime.Active || onlineSkirmish && OpenZ.Multiplayer.DuelRuntime.I.IsHost);
@@ -354,6 +365,7 @@ namespace OpenZ
                 World.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);
                 World.ReplaceFortTurrets = OzBattleOptions.SoloReplaceFortTurrets;
                 World.NoFortMissiles = OzBattleOptions.SoloNoFortMissiles;
+                World.FortMissileNerf1996 = OzBattleOptions.FortMissileNerf1996(OzBattleOptions.SoloFortMissileNerf1996Key);
                 SoloOpeningOrdersSeconds = OzBattleOptions.SoloOpeningOrders;
                 soloOpeningOrdersPending = SoloOpeningOrdersSeconds > 0;
                 World.ModernBotFog = IsMayhem;
@@ -378,6 +390,7 @@ namespace OpenZ
             else if (skirmish && !OpenZ.Multiplayer.DuelRuntime.Active)
             {
                 World.ApplyFortDefense(OzBattleOptions.ReadFortDefense(OzBattleOptions.SkirmishOpenZFortDefenseKey));
+                World.FortMissileNerf1996 = OzBattleOptions.FortMissileNerf1996(OzBattleOptions.SkirmishFortMissileNerf1996Key);
                 World.NoFortMissiles = PlayerPrefs.GetInt(OzBattleOptions.SkirmishNoFortMissilesKey, 0) != 0;
                 World.HowitzerUnprecision = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey);
                 World.ConfigureSkirmishBots(Enumerable.Range(1, skirmishMap.Starts - 1)
@@ -432,11 +445,14 @@ namespace OpenZ
             // mech), crewed, at the fort, on top of the map's start units. Only human vs bot; never in bot matches or tests.
             ApplyTechBonus();
 
-            SoloPlayerBalancingApplied = (skirmish ? OzBattleOptions.SkirmishPlayerBalancing :
-                OzBattleOptions.SoloPlayerBalancing) &&
+
+            SoloPlayerBalancingApplied = LocalMapBalancingRequested &&
                 !OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null && !demo && !OzUeHooks.Active &&
                 (skirmish || skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)) &&
-                World.TryOpeningPlan();
+                (World.ManualOpening || World.TryOpeningPlan());
+            if (LocalMapBalancingRequested && !OpenZ.Multiplayer.DuelRuntime.Active && localSkirmish == null &&
+                World.OpeningPlanResult == "NotRequested")
+                World.OpeningPlanResult = demo ? "Demo" : OzUeHooks.Active ? "UnitEditor" : "UnsupportedLevel";
             bool replacedMissiles = (soloCampaign || skirmish && localSkirmish == null && !OpenZ.Multiplayer.DuelRuntime.Active) &&
                 World.ApplyStartingMissileRule();
             if (SoloPlayerBalancingApplied || replacedMissiles) BindStartingArmyViews(false);
@@ -574,6 +590,17 @@ namespace OpenZ
             ConvertedV7Biome = terrain && terrain.IsPaletteV7 ? World.Map.planet : null;
             var root = GameObject.Find("ZodObjects");
             if (!root) { Debug.LogWarning("ZGame: no ZodObjects in the scene"); return; }
+            if (World.ManualOpening)
+            {
+                Experimental.OzPortfolioKit.Instance.BindManualOpening(World, root.transform, ground as MeshCollider);
+                // The authored red fort on L17 moves to the opposite bank.
+                if (level == "L17" && !Replay && !OpenZ.Multiplayer.DuelRuntime.Active)
+                {
+                    var camera = FindFirstObjectByType<RtsCamera>();
+                    var fort = World.Objects.FirstOrDefault(o => o.IsFort && o.Owner == player);
+                    if (camera && fort != null) { camera.focus = PxToWorld(fort.CenterX, fort.CenterY); camera.Place(); }
+                }
+            }
             var byName = new Dictionary<string, Transform>();
             foreach (Transform t in root.transform) byName[t.name] = t;
             int bound = 0, missing = 0; List<ZObject> noPlaced = null;
@@ -621,7 +648,7 @@ namespace OpenZ
                 string n = $"{o.Type}_{o.Source.x}_{o.Source.y}";
                 int group = o.Kind == ZKind.Robot ? (o.Leader ?? o).Minions.Count + 1 : 1;
                 if (group > 1) n += $"_{o.MemberIndex}";
-                if (!byName.TryGetValue(n, out var t) && !byName.TryGetValue(OzL18Rules.SceneAlias(o), out t)) { missing++; if (World.Map.file.StartsWith("PM", System.StringComparison.Ordinal) || o.Kind == ZKind.Vehicle && !o.IsShuttle) (noPlaced ?? (noPlaced = new List<ZObject>())).Add(o); continue; }   // runtime maps spawn their own unit views
+                if (!byName.TryGetValue(n, out var t) && !byName.TryGetValue(OzL18Rules.SceneAlias(o), out t)) { missing++; if (World.ManualOpening || World.Map.file.StartsWith("PM", System.StringComparison.Ordinal) || o.Kind == ZKind.Vehicle && !o.IsShuttle) (noPlaced ?? (noPlaced = new List<ZObject>())).Add(o); continue; }   // runtime maps spawn their own unit views
                 t = OzHeavyTank.SceneView(t, o);                                                             // 1.2 item 110: a heavy tank placed in the level scene (v1's Z_heavy) drawn as the switch says
                 t = OzV2Units.SceneView(t, o);                                                               // 1.2 v2 units: a light tank placed in the level scene (v1's Z_light) drawn as its switch says
                 var v = t.GetComponent<UnitView>(); if (!v) v = t.gameObject.AddComponent<UnitView>();

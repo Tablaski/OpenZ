@@ -134,6 +134,9 @@ namespace OpenZ.Sim
             return enemy < 0 ? 0 : hitAndRunMatchups[own, enemy];
         }
 
+        int KnownHitAndRunMatchup(ZObject unit, int own, ZObject target) =>
+            KnowsDuel(unit, target) ? HitAndRunMatchup(own, target) : 0;
+
         static bool FightingElsewhere(ZObject unit, ZObject opponent)
         {
             var target = unit.AttackObject;
@@ -153,6 +156,10 @@ namespace OpenZ.Sim
                     member.WithinAttackRadius(contact))) return true;
             return false;
         }
+
+        // Use the same knowledge decision for every Skilled lookup in a given matchup.
+        bool KnowsDuel(ZObject unit, ZObject target) =>
+            level != ZBotDifficulty.Skilled || AllowsTactic(Tactic.DuelJudgment, unit.Id, target.Id);
 
         double JudgeDuel(ZObject unit, ZObject target, double exchange, bool openingAttack)
         {

@@ -163,6 +163,7 @@ namespace OpenZ
             var zoneOf = new int[mw * mh];
             for (int ty = 0; ty < mh; ty++) for (int tx = 0; tx < mw; tx++) zoneOf[ty * mw + tx] = W.GetZoneIndex(tx * 16 + 8, ty * 16 + 8);
             int ZoneAt(int tx, int ty) => tx < 0 || ty < 0 || tx >= mw || ty >= mh ? -1 : zoneOf[ty * mw + tx];
+            var relief = Experimental.OzTerrainV8.For(W.Map.planet)?.Relief();
             bool Solid(int tx, int ty) => tx < 0 || ty < 0 || tx >= mw || ty >= mh || W.Map.ClassAt(tx, ty) == ZClass.Impassable;
             for (int ty = 0; ty < mh; ty++)
                 for (int tx = 0; tx < mw; tx++)
@@ -189,6 +190,8 @@ namespace OpenZ
                             bool rim = eN && sy < edge || eS && sy >= k-edge || eW && sx < edge || eE && sx >= k-edge;
                             bool border = zN && sy < edge || zS && sy >= k-edge || zW && sx < edge || zE && sx >= k-edge;
                             var q = rim || border ? Shade(dark ? cliffDark : c,rim,border) : dark ? stripe : fill;
+                            if (!border && relief != null)
+                                q = Mul(q,1 + Experimental.OzTerrainV8.Profile.Shade(relief,tx*k+sx,ty*k+sy,k)/255f);
                             if (city && (sx < edge || sy < edge) && cls == ZClass.Ground) q = Mul(q,.9f);
                             px[Idx(tx * k + sx, ty * k + sy)] = q;
                         }

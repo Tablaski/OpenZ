@@ -6,6 +6,13 @@ Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Play 
 
 Turn on Team Rings to track ownership during play and tactical pause. AI 2026 coordinates firing lanes during fort assaults, supports allies under pressure and weighs the risks of contested captures. Replay reviews can include optional commentary through ChatGPT, Claude or an API provider. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
 
+## OpenZ-VK 1.7.14 (1 Jan 2027)
+
+- **Solo + Multiplayer** — Map Balancing applies fixed openings across campaign levels 04–20. The Wall gives each side one crewed Light and one recoverable Light. On The Jungle, the recoverable Howitzers cover mirrored stretches of the central road.
+- **Solo + Multiplayer** — Fort Missile Turrets have an optional 1996 reload setting. Sniper camouflage has updated concealment and recovery behavior.
+- **Maps Portfolio** — Retouch maps with a 3D preview, mirrored edits, biome-specific terrain tools and placement checks for cannons and equipment.
+- **AI Maps** — Updated terrain rendering and previews for converted maps.
+
 ## OpenZ-VK 1.7.8 (30 Dec 2026)
 
 - Windows — Download all volumes together and extract only .zip.001 with 7-Zip. Start openz-vk.exe without a separate setup step.

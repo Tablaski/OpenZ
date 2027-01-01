@@ -149,7 +149,11 @@ namespace OpenZ
                 float el = Mathf.Lerp(a.elevation, b.elevation, f);
                 // 100 deg when t wrapped (220 -> -40 = 320), so every shadow jumped once per day cycle: a full turn per cycle is continuous
                 // 100 deg when t wrapped (220 -> -40 = 320), so every shadow jumped once per day cycle: a full turn per cycle is continuous
-                float az = -40f + 360f * Mathf.Repeat(t, 1f) + DesertLightingV2.SunOffset(this,t) + (OzCaldera.Active ? OzCaldera.Active.SunOffset : OzFrontier.Active ? OzFrontier.Active.SunOffset : 0f);
+                float convertedOffset = Experimental.OzTerrainV8.BattleBiome(this) switch
+                {
+                    "arctic" => 126f, "jungle" => 97f, "city" => 42f, "volcanic" => 70f, _ => 0f
+                };
+                float az = -40f + 360f * Mathf.Repeat(t, 1f) + DesertLightingV2.SunOffset(this,t) + (OzCaldera.Active ? OzCaldera.Active.SunOffset : OzFrontier.Active ? OzFrontier.Active.SunOffset : convertedOffset);
 
                 // flickering slits). In Play the sun now moves in steps of SunStepDeg (same average speed); edit mode / jumps apply at once.
                 var want = new Vector2(el, az);
@@ -188,6 +192,13 @@ namespace OpenZ
             NightGrade.Apply(sun, t);
             if (OzCaldera.Active) OzCaldera.Active.LightClock(this, t);
             if (OzFrontier.Active) OzFrontier.Active.LightClock(this, t);
+            if (!OzCaldera.Active && !OzFrontier.Active)
+            {
+                string biome = Experimental.OzTerrainV8.BattleBiome(this);
+                if (biome == "volcanic") OzCaldera.ApplyLighting(this,t,sky,false,false,false);
+                if (biome is "jungle" or "arctic" or "city")
+                    OzFrontier.ApplyLighting(this,t,biome == "city" ? 19 : biome == "jungle" ? 13 : 10,sky,null);
+            }
             DesertLightingV2.Shade(this,t);                                                  // night package: grade, cool rim, moon shadows, exposure
         }
     }

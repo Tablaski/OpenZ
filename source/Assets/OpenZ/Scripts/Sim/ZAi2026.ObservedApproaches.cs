@@ -24,6 +24,8 @@ namespace OpenZ.Sim
 
         readonly Dictionary<int, ObservedApproach> seenApproaches = new();
         readonly Dictionary<ZObject, ObservedApproach> confirmedApproaches = new();
+        // Fast local protection must not change the evidence used to replan the entire front.
+        readonly Dictionary<ZObject, ZObject> closingArmor = new();
         readonly Dictionary<(int Enemy, int Zone), double> observedRouteZones = new();
         readonly List<int> forgottenApproaches = new();
         sealed class ApproachReposition
@@ -39,7 +41,7 @@ namespace OpenZ.Sim
 
         double ApproachObservationDelay => level switch
         {
-            ZBotDifficulty.Noob => 4.8, ZBotDifficulty.Alright => 3.2, ZBotDifficulty.Skilled => 2.2, _ => 1.5
+            ZBotDifficulty.Noob => 4.8, ZBotDifficulty.Alright => 3.2, ZBotDifficulty.Skilled => 1.5, _ => 1.5
         };
 
         double ApproachHorizon => level switch
@@ -47,7 +49,7 @@ namespace OpenZ.Sim
             ZBotDifficulty.Noob => 13, ZBotDifficulty.Alright => 18, ZBotDifficulty.Skilled => 22, _ => 28
         };
 
-        double ApproachEvidenceGrace => Math.Min(2, ApproachObservationDelay);
+        double ApproachEvidenceGrace => level == ZBotDifficulty.Zod ? 1.5 : 2;
 
         int ApproachObservationRange => level switch
         {
@@ -57,6 +59,7 @@ namespace OpenZ.Sim
         void ObserveHostileApproaches()
         {
             confirmedApproaches.Clear();
+            closingArmor.Clear();
             observedRouteZones.Clear();
             if (!world.UseAi2026ObservedApproaches)
             {
@@ -99,10 +102,16 @@ namespace OpenZ.Sim
                 var intent = new ObservedApproach(order, x, y, consistent ? previous.Since : world.Time,
                     consistent ? previous.StartX : enemy.CenterX, consistent ? previous.StartY : enemy.CenterY);
                 seenApproaches[enemy.Id] = intent;
+                if (!contacts.TryGetValue(enemy.Id, out var motion) ||
+                    motion.Vx * motion.Vx + motion.Vy * motion.Vy < 9) continue;
+                if (level == ZBotDifficulty.Zod && enemy.Waypoints[0].mode == WpMode.Attack &&
+                    IsTankThreat(enemy) && world.Get(intent.Target) is ZObject victim &&
+                    (enemy.CenterX - intent.StartX) * (double)(x - intent.StartX) +
+                    (enemy.CenterY - intent.StartY) * (double)(y - intent.StartY) > 0 &&
+                    ObservedClosingMotion(victim, enemy))
+                    closingArmor[enemy] = victim;
                 if (world.Time - intent.Since < ApproachObservationDelay ||
                     ZAiGeometry.DistanceSquared(enemy, intent.StartX, intent.StartY) < 14L * 14 ||
-                    !contacts.TryGetValue(enemy.Id, out var motion)) continue;
-                if (motion.Vx * motion.Vx + motion.Vy * motion.Vy < 9 ||
                     motion.Vx * motion.PreviousVx + motion.Vy * motion.PreviousVy <= 0 &&
                     !enemy.PathPlannedFor(enemy.Waypoints[0])) continue;
                 confirmedApproaches[enemy] = intent;
@@ -369,6 +378,40 @@ namespace OpenZ.Sim
             }
         }
 
+        void ReviewConvergingArmor()
+        {
+            if (!ProactiveCombat || EmergencyAtHome || closingArmor.Count < 2) return;
+            foreach (var unit in units)
+            {
+                if (!IsTankThreat(unit) || !unit.CanMove || !CanPlanUnit(unit) || IsFortGuard(unit) ||
+                    unit.HumanDirectOrder || HoldingSalvageOrder(unit) || ClosingOnProductionFlag(unit)) continue;
+                ZObject first = null, second = null;
+                double arrival = double.PositiveInfinity, next = double.PositiveInfinity;
+                foreach (var (foe, target) in closingArmor)
+                {
+                    if (target != unit || !foe.CanAttackObject(unit)) continue;
+                    double eta = TimeToThreatenPosition(foe, unit, unit.CenterX, unit.CenterY, ApproachHorizon);
+                    if (eta < arrival) { second = first; next = arrival; first = foe; arrival = eta; }
+                    else if (eta < next) { second = foe; next = eta; }
+                }
+                if (second == null || arrival > 10 || next - arrival > 3 || first.WithinAttackRadius(unit) ||
+                    HasFireSupport(unit, first) || HasFireSupport(unit, second)) continue;
+                if (WithdrawalInProgress(unit)) { orders.Reserve(unit.Id); continue; }
+                double fire = TimeToFire(unit, first, next);
+                double impact = fire + Math.Max(0, Math.Ceiling((double)first.Health / Math.Max(1, unit.Damage)) - 1) *
+                    unit.ReloadSeconds + (unit.DamageIsMissile ? unit.RangeTo(first) / Math.Max(1.0, unit.MissileSpeed) : 0);
+                if (impact < next)
+                {
+                    var (postX, postY) = unit.WithinAttackRadius(first) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, first);
+                    if (TimeToThreatenPosition(second, unit, postX, postY, impact) > impact) continue;
+                }
+                var (x, y) = FiringApproach(first, unit);
+                if (ReviewApproachFallback(unit, first, x, y, arrival) ||
+                    TryRetreat(unit, first, allowCover: true, requireEscape: true, anticipate: true, urgentExit: true))
+                    orders.Reserve(unit.Id);
+            }
+        }
+
         void PrepareForHostileApproaches()
         {
             finishedApproachRepositions.Clear();
@@ -416,6 +459,7 @@ namespace OpenZ.Sim
                 if (threat == null || threat.WithinAttackRadius(unit) ||
                     CalibrateForecast(unit, threat, Engagement(unit, threat, assessDuel: false)) >= tuning.HoldRatio) continue;
                 if (TryStartOrderedDuel(unit, minimumPursuers: 2)) continue;
+                if (!AnticipatesContact(unit, threat)) continue;
                 var (fireX, fireY) = confirmedApproaches.TryGetValue(threat, out var intent) &&
                     (intent.Mode != WpMode.Attack || intent.Target != unit.Id)
                     ? (intent.X, intent.Y) : FiringApproach(threat, unit);

@@ -479,30 +479,79 @@ namespace OpenZ.Experimental
                 Mathf.Lerp(Cell(ix, iy + 1), Cell(ix + 1, iy + 1), tx - ix), ty - iy);
         }
 
+        // One editor session only. The masks sample adjoining tiles and the palette
+        // offsets its lookup by noise. Keep a two-tile halo around every changed input.
+        internal sealed class AshCache
+        {
+            int width, height;
+            int[] classes, tiles, lava;
+            internal Color32[] Paint, Roads;
+
+            internal bool[] Changes(ZMapData map)
+            {
+                if (width != map.width || height != map.height || (lava != null) != map.HasLava ||
+                    (tiles != null) != (map.tiles?.Length == width * height)) return null;
+                var dirty = new bool[width * height];
+                for (int k = 0; k < dirty.Length; k++)
+                {
+                    if (classes[k] == map.classes[k] && (tiles == null || tiles[k] == map.tiles[k]) &&
+                        (lava == null || lava[k] == map.lava[k])) continue;
+                    int x = k % width, y = k / width;
+                    for (int j = Mathf.Max(0, y - 2); j <= Mathf.Min(height - 1, y + 2); j++)
+                    for (int i = Mathf.Max(0, x - 2); i <= Mathf.Min(width - 1, x + 2); i++)
+                        dirty[j * width + i] = true;
+                }
+                return dirty;
+            }
+
+            internal void Store(ZMapData map, Color32[] paint, Color32[] roads)
+            {
+                width = map.width;
+                height = map.height;
+                classes = (int[])map.classes.Clone();
+                tiles = map.tiles?.Length == width * height ? (int[])map.tiles.Clone() : null;
+                lava = map.HasLava ? (int[])map.lava.Clone() : null;
+                Paint = paint;
+                // Fault traces depend on the whole map and mutate the road field in place.
+                Roads = (Color32[])roads.Clone();
+            }
+        }
+        internal AshCache EditorAsh;
+
         Material VolcanicGround(ZMapData map, PaletteV3 palette, bool useV4)
         {
             // L07's detail albedo and normals are tileable. Its full-map paint and field are rebuilt
             // here from this layout's road and shore masks, so the original map cannot bleed through.
             int samplesPerTile = IsPaletteV7 ? Mathf.Clamp(2048/Mathf.Max(map.width,map.height),6,16) : 6;
             int w = map.width * samplesPerTile, h = map.height * samplesPerTile;
-            var paint = new Color32[w * h];
-            var field = new Color32[w * h];
+            var cache = EditableDetails && IsPaletteV7 ? EditorAsh : null;
+            var dirty = cache?.Changes(map);
+            var paint = dirty == null ? new Color32[w * h] : (Color32[])cache.Paint.Clone();
+            var field = dirty == null ? new Color32[w * h] : (Color32[])cache.Roads.Clone();
             var ash = new Color32(107, 95, 85, 255);
             var asphalt = new Color32(91, 77, 75, 255);
             PaintGroundRows(h, row =>
             {
                 for (int col = 0; col < w; col++)
                 {
+                    if (dirty != null && !dirty[(h - row - 1) / samplesPerTile * map.width + col / samplesPerTile])
+                    {
+                        col += samplesPerTile - 1;
+                        continue;
+                    }
                     float x = (col + .5f) * 2 / samplesPerTile, z = (h - row - .5f) * 2 / samplesPerTile;
                     float mottle = Mathf.PerlinNoise(x * .13f, z * .13f);
                     float road = RoadBlend(Mask(map, x, z, Road), useV4, .22f, .54f);
                     float heat = Mask(map, x, z, Lava);
-                    float shade = .81f + mottle * .38f + (Mathf.PerlinNoise(x * .72f, z * .72f) - .5f) * .18f;
-                    Color baseColor = Color.Lerp(ash, asphalt, road);
-                    var shadeColor = baseColor * shade;
-                    shadeColor = Color.Lerp(shadeColor, new Color(.25f, .115f, .065f), Mathf.Clamp01(heat * 1.6f));
+                    Color shadeColor;
                     if (palette != null)
                         shadeColor = palette.VolcanicPaint(map, x, z, road, heat, mottle);
+                    else
+                    {
+                        float shade = .81f + mottle * .38f + (Mathf.PerlinNoise(x * .72f, z * .72f) - .5f) * .18f;
+                        Color baseColor = Color.Lerp(ash, asphalt, road);
+                        shadeColor = Color.Lerp(baseColor * shade, new Color(.25f, .115f, .065f), Mathf.Clamp01(heat * 1.6f));
+                    }
                     if (IsPaletteV5)
                     {
                         float ashWeight = (1 - road) * (1 - heat) * (.49f + .20f * mottle);
@@ -520,6 +569,7 @@ namespace OpenZ.Experimental
                     field[index] = new Color(road, 1, 0, 0);
                 }
             });
+            cache?.Store(map, paint, field);
             if (IsPaletteV7) LavaFaults(map,field,w,h);
             var material = new Material(ground) { name = palette == null ? "Converted volcanic ground" : "Volcanic palette V3" };
             generated.Add(material);

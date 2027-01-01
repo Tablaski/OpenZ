@@ -574,7 +574,7 @@ namespace OpenZ.Sim
         }
         internal HashSet<P> PickTerrain(P a,P b,bool wand,string category=null)
         {
-            var all=BrushMask("Eraser",category);
+            var all=category=="Water"&&Grid.planet=="volcanic"?BrushMask("Clear lava"):BrushMask("Eraser",category);
             if(!wand){all.IntersectWith(Box(a,b));return all;}
             var result=new HashSet<P>();
             if(!all.Contains(a))return result;
@@ -583,7 +583,7 @@ namespace OpenZ.Sim
             while(queue.Count>0)
             {
                 var p=queue.Dequeue();
-                foreach(var d in Grid.ClassAt(a.x,a.y)==ZClass.Water?Steps:Box(-P.one,P.one))
+                foreach(var d in Grid.ClassAt(a.x,a.y)==ZClass.Water||Grid.LavaAt(a.x,a.y)?Steps:Box(-P.one,P.one))
                 {
                     var q=p+d;
                     if(all.Contains(q)&&Grid.ClassAt(q.x,q.y)==Grid.ClassAt(a.x,a.y)&&result.Add(q))queue.Enqueue(q);
@@ -593,16 +593,31 @@ namespace OpenZ.Sim
         }
         internal HashSet<P> Reshape(HashSet<P> selected,string action,P delta)
         {
-            Require(selected.Count>0&&selected.IsSubsetOf(BrushMask("Eraser")),"Select rocks or slow water.");
+            bool lava=selected.Any(p=>Grid.LavaAt(p.x,p.y));
+            string erase=lava?"Clear lava":"Eraser";
+            Require(selected.Count>0&&selected.IsSubsetOf(BrushMask(erase)),"Select a terrain area first.");
+            var heat=lava?selected.ToDictionary(p=>p,p=>Grid.LavaKind(p.x,p.y)):null;
             var water=selected.Where(p=>Grid.ClassAt(p.x,p.y)==ZClass.Water).ToHashSet();
             var ice=water.Where(p=>Grid.tiles?.Length==Grid.classes.Length&&Grid.tiles[Index(p)]==ZMapData.FreshIce).ToHashSet();
-            var rocks=selected.Except(water).ToHashSet();
+            var rocks=lava?new HashSet<P>():selected.Except(water).ToHashSet();
             if(action=="Grow")
             {
                 HashSet<P> Fringe(HashSet<P> cells,string mode)
                 {
                     var fringe=cells.SelectMany(p=>Steps.Select(step=>p+step)).ToHashSet();
                     fringe.IntersectWith(BrushMask(mode));return fringe;
+                }
+                if(lava)
+                {
+                    var fringe=Fringe(selected,"Slow water");
+                    foreach(var p in fringe)
+                    {
+                        // Only the original neighbours contribute to the new rim.
+                        int kind=Steps.Select(d=>p+d).Where(selected.Contains).Min(q=>heat[q]);
+                        heat.Add(p,kind);
+                    }
+                    foreach(var group in fringe.GroupBy(p=>heat[p]))Stroke(group,group.Key==1?"Crust":"Hot lava");
+                    return heat.Keys.ToHashSet();
                 }
                 var wet=Fringe(water,"Slow water");
                 var stone=Fringe(rocks,"Rocks");
@@ -613,12 +628,20 @@ namespace OpenZ.Sim
             }
             else
             {
-                Stroke(selected,"Eraser");
+                Stroke(selected,erase);
                 if(action=="Erase")return new HashSet<P>();
                 int x=selected.Min(p=>p.x),y=selected.Min(p=>p.y);
                 int h=selected.Max(p=>p.y)-y,w=selected.Max(p=>p.x)-x;
                 int left=x+(w-h)/2,top=y+(h-w)/2;
                 P Target(P p)=>action=="Rotate"?new P(left+h-p.y+y,top+p.x-x):p+delta;
+                if(lava)
+                {
+                    var moved=selected.Select(Target).ToHashSet();
+                    Require(moved.IsSubsetOf(BrushMask("Slow water")),"Blocked. Move the selection onto clear ground.");
+                    foreach(var group in selected.GroupBy(p=>heat[p]))
+                        Stroke(group.Select(Target),group.Key==1?"Crust":"Hot lava");
+                    return moved;
+                }
                 ice=ice.Select(Target).ToHashSet();water=water.Select(Target).ToHashSet();
                 rocks=rocks.Select(Target).ToHashSet();
                 Require(water.IsSubsetOf(BrushMask("Slow water"))&&rocks.IsSubsetOf(BrushMask("Rocks")),

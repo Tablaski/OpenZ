@@ -90,9 +90,26 @@ namespace OpenZ.Sim
                 if(biome==0)Multiplayer.DuelMenus.CheckStudioControls(source);
                 var grid=Experimental.OzPortfolioKit.PreviewGrid(source);
                 var reference=new System.Collections.Generic.Dictionary<string,Color32[]>();
-                foreach(bool studio in new[]{false,true})
+                var ash=new Experimental.OzConversionTerrainV2.AshCache();
+                var original=grid;
+                int rounds=grid.planet=="volcanic"?10:2;
+                for(int pass=0;pass<rounds;pass++)
                 {
+                    bool studio=(pass&1)!=0;
+                    if(pass==2)
+                    {
+                        grid=JsonUtility.FromJson<ZMapData>(JsonUtility.ToJson(original));
+                        int k=grid.width*(grid.height/3)+grid.width/3;
+                        grid.classes[k]=(int)ZClass.Impassable;
+                        if(!grid.HasLava)grid.lava=new int[grid.classes.Length];
+                        grid.lava[k]=2;
+                        grid.classes[grid.width-1]=(int)ZClass.Road;
+                    }
+                    if(pass==4)grid.tiles=new int[grid.classes.Length];
+                    if(pass==6)grid.tiles[grid.width*grid.height-grid.width]=7;
+                    if(pass==8)grid=original;
                     using var view=new Experimental.OzPortfolioKit.Preview(grid,true);
+                    if(studio)view.EditorAsh=ash;
                     var output=new System.Collections.Generic.Dictionary<string,Color32[]>();
                     view.InspectPixels=(name,pixels)=>output.Add(name,pixels);
                     var work=view.Build(terrainOnly:true,editableDetails:studio);
@@ -468,6 +485,25 @@ namespace OpenZ.Sim
                         lava.Change(()=>lava.PairSurface(()=>lava.Stroke(new[]{new P(16,25)},mode)));
                         Check(lava.Grid.LavaKind(16,25)==heat&&lava.Grid.LavaKind(79,70)==heat,"mirrored "+mode);
                     }
+                    var first=new P(16,25);
+                    lava.Change(()=>lava.PairSurface(()=>{
+                        lava.Stroke(new[]{first,first+P.right},"Hot lava");
+                        lava.Stroke(new[]{first+P.up},"Crust");
+                    }));
+                    var flow=lava.PickTerrain(first,first,true,"Water");
+                    Check(flow.Count==3&&flow.SetEquals(lava.PickTerrain(first,first+P.one,false,"Water")),"lava wand and box");
+                    lava.Change(()=>lava.PairSurface(()=>flow=lava.Reshape(flow,"Grow",P.zero)));
+                    Check(lava.Grid.LavaKind(17,26)==1&&lava.Grid.LavaKind(18,25)==2,"mixed lava growth");
+                    lava.Change(()=>lava.PairSurface(()=>flow=lava.Reshape(flow,"Move",P.right*2)));
+                    Check(lava.Grid.LavaKind(19,26)==1&&lava.Grid.LavaKind(20,25)==2&&!lava.Grid.LavaAt(15,25),"move lava");
+                    lava.Change(()=>lava.PairSurface(()=>flow=lava.Reshape(flow,"Rotate",P.zero)));
+                    Check(flow.Any(p=>lava.Grid.LavaKind(p.x,p.y)==1)&&flow.Any(p=>lava.Grid.LavaKind(p.x,p.y)==2)&&
+                        flow.All(p=>lava.Grid.LavaKind(p.x,p.y)==lava.Grid.LavaKind(95-p.x,95-p.y)),"rotate mixed mirrored lava");
+                    lava.Change(()=>lava.PairSurface(()=>lava.Reshape(flow,"Erase",P.zero)));
+                    Check(flow.All(p=>!lava.Grid.LavaAt(p.x,p.y)),"erase lava");
+                    lava.History(false);
+                    Check(flow.All(p=>lava.Grid.LavaAt(p.x,p.y)),"undo lava erase");
+                    Debug.Log("[Retouch lava] Box, wand, grow, move, rotate, erase and undo passed.");
                 }
                 if(editor.Grid.planet=="jungle")
                 {

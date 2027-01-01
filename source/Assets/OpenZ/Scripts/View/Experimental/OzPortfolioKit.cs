@@ -551,7 +551,9 @@ namespace OpenZ.Experimental
                         var library=Resources.Load<OzBiomeV7Assets>(OzBiomeV7Assets.Resource);
                         if(item.Model=="slab")
                         {
-                            Graphics.Blit(library.cityPanel,target);
+                            var previous=RenderTexture.active;
+                            try{Graphics.Blit(library.cityPanel,target);}
+                            finally{RenderTexture.active=previous;}
                             return target;
                         }
                         foreach(var p in library.models.First(m=>m.key==item.Model).parts)
@@ -583,6 +585,7 @@ namespace OpenZ.Experimental
             readonly GameObject root;
             readonly Camera camera;
             ZMapData grid;
+            internal OzConversionTerrainV2.AshCache EditorAsh;
             OzConversionTerrainV2 terrainPreview;
             internal bool TryRedrawDetails(ZMapData next)
             {
@@ -789,6 +792,7 @@ namespace OpenZ.Experimental
                 conversion.bakeWithPaletteV3 = true;
                 terrainPreview=conversion;
                 conversion.EditableDetails=editableDetails;
+                conversion.EditorAsh=EditorAsh;
 #if UNITY_EDITOR
                 conversion.InspectPixels = InspectPixels;
 #endif

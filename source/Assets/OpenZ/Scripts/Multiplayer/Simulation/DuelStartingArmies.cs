@@ -74,12 +74,13 @@ namespace OpenZ.Sim
         int StartingUnitCount(string type) => type == "heroes" ? ZHeroSquads.Get(ZHeroSquads.AlanBrad).Members.Length :
             ZBuildLists.IsRobot(type) ? Math.Max(1, S.Unit(type)?.group_amount ?? 1) : 1;
 
-        System.Collections.Generic.List<ZObject> PlaceFortTurrets(ZObject fort, string[] types, int budget)
+        System.Collections.Generic.List<ZObject> PlaceFortTurrets(ZObject fort, string[] types, int budget, bool explicitOverride = false)
         {
             if (NoFortMissiles && Array.IndexOf(types, "missile_cannon") >= 0)
                 types = Array.ConvertAll(types, type => DuelRules.StartingAtFort(type, true, DuelAllowsUnit));
             var added = new System.Collections.Generic.List<ZObject>();
-            budget = System.Math.Min(budget, ZObject.MAX_STORED_CANNONS - CannonsInZone(fort));
+            if (!explicitOverride)
+                budget = System.Math.Min(budget, ZObject.MAX_STORED_CANNONS - CannonsInZone(fort));
             var turrets = OrderedFortTurrets(types).Take(budget).ToArray();
             if (turrets.Length == 0) return added;
             fort.GetCreationMovePoint(out _, out int gateY);

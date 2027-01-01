@@ -86,7 +86,7 @@ namespace OpenZ.Sim
                 var team = (Team)(seat + 1);
                 var fort = Objects.FirstOrDefault(unit => unit.IsFort && unit.Owner == team);
                 if (rules.OverrideFortTurrets && fort != null)
-                    PlaceFortTurrets(fort, rules.FortTurrets, MAX_UNITS_PER_TEAM - Objects.Count(unit => unit.IsUnit && unit.Owner == team && !unit.Destroyed));
+                    PlaceFortTurrets(fort, rules.FortTurrets, MAX_UNITS_PER_TEAM - Objects.Count(unit => unit.IsUnit && unit.Owner == team && !unit.Destroyed), explicitOverride: true);
                 if (fort != null && OzPortfolioMap.HasArmySlots(portfolioStartingVehicles) &&
                     (seat < 2 || portfolioStartingVehicles.Length == 4))
                     PlaceSkirmishStartingUnits(team, OzPortfolioMap.TeamSlots(portfolioStartingVehicles, team == Team.Blue)

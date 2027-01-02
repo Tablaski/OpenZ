@@ -363,10 +363,11 @@ namespace OpenZ.Sim
                 }
             if (TryHitAndRun(unit)) return true;
             if (ReviewApproachingThreat(unit)) return true;
-            if (AfterOpening && TryCaptureAttackedFactory(unit)) return true;
+            if ((AfterOpening || level == ZBotDifficulty.Zod) && TryCaptureAttackedFactory(unit)) return true;
             if (unit.PathMode == WpMode.Attack && world.Get(unit.Waypoints[0].refId) is ZObject site &&
-                (AfterOpening ? IsTerritorialBuilding(site) : site.IsProducer && !site.IsFort) &&
-                !CanBombardSafely(unit, site))
+                (level == ZBotDifficulty.Zod && site.IsBridge ? !CanCutBridge(unit, site, out _) :
+                    (AfterOpening ? IsTerritorialBuilding(site) : site.IsProducer && !site.IsFort) &&
+                    !CanBombardSafely(unit, site)))
                 orders.Stop(unit, site);
             if (unit.Waypoints.Count > 0)
             {
@@ -841,6 +842,9 @@ namespace OpenZ.Sim
 
         bool TryPrioritizeIncomingUnit(ZObject unit, ZObject current)
         {
+            if (level == ZBotDifficulty.Zod && unit.IsRobot && unit.DamageIsMissile && unit.Minions.Count == 0 &&
+                unit.Damage >= current.Health && unit.WithinAttackRadius(current) && SafeShot(unit, current) &&
+                current.CanAttackObject(unit) && current.WithinAttackRadius(unit)) return false;
             double arrival = IncomingTargetEta(current, unit);
             if (arrival > 5) return false;
             ZObject preferred = current;

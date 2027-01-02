@@ -147,8 +147,8 @@ namespace OpenZ
                 off => OzBattleOptions.SaveFortMissileNerf1996(OzBattleOptions.SoloFortMissileNerf1996Key, !off));
 
             y = RuleRow(5, "Howitzer unprecision setting", DuelRules.HowitzerUnprecisionLabel, OzBattleOptions.HowitzerUnprecisionHelp);
-            int ghillieY = RuleRow(6, "Ghillie setting", "SNIPER GHILLIE", "After 30 seconds in cover, right-click your selected Snipers to hide. Right-click again to stand up.");
-            Toggle("Sniper ghillie", "OFF", "ON", ghillieY, PlayerPrefs.GetInt("oz_vk_ghillie", 0) == 0,
+            int ghillieY = RuleRow(6, "Ghillie setting", DuelRules.SniperGhillieLabel, OzForkOptions.GhillieSummary);
+            Toggle(DuelRules.SniperGhillieLabel, "OFF", "ON", ghillieY, PlayerPrefs.GetInt("oz_vk_ghillie", 0) == 0,
                 off => { PlayerPrefs.SetInt("oz_vk_ghillie", off ? 0 : 1); PlayerPrefs.Save(); });
             var spread = OzBattleOptions.ReadHowitzerUnprecision(OzBattleOptions.SoloHowitzerKey);
             for (int i = 0; i < OzBattleOptions.HowitzerLevels.Length; i++)
@@ -326,8 +326,10 @@ namespace OpenZ
         void Toggle(string name, string left, string right, int y, bool leftSelected, Action<bool> save)
         {
             int x = tab == GamingTab.MatchStart ? 355 : 910;
-            MakeButton(content, name + " " + left, left, x, y, 76, 40, () => Change(true), selected: leftSelected);
-            MakeButton(content, name + " " + right, right, x + 86, y, 76, 40, () => Change(false), selected: !leftSelected);
+            var off = MakeButton(content, name + " " + left, left, x, y, 76, 40, () => Change(true), selected: leftSelected);
+            var on = MakeButton(content, name + " " + right, right, x + 86, y, 76, 40, () => Change(false), selected: !leftSelected);
+            if (name == OzForkOptions.GhillieLabel)
+                OzForkOptions.AddGhillieHelp(content, 28, y, x - 36, off.Rt, on.Rt);
 
             void Change(bool selectLeft)
             {

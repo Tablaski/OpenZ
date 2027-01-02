@@ -23,7 +23,18 @@ namespace OpenZ
         [Serializable] internal sealed class Selection
         {
             public string Map;
-            public int Vehicle, Robot;
+            public int Vehicle, Robot, Fort;
+            // Older saves only stored the vehicle override.
+            public int FortSetting => Fort > 0 ? Fort : Vehicle;
+
+            public void SetVehicle(int value, int original, int originalFort)
+            {
+                int previous = Vehicle == 0 ? original : Vehicle;
+                int next = value == 0 ? original : value;
+                int currentFort = FortSetting == 0 ? originalFort : FortSetting;
+                Vehicle = value;
+                if (originalFort > 0) Fort = next > previous ? Math.Max(currentFort, next) : currentFort;
+            }
             public bool Native;
         }
 
@@ -75,7 +86,7 @@ namespace OpenZ
         void Save()
         {
             var maps = Load().Where(entry => entry != null && entry.Map != selection.Map);
-            if (selection.Native || selection.Vehicle != 0 || selection.Robot != 0) maps = maps.Append(selection);
+            if (selection.Native || selection.Vehicle != 0 || selection.Robot != 0 || selection.Fort != 0) maps = maps.Append(selection);
             PlayerPrefs.SetString(Preference, JsonUtility.ToJson(new SavedSettings { maps = maps.ToArray() }));
             PlayerPrefs.Save();
             Build();
@@ -98,18 +109,24 @@ namespace OpenZ
             AddButton(panel, "CLOSE", 714, 15, 155, Close);
             Hud.Label(panel, "Original", "ORIGINAL", 16, OzUi.Muted).At(352, 89);
             Hud.Label(panel, "Map setting", "MAP SETTING", 16, OzUi.Muted).At(574, 89);
-            AddRow("VEHICLE FACTORIES", "vehicle_factory", 120, mapTech.Vehicles, selection.Vehicle, value => selection.Vehicle = value);
+            AddRow("VEHICLE FACTORIES", "vehicle_factory", 120, mapTech.Vehicles, selection.Vehicle,
+                value => selection.SetVehicle(value, mapTech.Vehicles, mapTech.Fort));
             AddRow("ROBOT FACTORIES", "robot_factory", 180, mapTech.Robots, selection.Robot, value => selection.Robot = value);
-            int fort = selection.Vehicle == 0 ? mapTech.Fort : selection.Vehicle;
-            Hud.Label(panel, "Fort", "FORT TECH", 18, OzUi.Ink).At(30, 252);
-            Level("Original fort", "fort_front", mapTech.Fort, 378, 243, OzUi.Muted);
-            Level("Active fort", "fort_front", fort, 632, 243, OzUi.Ink);
+            AddRow("FORT TECH", "fort_front", 240, mapTech.Fort, selection.FortSetting,
+                value => selection.Fort = value == 0 && selection.Vehicle != 0 ? mapTech.Fort : value);
             AddButton(panel, selection.Native ? "DIFFICULTY TECH BONUS · OFF" : "DIFFICULTY TECH BONUS · ON",
                 30, 307, 410, () => { selection.Native = !selection.Native; Save(); });
             Hud.Label(panel, "Bonus on help", "With the bonus ON, your factories and fort gain 5 levels on Easy or 2 on Medium.", 17, OzUi.Muted).At(30, 360);
             Hud.Label(panel, "Bonus off help", "Hard, Mayhem and OFF use the map tech levels shown above.", 17, OzUi.Muted).At(30, 384);
             AddButton(panel, "RESTORE ORIGINAL TECH", 30, 418, 410, () =>
-            { selection.Vehicle = selection.Robot = 0; Save(); });
+            { selection.Vehicle = selection.Robot = selection.Fort = 0; Save(); });
+            AddButton(panel, "MAX LEVELS", 460, 418, 410, () =>
+            {
+                selection.Vehicle = mapTech.Vehicles > 0 ? 6 : 0;
+                selection.Robot = mapTech.Robots > 0 ? 6 : 0;
+                selection.Fort = mapTech.Fort > 0 ? 6 : 0;
+                Save();
+            });
             Hud.Label(panel, "Restore help", "Restores this map's original factory and fort levels and keeps your bonus setting.", 17, OzUi.Muted).At(30, 467);
 
             void Level(string name, string producer, int level, int x, int y, Color color)

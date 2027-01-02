@@ -745,16 +745,15 @@ namespace OpenZ.Multiplayer
             var button = hit.gameObject.AddComponent<Button>();
             button.targetGraphic = square;
             button.interactable = enabled;
-            button.onClick.AddListener(()=>CheckMatch(path,true));
+            button.onClick.AddListener(()=>CheckMatch(path));
         }
         Task<string> libraryExport;
 
-        void CheckMatch(string path, bool checkbox)
+        void CheckMatch(string path)
         {
             var keys = Keyboard.current;
             bool ctrl = keys?.ctrlKey.isPressed == true;
             bool shift = keys?.shiftKey.isPressed == true;
-            if (!checkbox && !ctrl && !shift && checkedMatches.Count == 0) { LoadAnalysis(path); return; }
             int anchor = shift ? Array.FindIndex(visibleAnalysis, f => f.FullName == checkedAnchor) : -1;
             if (anchor >= 0)
             {
@@ -850,7 +849,8 @@ namespace OpenZ.Multiplayer
                 var directory = Path.Combine(Application.streamingAssetsPath, DebugBrotli.FolderName);
                 var cache = analysisItems.Where(item => item.DefaultLabel != null).ToDictionary(item => item.File.FullName);
                 pendingLibrary = Task.Run(() => files.Select(file =>
-                    ReadAnalysisItem(file, directory, cache.TryGetValue(file.FullName, out var item) ? item : null)).ToArray());
+                    ReadAnalysisItem(file, directory, cache.TryGetValue(file.FullName, out var item) ? item : null))
+                    .Where(item => item != null).ToArray());
                 checkedMatches.IntersectWith(analysisFiles.Select(f => f.FullName));
                 analysisPage = Math.Min(analysisPage, Math.Max(0, analysisFiles.Length - 1) / Rows);
             }
@@ -924,6 +924,15 @@ namespace OpenZ.Multiplayer
             }
             catch (Exception) { /* Keep unreadable recordings available for export and deletion. */ }
 
+            if (AnalysisRecording.DisplaysZeroTime(item.Duration))
+            {
+                try
+                {
+                    if (DebugReportDelivery.DeleteRecording(path)) return null;
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                { /* Keep the entry visible and retry on refresh. */ }
+            }
             item.Title = item.DefaultLabel == null ? file.Name : DefaultLibraryTitle(item.Mode, item.Recorded);
             try
             {
@@ -1011,10 +1020,10 @@ namespace OpenZ.Multiplayer
                 int y = 190 + i * 53;
                 bool marked = checkedMatches.Contains(path);
                 MatchCheckbox(panel, y, path, marked, canExport);
-                LibraryRow(panel, y, i++, item, true, marked, canExport, () => CheckMatch(path, false), () =>
+                LibraryRow(panel, y, i++, item, true, marked, canExport, () => CheckMatch(path), () =>
                 {
                     if (Keyboard.current?.ctrlKey.isPressed == true || Keyboard.current?.shiftKey.isPressed == true)
-                        CheckMatch(path, false);
+                        CheckMatch(path);
                     else RenameLibraryItem(item);
                 });
                 LibraryButton(panel, "EXPORT", 1544, y + 5, 100, () => ExportRecordings(new[] { path }),
@@ -1025,6 +1034,10 @@ namespace OpenZ.Multiplayer
             LibraryButton(panel, "PREVIOUS", 32, 764, 198, () => { analysisPage--; dirty = true; }, enabled: analysisPage > 0);
             AnalysisCell(panel, $"{analysisPage + 1} / {Math.Max(1, (visibleAnalysis.Length + Rows - 1) / Rows)}", 258, 764, 110, 18, OzUi.Ink,46);
             LibraryButton(panel, "NEXT", 372, 764, 170, () => { analysisPage++; dirty = true; }, enabled: (analysisPage + 1) * Rows < visibleAnalysis.Length);
+            LibraryButton(panel, "PLAY", 762, 764, 164, () =>
+            {
+                if (checkedMatches.Count == 1) LoadAnalysis(checkedMatches.First());
+            }, enabled: canExport && checkedMatches.Count == 1);
             bool all = visibleAnalysis.Length > 0 && checkedMatches.Count == visibleAnalysis.Length;
             LibraryButton(panel,"SELECT ALL",558,764,192,() =>
             {
@@ -1035,7 +1048,7 @@ namespace OpenZ.Multiplayer
             },enabled:canExport && visibleAnalysis.Length > 0 && !all);
             if (bulk)
             {
-                AnalysisCell(panel,$"{checkedMatches.Count} selected",770,764,160,17,OzUi.Amber,46);
+                AnalysisCell(panel,$"{checkedMatches.Count} selected",558,810,192,17,OzUi.Amber,36);
                 string[] SelectedFiles() => visibleAnalysis.Where(f=>checkedMatches.Contains(f.FullName)).Select(f=>f.FullName).ToArray();
                 LibraryButton(panel,"EXPORT SELECTED",938,764,216,() => ExportRecordings(SelectedFiles()),true,canExport);
                 LibraryButton(panel,"SEND TO VK",1166,764,186,() =>
@@ -1051,7 +1064,7 @@ namespace OpenZ.Multiplayer
             }
             else
             {
-                AnalysisCell(panel,"Check matches for bulk actions",770,764,315,15,OzUi.Muted,46);
+                AnalysisCell(panel,"Select a match",938,764,140,15,OzUi.Muted,46);
                 LibraryButton(panel, "IMPORT AI JSON", 1090, 764, 318, ImportCommentary, enabled: canExport);
             }
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
@@ -1142,6 +1155,7 @@ namespace OpenZ.Multiplayer
             if (pendingLibrary?.IsCompleted == true)
             {
                 analysisItems = pendingLibrary.IsCompletedSuccessfully ? pendingLibrary.Result : Array.Empty<LibraryItem>();
+                analysisFiles = analysisItems.Select(item => item.File).ToArray();
                 if (pendingLibrary.IsFaulted) analysisNotice = pendingLibrary.Exception.GetBaseException().Message;
                 pendingLibrary = null;
                 if (matchAnalysis == null && analysisLoad == null) dirty = true;

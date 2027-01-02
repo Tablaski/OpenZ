@@ -92,11 +92,19 @@ namespace OpenZ
                 if (u.HasExplosives()) explosives = true;
             }
             Vector2 mp = m.position.ReadValue();
-            // Zod: EXIT on the single selected ejectable unit itself
-            if (sel.Count == 1 && input.GhillieSelf(sel[0],mp))
-                return sel[0].GhillieHidden || sel[0].Ghillie == GhilliePhase.Dressing ? "exit" : sel[0].GhillieReady ? "enter" : "nono";
+            switch (input.GhillieAt(mp))
+            {
+                case PlayerInput.GhillieAction.Enter: return "enter";
+                case PlayerInput.GhillieAction.Exit: return "exit";
+                case PlayerInput.GhillieAction.Blocked: return "nono";
+            }
             if (sel.Count == 1 && sel[0].GhillieLocked)
-                return input.Hover != null && input.Hover.IsUnit && input.Hover.Owner != Team.Neutral && sel[0].CanAttackObject(input.Hover) ? "attack" : "arrow";
+            {
+                var target = input.Hover;
+                if (target == null || !target.IsUnit || target.Owner == Team.Neutral || !sel[0].CanAttackObject(target))
+                    return "arrow";
+                return W.CanMarkGhillieTarget(sel[0],target) ? "attack" : BlockedOrderCursor;
+            }
             if (sel.Count == 1 && OzShuttleAirOffers.Exit(sel[0]) && input.ScreenRect(sel[0]).Contains(mp)) return "exit";   // apc_v1 DV15: APC = passengers aboard; K430b: never on a shuttle up in the air (UI/OzShuttleAirOffers.cs)
             var h = input.Hover;
             if (h != null)

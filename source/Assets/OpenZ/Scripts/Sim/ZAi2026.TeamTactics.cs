@@ -486,6 +486,8 @@ namespace OpenZ.Sim
                 if (enemy.IsMobile && ZAiGeometry.DistanceSquared(enemy, bridge.CenterX, bridge.CenterY) <= 250L * 250)
                     approaching++;
             if (approaching < 2) return false;
+            if (level == ZBotDifficulty.Zod)
+                return Issue(unit, bridge, WpMode.Attack, reason: "Destroy the threatened crossing");
             double reloadBefore = unit.AiReloadUntil;
             if (!Issue(unit, bridge, WpMode.Attack)) return false;
             bridgeShooter = unit;
@@ -533,13 +535,28 @@ namespace OpenZ.Sim
             foreach (var point in outward) radius = Math.Max(radius, Math.Sqrt(ZAiGeometry.DistanceSquared(gun, point.X, point.Y)));
             foreach (var point in back) radius = Math.Max(radius, Math.Sqrt(ZAiGeometry.DistanceSquared(gun, point.X, point.Y)));
             duration = end.Time + back[back.Count - 1].Time + 2 * tuning.Tactics * ReviewStride;
-            double horizon = Math.Max(duration, sortieDeadline - world.Time) + Math.Max(sortieMargin, Math.Max(5, duration / 2));
+            double remaining = target.Type == "flag" && crew == sortieCrew ? duration : Math.Max(duration, sortieDeadline - world.Time);
+            double horizon = remaining + Math.Max(sortieMargin, Math.Max(5, duration / 2));
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsMobile && !enemy.CanAttack()) continue;
                 double travel = enemy.IsMobile ? Math.Max(enemy.MoveSpeed, NaturalRushSpeed(enemy)) * ZConst.ROAD_SPEED * horizon : 0;
                 double reach = radius + travel + Math.Max(enemy.AttackRadius, enemy.RangeTo(crew)) + gun.WidthPix;
-                if (ZAiGeometry.DistanceSquared(enemy, gun.CenterX, gun.CenterY) <= reach * reach) return false;
+                if (ZAiGeometry.DistanceSquared(enemy, gun.CenterX, gun.CenterY) > reach * reach) continue;
+                // Before dismounting, allow for an infantry rush. Once on foot, check the remaining route below.
+                if (crew != sortieCrew && enemy.IsRobot && ZAiGeometry.Distance(enemy, target) <= travel + Math.Max(enemy.AttackRadius, enemy.RangeTo(crew)))
+                    return false;
+                double margin = horizon - remaining;
+                double turnAtFlag = end.Time + tuning.Tactics * ReviewStride;
+                if (target.Type != "flag" || !enemy.IsMobile || !enemy.CanAttackObject(crew) ||
+                    TimeToThreatenPosition(enemy, crew, target.CenterX, target.CenterY, turnAtFlag + margin) <= turnAtFlag + margin ||
+                    TimeToThreatenPosition(enemy, crew, gun.CenterX, gun.CenterY, horizon) <= horizon ||
+                    enemy.IsRobot && SalvageTravel(enemy, gun.CenterX, gun.CenterY, boarding: true, before: horizon) <= horizon)
+                    return false;
+                foreach (var point in outward)
+                    if (TimeToThreatenPosition(enemy, crew, point.X, point.Y, point.Time + margin) <= point.Time + margin) return false;
+                foreach (var point in back)
+                    if (TimeToThreatenPosition(enemy, crew, point.X, point.Y, turnAtFlag + point.Time + margin) <= turnAtFlag + point.Time + margin) return false;
             }
             return Clear(world.PendingMissiles) && Clear(world.QueuedMissiles);
 

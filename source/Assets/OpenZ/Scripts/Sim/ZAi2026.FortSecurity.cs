@@ -208,6 +208,18 @@ namespace OpenZ.Sim
                 first = ready;
                 support = unit;
             }
+            // Meet a distant attacker at the gate instead of chasing its current position.
+            if (level == ZBotDifficulty.Zod && support != null && IsTankThreat(support) &&
+                !support.WithinAttackRadius(threat) && ZAiGeometry.DistanceSquared(support, gateX, gateY) < nearest)
+            {
+                var post = ZWaypoint.Move(gateX, gateY);
+                if (MaintainsDefense(support, post) || orders.Send(support, post, urgent: true,
+                    reason: "Cover the gate ahead of a distant attacker", objective: home, guard: true))
+                {
+                    orders.Reserve(support.Id);
+                    return;
+                }
+            }
             if (support != null && orders.Send(support, new ZWaypoint { mode = WpMode.Attack, refId = threat.Id,
                 x = threat.CenterX, y = threat.CenterY, attackTo = true }, urgent: true,
                 reason: "Support the fort entrance under attack", objective: home, guard: true))

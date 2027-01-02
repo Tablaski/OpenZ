@@ -98,6 +98,7 @@ namespace OpenZ.Sim
         public int vehicleFactoryLevel, robotFactoryLevel, fortLevel;
         public int[] startingVehicles;
         public int[] fortTurrets = new int[4];
+        public bool fixedTurretMounts;
         public string[] fortTurretSlots, startingVehicleSlots;
         public int[] scores = new int[3];
 
@@ -189,7 +190,7 @@ namespace OpenZ.Sim
         internal int VehicleOverride(int slot) => startingVehicles != null && slot < startingVehicles.Length
             ? startingVehicles[slot] : vehicleChoice;
 
-        static (int X, int Y) TurretTile(ZMapData.Obj fort, int slot)
+        internal static (int X, int Y) TurretTile(ZMapData.Obj fort, int slot)
         {
             // The blue fort faces south and the red fort faces north.
             int mount = fort.kind == "building:fort_front" ? 3 - slot : slot;
@@ -319,6 +320,19 @@ namespace OpenZ.Sim
                     {
                         var (x, y) = TurretTile(fort, slot);
                         map.objects.RemoveAll(obj => obj.ot == 3 && obj.x == x && obj.y == y);
+                    }
+                    if (fixedTurretMounts)
+                    {
+                        var choices = TeamSlots(fortTurretSlots, fort.owner == "blue");
+                        for (int slot = 0; slot < choices.Length; slot++)
+                        {
+                            int id = Array.IndexOf(CannonTypes, choices[slot]);
+                            if (id < 0) continue;
+                            var (x, y) = TurretTile(fort, slot);
+                            map.objects.Add(new ZMapData.Obj { x = x, y = y, owner = fort.owner,
+                                kind = "cannon:" + choices[slot], ot = 3, oid = id, health_percent = 100 });
+                        }
+                        continue;
                     }
                     if (turrets.Length == 0) continue;
                     var mounts = ZWorld.FortTurretMounts(map, fort.x * ZConst.TILE, fort.y * ZConst.TILE,

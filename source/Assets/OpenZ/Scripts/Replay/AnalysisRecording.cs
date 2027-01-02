@@ -119,6 +119,9 @@ namespace OpenZ.Replay
 
     internal sealed class AnalysisRecording
     {
+        // AnalysisClock truncates to whole seconds. Negative durations mean unknown.
+        internal static bool DisplaysZeroTime(double seconds) => seconds >= 0 && seconds < 1;
+
         internal string Rules;
         internal const string Instructions = @"Decompress using Python brotli.decompress. Binary little endian. Expect ASCII OZDM then byte 1. Read blocks: u8 kind, i32 byte length, exactly that many bytes. 4 map JSON, 5 rules, 6 dynamics, 7 metadata, 3 tactical groups. 8 final i32 frame count. Concatenate all type 1 payloads in order. Type 9 is an event block. Optional type 10 JSON replaces production at tick with items (building id, unit type, finish in game seconds). Optional type 14 stores legacy viewer data (status, groups, obstacles, ranges, shots and highlights). Optional type 13 contains event rows [seconds, text, unit ID, optional tick] from legacy imports as JSON. Optional type 12 stores a range change (tick i64, unit ID i32, radius in pixels i32). Optional type 11 JSON stores military scores, cancelledBuilds and cancelledBuildSeconds by team at tick and the IDs of blocking detail props in the first sample.
 

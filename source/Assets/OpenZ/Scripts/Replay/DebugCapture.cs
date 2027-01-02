@@ -489,6 +489,12 @@ namespace OpenZ.Replay
 
         internal Task<string> Save(string directory, long lastTick)
         {
+            if (AnalysisRecording.DisplaysZeroTime(Metadata.durationSeconds))
+            {
+                // Release the encoder after any queued writes without publishing an archive.
+                Enqueue(() => encoder.Dispose());
+                return Complete(tail, null);
+            }
             Flush();
             Metadata.triggerTick = Metadata.pauseTick = lastTick;
             string path = Path.Combine(directory, $"debug-{Metadata.utc}-{Metadata.id}.br");

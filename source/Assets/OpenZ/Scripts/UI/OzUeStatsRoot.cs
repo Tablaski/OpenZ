@@ -226,6 +226,8 @@ namespace OpenZ
         string shownKey;
         internal HudButton TabButton(OzUeStats.Tab tab) => tabs.Hots[(int)tab];
         int pickedBlue = -1, pickedRed = -1;
+        string pickedGhillieHint, ghillieCountdown;
+        int lastGhillieSeconds;
 
         public void Build(RectTransform parent, OpenZHud hud, UeBoxLayout L)
         {
@@ -242,7 +244,7 @@ namespace OpenZ
             tabs = UeSeg.Make(Box, "Tabs", 12f, by, 28f, new[] { "STATS", "BALANCE", "DYNAMICS", "TESTING" }, new[] { t1, t2, 100f, 87f }, 12f, 0.10f, 50);
             for (int i = 0; i < tabs.Hots.Count; i++) { var tab = (OzUeStats.Tab)i; tabs.Hots[i].OnClick = c => OzUeStats.SetTab(tab); }
             OzUeSideTip.Add(tabs.Hots[2].Rt, "Dynamics: live tank and robot dodge, boost and physical profiles. This tab widens for comfortable editing.", OzUeSideTip.Place.Side, 50, Box);
-            OzUeSideTip.Add(tabs.Hots[3].Rt, "Testing: HP, immortality, circular damage, damage numbers and kill/death/success counters.", OzUeSideTip.Place.Side, 50, Box);
+            OzUeSideTip.Add(tabs.Hots[3].Rt, "Enable " + OpenZ.Multiplayer.DuelRules.SniperGhillieLabel + " here. Select one squad, wait 30 seconds beside cover and right-click the squad.|Testing also controls HP, immortality, circular damage, damage numbers and counters.", OzUeSideTip.Place.Side, 50, Box);
             OzUeSideTip.Add(tabs.Hots[0].Rt, "Stats: all units, or the picked unit", OzUeSideTip.Place.Side, PFix, Box);
             OzUeSideTip.Add(tabs.Hots[1].Rt, "Balance: one stat for every unit as bars of the four sets (B)", OzUeSideTip.Place.Side, PFix, Box);
             // ---- E053 TABLE, E054 hide
@@ -311,13 +313,48 @@ namespace OpenZ
         public bool StripShown => OzUeStats.CurrentTab == OzUeStats.Tab.Stats && OzUePick.Picked.Count > 0;
         public float StripH => StripShown ? L.strip : 0f;
 
+        internal string GhillieHint()
+        {
+            var picked = OzUePick.Picked;
+            if (picked.Count != 1) return null;
+            var unit = picked[0];
+            if (unit == null || unit.Type != "sniper" || unit.IsFortDefender || unit.Destroyed) return null;
+            if (!unit.World.GhillieEnabled) return "Enable Ghillie in TESTING";
+            if (unit.GhillieHidden) return "Right-click squad to exit";
+            if (unit.Ghillie == GhilliePhase.Dressing) return "Putting on Ghillie";
+            if (unit.Ghillie == GhilliePhase.Rising) return "Standing up";
+            int blocked = (int)Math.Ceiling(unit.GhillieBlockedUntil - unit.World.Time);
+            if (blocked > 0)
+            {
+                if (lastGhillieSeconds != -blocked)
+                {
+                    lastGhillieSeconds = -blocked;
+                    ghillieCountdown = $"Ghillie locked  {blocked / 60}:{blocked % 60:00}";
+                }
+                return ghillieCountdown;
+            }
+            if (unit.IsMoving || unit.StillSince < 0) return "Stop beside cover";
+            if (unit.Stunned) return "Ghillie unavailable";
+            if (unit.GhillieReady) return "Right-click squad to hide";
+            int seconds = (int)Math.Ceiling(ZWorld.GhillieSetupSeconds - (unit.World.Time - unit.StillSince));
+            if (seconds <= 0) return "Find fresh cover";
+            if (lastGhillieSeconds != seconds)
+            {
+                lastGhillieSeconds = seconds;
+                ghillieCountdown = "Wait by cover  " + seconds + " s";
+            }
+            return ghillieCountdown;
+        }
+
         void RefreshStrip()
         {
             bool on = StripShown;
             strip.gameObject.SetActiveFast(on);
             if (!on) return;
             int nb = OzUePick.PickedCount(Team.Blue), nr = OzUePick.PickedCount(Team.Red);
-            if (nb == pickedBlue && nr == pickedRed) return;
+            string hint = GhillieHint();
+            if (nb == pickedBlue && nr == pickedRed && hint == pickedGhillieHint) return;
+            pickedGhillieHint = hint;
             pickedBlue = nb; pickedRed = nr;
             float x = 10f, mid = L.strip * 0.5f;
             stripBlue.Set(nb > 0 ? nb + " " + OzUeUi.TeamWord(Team.Blue) : ""); stripBlue.color = OzUeUi.TeamText(Team.Blue);
@@ -327,7 +364,14 @@ namespace OpenZ
             stripPicked.At(x, mid, OzH.L, true, 60f); x += stripPicked.WidthAt("picked") + 8f;
             float room = unpick.Rt.anchoredPosition.x - 8f - x;
             string lng = "Right-click: move, attack, take", sh = "Right-click: orders";
-            stripHint.Set(!L.narrowList && stripHint.WidthAt(lng) <= room ? lng : sh);
+            if (hint != null)
+            {
+                lng = hint;
+                sh = hint == "Enable Ghillie in TESTING" ? "Ghillie in TESTING" :
+                    hint.StartsWith("Right-click", StringComparison.Ordinal) ? "Right-click squad" : hint;
+            }
+            stripHint.color = hint == null ? OzUi.Muted : OzForkOptions.Accent;
+            stripHint.Set((hint != null || !L.narrowList) && stripHint.WidthAt(lng) <= room ? lng : sh);
             stripHint.At(x, mid, OzH.L, true, Mathf.Max(20f, room));
         }
 

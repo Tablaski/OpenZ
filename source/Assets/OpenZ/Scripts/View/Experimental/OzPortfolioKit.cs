@@ -539,7 +539,7 @@ namespace OpenZ.Experimental
         internal sealed class Preview : IDisposable
         {
             // Render the same meshes as the map, off the playfield, once per palette.
-            internal static RenderTexture DetailIcon(OzPortfolioMap.Detail item)
+            internal static RenderTexture DetailIcon(OzPortfolioMap.Detail item,string objectType=null)
             {
                 var stage=new GameObject("Tile brush");
                 stage.transform.position=new Vector3(0,-3000,0);
@@ -558,6 +558,21 @@ namespace OpenZ.Experimental
                         renderer.sharedMaterials=materials;
                         var box=bounds??renderer.bounds;box.Encapsulate(renderer.bounds);bounds=box;
                     }
+                    if(objectType!=null)
+                    {
+                        var prefab=Instance.ModelFor(objectType,objectType=="rockets"?"grenades":objectType);
+                        if(!prefab)throw new InvalidOperationException("Missing model "+objectType);
+                        var model=Instantiate(prefab,stage.transform,false);
+                        foreach(var child in model.GetComponentsInChildren<Transform>(true))child.gameObject.layer=Layer;
+                        foreach(var renderer in model.GetComponentsInChildren<Renderer>())
+                        {
+                            if(!renderer.enabled||renderer is ParticleSystemRenderer)continue;
+                            var combined=bounds??renderer.bounds;
+                            combined.Encapsulate(renderer.bounds);bounds=combined;
+                        }
+                    }
+                    else
+                    {
                     var brush = OzTerrainV8.Brush(item.Plant,item.Model);
                     if (brush != null)
                         Add(brush.mesh,brush.materials,brush.offset,brush.rotation,brush.factor);
@@ -586,6 +601,7 @@ namespace OpenZ.Experimental
                         }
                         foreach(var p in library.models.First(m=>m.key==item.Model).parts)
                             Add(p.mesh,new[]{p.material},p.position,p.rotation,p.scale);
+                    }
                     }
                     var box=bounds.Value;
                     var obj=new GameObject("Thumbnail camera");

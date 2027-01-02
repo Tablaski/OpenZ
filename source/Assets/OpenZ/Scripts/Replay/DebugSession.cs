@@ -742,6 +742,7 @@ namespace OpenZ.Replay
         static async Task<string> FinalizeAnalysis(Task<string> file, bool share, Task[] reports, DebugReport info = null)
         {
             string path = await file.ConfigureAwait(false);
+            if (path == null) return null;
             if (info != null) AnalysisRecording.SaveLabel(path, info.map, info.mode, info.utc);
             foreach (var reportWrite in reports)
             {

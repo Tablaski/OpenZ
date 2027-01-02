@@ -44,6 +44,7 @@ namespace OpenZ.Multiplayer
 
         public bool ReplaceFortTurrets;
         public HowitzerSpread HowitzerUnprecision;
+        public const string SniperGhillieLabel = "Sniper can hide in ghilies";
         public const string HowitzerUnprecisionLabel = "HOWITZER UNPRECISION";
         internal static bool ValidHowitzerSpread(HowitzerSpread spread) => spread is
             HowitzerSpread.Off or HowitzerSpread.Medium or HowitzerSpread.High or HowitzerSpread.VeryHigh;

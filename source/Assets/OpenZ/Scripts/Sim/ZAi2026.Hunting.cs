@@ -225,6 +225,10 @@ namespace OpenZ.Sim
                     WithdrawalInProgress(unit) || unit.Waypoints.Count != 0 &&
                     (unit.PathMode is not (WpMode.Attack or WpMode.Move or WpMode.Agro) ||
                         unit.Waypoints[0].humanOrder || world.Get(unit.Waypoints[0].refId) is { IsFort: true } or { Type: "flag" })) continue;
+                ZObject deck = null;
+                if (level == ZBotDifficulty.Zod && unit.Kind == ZKind.Vehicle && unit.PathMode == WpMode.Move)
+                    foreach (var site in objectives)
+                        if (site.IsBridge && unit.IntersectsObject(site)) { deck = site; break; }
                 double risk = 0, impact = double.PositiveInfinity;
                 foreach (var shot in world.PendingMissiles)
                 {
@@ -249,6 +253,12 @@ namespace OpenZ.Sim
                     double angle = i * Math.PI / 4;
                     int x = unit.CenterX + (int)Math.Round(leg * Math.Cos(angle));
                     int y = unit.CenterY + (int)Math.Round(leg * Math.Sin(angle));
+                    if (deck != null && deck.Contains(x, y))
+                    {
+                        var goal = unit.Waypoints[0];
+                        if (deck.Type == "bridge_vert" ? (goal.y - unit.CenterY) * (y - unit.CenterY) <= 0 :
+                            (goal.x - unit.CenterX) * (x - unit.CenterX) <= 0) continue;
+                    }
                     if (!IsolationPointOnMap(x, y) || world.EngageBarrierBetween(unit.CenterX, unit.CenterY, x, y)) continue;
                     var route = ObjectiveExposureRoute(unit, x, y);
                     if (route == null) continue;

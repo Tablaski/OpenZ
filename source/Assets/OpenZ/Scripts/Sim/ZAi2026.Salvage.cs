@@ -292,13 +292,19 @@ namespace OpenZ.Sim
             if (!ZWorld.VehicleExitDeviation) return;
             foreach (var jeep in units)
             {
-                if (jeep.Type != "jeep" || !InMicroFocus(jeep) || !CanPlanUnit(jeep) || jeep.AttackObject != null ||
+                if (jeep.Type != "jeep" || !InMicroFocus(jeep) || !CanPlanUnit(jeep) ||
                     HasCommittedFormation(jeep) || IsFortGuard(jeep) || WithdrawalInProgress(jeep) ||
-                    ClosingOnProductionFlag(jeep) || jeep.Waypoints.Count > 0 && jeep.Waypoints[0].refId >= 0) continue;
+                    ClosingOnProductionFlag(jeep)) continue;
+                bool zod = level == ZBotDifficulty.Zod;
+                var denial = zod && jeep.Waypoints.Count == 1 && jeep.Waypoints[0].mode == WpMode.Attack
+                    ? world.Get(jeep.Waypoints[0].refId) : null;
+                if (jeep.AttackObject != null && jeep.AttackObject != denial ||
+                    denial == null && jeep.Waypoints.Count > 0 && jeep.Waypoints[0].refId >= 0) continue;
                 foreach (var tank in objectives)
                 {
                     if (!IsTankThreat(tank) || !tank.CanBeEntered() || assigned.ContainsKey(tank.Id) ||
-                        tank.Health <= jeep.Health || ZAiGeometry.DistanceSquared(jeep, tank.CenterX, tank.CenterY) > 112 * 112 ||
+                        denial != null && tank != denial || ZAiGeometry.DistanceSquared(jeep, tank.CenterX, tank.CenterY) > 112 * 112 ||
+                        (zod ? ZAiCombat.Power(tank) <= ZAiCombat.Power(jeep) : tank.Health <= jeep.Health) ||
                         !jeep.CanExitDriver(out _, out int x, out int y) || !SafeDriverTransfer(jeep, tank, x, y)) continue;
                     var driver = orders.Eject(jeep);
                     if (driver == null) break;

@@ -6,7 +6,7 @@
 
 # OpenZ-VK
 
-**OpenZ-VK 1.7.14** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.7, the fan remake of **Z** by **The Bitmap Brothers**.
+**OpenZ-VK 1.7.15** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.7, the fan remake of **Z** by **The Bitmap Brothers**.
 
 Enable **Team Rings** in Options to identify robots, vehicles and cannons by team colour, including during tactical pause. Neutral units use dashed grey rings.
 
@@ -23,7 +23,7 @@ OpenZ-VK is a place to play with friends, explore optional rules and work with t
 - **Replay Games:** record Solo and local Skirmish or record as the multiplayer host. Review unit movement, poses and combat on the timeline and follow human viewpoints shared by guests who enable REC. Open **Analysis** to follow units in 3D, check production timers and idle units, review AI notes and share `.br` recordings that other players can open in the game.
 - **Main menu → Options → Replays** shows which matches are saved locally and which go to ValKognito. Choose no recording, private analysis, sharing only reported matches, or sharing every match. With Debug on, double-tap Tab to report an issue. New installations enable Debug and share every match by default. Local analysis history keeps the latest 100 automatic recordings and protects pending uploads. Saved choices take priority.
 - **AI commentary:** open **AI analysis → AI Settings** in a replay. On Windows, choose **Claude Subscription** with [Claude Code](https://code.claude.com/docs/en/setup) installed using the native installer. Sign in through Claude Code if needed, choose a model, then select **Done → Generate Comments**. This sends rules, events and periodic snapshots using your Claude plan. ChatGPT subscriptions and API providers are also available. API charges may apply. Enter the key last because changing the address clears it. Localhost servers can run without a key. For a web chat, export the ZIP, attach it, paste the copied prompt and import the returned JSON. Reviews save locally and reload with the replay.
-- **Map Generator (proof of concept):** generate and keep new battlefields for local Skirmish, or share layouts through Maps Portfolio.
+- **Map Generator (proof of concept):** generate and keep new battlefields for local Skirmish, or use Maps Portfolio to edit roads, bridges, fort turrets and starting armies before sharing a layout.
 - **Combat profiles and Unit Editor:** use the default OpenZ dynamics or experiment with custom tank and robot behavior. Z Classic is an unfinished attempt to bring back 1996-inspired movement and dodging. The Unit Editor lets you stage fights and create or share profiles.
 
 Map Generator and Replay Games are experimental features.
@@ -32,7 +32,7 @@ OpenZ-VK is an early beta: expect bugs and changing rules. Z 1996 is a unit-avai
 
 ## Download and play
 
-Get **OpenZ-VK-Installer.exe** from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest) or the [1.7.14 development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.7.14-dev). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
+Get **OpenZ-VK-Installer.exe** from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest) or the [1.7.15 development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.7.15-dev). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
 
 - **Compiled-game ZIPs** include the game and all resources. Download all volumes from one release into the same folder. With 7-Zip, extract only **.zip.001** to a new folder, then run **openz-vk.exe**. For older independent ZIPs, extract each into the same folder and run **Finish-Setup.cmd** if included.
 - **Source code** is the editable project on stable `main` or development `dev`; it must be compiled before playing. The development pre-release also provides full Windows ZIPs and an installer dedicated to the development channel.

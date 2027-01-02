@@ -55,7 +55,7 @@ namespace OpenZ
         /// <summary>The key is on screen now: wanted, fully in, and its bar is drawn (not hidden by MINIMAL UI, the build menu or the HUD key).</summary>
         public bool RepairKeyVisible => repairPod && repairWant && repairK >= 0.999f && hudVisible && Canvas && Canvas.enabled
                                         && repairPod.gameObject.activeInHierarchy && !LowerHides(repairPod);
-        /// <summary>Where it stands: 0 over the R key, 1 beside the factory list, 2 past the list's far edge, 3 on the bar's other side.</summary>
+        /// <summary>0 over R, 1 beside the list, 2 beyond it, 3 opposite the bar, 4 at a free panel edge.</summary>
         public int RepairKeySpot { get; private set; } = -1;
         /// <summary>Its plate on the canvas (canvas units from the top-left corner, y down), as last placed.</summary>
         public Rect RepairKeyCanvasRect => repairCanvasRect;
@@ -123,7 +123,9 @@ namespace OpenZ
 
             var bar = OzHudLayout.BoxNow(OzPanel.Command);                                                // canvas units from the top-left corner, y down
             bool up = !OzHudLayout.Moved(OzPanel.Command) || !FactoryBelow(bar.y, ch);                     // the factory list's side of the bar
-            float x0 = bar.x + OzLayout.KeyRX0 - RepairKeyX;
+            float scale = cmdBar.localScale.x;
+            float x0 = bar.x + (OzLayout.KeyRX0 + OzLayout.KeyRW * 0.5f) * scale - RepairPodW * 0.5f;
+            x0 = Mathf.Max(0f, x0);
             float yAbove = bar.y - RepairPodGap - RepairPodH, yUnder = bar.yMax + RepairPodGap;
             Rect lr = default;
             if (list) { var fr = FactoryRect(listH); var tl = OzHudLayout.TopLeft(fr, cw, ch); lr = new Rect(tl.x, tl.y, fr.w, fr.h); }
@@ -140,11 +142,35 @@ namespace OpenZ
             for (int pass = 0; pass < 2 && pick < 0; pass++)
                 for (int i = 0; i < n && pick < 0; i++)
                     if (RepairSpotFree(repairCands[i], cw, ch, list, lr, pass == 0)) pick = i;
-            if (pick < 0) pick = list ? 2 : 0;                                                            // nothing free: past the list (never on it), else over R
-            var r = repairCands[pick];
-            RepairKeySpot = repairCandSpot[pick]; repairCanvasRect = r;
-            repairPod.Place(new OzRect(r.x - bar.x, r.y - bar.y, RepairPodW, RepairPodH));
+            var r = pick >= 0 ? repairCands[pick] : FreeRepairEdge(repairCands[0], cw, ch, list, lr);
+            RepairKeySpot = pick >= 0 ? repairCandSpot[pick] : 4;
+            repairCanvasRect = r;
+            // The factory list and the collision checks use canvas units. Undo the compact
+            // command bar's transform for both the anchor and the clickable plate.
+            repairPod.Place(new OzRect((r.x - bar.x) / scale, (r.y - bar.y) / scale, RepairPodW, RepairPodH));
+            repairPod.localScale = new Vector3(1f / scale, 1f / scale, 1f);
             repairBody.pivot = new Vector2(0.5f, r.yMax <= bar.y + 0.5f ? 0f : 1f);                    // the pop grows from the side that faces the bar
+        }
+
+        static Rect FreeRepairEdge(Rect preferred, float cw, float ch, bool list, Rect lr)
+        {
+            // A free rectangle can slide up and left until it reaches a panel or canvas edge.
+            var best = preferred;
+            best.x = Mathf.Clamp(best.x, 0, cw - best.width);
+            best.y = Mathf.Clamp(best.y, 0, ch - best.height);
+            float distance = float.PositiveInfinity;
+            for (int pass = 0; pass < 2 && float.IsInfinity(distance); pass++)
+                for (int i = -2; i < repairBoxes.Length; i++)
+                    for (int j = -2; j < repairBoxes.Length; j++)
+                    {
+                        var candidate = preferred;
+                        candidate.x = i == -2 ? 0 : i == -1 ? lr.xMax : repairBoxes[i].xMax;
+                        candidate.y = j == -2 ? 0 : j == -1 ? lr.yMax : repairBoxes[j].yMax;
+                        if (!RepairSpotFree(candidate, cw, ch, list, lr, pass == 0)) continue;
+                        float d = (candidate.position - preferred.position).sqrMagnitude;
+                        if (d < distance) { best = candidate; distance = d; }
+                    }
+            return best;
         }
 
         /// <summary>Inside the canvas, off the open factory list and off the other HUD groups (all = also off the plates that come and go:
@@ -156,7 +182,6 @@ namespace OpenZ
             for (int i = 0; i < OzHudLayout.Count; i++)
             {
                 var p = (OzPanel)i;
-                if (p == OzPanel.Command) continue;
                 if (!all && (p == OzPanel.Messages || p == OzPanel.Cannons || p == OzPanel.Comms)) continue;
                 if (repairBoxes[i].Overlaps(r)) return false;
             }

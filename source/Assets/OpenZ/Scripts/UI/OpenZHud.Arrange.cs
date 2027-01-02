@@ -262,7 +262,11 @@ namespace OpenZ
             {
                 bool first = arrCw < 0f; arrCw = cw; arrCh = ch;
                 if (!first && OzHudLayout.AnyMoved) Relayout();
-                else PlaceCommandButtons();
+                else
+                {
+                    RePlace(cmdBar, OzHudLayout.At(OzPanel.Command, OzLayout.CommandBar));
+                    PlaceCommandButtons();
+                }
             }
             if (arrPendingAt >= 0f && OzMotion.Now >= arrPendingAt && !(Pause && Pause.IsOpen)) { arrPendingAt = -1f; SetArranging(true); }
             if (kb != null && OzBindings.Pressed(OzAction.ArrangeHud) && !kb.ctrlKey.isPressed && !kb.altKey.isPressed) SetArranging(!Arranging);

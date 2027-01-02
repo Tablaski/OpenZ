@@ -13,7 +13,7 @@ namespace OpenZ
         readonly List<(int Tab, RectTransform Control, string Label, string Text)> entries = new();
         readonly List<int> results = new();
         readonly Action<int> showTab;
-        readonly HudButton field;
+        readonly HudButton field, clear;
         readonly OzText caption;
         readonly RectTransform marker;
         Keyboard keyboard;
@@ -26,8 +26,8 @@ namespace OpenZ
         internal OzOptionSearch(RectTransform panel, float right, Action<int> show, Action<HudButton, Action> bind)
         {
             showTab = show;
-            const float left = 134, step = 30;
-            float width = right - left - 3 * step;
+            const float left = 134, clearWidth = 30;
+            float width = right - left - clearWidth;
             HudButton Make(string name, string label, float x, float w, Action click)
             {
                 var b = HudButton.Make(panel, name, label, new Vector2(w, 30), HudButtonKind.Small, 12, 0);
@@ -40,9 +40,8 @@ namespace OpenZ
             field.Tooltip = "Search all settings. Enter or F3 moves to the next match. Esc clears the search.";
             caption = Hud.Label(field.Content, "Query", "", 11, OzUi.Ink, .035f, OzStyle.Plain)
                 .At(8, 15, OzH.L, true, width - 16);
-            Make("PreviousSetting", "◀", right - 3 * step + 2, 28, () => Move(-1));
-            Make("NextSetting", "▶", right - 2 * step + 2, 28, () => Move(1));
-            Make("ClearSearch", "×", right - step + 2, 28, Reset);
+            clear = Make("ClearSearch", "×", right - clearWidth, clearWidth, Clear);
+            clear.Tooltip = "Clear search";
             var img = Hud.Img(panel, "Setting match", OzUi.Amber);
             img.raycastTarget = false;
             marker = img.rectTransform;
@@ -130,7 +129,8 @@ namespace OpenZ
             field.Refresh();
             string tail = query.Length > 17 ? "…" + query.Substring(query.Length - 16) : query;
             caption.color = replace && query.Length != 0 ? OzUi.Amber : OzUi.Ink;
-            caption.Set(query.Length == 0 ? (focused ? "| TYPE TO SEARCH" : "SEARCH SETTINGS   CTRL F") :
+            clear.Rt.gameObject.SetActive(query.Length != 0);
+            caption.Set(query.Length == 0 ? "Search here" :
                 tail + (focused && !replace ? "|" : "") + "   " +
                 (results.Count == 0 ? "0" : (current + 1) + "/" + results.Count));
         }
@@ -180,8 +180,15 @@ namespace OpenZ
         internal void Reset()
         {
             if (navigating || (!focused && query.Length == 0)) return;
+            Clear();
+        }
+
+        void Clear()
+        {
             focused = replace = false;
             query = "";
+            current = 0;
+            eraseAt = 0;
             results.Clear();
             if (marker) marker.gameObject.SetActive(false);
             if (field.Rt) Refresh();

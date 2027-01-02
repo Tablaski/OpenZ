@@ -1090,31 +1090,41 @@ namespace OpenZ
             W.SendWaypoints(observer, issuer, new[] { new ZWaypoint { mode = WpMode.GhillieObserve, refId = id } });
         }
 
-        internal bool GhillieSelf(ZObject s,Vector2 mp)
+        internal enum GhillieAction { None, Blocked, Enter, Exit }
+
+        internal GhillieAction GhillieAt(Vector2 mp)
         {
-            if (!W.GhillieEnabled || s.Type != "sniper" || s.IsFortDefender || !Mine(s.Owner)) return false;
-            var ray = Cam.ScreenPointToRay(mp);
-            bool Hit(ZObject unit) => unit.GhillieHidden && game.Views.TryGetValue(unit.Id,out var model) && model
-                ? model.GhillieUnderPointer(ray) : ScreenRect(unit).Contains(mp);
-            if (Hit(s)) return true;
-            foreach (var m in s.Minions)
-                if (m != null && !m.Destroyed && m.KillAt < 0 && m != s.Runner && Hit(m)) return true;
-            return false;
+            if (!W.GhillieEnabled || Selection.Count != 1) return GhillieAction.None;
+            var s = Selection[0];
+            if (s.Type != "sniper" || s.Destroyed || s.KillAt >= 0 || s.IsFortDefender || !Mine(s.Owner))
+                return GhillieAction.None;
+            // Own snipers retain their normal pick area even when the coat mesh is absent.
+            bool Hit(ZObject unit) => ScreenRect(unit).Contains(mp) ||
+                unit.GhillieHidden && game.Views.TryGetValue(unit.Id, out var model) && model &&
+                model.GhillieUnderPointer(Cam.ScreenPointToRay(mp));
+            bool hit = Hit(s);
+            if (!hit)
+                foreach (var m in s.Minions)
+                    if (m != null && !m.Destroyed && m.KillAt < 0 && m != s.Runner && Hit(m)) { hit = true; break; }
+            if (!hit) return GhillieAction.None;
+            if (s.GhillieHidden || s.Ghillie == GhilliePhase.Dressing) return GhillieAction.Exit;
+            return s.GhillieReady ? GhillieAction.Enter : GhillieAction.Blocked;
         }
 
         bool GhillieClick(Vector2 mp)
         {
             if (!W.GhillieEnabled || Selection.Count != 1) return false;
             var s = Selection[0];
-            if (GhillieSelf(s,mp))
+            var action = GhillieAt(mp);
+            if (action != GhillieAction.None)
             {
-                if (s.GhillieReady || s.GhillieHidden || s.Ghillie == GhilliePhase.Dressing)
+                if (action == GhillieAction.Enter || action == GhillieAction.Exit)
                     W.SendWaypoints(SideOf(s),s,new[] { new ZWaypoint { mode = WpMode.Ghillie } });
                 return true;
             }
             if (!s.GhillieLocked) return false;
             if (Hover == null) W.SendStop(SideOf(s),s);
-            else if (Hover.IsUnit && Hover.Owner != Team.Neutral && s.CanAttackObject(Hover))
+            else if (W.CanMarkGhillieTarget(s,Hover))
                 W.SendWaypoints(SideOf(s),s,new[] { new ZWaypoint { mode = WpMode.Attack, refId = Hover.Id, x = Hover.CenterX, y = Hover.CenterY } });
             return true;
         }

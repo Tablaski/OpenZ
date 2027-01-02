@@ -263,11 +263,13 @@ namespace OpenZ.Sim
             AssessWinningEndgame();
             ReviewUnsupportedGunOrders();
             ProtectGateColumn();
+            ReviewSquadFinishes();
             ReviewConvergingArmor();
             ReviewArmorBalance();
             ReviewHuntedSquads();
             ReviewRushRelief();
             ReviewIsolatedArmor();
+            ReviewClosingArmorInterceptions();
             ReviewRangeControl();
             // With territory to spare, evaluate supporting fire before committing tanks to a bridge raid.
             bool supportArmor = afterOpening && !EmergencyAtHome && world.UseAi2026TacticalGroups &&

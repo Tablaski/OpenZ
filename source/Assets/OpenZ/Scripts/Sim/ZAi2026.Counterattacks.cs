@@ -10,10 +10,12 @@ namespace OpenZ.Sim
         {
             internal readonly ZObject Unit;
             internal readonly int X, Y;
+            internal readonly bool Intercept;
             internal readonly double Hit, Exposure, Burst, Rate, Health;
 
-            internal Counterfire(ZObject unit, int x, int y, double hit, double exposure, double burst, double rate, double health)
+            internal Counterfire(ZObject unit, int x, int y, double hit, double exposure, double burst, double rate, double health, bool intercept = false)
             {
+                Intercept = intercept;
                 Unit = unit;
                 X = x;
                 Y = y;
@@ -110,6 +112,89 @@ namespace OpenZ.Sim
             return TryCommitLocalCounterattack(target, out _, preview: true);
         }
 
+        void ReviewImmediateReturnFire()
+        {
+            if (EmergencyAtHome || !AfterOpening) return;
+            foreach (var foe in enemies)
+            {
+                if (!foe.IsUnit || foe.Stunned || !foe.CanAttack()) continue;
+                var leader = foe.Leader ?? foe;
+                var unit = foe.AttackObject ?? leader.AttackObject;
+                if (unit == null && leader.PathMode == WpMode.Attack && !sight.HasLimitedInformation)
+                    unit = world.Get(leader.Waypoints[0].refId);
+                if (unit == null || unit.Owner != team || !unit.IsRobot || unit.IsMinion || unit.Minions.Count > 0 ||
+                    unit.FiresOnMove || !unit.DamageIsMissile || unit.Damage < foe.Health || unit.AiWeaponWait > 0 ||
+                    !CanPlanUnit(unit) || WithdrawalInProgress(unit) || !unit.WithinAttackRadius(foe) ||
+                    !foe.WithinAttackRadius(unit) || !unit.CanAttackObject(foe) || !SafeShot(unit, foe) ||
+                    TimeToFire(unit, foe, tuning.Tactics) > 0) continue;
+                if (unit.Waypoints.Count != 0 && !SalvageOrder(unit, foe, WpMode.Attack))
+                {
+                    if (unit.PathMode != WpMode.Move || world.Get(unit.Waypoints[0].refId) is not { Type: "flag" } flag ||
+                        SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true) <= TimeBeforeNeutralized(unit, foe)) continue;
+                }
+                if (SalvageOrder(unit, foe, WpMode.Attack)) orders.Reserve(unit.Id);
+                else Issue(unit, foe, WpMode.Attack, urgent: true, reason: "Return lethal fire before moving");
+            }
+        }
+
+        readonly Dictionary<ZObject, (int X, int Y, long Distance)> squadFireOrigins = new();
+
+        bool StationaryArmorFinish(ZObject unit, ZObject target) =>
+            ProactiveCombat && AfterOpening && !sight.HasLimitedInformation && unit.IsRobot && unit.DamageIsMissile &&
+            unit.Minions.Count > 0 && unit.Damage >= target.Health && IsTankThreat(target) &&
+            (!target.IsMoving && target.Waypoints.Count == 0 ||
+                SalvageOrder(unit, target, WpMode.Attack) && target.PathMode is WpMode.Attack or WpMode.Agro &&
+                world.Get(target.Waypoints[0].refId) is ZObject victim && victim.Owner == team &&
+                squadFireOrigins.TryGetValue(unit, out var origin) &&
+                ZAiGeometry.DistanceSquared(target, origin.X, origin.Y) <= origin.Distance);
+
+        void ReviewClosingArmorInterceptions()
+        {
+            if (!ProactiveCombat || !AfterOpening || EmergencyAtHome || sight.HasLimitedInformation ||
+                world.Time < nextCounterattackSearch || units.Count < 2) return;
+            foreach (var target in enemies)
+            {
+                if (!IsTankThreat(target) || target.Stunned || CounterattackInProgress(target)) continue;
+                bool stationary = !target.IsMoving && target.Waypoints.Count == 0;
+                if (!stationary && (target.PathMode != WpMode.Attack ||
+                    world.Get(target.Waypoints[0].refId) is not { IsUnit: true } victim || victim.Owner != team ||
+                    target.WithinAttackRadius(victim))) continue;
+                counterfire.Clear();
+                foreach (var unit in units)
+                    if (unit.IsRobot && unit.DamageIsMissile && unit.Damage >= target.Health &&
+                        (!stationary || StationaryArmorFinish(unit, target)) &&
+                        LocalCounterfire(unit, target, out var fire) && (stationary || fire.Intercept))
+                        counterfire.Add(fire);
+                if (stationary)
+                {
+                    if (counterfire.Count == 0) continue;
+                    Counterfire best = default;
+                    foreach (var fire in counterfire)
+                        if ((best.Unit == null || fire.Hit < best.Hit) && CanFinishWithSquad(fire, target))
+                            best = fire;
+                    if (best.Unit == null) continue;
+                    var order = new ZWaypoint { mode = WpMode.Attack, refId = target.Id, x = target.CenterX,
+                        y = target.CenterY, attackTo = true };
+                    if (!orders.Send(best.Unit, order, urgent: true, reason: "Finish stationary armor with squad fire")) continue;
+                    squadFireOrigins[best.Unit] = (best.Unit.CenterX, best.Unit.CenterY,
+                        ZAiGeometry.DistanceSquared(target, best.Unit.CenterX, best.Unit.CenterY));
+                    localCounterattacks.Add((target, new[] { best.Unit }, world.Time + GroupAttackHorizon));
+                }
+                else if (TryCommitLocalCounterattack(target, out var members))
+                    localCounterattacks.Add((target, members, world.Time + CounterattackHorizon + 2.5));
+            }
+        }
+
+        bool CanFinishWithSquad(Counterfire fire, ZObject target)
+        {
+            if (fire.Health <= fire.Unit.Health || fire.Burst < target.Health * SupportDamageMargin ||
+                CanReachRepairBefore(target, fire.Hit)) return false;
+            foreach (var enemy in enemies)
+                if (enemy != target && enemy.IsUnit && !enemy.Stunned && enemy.CanAttackObject(fire.Unit) &&
+                    TimeToThreatenPosition(enemy, fire.Unit, fire.X, fire.Y, fire.Hit) <= fire.Hit) return false;
+            return true;
+        }
+
         void ReviewIsolatedArmor()
         {
             if (!ProactiveCombat || EmergencyAtHome || world.Time < nextCounterattackSearch) return;
@@ -129,11 +214,33 @@ namespace OpenZ.Sim
                 localCounterattacks.Add((target, members, world.Time + CounterattackHorizon + 2.5));
         }
 
+        // Recheck the squad before transit and retreat planning can split it.
+        void ReviewSquadFinishes()
+        {
+            for (int i = localCounterattacks.Count - 1; i >= 0; i--)
+            {
+                var (target, members, finishBy) = localCounterattacks[i];
+                if (members.Length != 1) continue;
+                var unit = members[0];
+                if (!EmergencyAtHome && world.Time < finishBy && Alive(target) && enemies.Contains(target) &&
+                    StationaryArmorFinish(unit, target) && SalvageOrder(unit, target, WpMode.Attack) &&
+                    LocalCounterfire(unit, target, out var fire, finishBy - world.Time) && CanFinishWithSquad(fire, target))
+                {
+                    orders.Reserve(unit.Id);
+                    continue;
+                }
+                squadFireOrigins.Remove(unit);
+                ReleaseLocalAttack(unit, target);
+                localCounterattacks.RemoveAt(i);
+            }
+        }
+
         void ReviewLocalCounterattacks()
         {
             for (int i = localCounterattacks.Count - 1; i >= 0; i--)
             {
                 var (target, members, finishBy) = localCounterattacks[i];
+                if (members.Length == 1) continue;
                 if (!EmergencyAtHome && Alive(target) && enemies.Contains(target))
                 {
                     counterfire.Clear();
@@ -228,6 +335,7 @@ namespace OpenZ.Sim
             {
                 if (world.Time >= plan.FinishBy || !Alive(plan.Target) || !enemies.Contains(plan.Target) ||
                     !SalvageOrder(unit, plan.Target, WpMode.Attack) || Array.IndexOf(plan.Members, unit) < 0) continue;
+                if (plan.Members.Length == 1 && StationaryArmorFinish(unit, plan.Target)) return true;
                 foreach (var other in plan.Members)
                     if (other != unit && Alive(other) && !other.Stunned &&
                         SalvageOrder(other, plan.Target, WpMode.Attack)) return true;
@@ -235,17 +343,19 @@ namespace OpenZ.Sim
             return false;
         }
 
-        bool LocalCounterfire(ZObject unit, ZObject target, out Counterfire fire)
+        bool LocalCounterfire(ZObject unit, ZObject target, out Counterfire fire, double squadRemaining = 0)
         {
             fire = default;
-            double horizon = CounterattackHorizon;
+            bool continuingSquad = squadRemaining > 0 && SalvageOrder(unit, target, WpMode.Attack);
+            double horizon = continuingSquad ? squadRemaining : StationaryArmorFinish(unit, target) ? GroupAttackHorizon : CounterattackHorizon;
             double range = target.RangeTo(unit);
             double radius = Math.Max(range, unit.RangeTo(target)) + 16 + unit.AiTravelSpeed * horizon * ZConst.ROAD_SPEED;
             long distanceSquared = ZAiGeometry.DistanceSquared(unit, target.CenterX, target.CenterY);
             if (distanceSquared > radius * radius) return false;
             if (!Alive(unit) || unit.Owner != team || unit.Stunned || unit.BehaviorDodging || IsFortGuard(unit) ||
                 unit == sortieCrew || unit == diversionUnit || unit == bridgeShooter || siegeCrew.Contains(unit) ||
-                orders.IsReserved(unit.Id) || !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
+                orders.IsReserved(unit.Id) && !continuingSquad ||
+                !unit.CanOverwriteWP() || HasMissionOtherThanCombat(unit) ||
                 ClosingOnProductionFlag(unit) || HoldingSalvageOrder(unit) ||
                 unit.AttackObject != null && unit.AttackObject != target ||
                 !unit.CanAttackObject(target) || !target.CanAttackObject(unit)) return false;
@@ -253,12 +363,13 @@ namespace OpenZ.Sim
                 unit.PathMode == WpMode.Move && world.Get(unit.Waypoints[0].refId) is { Type: "flag" } flag &&
                 ZAiGeometry.DistanceSquared(unit, flag.CenterX, flag.CenterY) <= 34L * 34)) return false;
             double distance = Math.Sqrt(distanceSquared);
-            if (distance > range + 20 && contacts.TryGetValue(target.Id, out var motion) &&
+            if (!continuingSquad && distance > range + 20 && contacts.TryGetValue(target.Id, out var motion) &&
                 (target.CenterX - unit.CenterX) * motion.Vx + (target.CenterY - unit.CenterY) * motion.Vy >=
                     distance * unit.AiTravelSpeed * .75) return false;
 
             var (x, y) = unit.WithinAttackRadius(target) ? (unit.CenterX, unit.CenterY) :
                 FiringApproach(unit, target, CounterattackRangeMargin);
+            bool intercept = false;
             if (!TryShot(unit, horizon, out double launch, out double shot, out double rate) ||
                 ExposedCrateOnLeg(unit, x, y, shot + .5) != null ||
                 // Once fired, a projectile keeps travelling even if the shooter falls.
@@ -269,14 +380,14 @@ namespace OpenZ.Sim
             {
                 if (!Alive(member) || member.Stunned || member.BehaviorDodging ||
                     ZAiGeometry.DistanceSquared(member, unit.CenterX, unit.CenterY) > 60L * 60 ||
-                    !TryShot(member, Math.Min(horizon, shot + 1), out double memberLaunch, out _, out double memberRate) ||
+                    !TryShot(member, continuingSquad ? horizon : Math.Min(horizon, shot + 1), out double memberLaunch, out _, out double memberRate) ||
                         RouteDamage(member, x, y, memberLaunch) >= member.Health) continue;
                 rate += memberRate;
                 burst += memberRate * member.AttackSpeed;
                 health += member.Health;
             }
             double exposure = SalvageTravel(unit, x, y);
-            fire = new Counterfire(unit, x, y, shot, exposure, burst, rate, health);
+            fire = new Counterfire(unit, x, y, shot, exposure, burst, rate, health, intercept);
             return true;
 
             bool TryShot(ZObject shooter, double before, out double launch, out double hit, out double firepower)
@@ -285,6 +396,34 @@ namespace OpenZ.Sim
                 firepower = 0;
                 if (!shooter.CanAttackObject(target) || !SafeShot(shooter, target)) return false;
                 launch = TimeToFire(shooter, target, before, allowFinishingApproach: true, rangeMargin: CounterattackRangeMargin);
+                if (!double.IsFinite(launch) && shooter != unit && StationaryArmorFinish(unit, target) &&
+                    shooter.DamageIsMissile && shooter.Damage >= target.Health)
+                    launch = AlternativeFiringTime(shooter, target, before, out _, out _);
+                if (!double.IsFinite(launch) && shooter == unit && level == ZBotDifficulty.Zod &&
+                    IsRobotAgainstTank(shooter, target) && shooter.DamageIsMissile && target.Health <= shooter.Damage &&
+                    !shooter.WithinAttackRadius(target))
+                {
+                    launch = AlternativeFiringTime(shooter, target, before, out x, out y);
+                    if (!double.IsFinite(launch) && !sight.HasLimitedInformation &&
+                        target.PathMode == WpMode.Attack && world.Get(target.Waypoints[0].refId) is ZObject victim &&
+                        victim.Owner == team && victim.IsUnit && !target.WithinAttackRadius(victim) &&
+                        world.NearestInRangeSpot(target, victim, target.RangeTo(victim) - CounterattackRangeMargin,
+                            out int tx, out int ty, out _) && ObjectiveRoute(target, tx, ty) is { } approach)
+                    {
+                        int segment = 0;
+                        for (double t = tuning.Tactics; t < before; t += tuning.Tactics)
+                        {
+                            var (px, py) = SampleObjectiveRoute(approach, t, ref segment);
+                            var (sx, sy) = FiringApproach(unit, px, py, unit.RangeTo(target) - CounterattackRangeMargin);
+                            if (world.EngageBarrierBetween(sx, sy, px, py) ||
+                                unit.LosActive && !world.Sight.Clear(sx, sy, world.Sight.ExemptOf(unit), px, py, 0) ||
+                                SalvageTravel(unit, sx, sy, before: t) >= t || unit.AiWeaponWait > t) continue;
+                            intercept = true;
+                            (x, y, launch) = (sx, sy, t);
+                            break;
+                        }
+                    }
+                }
                 if (!shooter.WithinAttackRadius(target))
                     launch += Math.Min(.8, RetreatTurnTime(shooter, target.CenterX, target.CenterY));
                 hit = launch + (shooter.DamageIsMissile ?
@@ -401,10 +540,18 @@ namespace OpenZ.Sim
             if (latest - earliest > (level <= ZBotDifficulty.Alright ? 2 : 3)) return false;
 
             double finish = latest + Math.Max(0, target.Health * SupportDamageMargin - volley) / outgoing;
-            if (finish > CounterattackHorizon + 2.5) return false;
+            bool stationary = pair && StationaryArmorFinish(first.Unit, target) && StationaryArmorFinish(second.Unit, target);
+            if (finish > (stationary ? GroupAttackHorizon : CounterattackHorizon + 2.5) ||
+                stationary && CanReachRepairBefore(target, finish)) return false;
             double shellDiameter = target.DamageRadius * 2;
-            if ((double)(first.X - second.X) * (first.X - second.X) + (double)(first.Y - second.Y) * (first.Y - second.Y) <
-                shellDiameter * shellDiameter) incoming *= 1.5;
+            double separation = Math.Sqrt((double)(first.X - second.X) * (first.X - second.X) +
+                (double)(first.Y - second.Y) * (first.Y - second.Y));
+            if (pair && first.Intercept && second.Intercept && target.DamageIsMissile && target.MissileSpeed > 0)
+            {
+                exposure += Math.Min(target.RangeTo(first.Unit), target.RangeTo(second.Unit)) / (double)target.MissileSpeed;
+                if (target.DamageRadius > 0) incoming *= 1 + Math.Max(0, 1 - separation / target.DamageRadius);
+            }
+            else if (separation < shellDiameter) incoming *= 1.5;
             double losses = incoming * Math.Max(0, finish - Math.Max(exposure, target.AiWeaponWait) + .4);
             foreach (var enemy in enemies)
             {

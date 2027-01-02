@@ -12,6 +12,42 @@ namespace OpenZ.Sim
         double nextBridgeCutReview;
         readonly Dictionary<(int Factory, int Fort), List<(int x, int y)>> supplyRoutes = new();
 
+        void ReviewFailingCrossings()
+        {
+            foreach (var bridge in objectives)
+            {
+                if (!bridge.IsBridge || bridge.Destroyed || bridge.Health >= bridge.MaxHealth) continue;
+                double rate = 0;
+                foreach (var foe in enemies)
+                    if (foe.AttackObject == bridge && !foe.Stunned && foe.DamageIsMissile &&
+                        foe.WithinAttackRadius(bridge) && foe.AttackSpeed > 0)
+                        rate += foe.Damage / foe.AttackSpeed;
+                if (rate <= 0) continue;
+                double collapse = bridge.Health / rate;
+                bool vertical = bridge.Type == "bridge_vert";
+                foreach (var unit in units)
+                {
+                    if (unit.Kind != ZKind.Vehicle || !unit.IntersectsObject(bridge) || !unit.CanMove ||
+                        !CanPlanUnit(unit) || unit.AiTravelSpeed <= 0) continue;
+                    int size = vertical ? unit.HeightPix : unit.WidthPix;
+                    int low = vertical ? bridge.LocY : bridge.LocX;
+                    int high = low + (vertical ? bridge.HeightPix : bridge.WidthPix);
+                    int pos = vertical ? unit.LocY : unit.LocX;
+                    int back = pos + size - low, ahead = high - pos;
+                    int goal = unit.Waypoints.Count == 0 ? pos :
+                        vertical ? unit.Waypoints[0].y : unit.Waypoints[0].x;
+                    if ((goal >= high ? ahead : goal <= low ? back : Math.Max(back, ahead)) <
+                        collapse * unit.AiTravelSpeed) continue;
+                    int end = back <= ahead ? low - size : high + size;
+                    int x = vertical ? bridge.CenterX : end, y = vertical ? end : bridge.CenterY;
+                    if (!IsolationPointOnMap(x, y) || ObjectiveExposureRoute(unit, x, y) == null) continue;
+                    if (unit.PathMode == WpMode.Move && unit.Waypoints[0].x == x && unit.Waypoints[0].y == y)
+                        orders.Reserve(unit.Id);
+                    else orders.SendWithdrawal(unit, ZWaypoint.Move(x, y), true, "Clear the failing bridge", escapeConfirmed: true);
+                }
+            }
+        }
+
         void PlanStrategicBridgeCut()
         {
             if (level < ZBotDifficulty.Skilled) return;
@@ -166,7 +202,8 @@ namespace OpenZ.Sim
             if (!double.IsFinite(first)) return false;
             double damage = unit.Damage * (unit.DamageIsMissile ? 1 : unit.DamageChance);
             if (damage <= 0) return false;
-            finish = first + (Math.Ceiling(bridge.Health / damage) - 1) * Math.Max(.2, unit.AttackSpeed) +
+            finish = NeedsGrenadesForDemolition(unit, bridge) ? GrenadeDemolitionTime(unit, bridge, first) :
+                first + (Math.Ceiling(bridge.Health / damage) - 1) * Math.Max(.2, unit.AttackSpeed) +
                 (unit.DamageIsMissile ? unit.RangeTo(bridge) / Math.Max(1, unit.MissileSpeed) : 0);
             if (finish >= fortResponseDeadline || finish > 75) return false;
             var (x, y) = unit.WithinAttackRadius(bridge) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, bridge);
@@ -240,7 +277,7 @@ namespace OpenZ.Sim
             ZObject target = null;
             double best = 0;
             int aimX = 0, aimY = 0;
-            bool fireAtExit = false, delayDangerousBuild = false;
+            bool fireAtExit = false, destroyDangerousFactory = false;
             ZObject watch = null;
             int watchX = 0, watchY = 0;
             double watchTime = 0;
@@ -265,7 +302,7 @@ namespace OpenZ.Sim
                         {
                             best = value;
                             target = occupant;
-                            fireAtExit = delayDangerousBuild = false;
+                            fireAtExit = destroyDangerousFactory = false;
                         }
                     }
                 }
@@ -276,17 +313,16 @@ namespace OpenZ.Sim
                     if (TryFactoryShot(unit, site, out double delay))
                     {
                         if (level == ZBotDifficulty.Zod && CaptureBeforeOutput(unit, site, seconds)) continue;
-                        bool highImpact = level == ZBotDifficulty.Zod && delay >= 3 &&
-                            DangerousBuild(site) && DangerousFor(unit) == null;
-                        double value = Math.Min(2.4, delay / 2.5);
+                        bool demolition = level == ZBotDifficulty.Zod;
+                        bool highImpact = demolition && DangerousBuild(site) && DangerousFor(unit) == null;
+                        double value = demolition ? (highImpact ? 2.4 : 0) : Math.Min(2.4, delay / 2.5);
                         if (site.Health <= unit.Damage) value += 1;
-                        if (highImpact) value += .55;
-                        if (value > best && value >= 1)
+                        if (value > best && value >= 1 && (!demolition || CanBombardSafely(unit, site)))
                         {
                             best = value;
                             target = site;
                             fireAtExit = false;
-                            delayDangerousBuild = highImpact;
+                            destroyDangerousFactory = highImpact;
                         }
                     }
                     if (site.GetCreationPoint(out int startX, out int startY))
@@ -342,8 +378,8 @@ namespace OpenZ.Sim
             }
             if (unit.Waypoints.Count > 0 && unit.Waypoints[0].mode == WpMode.Attack && unit.Waypoints[0].refId == target.Id)
                 return true;
-            return Issue(unit, target, WpMode.Attack, reason: delayDangerousBuild ?
-                "Delay a dangerous enemy reinforcement" : "Interdict production or repair");
+            return Issue(unit, target, WpMode.Attack, reason: destroyDangerousFactory ?
+                "Destroy a dangerous enemy factory" : "Interdict production or repair");
         }
 
         bool DangerousBuild(ZObject site)

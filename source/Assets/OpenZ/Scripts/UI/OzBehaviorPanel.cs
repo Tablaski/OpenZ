@@ -302,7 +302,7 @@ namespace OpenZ
         {
             MakeList(42); var t = World.UnitTesting; float y = 0;
             ToggleRow(OzForkOptions.GhillieLabel, () => World.GhillieEnabled, World.SetTestingGhillie, ref y,
-                "Place Snipers beside a box or obstacle. Wait 30 seconds, then right-click the selected squad. Select the other team to test detection. Disable immortality and respawn for captures.");
+                OzForkOptions.GhillieHelp.Replace('\n', '|') + "|Select the other team to test detection. Disable immortality and respawn for captures.");
             ToggleRow(OzForkOptions.InfiniteCombatTestingLabel, () => t.InfiniteCombatTesting, enabled =>
             {
                 var camera = OzUnitEditor.I.Rts;
@@ -362,7 +362,11 @@ namespace OpenZ
             var b = Button(row, "Toggle", "", new Rect(rw - 80, 6, 70, 27), tip, () => set(!get()));
             if (label == OzForkOptions.GhillieLabel) OzForkOptions.Highlight(b, label);
             refresh.Add(() => { b.Label.Set(get() ? "ON" : "OFF"); b.Selected = get(); b.Refresh(); });
-            Text(row, ToggleSummary(label), 10, 43, rw - 20, 10, OzUi.Muted); Tip(row, tip); y += 58;
+            string summary = ToggleSummary(label);
+            var detail = Text(row, summary, 10, 43, rw - 20, 10, OzUi.Muted);
+            if (label == OzForkOptions.GhillieLabel)
+                refresh.Add(() => detail.Set(World.GhillieEnabled ? OzUeStatsRoot.I?.Shell?.GhillieHint() ?? summary : summary));
+            Tip(row, tip); y += 58;
         }
         void BuildPresetList()
         {

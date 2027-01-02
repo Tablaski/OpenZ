@@ -674,13 +674,13 @@ namespace OpenZ.Multiplayer
                         enabled => { rules.DisableMoveSpeed1996 = !enabled; save(rules); });
                     BuildHowitzerUnprecision(panel, 30, solo ? 423 : 344, 628, rules.HowitzerUnprecision, editable,
                         value => { rules.HowitzerUnprecision = value; save(rules); });
-                    BuildBattleSwitch(panel, "SNIPER GHILLIE", "Hide stationary Snipers in cover and ambush vehicles.",
-                        30, solo ? 609 : 488, 851, rules.SniperGhillie, editable,
-                        value => { rules.SniperGhillie = value; save(rules); });
                     if (!rules.FreeForAll)
                         BuildBattleSwitch(panel, "FRIENDLY FIRE", "Explosions can damage allied units.",
                             30, solo ? 516 : 416, 851, rules.FriendlyFire, editable,
                             value => { rules.FriendlyFire = value; save(rules); });
+                    BuildBattleSwitch(panel, DuelRules.SniperGhillieLabel, OzForkOptions.GhillieSummary,
+                        30, solo ? 609 : 488, 851, rules.SniperGhillie, editable,
+                        value => { rules.SniperGhillie = value; save(rules); });
                     break;
                 case CommonSection.FortDefense:
                     BuildFortDefense(panel, 30, solo ? 195 : 158, 851, rules.OpenZFortDefense, editable,
@@ -921,7 +921,8 @@ namespace OpenZ.Multiplayer
         {
             var previous = localSkirmish.Rules;
             bool moveRuleChanged = previous.DisableMoveSpeed1996 != rules.DisableMoveSpeed1996;
-            if (previous.SniperGhillie != rules.SniperGhillie) PlayerPrefs.SetInt("oz_vk_ghillie_skirmish", rules.SniperGhillie ? 1 : 0);
+            bool ghillieChanged = previous.SniperGhillie != rules.SniperGhillie;
+            if (ghillieChanged) PlayerPrefs.SetInt("oz_vk_ghillie_skirmish", rules.SniperGhillie ? 1 : 0);
             bool fortDefenseChanged = previous.OpenZFortDefense != rules.OpenZFortDefense;
             bool howitzerChanged = previous.HowitzerUnprecision != rules.HowitzerUnprecision;
             bool missilesChanged = previous.NoFortMissiles != rules.NoFortMissiles;
@@ -938,7 +939,7 @@ namespace OpenZ.Multiplayer
             if (howitzerChanged) OzBattleOptions.SaveHowitzerUnprecision(OzBattleOptions.SkirmishHowitzerKey, rules.HowitzerUnprecision);
             if (balancingChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishPlayerBalancingKey, rules.PlayerBalancingEnabled ? 1 : 0);
             if (planningChanged) PlayerPrefs.SetInt(OzBattleOptions.SkirmishOpeningOrdersKey, rules.PlanningSeconds);
-            if (moveRuleChanged || fortDefenseChanged || missilesChanged || turretRuleChanged || howitzerChanged || balancingChanged || planningChanged) PlayerPrefs.Save();
+            if (ghillieChanged || moveRuleChanged || fortDefenseChanged || missilesChanged || turretRuleChanged || howitzerChanged || balancingChanged || planningChanged) PlayerPrefs.Save();
             dirty = true;
         }
 
@@ -1530,7 +1531,7 @@ namespace OpenZ.Multiplayer
             BuildBattleSwitch(battle, OzBattleOptions.FortMissileNerf1996Label, OzBattleOptions.FortMissileNerf1996Help,
                 24, 558, 811, rules.FortMissileNerf1996, editable,
                 enabled => { rules.FortMissileNerf1996 = enabled; EditLobbyRules(rules); });
-            BuildBattleSwitch(battle, "SNIPER GHILLIE", "Hide stationary Snipers in cover and ambush vehicles.",
+            BuildBattleSwitch(battle, DuelRules.SniperGhillieLabel, OzForkOptions.GhillieSummary,
                 24, 609, 811, rules.SniperGhillie, editable,
                 enabled => { rules.SniperGhillie = enabled; EditLobbyRules(rules); });
             profileChoices?.SetAsLastSibling();
@@ -1579,8 +1580,10 @@ namespace OpenZ.Multiplayer
             Label(panel, label, x, y, switchX - x - 25, 20, OzUi.Amber);
             Hud.Label(panel, label + " help", help, 16, OzUi.Muted)
                 .Body(x, y + 23, switchX - x - 25);
-            Button(panel, offLabel, switchX, y - 1, 97, () => save(false), !enabled, editable, 38, showSelection: true);
-            Button(panel, onLabel, switchX + 108, y - 1, 97, () => save(true), enabled, editable, 38, showSelection: true);
+            var off = Button(panel, offLabel, switchX, y - 1, 97, () => save(false), !enabled, editable, 38, showSelection: true);
+            var on = Button(panel, onLabel, switchX + 108, y - 1, 97, () => save(true), enabled, editable, 38, showSelection: true);
+            if (label == DuelRules.SniperGhillieLabel)
+                OzForkOptions.AddGhillieHelp(panel, x, y, switchX - x - 8, off, on);
         }
 
         void BuildMapPreview(Transform parent, DuelRules rules)

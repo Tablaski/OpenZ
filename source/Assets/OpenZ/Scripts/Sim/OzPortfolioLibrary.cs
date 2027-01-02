@@ -184,7 +184,7 @@ namespace OpenZ.Sim
                     factoryLevel = entry.factoryLevel, vehicleFactoryLevel = entry.vehicleFactoryLevel,
                     robotFactoryLevel = entry.robotFactoryLevel, fortLevel = entry.fortLevel,
                     vehicleChoice = entry.vehicleChoice, startingVehicles = entry.startingVehicles, fortTurrets = entry.fortTurrets,
-                    fortTurretSlots = entry.fortTurretSlots, startingVehicleSlots = entry.startingVehicleSlots }).ToArray();
+                    fixedTurretMounts = entry.fixedTurretMounts, fortTurretSlots = entry.fortTurretSlots, startingVehicleSlots = entry.startingVehicleSlots }).ToArray();
             if (maps.Length == 0 || maps.Length > MaximumEntriesPerPackage)
                 throw new InvalidDataException("Select between one and twenty maps.");
             string path = Path.GetFullPath(destination);

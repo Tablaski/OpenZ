@@ -40,6 +40,8 @@ namespace OpenZ.Sim
 
             double eta = SalvageTravel(unit, flag.CenterX, flag.CenterY, boarding: true);
             if (!double.IsFinite(eta)) return false;
+            if (level == ZBotDifficulty.Zod && target is { IsProducer: true, IsFort: false } &&
+                world.ZoneOf(target)?.Flag == flag && CanSecureProductionFlag(unit, flag, out _)) return true;
             if (CanTakeFlagAndExit(unit, flag, eta, out _, localOpportunity: IsNearbyFlag(unit, flag))) return true;
             if (defender == null && !temporarilyDisengaged && !target.WithinAttackRadius(unit) && !unit.WithinAttackRadius(target) &&
                 !double.IsFinite(TimeToFire(unit, target, Math.Max(eta, tuning.FightHorizon)))) return true;

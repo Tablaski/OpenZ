@@ -166,6 +166,11 @@ namespace OpenZ.Sim
             }
             ObserveHostileApproaches();
             if (home == null) return;
+            if (level == ZBotDifficulty.Zod)
+            {
+                ReviewFailingCrossings();
+                ReviewImmediateReturnFire();
+            }
             ReviewCraneAvailability();
             if (level == ZBotDifficulty.Zod) ReviewCannonCrew();
             bool reviewAvailable = BeginAvailabilityReview();
@@ -774,6 +779,7 @@ namespace OpenZ.Sim
                     ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, target);
                 if (!CanBombardFortFrom(unit, target, fortFireX, fortFireY)) return false;
             }
+            if (level == ZBotDifficulty.Zod && target.IsBridge) return CanCutBridge(unit, target, out _);
             if (UnsupportedRobotChase(unit, target)) return false;
             bool approaching = !urgent && !unit.WithinAttackRadius(target);
             if (approaching && RepeatsStoppedApproach(unit, target.Id, x, y)) return false;

@@ -31,7 +31,7 @@ namespace OpenZ.Multiplayer
             add("Progressive territory cap", current.ProgressiveTerritoryCap, next.ProgressiveTerritoryCap);
             add("Fort construction speedup (%)", current.FortSpeedup * 100, next.FortSpeedup * 100);
             add("Progressive fort speedup", current.ProgressiveFortSpeedup, next.ProgressiveFortSpeedup);
-            add("Sniper ghillie", current.SniperGhillie, next.SniperGhillie);
+            add(DuelRules.SniperGhillieLabel, current.SniperGhillie, next.SniperGhillie);
             add("Nerfed howitzers", current.NerfedHowitzers, next.NerfedHowitzers);
             add("Vehicle factory maximum tech", Tech(current.VehicleTech), Tech(next.VehicleTech));
             add("Robot factory maximum tech", Tech(current.RobotTech), Tech(next.RobotTech));

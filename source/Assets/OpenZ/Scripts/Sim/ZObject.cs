@@ -1352,28 +1352,21 @@ namespace OpenZ.Sim
             {
                 if (GhillieHidden)
                 {
-                    (Leader ?? this).GhillieFired = t;
-                    if (GhillieVehicle(t)) AmbushedVehicle = t;
+                    var squad = Leader ?? this;
+                    squad.GhillieFired = t;
+                    squad.GhillieShots++;
                 }
-                bool followUp = IsAmbushFollowUp(t);
-                bool crewAllowed = !followUp || TakeFollowUp();
                 bool miss = CoverMiss(t, World.Rng.Roll(), HitChance() * BehaviorAccuracy * (walking ? ZWorld.WalkHitFactor : 1.0));
                 if (t.Kind == ZKind.MapItem && World.IceLive) World.IceFordBurnShot(this, t);
                 if (IsRobot && Type == "pyro") GroundFireShot(t);                          // DV117: the shot lights the ground at its target, hit or miss (Sim/ZWorld.GroundFire.cs)
                 if (walking) NoteWalkShot(!miss);
                 if (miss) { World.Emit(ZEventType.Hitscan, this, t, t.CenterX, t.CenterY, 0, 0, false); return; }   // miss (veterancy_v1 DV12: HitChance = Zod's damage_chance, veterans x1.10)
                 bool ambush = GhillieHidden && GhillieVehicle(t);
-                bool snipe = crewAllowed && CanSnipe && (ambush || t.CanBeSniped()) && World.Rng.Roll() <= (ambush ? GhillieChance(t) : SnipeChanceAt(t) * (followUp ? .5 : 1)) && !World.SnipeHeld(t);   // combat_nb_v1 DV27: x2 from behind (Zod: SnipeChance); DV82: never on a bridge or in a door lane (the roll is drawn all the same, the hit goes to the hull; ZWorld.SnipeSafe.cs)
+                bool snipe = CanSnipe && (ambush || t.CanBeSniped()) && World.Rng.Roll() <= (ambush ? GhillieChance(t) : SnipeChanceAt(t)) && !World.SnipeHeld(t);   // combat_nb_v1 DV27: x2 from behind (Zod: SnipeChance); DV82: never on a bridge or in a door lane (the roll is drawn all the same, the hit goes to the hull; ZWorld.SnipeSafe.cs)
                 if (snipe)
                 {
-                    t.DamageDriverHealth(ambush ? GhillieDamage(t) : World.DriverHitDamage(this, t) / (followUp ? 2 : 1), Id);
+                    t.DamageDriverHealth(DriverDamageForShot(t, ambush), Id);
                     UpdatedAttackObjectDriverHealth = true;
-                    if (followUp && t.CanBeEntered())
-                    {
-                        var squad = Leader ?? this;
-                        squad.SalvageTarget = t;
-                        squad.NextGrabCheck = time;
-                    }
                 }
                 else { t.DamageHealth(HeadshotHit(t, DirectHitDamage(t)), Id); t.LastEnemyHit = time; UpdatedAttackObjectHealth = true; }   // DV78 rifle pair (ZObject.RiflePair.cs), else combat_nb_v1: DV29 chip (off: Zod's Damage), NB31; DV116: a sniper's headshot on a robot (ZObject.Headshot.cs)
                 if (IsRobot && Type == "pyro") t.LastFireHit = time;

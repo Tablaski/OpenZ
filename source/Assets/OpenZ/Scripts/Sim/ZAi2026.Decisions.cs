@@ -834,7 +834,7 @@ namespace OpenZ.Sim
                 b.Bound.CompareTo(a.Bound) : a.Flag.Id.CompareTo(b.Flag.Id));
             int nextFlag = 0;
             // Keep the factory-shot prerequisite: at least one viable local action.
-            bool checkFactories = micro && !homeThreatened && objectives.Exists(site =>
+            bool checkFactories = level != ZBotDifficulty.Zod && micro && !homeThreatened && objectives.Exists(site =>
                 site.IsProducer && !site.IsFort && HostileSite(site) && unit.WithinAttackRadius(site));
             if (checkFactories)
                 while (localChoices.Count == 0 && nextFlag < pendingLocalFlags.Count)
@@ -1022,7 +1022,13 @@ namespace OpenZ.Sim
                 if (otherArrival < arrival - .1 || Math.Abs(otherArrival - arrival) <= .1 && runner.Id < unit.Id)
                     return false;
             }
-            if (!Issue(unit, flag, WpMode.Move, reason: "Capture the attacked factory")) return false;
+            if (level == ZBotDifficulty.Zod)
+            {
+                var move = new ZWaypoint { mode = WpMode.Move, refId = flag.Id, x = flag.CenterX, y = flag.CenterY };
+                if (!CanMoveToObjective(unit, flag, move.x, move.y, urgent: true) ||
+                    !orders.Send(unit, move, urgent: true, reason: "Capture the attacked factory", priorityCapture: true)) return false;
+            }
+            else if (!Issue(unit, flag, WpMode.Move, reason: "Capture the attacked factory")) return false;
             unit.Disengage();
             foreach (var member in unit.Minions) member.Disengage();
             return true;
@@ -1354,13 +1360,32 @@ namespace OpenZ.Sim
             return null;
         }
 
+        bool NeedsGrenadesForDemolition(ZObject unit, ZObject site) =>
+            level == ZBotDifficulty.Zod && site.AttackedByExplosives && !unit.HasExplosivesFlag;
+
+        double GrenadeDemolitionTime(ZObject unit, ZObject site, double first)
+        {
+            int damage = ZHeroBoost.Grenade(world.ThrownGrenadeDamage, unit.Hero);
+            int stock = unit.Grenades + (unit.Leader?.Grenades ?? 0);
+            if (damage <= 0 || (long)stock * damage < site.Health) return double.PositiveInfinity;
+            int throwers = 1;
+            foreach (var member in unit.Minions)
+                if (Alive(member) && !member.Stunned && member.CanAttackObject(site) &&
+                    ZAiGeometry.DistanceSquared(unit, member.CenterX, member.CenterY) <= 48L * 48 &&
+                    member.RangeTo(site) >= unit.RangeTo(site)) throwers++;
+            double volleys = Math.Ceiling(site.Health / ((double)damage * throwers));
+            return first + Math.Min(unit.RangeTo(site), ZAiGeometry.Distance(unit, site)) /
+                Math.Max(1, world.S.grenade_missile_speed) + (volleys - 1) * world.S.grenade_attack_speed;
+        }
+
         bool CanBombardSafely(ZObject unit, ZObject site) => CanBombardSafely(unit, site, out _, out _);
 
         bool CanBombardSafely(ZObject unit, ZObject site, out int fireX, out int fireY)
         {
             bool inRange = unit.WithinAttackRadius(site);
             (fireX, fireY) = inRange ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, site);
-            if (!AfterOpening) return CanDelayFactoryDuringRush(unit, site);
+            if (!AfterOpening && !CanRaidFactoryDuringRush(unit, site)) return false;
+            if (!AfterOpening && level != ZBotDifficulty.Zod) return true;
             if (site.Type == "radar" && (world.EffectiveRadarLoss == OpenZ.Multiplayer.RadarLossRule.Off ||
                 !site.ProvidesRadarTo(site.Owner))) return false;
             var flag = world.ZoneOf(site)?.Flag;
@@ -1378,7 +1403,7 @@ namespace OpenZ.Sim
             }
             else firstShot = TimeToFire(unit, site, fortResponseDeadline);
             if (!double.IsFinite(firstShot)) return false;
-            if (unit.DamageIsMissile)
+            if (unit.DamageIsMissile && !NeedsGrenadesForDemolition(unit, site))
                 firstShot += Math.Min(unit.RangeTo(site), ZAiGeometry.Distance(unit, site)) / Math.Max(1, unit.MissileSpeed);
             double volley = unit.DamageIsMissile ? unit.Damage : unit.Damage * unit.DamageChance;
             foreach (var member in unit.Minions)
@@ -1387,19 +1412,28 @@ namespace OpenZ.Sim
                     member.RangeTo(site) >= unit.RangeTo(site))
                     volley += ZAiCombat.Firepower(member) * unit.AttackSpeed;
             double shots = Math.Ceiling(site.Health / Math.Max(1, volley));
-            double window = firstShot + Math.Max(0, shots - 1) * Math.Max(.2, unit.AttackSpeed);
-            // A tank already in range can damage production without committing to the full demolition.
-            // Recheck the next shot and the time needed to disengage at every review.
-            double exposure = level == ZBotDifficulty.Zod && site.IsProducer && inRange && IsTankThreat(unit)
-                ? Math.Min(window, firstShot + tuning.Tactics + HalfTurnTime(unit) + TurnSafetyMargin)
-                : window;
-            if (exposure >= fortResponseDeadline) return false;
+            double window = NeedsGrenadesForDemolition(unit, site) ? GrenadeDemolitionTime(unit, site, firstShot) :
+                firstShot + Math.Max(0, shots - 1) * Math.Max(.2, unit.AttackSpeed);
+            if (volley <= 0 || window >= fortResponseDeadline || !AfterOpening && window > 30) return false;
             if (RouteDamage(unit, fireX, fireY, firstShot) > 0 ||
                 !inRange && SquadCannonExposure(unit, fireX, fireY, margin: 0) != null) return false;
+            // Distinguish immediate danger from a mobile guard actually approaching the siege.
+            double immediate = firstShot + tuning.Tactics + HalfTurnTime(unit) + TurnSafetyMargin;
+            bool reviewApproaches = level == ZBotDifficulty.Zod && site.IsProducer && inRange &&
+                IsTankThreat(unit) && immediate < window && world.UseAi2026ObservedApproaches &&
+                !sight.HasLimitedInformation;
             foreach (var guard in enemies)
             {
                 if (!guard.IsUnit || guard.Stunned || !guard.CanAttackObject(unit)) continue;
-                if (TimeToThreatenPosition(guard, unit, fireX, fireY, exposure) <= exposure) return false;
+                bool targeting = guard.AttackObject == unit || !sight.HasLimitedInformation &&
+                    guard.PathMode is WpMode.Attack or WpMode.Agro && guard.Waypoints[0].refId == unit.Id;
+                bool needsApproach = reviewApproaches && guard.IsMobile && !targeting;
+                double safetyWindow = needsApproach ? immediate : window;
+                if (TimeToThreatenPosition(guard, unit, fireX, fireY, safetyWindow) <= safetyWindow ||
+                    level == ZBotDifficulty.Zod && targeting && guard.IsMobile &&
+                    AlternativeFiringTime(guard, unit, window, out _, out _) <= window ||
+                    needsApproach && ObservedApproachArrival(guard, unit, out _, includeTerritory: false) <= window)
+                    return false;
             }
 
             if (flag != null)
@@ -1409,7 +1443,7 @@ namespace OpenZ.Sim
             return true;
         }
 
-        bool CanDelayFactoryDuringRush(ZObject unit, ZObject site)
+        bool CanRaidFactoryDuringRush(ZObject unit, ZObject site)
         {
             var flag = world.ZoneOf(site)?.Flag;
             if (flag == null) return true;
@@ -1418,11 +1452,12 @@ namespace OpenZ.Sim
 
             double firstShot = TimeToFire(unit, site, 30);
             if (!double.IsFinite(firstShot)) return false;
-            if (unit.DamageIsMissile)
+            if (unit.DamageIsMissile && !NeedsGrenadesForDemolition(unit, site))
                 firstShot += Math.Min(unit.RangeTo(site), ZAiGeometry.Distance(unit, site)) / Math.Max(1, unit.MissileSpeed);
-            double shots = Math.Ceiling(Math.Min(site.Health, site.MaxHealth * .25) /
+            double shots = Math.Ceiling((level == ZBotDifficulty.Zod ? site.Health : Math.Min(site.Health, site.MaxHealth * .25)) /
                 Math.Max(1, unit.DamageIsMissile ? unit.Damage : unit.Damage * unit.DamageChance));
-            double window = firstShot + Math.Max(0, shots - 1) * Math.Max(.2, unit.AttackSpeed);
+            double window = NeedsGrenadesForDemolition(unit, site) ? GrenadeDemolitionTime(unit, site, firstShot) :
+                firstShot + Math.Max(0, shots - 1) * Math.Max(.2, unit.AttackSpeed);
             if (window > 30) return false;
             var (fireX, fireY) = unit.WithinAttackRadius(site) ? (unit.CenterX, unit.CenterY) : FiringApproach(unit, site);
             if (RouteDamage(unit, fireX, fireY, firstShot) +
@@ -1447,6 +1482,18 @@ namespace OpenZ.Sim
                 return !viableCapture;
             }
             return false;
+        }
+
+        double AlternativeFiringTime(ZObject shooter, ZObject target, double horizon, out int x, out int y)
+        {
+            x = shooter.CenterX;
+            y = shooter.CenterY;
+            int range = shooter.RangeTo(target) - CounterattackRangeMargin;
+            if (range <= 0 || shooter.AiWeaponWait >= horizon ||
+                ZAiGeometry.Distance(shooter, target) > range + horizon * NaturalRushSpeed(shooter) * ZConst.ROAD_SPEED ||
+                !world.NearestInRangeSpot(shooter, target, range, out x, out y, out _) ||
+                world.EngageBarrierBetween(x, y, target.CenterX, target.CenterY)) return double.PositiveInfinity;
+            return Math.Max(shooter.AiWeaponWait, SalvageTravel(shooter, x, y, before: horizon));
         }
 
         double TimeToFire(ZObject unit, ZObject target, double horizon, bool allowFinishingApproach = false, int rangeMargin = 12)

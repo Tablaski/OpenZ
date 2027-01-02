@@ -1306,7 +1306,11 @@ namespace OpenZ.Multiplayer
                 }
                 reset = () => SaveDefaults(map =>
                 {
-                    if (fort) map.fortTurretSlots = OzPortfolioMap.AvailableSlots(DuelMissionDefaults.FortTurrets(),production);
+                    if (fort)
+                    {
+                        map.fixedTurretMounts = false;
+                        map.fortTurretSlots = OzPortfolioMap.AvailableSlots(DuelMissionDefaults.FortTurrets(),production);
+                    }
                     else map.startingVehicleSlots = DuelMissionDefaults.OutsideUnits();
                 });
                 if (portfolioDefaultSlot >= 0)

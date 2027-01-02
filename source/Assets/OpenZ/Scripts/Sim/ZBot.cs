@@ -262,6 +262,7 @@ namespace OpenZ.Sim
             {
                 if (!o.IsMobile || o.Owner != Team || Gone(o) || o.IsFortDefender || o.EvilGuarding) continue;   // fort_defender_v1 DV41: the fort's, not the CPU's; DV165: nor EvilZod on guard (Sim/ZEvilZod.Appear.cs)
                 if (o.Kind == ZKind.Robot && o.IsMinion) continue;
+                if (o.GhillieLocked) continue;
                 if (o.CommanderFighting) continue;
                 if (o.StrikeHeld) continue;                                                    // DV107: a member of a strike group that forms or marches is no idle unit of the planner (its order rounds, DV37, DV56, DV72)
                 if (o.CpuRepairHeld) continue;                                                 // DV137: a vehicle on its repair trip is no idle unit of the planner (its order rounds, DV37, DV56, DV72) until it is back (ZBot.CpuRepair.cs)
@@ -601,7 +602,8 @@ namespace OpenZ.Sim
         static bool Gone(ZObject o) => o.KillAt >= 0 || (o.Destroyed && o.CanBeDestroyed);
 
         /// <summary>zbot_events.cpp:96-118: of the map items the bot keeps only flags and grenade boxes.</summary>
-        public bool VisibleToBot(ZObject o) => !ClientView || o.Kind != ZKind.MapItem || o.Type == "flag" || o.Type == "grenades";
+        public bool VisibleToBot(ZObject o) => !o.GhillieHiddenFrom(Team) &&
+            (!ClientView || o.Kind != ZKind.MapItem || o.Type == "flag" || o.Type == "grenades");
 
         /// <summary>GetObjectFromID on the bot's object list.</summary>
         ZObject BotObject(int id)

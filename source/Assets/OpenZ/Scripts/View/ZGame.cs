@@ -378,7 +378,7 @@ namespace OpenZ
                 (skirmishMap?.Solo == true || OzLevelDef.All.Any(definition => definition.Id == level)))
             {
                 var tech = OzSoloMapTech.Read(level);
-                World.ApplySoloMapTech(tech.Vehicle, tech.Robot, tech.Native);
+                World.ApplySoloMapTech(tech.Vehicle, tech.Robot, tech.Native, tech.FortSetting);
             }
             Debug.Log($"[OpenZ] hero squads at the start (DV108): {World.HeroSquadsMade}{(ZWorld.HeroSquadsOffAsBlue ? " (PLAY AS BLUE: ALAN & BRAD are red's heroes, none placed; row 80)" : ZWorld.HeroSquadDeviation ? "" : " ('Zod exact')")}");
             if (localSkirmish != null)

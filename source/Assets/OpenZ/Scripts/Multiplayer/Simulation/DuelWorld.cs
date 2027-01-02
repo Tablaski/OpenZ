@@ -299,19 +299,19 @@ namespace OpenZ.Sim
 
         internal bool UseNativeMapTech { get; private set; }
 
-        internal void ApplySoloMapTech(int vehicleTech, int robotTech, bool native)
+        internal void ApplySoloMapTech(int vehicleTech, int robotTech, bool native, int fortTech = 0)
         {
             UseNativeMapTech = native;
-            ApplyMapFactoryTech(vehicleTech, robotTech);
+            ApplyMapFactoryTech(vehicleTech, robotTech, fortTech);
         }
 
-        internal void ApplyMapFactoryTech(int vehicleTech, int robotTech)
+        internal void ApplyMapFactoryTech(int vehicleTech, int robotTech, int fortTech = 0)
         {
             int vehicleDefault = MapFactoryTech("vehicle_factory"), robotDefault = MapFactoryTech("robot_factory");
             bool vehicles = vehicleTech > 0 && vehicleDefault > 0, robots = robotTech > 0 && robotDefault > 0;
             foreach (var building in Objects)
             {
-                if (vehicles && building.IsFort) building.Level = vehicleTech - 1;
+                if (building.IsFort && (fortTech > 0 || vehicles)) building.Level = (fortTech > 0 ? fortTech : vehicleTech) - 1;
                 else if (vehicles && building.Type == "vehicle_factory")
                     building.Level = Math.Max(0, building.Level + vehicleTech - vehicleDefault);
                 else if (robots && building.Type == "robot_factory")

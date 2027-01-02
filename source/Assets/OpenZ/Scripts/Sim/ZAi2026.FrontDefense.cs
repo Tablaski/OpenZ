@@ -209,6 +209,16 @@ namespace OpenZ.Sim
                 ReleaseFlagDefense();
                 return;
             }
+            if (level == ZBotDifficulty.Zod && intruder != null && defense.mode == WpMode.Move &&
+                CanFireWhileWithdrawing(defender) && orders.FlagClaim(defender) is ZObject claim &&
+                !world.AreAllied(team, claim.Owner) && GoingToFlag(defender, claim) &&
+                intruder.Minions.Exists(member => member.AttackObject == defender && !member.GhillieHiddenFrom(team) &&
+                    sight.CanSee(member.CenterX, member.CenterY, member.IsMobile) && member.WithinAttackRadius(defender) &&
+                    defender.CanAttackObject(member) && defender.WithinAttackRadius(member) && SafeShot(defender, member)))
+            {
+                orders.Reserve(defender.Id);
+                return;
+            }
             string reason = intruder != null ? "Intercept a threat to an owned flag" : lostTerritory.ContainsKey(threatened)
                 ? "Recover threatened territory" : "Capture a flag before valuable production completes";
             bool redirecting = reservedAdvanceRallies.Contains(defender.Id);
@@ -353,7 +363,8 @@ namespace OpenZ.Sim
         // an independent defender if no one can intercept the primary approach.
         bool IndependentFlagIntercept(ZObject unit, ZObject enemy, ZObject flag) =>
             level == ZBotDifficulty.Zod && !sight.HasLimitedInformation && ApproachingCapture(enemy, flag) &&
-            (flagThreats.TryGetValue(flag, out var risk) && risk.Enemy != enemy ||
+            (unit.Kind == ZKind.Vehicle && double.IsFinite(unit.AiFormationSpeedLimit) ||
+                flagThreats.TryGetValue(flag, out var risk) && risk.Enemy != enemy ||
                 flagDefense.Unit == unit && flagDefense.Enemy == enemy && formationDetachedOrders.ContainsKey(unit));
 
         bool TryFlagDefenseOrder(ZObject unit, ZObject enemy, ZObject flag, double arrival, out ZWaypoint order, out double eta)

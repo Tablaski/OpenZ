@@ -26,7 +26,34 @@ namespace OpenZ
         internal const string AiGenerationLabel = "AI GENERATION";
         internal const string AiHelpLabel = "AI HELP";
         internal const string ProjectileAvoidanceLabel = "Measure projectile avoidance";
-        internal const string GhillieLabel = "SNIPER GHILLIE";
+        internal const string GhillieLabel = OpenZ.Multiplayer.DuelRules.SniperGhillieLabel;
+        internal const string GhillieSummary = "Wait 30 s beside cover. Right-click the selected squad to hide or stand up.";
+        internal const string GhillieHelp =
+            "Keep Snipers still beside cover for 30 s. Right-click the selected squad to hide in 3 s. Right-click again to stand up.\n" +
+            "Snipers automatically fire at drivers, gun crews and enemy runners boarding vehicles or guns. Two can cover the third during capture.\n" +
+            "Right-click to attack other robots. Snipers focus only on that target until you cancel, it becomes invalid or it moves beyond twice their range.\n" +
+            "Repeated fire and head-on approaches raise detection risk. Sniper drivers spot better. Hover over hidden Snipers for 1.5 s to reveal them.\n" +
+            "Friendly Sniper squads within 48 px are revealed together. They can move at once but cannot fire for at least 2.25 s.\n" +
+            "Each squad must wait 2 min to hide again after its first discovery, 3 min after its second, then 1 min more each time. Moving away does not reset the timer.";
+
+        internal static void AddGhillieHelp(Transform panel, float x, float y, float width, RectTransform off, RectTransform on)
+        {
+            var row = Hud.Img(panel, "Ghillie help area", Color.clear);
+            row.rectTransform.TL(x, y, width, 43);
+            row.raycastTarget = true;
+            var popup = Hud.Node("Ghillie rules", panel);
+            popup.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            var text = Hud.Label(popup, "Rules", GhillieHelp, 16, OzUi.Ink).Body(16, 12, 740);
+            text.graphic.raycastTarget = false;
+            float height = Mathf.Ceil(text.preferredHeight) + 26;
+            text.rectTransform.sizeDelta = new Vector2(740, height - 24);
+            popup.TL(x, y - height - 8, 772, height);
+            var plate = Hud.Plate(popup, "lg", 0, Accent);
+            plate.raycastTarget = false;
+            popup.gameObject.SetActive(false);
+            foreach (var target in new[] { row.rectTransform, off, on })
+                target.gameObject.AddComponent<OpenZ.Multiplayer.DuelLobbyTooltip>().Configure(text, GhillieHelp, popup.gameObject);
+        }
         internal const string InfiniteCombatTestingLabel = "VK Infinite Combat Testing Mode";
         public const string RestartProductionLabel = "Stop + produce hovered unit";
         public const string DuelDiagnosticsLabel = "Diagnostics";

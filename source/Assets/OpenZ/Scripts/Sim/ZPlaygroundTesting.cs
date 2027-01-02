@@ -379,7 +379,9 @@ namespace OpenZ.Sim
         public void EnableUnitTesting()
         {
             if (!NoGameEnd) throw new InvalidOperationException("Unit testing is restricted to a playground world.");
-            if (UnitTesting == null) UnitTesting = new ZPlaygroundTesting(this);
+            if (UnitTesting != null) return;
+            UnitTesting = new ZPlaygroundTesting(this);
+            GhillieEnabled = true;
         }
     }
 }

@@ -301,8 +301,6 @@ namespace OpenZ
         void BuildTesting()
         {
             MakeList(42); var t = World.UnitTesting; float y = 0;
-            ToggleRow(OzForkOptions.GhillieLabel, () => World.GhillieEnabled, World.SetTestingGhillie, ref y,
-                OzForkOptions.GhillieHelp.Replace('\n', '|') + "|Select the other team to test detection. Disable immortality and respawn for captures.");
             ToggleRow(OzForkOptions.InfiniteCombatTestingLabel, () => t.InfiniteCombatTesting, enabled =>
             {
                 var camera = OzUnitEditor.I.Rts;
@@ -360,12 +358,9 @@ namespace OpenZ
             var row = Row(label, y, 58); float rw = layout.w - 40;
             Text(row, label, 10, 18, rw - 95, 12, OzForkOptions.IsFork(label) ? OzForkOptions.Accent : (Color?)null);
             var b = Button(row, "Toggle", "", new Rect(rw - 80, 6, 70, 27), tip, () => set(!get()));
-            if (label == OzForkOptions.GhillieLabel) OzForkOptions.Highlight(b, label);
             refresh.Add(() => { b.Label.Set(get() ? "ON" : "OFF"); b.Selected = get(); b.Refresh(); });
             string summary = ToggleSummary(label);
-            var detail = Text(row, summary, 10, 43, rw - 20, 10, OzUi.Muted);
-            if (label == OzForkOptions.GhillieLabel)
-                refresh.Add(() => detail.Set(World.GhillieEnabled ? OzUeStatsRoot.I?.Shell?.GhillieHint() ?? summary : summary));
+            Text(row, summary, 10, 43, rw - 20, 10, OzUi.Muted);
             Tip(row, tip); y += 58;
         }
         void BuildPresetList()
@@ -442,7 +437,6 @@ namespace OpenZ
         }
         static string ToggleSummary(string label)
         {
-            if (label == OzForkOptions.GhillieLabel) return OzForkOptions.GhillieSummary;
             if (label == OzForkOptions.InfiniteCombatTestingLabel) return "Set up continuous combat with respawn points 19 m apart.";
             if (label == OzForkOptions.ProjectileAvoidanceLabel) return "Show the percentage of projectile damage avoided by dodging.";
             if (label.StartsWith("Immortal", StringComparison.Ordinal)) return "Keep units alive after defeat.";

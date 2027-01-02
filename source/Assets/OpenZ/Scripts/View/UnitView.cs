@@ -307,6 +307,11 @@ namespace OpenZ
         {
             var t = Obj.AttackObject;
             if (t == null || t.Destroyed) return yaw;
+            return YawToward(t);
+        }
+
+        float YawToward(ZObject t)
+        {
             var tp = game.CenterWorld(t, false); var d = tp - transform.position;
             return Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
         }
@@ -847,6 +852,8 @@ namespace OpenZ
             if (!anticFaces && gunAim && (Obj.Kind == ZKind.Robot || (Obj.Kind == ZKind.Cannon && !turret)))     // combatview: face the shot fast and eased
                 yaw = gunAim.AdjustBodyYaw(yaw, Mathf.Atan2(legDir.x, legDir.z) * Mathf.Rad2Deg, Obj.IsMoving || walkShown, dt);   // take2 legs: legDir / walkShown
             EvilZodYaw(dt);
+            if (Obj.GhillieFacingTarget is ZObject marked)
+                yaw = Mathf.MoveTowardsAngle(prevYaw, YawToward(marked), TurnRate * 0.6f * dt);
             heading = Obj.IsMoving ? Mathf.MoveTowardsAngle(heading, Mathf.Atan2(moveDir.x, moveDir.z) * Mathf.Rad2Deg, HullRate * dt) : yaw;   // combatview: formation follows the path
             float yawRate = dt > 0 ? Mathf.DeltaAngle(prevYaw, yaw) / dt : 0f;
 

@@ -174,7 +174,7 @@ namespace OpenZ
             var area = Hud.Node("Camouflage shortcut help", panel);
             area.TL(x, y, width, height);
             var popup = Hud.Node("Camouflage tooltip", panel);
-            const string explanation = "With camouflage enabled, stop selected Snipers beside cover. Use this key to conceal them in 3 seconds. Use it again to stand up. While concealed, they can ambush enemy crews.";
+            const string explanation = "With camouflage enabled, stop the selected Snipers. Use this key to conceal them in 3 seconds. Use it again to stand up. While concealed, they can ambush enemy crews.";
             var label = Hud.Label(popup, "Explanation", explanation, 13, OzUi.Ink).Body(12, 8, width - 24);
             float tipHeight = Mathf.Ceil(label.preferredHeight) + 18;
             popup.TL(x, y - tipHeight - 4, width, tipHeight);

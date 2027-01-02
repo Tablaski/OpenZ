@@ -6,7 +6,7 @@
 
 # OpenZ-VK
 
-**OpenZ-VK 1.7.15** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.7, the fan remake of **Z** by **The Bitmap Brothers**.
+**OpenZ-VK 1.7.16** is an experimental fork of [OpenZ](https://github.com/playopenz/OpenZ) 1.7, the fan remake of **Z** by **The Bitmap Brothers**.
 
 Enable **Team Rings** in Options to identify robots, vehicles and cannons by team colour, including during tactical pause. Neutral units use dashed grey rings.
 
@@ -32,7 +32,7 @@ OpenZ-VK is an early beta: expect bugs and changing rules. Z 1996 is a unit-avai
 
 ## Download and play
 
-Get **OpenZ-VK-Installer.exe** from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest) or the [1.7.15 development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.7.15-dev). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
+Get **OpenZ-VK-Installer.exe** from the [latest stable release](https://github.com/Tablaski/OpenZ/releases/latest) or the [1.7.16 development pre-release](https://github.com/Tablaski/OpenZ/releases/tag/v1.7.16-dev). The installer can install or update the compiled game without Unity or Git. It preserves your preferences and reuses unchanged files when updating.
 
 - **Compiled-game ZIPs** include the game and all resources. Download all volumes from one release into the same folder. With 7-Zip, extract only **.zip.001** to a new folder, then run **openz-vk.exe**. For older independent ZIPs, extract each into the same folder and run **Finish-Setup.cmd** if included.
 - **Source code** is the editable project on stable `main` or development `dev`; it must be compiled before playing. The development pre-release also provides full Windows ZIPs and an installer dedicated to the development channel.

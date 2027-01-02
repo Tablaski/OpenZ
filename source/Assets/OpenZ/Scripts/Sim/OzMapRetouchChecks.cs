@@ -138,6 +138,16 @@ namespace OpenZ.Sim
 
         static void Exercise(bool saveFixtures)
         {
+            foreach(var type in OzMapRetouch.Types[3])
+            {
+                var editor=new OzMapRetouch(OzMapRetouch.Blank("city",96,96,3,3,2));
+                editor.Change(()=>editor.PlacePair(new P(30,26),type,"red",true));
+                var world=ZWorld.PortfolioDeployment(editor.Map,editor.Map.MatchGrid(),out _);
+                int size=Experimental.OzPortfolioKit.SquadSize(type);
+                var members=world.Objects.Where(o=>o.Type==type).ToArray();
+                Check(editor.Grid.objects.Count(o=>o.ot==5)==2&&members.Length==size*2&&
+                    members.Count(o=>o.Leader==null)==2,"mirrored squad preview size "+type);
+            }
             foreach(var biome in OzPortfolioGenerator.Planets)
             for(int count=2;count<=8;count++)
             {

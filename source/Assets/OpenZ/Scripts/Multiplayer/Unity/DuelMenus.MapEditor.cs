@@ -1249,6 +1249,9 @@ namespace OpenZ.Multiplayer
                         }
                     if(IsPaletteDrop)return (box,"Drop on a highlighted turret mount.");
                 }
+                // The rectangle is filtered by the cached rock mask. Run path and
+                // symmetry validation once on release, never for every pointer move.
+                if(editTool=="Add rocks")return (new RectInt(P.Min(a,b),P.Max(a,b)-P.Min(a,b)+P.one),null);
                 if(editTool=="Move flags"&&!CanPick(a))return (default,null);
                 if(editTool=="Select"&&(!CanPick(a)||OzEditPointer.Mode!=OzEditPointer.PickMode.Replace))return (default,null);
                 if(!IsPaletteDrop&&CanPick(a))
@@ -1283,7 +1286,7 @@ namespace OpenZ.Multiplayer
                 }
                 if(editTool=="Draw road"&&!moving)return (box,null);
                 var proposed=retouch.Preview(()=>Modify(a,b));
-                if(editTool is "Place" or "Create bridges" or "Add rocks")activePointer.Propose(proposed);
+                if(editTool is "Place" or "Create bridges")activePointer.Propose(proposed);
                 return (box,null);
             }
             catch(Exception e){return (box,e.Message);}
@@ -1421,6 +1424,7 @@ namespace OpenZ.Multiplayer
             if(ObjectMenu&&editTool!="Borders"||editTool is "Draw road" or "Erase road" or "Add rocks")
             {
                 input.inspect=DropTest;
+                if(editTool=="Add rocks")input.rockSites=retouch.BrushMask("Rocks");
                 if(editTool=="Bridge")input.bridgeEditor=retouch;
                 input.creatingBridge=editTool=="Create bridges";
                 input.placing=editTool=="Place";
@@ -1437,7 +1441,7 @@ namespace OpenZ.Multiplayer
                 input.mask=retouch.BrushMask(editTool,Category,editMirror);input.mirror=editMirror;
                 input.dry=editTool is "Erase all" or "Eraser" or "Thin forest" or "Lift detail" or "Clear lava" or "Thaw";input.brushWidth=brushWidth;
                 input.eraseAll=editTool=="Erase all";
-                if(editTool is "Rocks" or "Tile")
+                if(editTool=="Tile")
                     input.brushPreview=cells=>retouch.Preview(()=>Surface(()=>retouch.Stroke(cells,editTool,tileCode)));
                 input.detailBrush=editTool=="Tile";
                 if(input.eraseAll)input.finish=cells=>ApplyEdit(()=>retouch.Erase(cells));
@@ -1995,6 +1999,7 @@ namespace OpenZ.Multiplayer
                 {
                     int index=i;
                     string item=items[i],caption=UnitName(item);
+                    if(Category=="Robots")caption+=" ×"+OzPortfolioKit.SquadSize(item);
                     void SelectModel(){editKind=index;cameraTool=CameraTool.Edit;}
                     var card=EditButton(panel,caption,15+(i%2)*187,(army?276:203)+(i/2)*82,181,
                         SelectModel,selectedChoice:i==editKind,
@@ -2005,7 +2010,8 @@ namespace OpenZ.Multiplayer
                     drag.select=SelectModel;
                     drag.finished=PortfolioRefresh;
                 }
-                hint="Drag a model onto the map, or select it and click to place. A red cross marks a blocked tile.";
+                hint=Category=="Robots"?"Each click places one full squad. The number on each card shows the squad size.":
+                    "Drag a model onto the map, or select it and click to place. A red cross marks a blocked tile.";
             }
             if(editTool is "Starting slots" or "Fort turrets"){FortCards(panel);return;}
             int top=editTool switch
@@ -2297,6 +2303,7 @@ namespace OpenZ.Multiplayer
             }
             if(hit!=null)
             {
+                if(hit.ot==5&&hit.at?.Length!=1)return DuelMenus.UnitName(hit.Type)+" squad ×"+OzPortfolioKit.SquadSize(hit.Type);
                 if(OzMapRetouch.Bridge(hit))return hit.health_percent==0?"Destroyed bridge":"Bridge";
                 return hit.Type switch
                 {
@@ -2503,7 +2510,7 @@ namespace OpenZ.Multiplayer
         }
         internal int brushWidth;
         internal bool mirror,dry,eraseAll;
-        internal HashSet<P> mask;
+        internal HashSet<P> mask,rockSites;
         internal Action<HashSet<P>> finish;
         internal readonly HashSet<P> stroke=new();
         readonly HashSet<P> dab=new();
@@ -2520,8 +2527,7 @@ namespace OpenZ.Multiplayer
             if(toolIcon==null||!Application.isFocused)return;
             if(!badge)
             {
-                var back=Hud.Img(marks.transform,"Tool cursor",new Color32(10,19,29,220));
-                back.raycastTarget=false;badge=back.rectTransform;
+                badge=Hud.Node("Tool cursor",marks.transform);
                 badge.sizeDelta=new Vector2(30,30);badge.pivot=Vector2.one*.5f;
                 RetouchIcon.Add(badge,toolIcon,3,3,24,new Color32(170,245,255,255),false);
             }
@@ -3150,6 +3156,16 @@ namespace OpenZ.Multiplayer
                 {
                     foreach(var p in pointer.footprint.allPositionsWithin)
                     {
+                        if(pointer.rockSites!=null)
+                        {
+                            if(!pointer.rockSites.Contains(p))continue;
+                            var opposite=pointer.layout.Opposite(p);
+                            var color=pointer.mirror&&!pointer.rockSites.Contains(opposite)?
+                                new Color(1,.33f,.25f,.48f):new Color(.14f,.85f,1,.4f);
+                            FillTile(p,color);
+                            if(pointer.mirror&&!pointer.footprint.Contains(opposite))FillTile(opposite,color);
+                            continue;
+                        }
                         Color tint=pointer.blocked?Color.red:pointer.repairBridge==false?
                             new Color(1,.26f,.12f,.58f):new Color(.22f,1,.65f,pointer.placing&&!overview?.16f:.36f);
                         if(selection?.Contains(p)!=true)FillTile(p,tint);

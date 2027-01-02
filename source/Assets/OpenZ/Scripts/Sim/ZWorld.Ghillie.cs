@@ -28,10 +28,21 @@ namespace OpenZ.Sim
         internal int GhillieMark = -1;
         public bool GhillieLocked => Ghillie != GhilliePhase.Free;
         public bool GhillieHidden => Ghillie == GhilliePhase.Concealed;
+        internal ZObject GhillieFacingTarget
+        {
+            get
+            {
+                if (!GhillieHidden) return null;
+                var squad = Leader ?? this;
+                if (squad.GhillieMark < 0) return null;
+                var target = World.Get(squad.GhillieMark);
+                return World.CanMarkGhillieTarget(squad, target) ? target : null;
+            }
+        }
         public bool GhillieHiddenFrom(Team side) => GhillieHidden && side != Owner && !World.AreAllied(side, Owner);
         internal ZObject GhillieFired, AmbushTarget, SalvageTarget, Runner;
         internal int GhillieShots;
-        internal double GhillieUntil, GhillieIdle, NextGrabCheck, NextSalvo, NextCoverCheck;
+        internal double GhillieUntil, GhillieIdle, NextGrabCheck, NextSalvo, NextGhillieCheck;
         internal double StillSince = -1;
         internal int StillX, StillY;
         internal Dictionary<int,double> Passes;
@@ -207,53 +218,10 @@ namespace OpenZ.Sim
             Range2(sniper,target.CenterX,target.CenterY) <= 4.0 * sniper.AttackRadius * sniper.AttackRadius;
         static bool LiveSniper(ZObject o) => o != null && o.Type == "sniper" && o.IsRobot &&
             !o.Destroyed && o.KillAt < 0 && !o.IsFortDefender;
-        public void SetTestingGhillie(bool enabled)
-        {
-            if (UnitTesting == null || GhillieEnabled == enabled) return;
-            GhillieEnabled = enabled;
-            spotting.Clear();
-            if (enabled) return;
-            hides.Clear();
-            alarms.Clear();
-            burned.Clear();
-            foreach (var s in UnitObjects)
-            {
-                if (!LiveSniper(s)) continue;
-                if (s.Runner?.SquadErrand != null) s.Runner.RecallRunner();
-                s.GhillieFlashUntil = 0;
-                s.SquadGhillie = null;
-                s.Runner = s.SalvageTarget = null;
-                s.GhillieReady = false;
-                s.StillSince = -1;
-                if (s.GhillieLocked) s.ChangeCover(GhilliePhase.Free);
-            }
-        }
-
-        bool GhillieCover(ZObject d) => d.Kind == ZKind.MapItem && !d.Destroyed && d.KillAt < 0 &&
-            (d.Type == "rock" || d.Type == "hut" || d.Type == DetailPropType || d.Type.StartsWith("map_object",StringComparison.Ordinal) ||
-             d.Type == WreckType && (Wrecks.Contains(d) || UnitTesting != null && !d.VehicleWreck && d.IsDestroyableImpass));
-
         internal bool KnownGhilliePosition(ZObject s)
         {
             foreach (var b in burned)
                 if (b.id == s.Id && b.until > Time && Range2(s,b.x,b.y) <= 160*160) return true;
-            return false;
-        }
-
-        bool CoverAt(ZObject s)
-        {
-            // Match the normal sniper stance. A prone mesh would be submerged here.
-            var terrain = Map.ClassAt(s.CenterX >> 4, s.CenterY >> 4);
-            if (terrain == ZClass.Water || terrain == ZClass.DeepWater) return false;
-            // The re-entry timer follows the Sniper. Only driver damage depends on the old position.
-            if (s.GhillieBlockedUntil > Time) return false;
-            foreach (var d in Objects)
-            {
-                if (!GhillieCover(d)) continue;
-                int x = Math.Max(0, Math.Abs(d.CenterX-s.CenterX)-d.WidthPix/2);
-                int y = Math.Max(0, Math.Abs(d.CenterY-s.CenterY)-d.HeightPix/2);
-                if (x*x+y*y <= 16*16) return true;
-            }
             return false;
         }
 
@@ -291,7 +259,7 @@ namespace OpenZ.Sim
                 if (!GhillieEnabled || !LiveSniper(s)) return true;
                 if (s.GhillieHidden || s.Ghillie == GhilliePhase.Dressing)
                     Phase(s,GhilliePhase.Rising);
-                else if (s.GhillieReady && !s.Stunned && !s.IsMoving && s.StillX == s.CenterX && s.StillY == s.CenterY && CoverAt(s))
+                else if (s.GhillieReady && !s.Stunned && !s.IsMoving && s.StillX == s.CenterX && s.StillY == s.CenterY && Time >= s.GhillieBlockedUntil)
                     Phase(s,GhilliePhase.Dressing);
                 else return true;
                 ok = true;
@@ -357,15 +325,15 @@ namespace OpenZ.Sim
                     bool moved = s.IsMoving || s.StillX != s.CenterX || s.StillY != s.CenterY;
                     if (s.StillSince < 0 || moved)
                     {
-                        s.NextCoverCheck = Time;
+                        s.NextGhillieCheck = Time;
                         s.StillSince = Time;
                         s.StillX = s.CenterX;
                         s.StillY = s.CenterY;
                         s.GhillieReady = false;
                     }
-                    if (Time < s.GhillieBlockedUntil || s.IsMoving || Time<s.NextCoverCheck) continue;
-                    s.NextCoverCheck = Time+.5;
-                    s.GhillieReady = !s.Stunned && s.Runner == null && s.SquadErrand == null && !s.SquadReturning && CoverAt(s);
+                    if (Time < s.GhillieBlockedUntil || s.IsMoving || Time<s.NextGhillieCheck) continue;
+                    s.NextGhillieCheck = Time+.5;
+                    s.GhillieReady = !s.Stunned && s.Runner == null && s.SquadErrand == null && !s.SquadReturning;
                     if (s.GhillieReady && s.Waypoints.Count == 0 && GhillieBotControls(s.Owner) && AmbushSite(s))
                         SendWaypoints(s.Owner,s,new[]{new ZWaypoint { mode = WpMode.Ghillie }},true);
                     continue;

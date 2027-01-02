@@ -244,7 +244,7 @@ namespace OpenZ
             tabs = UeSeg.Make(Box, "Tabs", 12f, by, 28f, new[] { "STATS", "BALANCE", "DYNAMICS", "TESTING" }, new[] { t1, t2, 100f, 87f }, 12f, 0.10f, 50);
             for (int i = 0; i < tabs.Hots.Count; i++) { var tab = (OzUeStats.Tab)i; tabs.Hots[i].OnClick = c => OzUeStats.SetTab(tab); }
             OzUeSideTip.Add(tabs.Hots[2].Rt, "Dynamics: live tank and robot dodge, boost and physical profiles. This tab widens for comfortable editing.", OzUeSideTip.Place.Side, 50, Box);
-            OzUeSideTip.Add(tabs.Hots[3].Rt, "Enable " + OpenZ.Multiplayer.DuelRules.SniperGhillieLabel + " here. Select a Sniper squad. " + OzForkOptions.GhillieSummary + "|Testing also controls HP, immortality, circular damage, damage numbers and counters.", OzUeSideTip.Place.Side, 50, Box);
+            OzUeSideTip.Add(tabs.Hots[3].Rt, "Testing controls HP, immortality, circular damage, damage numbers and counters.", OzUeSideTip.Place.Side, 50, Box);
             OzUeSideTip.Add(tabs.Hots[0].Rt, "Stats: all units, or the picked unit", OzUeSideTip.Place.Side, PFix, Box);
             OzUeSideTip.Add(tabs.Hots[1].Rt, "Balance: one stat for every unit as bars of the four sets (B)", OzUeSideTip.Place.Side, PFix, Box);
             // ---- E053 TABLE, E054 hide
@@ -319,7 +319,7 @@ namespace OpenZ
             if (picked.Count != 1) return null;
             var unit = picked[0];
             if (unit == null || unit.Type != "sniper" || unit.IsFortDefender || unit.Destroyed) return null;
-            if (!unit.World.GhillieEnabled) return "Enable Ghillie in TESTING";
+            if (!unit.World.GhillieEnabled) return null;
             if (unit.GhillieHidden) return $"Press {OzBindings.Cap(OzAction.ToggleGhillie)} to exit";
             if (unit.Ghillie == GhilliePhase.Dressing) return "Putting on Ghillie";
             if (unit.Ghillie == GhilliePhase.Rising) return "Standing up";
@@ -333,10 +333,10 @@ namespace OpenZ
                 }
                 return ghillieCountdown;
             }
-            if (unit.IsMoving || unit.StillSince < 0) return "Stop beside cover";
+            if (unit.IsMoving || unit.StillSince < 0) return "Stop to hide";
             if (unit.Stunned) return "Ghillie unavailable";
             if (unit.GhillieReady) return $"Press {OzBindings.Cap(OzAction.ToggleGhillie)} to hide";
-            return "Find fresh cover";
+            return "Ghillie unavailable";
         }
 
         void RefreshStrip()
@@ -360,8 +360,7 @@ namespace OpenZ
             if (hint != null)
             {
                 lng = hint;
-                sh = hint == "Enable Ghillie in TESTING" ? "Ghillie in TESTING" :
-                    hint.StartsWith("Right-click", StringComparison.Ordinal) ? "Right-click squad" : hint;
+                sh = hint.StartsWith("Right-click", StringComparison.Ordinal) ? "Right-click squad" : hint;
             }
             stripHint.color = hint == null ? OzUi.Muted : OzForkOptions.Accent;
             stripHint.Set((hint != null || !L.narrowList) && stripHint.WidthAt(lng) <= room ? lng : sh);

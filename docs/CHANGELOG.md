@@ -4,7 +4,15 @@ OpenZ-VK is an experimental OpenZ fork developed by ValKognito. It aims to bring
 
 Play solo against the classic 1996 AI or one of four AI 2026 difficulties. Play the full 1.7 campaign, set up a local Skirmish, or host online with an invitation link or TCP/IP for up to eight players. Explore AI Maps, create battlefields with Map Generator and edit roads, bridges and starting armies in Maps Portfolio before sharing your maps. Choose production and fort rules, load reviewed 1v1 openings with Map Balancing and keep individual maps as each generator reel lands. Search settings in either options menu. Open Replay Games to watch shared viewpoints and revisit movement and combat. Use Analysis to follow units in 3D, spot idle squads, check factory timers, compare military situation over time and attach highlights to comments. Debug Mode captures an incident screenshot and diagnostic logs for reports.
 
-Turn on Team Rings to track ownership during play and tactical pause. AI 2026 coordinates firing lanes during fort assaults, supports allies under pressure and weighs the risks of contested captures. Replay reviews can include optional commentary through ChatGPT, Claude or an API provider. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+Turn on Team Rings to track ownership during play and tactical pause. AI 2026 coordinates firing lanes during fort assaults, supports allies under pressure and weighs the risks of contested captures. Replay reviews can include optional commentary through ChatGPT, Claude or an API provider. Find Players supports direct messages across versions and checks match compatibility when you join a lobby. Camouflage-enabled Snipers can set up ambushes without nearby cover. Choose the optional 1996 movement boost or customize tank and robot combat profiles in the Unit Editor. Each planet has its own opening theme and a score that builds from the first encounters to battles and fort assaults. The original OpenZ gameplay and soundtrack remain available. [Join the OpenZ / ZZone Discord](https://discord.gg/WjFqg35PsE).
+
+## OpenZ-VK 1.7.16 (2 Jan 2027)
+
+- **Solo + Multiplayer** — When sniper camouflage is enabled, stationary Snipers can hide without nearby cover. They turn toward a designated target while it is still outside firing range.
+- **Unit Editor** — Sniper camouflage is available by default. Select a squad, stop it, and press End (the default shortcut).
+- **Maps Portfolio** — Rock placement previews respond more smoothly, and robot placement cards show the number of units in each squad.
+- **Solo + Multiplayer** — AI 2026 better coordinates flag claims, avoids sending units into unfavorable fights, and accounts for guns covering attack routes.
+- **Windows** — Improved startup and menu audio.
 
 ## OpenZ-VK 1.7.15 (2 Jan 2027)
 

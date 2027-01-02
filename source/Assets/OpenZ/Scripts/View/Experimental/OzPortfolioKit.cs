@@ -150,7 +150,35 @@ namespace OpenZ.Experimental
             }
         }
 
-        Transform Place(ZMapData.Obj data, ZMapData grid, Transform root, MeshCollider floor)
+        static ZSettings previewSettings;
+        internal static int SquadSize(string type)
+        {
+            previewSettings??=ZSettings.Parse(Resources.Load<TextAsset>("OpenZ/default_settings").text);
+            return Math.Max(1,previewSettings.Unit(type)?.group_amount??1);
+        }
+
+        // Authored robots are squad orders. Starting slots, by contrast, have already
+        // been expanded by BuildDeployment and carry an individual member index.
+        Transform PlaceEditorItem(ZMapData.Obj data,ZMapData grid,Transform parent,MeshCollider floor)
+        {
+            int count=data.ot==5&&data.at?.Length!=1?SquadSize(data.Type):1;
+            if(count==1)return Place(data,grid,parent,floor);
+            var group=new GameObject(data.Type+" squad").transform;
+            group.SetParent(parent,false);
+            group.localPosition=new Vector3(data.x*2+1,0,-(data.y*2+1));
+            for(int i=0;i<count;i++)
+            {
+                float angle=2*Mathf.PI*i/count+(count==4?Mathf.PI/4:0);
+                float radius=count==2?.59f:.76f;
+                var offset=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*radius;
+                if(data.owner=="blue")offset=-offset;
+                var member=Place(data,grid,parent,floor,offset);
+                member.SetParent(group,true);
+            }
+            return group;
+        }
+
+        Transform Place(ZMapData.Obj data, ZMapData grid, Transform root, MeshCollider floor, Vector3 offset=default)
         {
             string planet = grid.planet;
             string type = data.Type, key = type;
@@ -192,7 +220,7 @@ namespace OpenZ.Experimental
             if (!prefab) throw new InvalidOperationException("Missing runtime map model: " + key);
             var view = Instantiate(prefab, root);
             view.name = type + "_" + data.x + "_" + data.y;
-            var position = root.TransformPoint(new Vector3(data.x * 2 + width, 0, -(data.y * 2 + height)));
+            var position = root.TransformPoint(new Vector3(data.x * 2 + width, 0, -(data.y * 2 + height))+offset);
             // The simulation spawns squad members on the leader tile. Fan out their models only.
             if (data.ot == 5 && data.at?.Length == 1 && data.at[0] > 0)
             {
@@ -879,7 +907,8 @@ namespace OpenZ.Experimental
                     for (int i = 0; i < grid.objects.Count; i++)
                     {
                         var data = grid.objects[i];
-                        var model = Instance.Place(data, grid, objects.transform, floor);
+                        var model = editableDetails ? Instance.PlaceEditorItem(data, grid, objects.transform, floor) :
+                            Instance.Place(data, grid, objects.transform, floor);
                         if (data.Type is "fort_front" or "fort_back") forts.Add((data, model));
                         if (data.ot == 3) cannons.Add((data, model));
                         if (categories != null && categories.TryGetValue(grid.objects[i], out var kind))
@@ -956,7 +985,7 @@ namespace OpenZ.Experimental
 
             Transform EditorModel(ZMapData.Obj data,ZMapData map,Transform parent,OzPortfolioMinimap.Marker kind)
             {
-                var model=Instance.Place(data,map,parent,terrainFloor);
+                var model=Instance.PlaceEditorItem(data,map,parent,terrainFloor);
                 PrepareModel(model);
                 model.localScale*=OverviewScale(kind);
                 if(data.ot==3)

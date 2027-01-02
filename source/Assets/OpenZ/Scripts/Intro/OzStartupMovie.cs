@@ -24,6 +24,8 @@ namespace OpenZ.Intro
         ZodBriefing cameo;
         bool heldWarmup, priorWarmup;
         AudioSource sound;
+        float[] proofMix;
+        float proofPeak;
         VideoPlayer video;
         RawImage image;
         RectTransform hint;
@@ -76,7 +78,8 @@ namespace OpenZ.Intro
             float music = PlayerPrefs.GetInt("oz_music", 1) == 1 ? PlayerPrefs.GetFloat("oz_vol_music", 1f) : 0f;
             sound.volume = Mathf.Clamp01((music + PlayerPrefs.GetFloat("oz_vol_effects", 1f) +
                 PlayerPrefs.GetFloat("oz_vol_voice", 1f) + PlayerPrefs.GetFloat("oz_vol_robots", 1f)) * 0.25f);
-            Prepare(choice);
+            if (Array.Exists(Environment.GetCommandLineArgs(), a => string.Equals(a, "-ozintrocheck", StringComparison.OrdinalIgnoreCase))) proofMix = new float[1024];
+            file = choice;
         }
 
         // RuntimeInitialize callbacks can install the director, the menu profiler and the
@@ -191,7 +194,16 @@ namespace OpenZ.Intro
             {
                 if (Skip()) { Finish("skip"); return; }
                 if (paused && OzRecorderAudio.Active) OnApplicationFocus(true);
-                if (!paused) Tick(Time.unscaledTime);
+                if (!paused)
+                {
+                    if (!video) { Prepare(file); return; }
+                    Tick(Time.unscaledTime);
+                    if (proofMix != null && first >= 0f && !leaving)
+                    {
+                        AudioListener.GetOutputData(proofMix, 0);
+                        foreach (float sample in proofMix) proofPeak = Mathf.Max(proofPeak, Mathf.Abs(sample));
+                    }
+                }
             }
             catch (Exception e) { Finish("playback error (" + e.GetType().Name + ")"); }
         }
@@ -282,6 +294,7 @@ namespace OpenZ.Intro
             ReleasePlayer();
             if (file == Full && pace.Slow) RememberLight("two slow playback intervals");
             string message = $"[OpenZ Intro] {file} {reason}, pictures {pace.Shown}, missed {pace.Missed}, longest hold {pace.Longest * 1000f:0} ms";
+            if (proofMix != null) Debug.Log($"[OpenZ Intro] output peak {proofPeak:F6}");
             if (reason == "skip" || reason == "end") Debug.Log(message); else Debug.LogWarning(message);
         }
 

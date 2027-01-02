@@ -584,6 +584,11 @@ namespace OpenZ.Sim
             if (!AfterOpening) ReviewStandoffReloads();
             foreach (var unit in units)
             {
+                if (unit.BehaviorDodging)
+                {
+                    ReviewDodgeFiringWindow(unit);
+                    continue;
+                }
                 if (!CanPlanUnit(unit)) continue;
                 if (level == ZBotDifficulty.Zod && unit.Type == ZFlameTank.Type && TryFlameStandoff(unit))
                 {
@@ -594,6 +599,33 @@ namespace OpenZ.Sim
                     TrackHitAndRunTarget(unit, target);
                 if (hitAndRunAssignments.ContainsKey(unit.Id) && TryHitAndRun(unit)) orders.Reserve(unit.Id);
             }
+        }
+
+        void ReviewDodgeFiringWindow(ZObject unit)
+        {
+            if (level != ZBotDifficulty.Zod || !IsTankThreat(unit) || !Alive(unit) ||
+                unit.Stunned || unit.HumanDirectOrder || orders.IsReserved(unit.Id) ||
+                !unit.CanOverwriteWP() ||
+                unit.Waypoints.Count < 2 || HitAndRunReload(unit) > 0) return;
+
+            var attack = unit.Waypoints[1];
+            if (attack.mode is not (WpMode.Attack or WpMode.Agro)) return;
+            var target = world.Get(attack.refId);
+            if (target == null || !Alive(target) || !unit.CanAttackObject(target) ||
+                !unit.WithinAttackRadius(target) || !SafeShot(unit, target)) return;
+
+            var dodge = unit.Waypoints[0];
+            double reach = unit.RangeTo(target);
+            if (ZAiGeometry.DistanceSquared(target, dodge.x, dodge.y) <= reach * reach) return;
+            double travel = Math.Sqrt(ZAiGeometry.DistanceSquared(unit, dodge.x, dodge.y)) / unit.AiTravelSpeed;
+            if (!double.IsFinite(travel) || travel <= 0) return;
+            double BlastDamage(int x, int y) =>
+                IncomingEscapeBlast(world.PendingMissiles, unit, x, y, travel) +
+                IncomingEscapeBlast(world.QueuedMissiles, unit, x, y, travel);
+            if (BlastDamage(dodge.x, dodge.y) < BlastDamage(unit.CenterX, unit.CenterY)) return;
+
+            if (orders.SendCombatReaction(unit, attack, "Keep the ready shot in range", target))
+                orders.Reserve(unit.Id);
         }
 
         // Only sample visible shooters that have fired on an actual pursuit.

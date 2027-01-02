@@ -140,8 +140,14 @@ namespace OpenZ.Sim
                 o.ot is 3 or 4 ? (2,2) : (1,1);
             return new RectInt(Point(o),new P(w,h));
         }
-        internal static RectInt PlacementBounds(P p,string type)=>Bounds(New(type,"neutral",p));
-        internal void Preview(Action edit)
+        internal static RectInt PlacementBounds(Vector2 pointer,string type)
+        {
+            var size=Bounds(New(type,"neutral",P.zero)).size;
+            // Odd widths snap to tile centres, even widths to the nearest grid line.
+            int Anchor(float at,int width)=>(int)Math.Floor(at-(width-1)*.5f);
+            return new RectInt(new P(Anchor(pointer.x,size.x),Anchor(pointer.y,size.y)),size);
+        }
+        internal OzPortfolioMap Preview(Action edit)
         {
             var original=Map;
             try
@@ -152,6 +158,7 @@ namespace OpenZ.Sim
                 // Keep pathfinding results and the undo stack separate from hover state.
                 var candidate=new OzMapRetouch(Map,isolatedPreview:true);
                 Require(candidate.Access!="Disconnected"||Access=="Disconnected","No route even after bridge repairs.");
+                return Map;
             }
             finally{Map=original;}
         }
@@ -171,7 +178,8 @@ namespace OpenZ.Sim
         void ValidateDelta(OzPortfolioMap before)
         {
             Require(Grid.planet==before.grid.planet,"Keep the original biome.");
-            Require(OzPortfolioMap.ValidGrid(Grid, Map.fromGameMap), "Unsupported layout or object outside map.");
+            Require(Grid.objects.Count(Fort)==before.grid.objects.Count(Fort),"Forts cannot be added or deleted.");
+            Require(OzPortfolioMap.ValidGrid(Grid, Map.fromGameMap,editorForts:true), "Unsupported layout or object outside map.");
             var issues=Violations().ToList();
             if(issues.Count>0)
             {
@@ -194,7 +202,7 @@ namespace OpenZ.Sim
         {
             foreach(var fort in Grid.objects.Where(Fort))
             {
-                int y=fort.y+(fort.owner=="blue"?12:-6);
+                int y=fort.y+(fort.oid==0?12:-6);
                 var apron=new RectInt(fort.x,y,10,6);
                 foreach(var p in Box(apron.min,apron.max-P.one))
                     if(!Dry(p)||Grid.LavaAt(p.x,p.y))yield return (p,"Keep six dry rows outside each fort.");
@@ -329,8 +337,8 @@ namespace OpenZ.Sim
                 Paint(q,(ZClass)Grid.classes[i]);
                 if(Grid.tiles?.Length==Grid.classes.Length)Grid.tiles[j]=MirrorArt(Grid.tiles[i]);
                 if(Grid.HasLava)Grid.lava[j]=Grid.lava[i];
-                if(rock){current.Add(q);Grid.objects.Add(New("rock","neutral",q));}
-                else if(current.Remove(q))Grid.objects.RemoveAll(o=>Rock(o)&&Point(o)==q);
+                if(rock&&current.Add(q))Grid.objects.Add(New("rock","neutral",q));
+                else if(!rock&&current.Remove(q))Grid.objects.RemoveAll(o=>Rock(o)&&Point(o)==q);
             }
         }
         internal Obj Pick(P p,string category)
@@ -375,7 +383,7 @@ namespace OpenZ.Sim
         internal void EditItems(HashSet<P> cells,string category,P delta,bool remove,bool mirror)
         {
             Require(!remove||category is not ("Forts" or "Flags"),ProtectedHint);
-            if(category=="Eraser"&&remove){Erase(cells);return;}
+            if(category=="Eraser"&&remove){Erase(mirror?cells.Union(cells.Select(Opposite)).ToHashSet():cells);return;}
             if(category is "Forest" or "Tiles")
             {
                 var source=new HashSet<P>(cells);
@@ -490,7 +498,6 @@ namespace OpenZ.Sim
                 Grid.tiles[Index(from)]=0;
                 Grid.tiles[Index(to)]=code;
             }
-            if(mirror)Require(North(a)&&North(b),"Keep both ends in the upper half.");
             MoveOne(a,b);
             if(mirror)MoveOne(Opposite(a),Opposite(b));
         }
@@ -508,7 +515,6 @@ namespace OpenZ.Sim
                 {
                     var p=open.Dequeue();
                     if(!Gully(p)||!seen.Add(p))continue;
-                    Require(!mirror||North(p),"Select a ravine in the upper half.");
                     Paint(p,ZClass.Ground);
                     foreach(var d in Steps)open.Enqueue(p+d);
                 }
@@ -521,7 +527,6 @@ namespace OpenZ.Sim
             var occupied=Occupied();
             foreach(var p in area)
             {
-                Require(!mirror||North(p),"Keep the ravine in the upper half.");
                 Require(p.x>0&&p.y>0&&p.x<Grid.width-1&&p.y<Grid.height-1,"Leave a tile at the map edge.");
                 Require(Grid.ClassAt(p.x,p.y)==ZClass.Ground&&!occupied.Contains(p),"Ravines need clear ground.");
             }
@@ -592,7 +597,7 @@ namespace OpenZ.Sim
         {
             var available=DetailMask(percent==0,mirror);
             available.IntersectWith(Box(a,b));
-            if(mirror)available.RemoveWhere(p=>!North(p));
+            if(mirror)available.RemoveWhere(p=>!North(p)&&available.Contains(Opposite(p)));
             Require(available.Count>0,percent==0?"No painted details here.":"Select open ground away from buildings.");
             if(percent==0){Stroke(available,"Lift detail");return;}
             Require(percent>=1&&percent<=100,"Choose a density from 1 to 100 percent.");
@@ -789,9 +794,113 @@ namespace OpenZ.Sim
             }
             return true;
         }
-        internal void Regrid(int columns,int rows,bool mirror=false,BorderSymmetry symmetry=BorderSymmetry.HalfTurn)
+        internal (int columns,int rows) GridSize()
         {
-            Require(CanRegrid(columns,rows,symmetry),"Choose a compatible preset that keeps both forts intact.");
+            // Resized rows can have staggered column boundaries (and vice versa).
+            var zones=Grid.zones;
+            int columns=zones.Count(z=>z.y==TerritoryBounds.yMin);
+            int rows=zones.Count(z=>z.x==TerritoryBounds.xMin);
+            if(columns*rows!=zones.Count)return default;
+            foreach(var zone in zones)
+                if(zones.Count(z=>z.y<=zone.y&&zone.y<z.y+z.h)!=columns||
+                   zones.Count(z=>z.x<=zone.x&&zone.x<z.x+z.w)!=rows)return default;
+            return (columns,rows);
+        }
+        internal static OzPortfolioMap Blank(string biome,int width,int height,int columns,int rows,int count)
+        {
+            Require(OzPortfolioGenerator.Planets.Contains(biome),"Choose a biome.");
+            Require(width>=64&&height>=64&&width<=192&&height<=192&&width%2==0&&height%2==0,"Choose an even map size.");
+            Require(columns>=2&&rows>=2&&columns<=MaximumBands&&rows<=MaximumBands&&
+                width>=MinimumSide*columns&&height>=MinimumSide*rows,"Each territory needs at least 12 tiles per side.");
+            Require(count>=2&&count<=8&&count<columns*rows,"Keep at least one territory free for a flag.");
+            var grid=new ZMapData{file="PMdraft",aiMap=true,skirmish=true,planet=biome,width=width,height=height,
+                classes=new int[width*height],tiles=new int[width*height],objects=new List<Obj>(),
+                zones=GridPlan(columns,rows,new RectInt(0,0,width,height))};
+
+            // Group legal footprint centres by exact squared distance. Prefer evenly spaced
+            // angles, then a wider ring. Even counts use diametrically opposite pairs.
+            var rings=new Dictionary<int,List<(P position,int zone,double angle)>>();
+            int cx=width/2,cy=height/2;
+            for(int i=0;i<grid.zones.Count;i++)
+            {
+                var z=grid.zones[i];
+                for(int y=z.y+6;y<=z.y+z.h-6;y++)
+                for(int x=z.x+5;x<=z.x+z.w-5;x++)
+                {
+                    int dx=x-cx,dy=y-cy,r=dx*dx+dy*dy;
+                    if(r<144)continue;
+                    if(!rings.TryGetValue(r,out var ring))rings.Add(r,ring=new List<(P,int,double)>());
+                    ring.Add((new P(x,y),i,Math.Atan2(dx,-dy)));
+                }
+            }
+            double best=double.MaxValue,step=2*Math.PI/count;
+            var sites=new P[count];
+            var used=new int[count];
+            foreach(var pair in rings)
+            {
+                var ring=pair.Value;
+                if(ring.Count<count)continue;
+                ring.Sort((a,b)=>a.angle.CompareTo(b.angle));
+                for(int start=0;start<ring.Count;start++)
+                {
+                    double score=-.2*Math.Sqrt(pair.Key)/Math.Min(cx,cy);
+                    int index(int i)=>(start+i*ring.Count/count)%ring.Count;
+                    for(int i=0;i<count;i++)
+                    {
+                        var site=ring[index(i)];
+                        if(Array.IndexOf(used,site.zone,0,i)>=0){score=double.MaxValue;break;}
+                        // A vehicle must be able to leave through the two middle tiles.
+                        for(int j=0;j<i;j++)
+                        {
+                            var delta=site.position-ring[index(j)].position;
+                            if(Math.Abs(delta.x)<6&&Math.Abs(delta.y)<18){score=double.MaxValue;break;}
+                        }
+                        if(score==double.MaxValue)break;
+                        used[i]=site.zone;
+                        double gap=ring[index(i+1)].angle-site.angle;
+                        if(gap<0)gap+=2*Math.PI;
+                        score+=Math.Abs(gap-step);
+                    }
+                    if(score>=best)continue;
+                    best=score;
+                    for(int i=0;i<count;i++)sites[i]=ring[index(i)].position;
+                }
+            }
+            Require(best<double.MaxValue,"No equal-radius layout fits. Increase the size or change the grid.");
+            var owners=new[]{"blue","red","green","yellow","purple","teal","white","black"};
+            int first=Array.FindIndex(sites,p=>p.y==sites.Min(s=>s.y));
+            int red=count%2==0?(first+count/2)%count:Array.FindIndex(sites,p=>p.y==sites.Max(s=>s.y));
+            int extra=2;
+            for(int i=0;i<count;i++)
+            {
+                var p=sites[(first+i)%count];
+                bool front=p.y<cy||p.y==cy&&p.x<cx;
+                int team=i==0?0:(first+i)%count==red?1:extra++;
+                grid.objects.Add(new Obj{x=p.x-5,y=p.y-6,ot=2,oid=front?0:1,owner=owners[team],
+                    kind=front?"building:fort_front":"building:fort_back",blevel=1,health_percent=100});
+            }
+            foreach(var zone in grid.zones)
+            {
+                var rect=new RectInt(zone.x,zone.y,zone.w,zone.h);
+                if(grid.objects.Any(o=>Fort(o)&&rect.Contains(Point(o))))continue;
+                grid.objects.Add(New("flag","neutral",FlagCenter(rect,width,height)));
+            }
+            OzPortfolioGenerator.Decorate(grid);
+            return new OzPortfolioMap{grid=grid,title="New "+char.ToUpperInvariant(biome[0])+biome.Substring(1),
+                seed=Guid.NewGuid().ToString("N"),authoredPickups=true};
+        }
+
+        // Break centre ties towards opposite tiles in paired territories.
+        static P FlagCenter(RectInt rect,int width,int height)
+        {
+            int dx=rect.xMin+rect.xMax-width,dy=rect.yMin+rect.yMax-height;
+            int bias=dy>0||dy==0&&dx>0?0:1;
+            return new P(rect.xMin+(rect.width-bias)/2,rect.yMin+(rect.height-bias)/2);
+        }
+
+        internal List<ZMapData.Zone> GridPlan(int columns,int rows)=>GridPlan(columns,rows,TerritoryBounds);
+        static List<ZMapData.Zone> GridPlan(int columns,int rows,RectInt TerritoryBounds)
+        {
             var zones=new List<ZMapData.Zone>();
             for(int j=0;j<rows;j++)for(int i=0;i<columns;i++)
             {
@@ -799,8 +908,36 @@ namespace OpenZ.Sim
                 zones.Add(new ZMapData.Zone{x=TerritoryBounds.x+x,y=TerritoryBounds.y+y,
                     w=GridEdge(i+1,TerritoryBounds.width,columns)-x,h=GridEdge(j+1,TerritoryBounds.height,rows)-y});
             }
-            Grid.zones=zones;
+            return zones;
+        }
+        internal void Regrid(int columns,int rows,bool mirror=false,BorderSymmetry symmetry=BorderSymmetry.HalfTurn)
+        {
+            Require(CanRegrid(columns,rows,symmetry),"Choose a compatible preset that keeps both forts intact.");
+            Grid.zones=GridPlan(columns,rows);
             SettleFlags(mirror,symmetry);
+        }
+        internal P MirrorCorner(P corner,BorderSymmetry symmetry)=>new(
+            symmetry==BorderSymmetry.Horizontal?corner.x:TurnExtent.x-corner.x,
+            symmetry==BorderSymmetry.Vertical?corner.y:TurnExtent.y-corner.y);
+        internal (P start,P end) BorderSegment(P anchor,bool vertical)
+        {
+            int edge=vertical?anchor.x:anchor.y;
+            int lo=vertical?anchor.y:anchor.x,hi=lo+1;
+            // Expand across T junctions so an edge never leaves a gap.
+            bool changed;
+            do
+            {
+                changed=false;
+                foreach(var z in Grid.zones)
+                {
+                    int first=vertical?z.x:z.y,last=first+(vertical?z.w:z.h);
+                    int side=vertical?z.y:z.x,end=side+(vertical?z.h:z.w);
+                    if((first!=edge&&last!=edge)||side>=hi||end<=lo)continue;
+                    if(side<lo){lo=side;changed=true;}
+                    if(end>hi){hi=end;changed=true;}
+                }
+            }while(changed);
+            return vertical?(new P(edge,lo),new P(edge,hi)):(new P(lo,edge),new P(hi,edge));
         }
         internal void ResizeBorder(P a,P b,bool mirror=false,BorderSymmetry symmetry=BorderSymmetry.HalfTurn)
         {
@@ -815,17 +952,10 @@ namespace OpenZ.Sim
             var edges=Grid.zones.Where(z=>Side(z)<=cross&&cross<End(z)).Select(Hi)
                 .Where(e=>e<limit).OrderBy(e=>Math.Abs(e-start)).ToList();
             Require(edges.Count>0,"No divider here. Use Rebuild grid.");
-            int edge=edges[0],lo=cross,hi=cross+1;
-            // Expand across T junctions so an edge never leaves a gap.
-            var group=new HashSet<ZMapData.Zone>();
-            bool changed;
-            do
-            {
-                changed=false;
-                foreach(var z in Grid.zones)
-                    if((Lo(z)==edge||Hi(z)==edge)&&Side(z)<hi&&End(z)>lo&&group.Add(z))
-                    {lo=Math.Min(lo,Side(z));hi=Math.Max(hi,End(z));changed=true;}
-            }while(changed);
+            int edge=edges[0];
+            var segment=BorderSegment(vertical?new P(edge,cross):new P(cross,edge),vertical);
+            int lo=vertical?segment.start.y:segment.start.x,hi=vertical?segment.end.y:segment.end.x;
+            var group=Grid.zones.Where(z=>(Lo(z)==edge||Hi(z)==edge)&&Side(z)<hi&&End(z)>lo).ToHashSet();
             bool reflect=vertical?symmetry!=BorderSymmetry.Horizontal:symmetry!=BorderSymmetry.Vertical;
             int partner=reflect?length-edge:edge;
             var opposite=group.Select(z=>MirrorZone(z,symmetry)).ToHashSet();
@@ -846,8 +976,9 @@ namespace OpenZ.Sim
         }
         ZMapData.Zone MirrorZone(ZMapData.Zone z,BorderSymmetry symmetry)
         {
-            int x=symmetry==BorderSymmetry.Horizontal?z.x:TurnExtent.x-z.x-z.w;
-            int y=symmetry==BorderSymmetry.Vertical?z.y:TurnExtent.y-z.y-z.h;
+            var corner=MirrorCorner(new P(z.x+z.w,z.y+z.h),symmetry);
+            int x=corner.x-(symmetry==BorderSymmetry.Horizontal?z.w:0);
+            int y=corner.y-(symmetry==BorderSymmetry.Vertical?z.h:0);
             var other=Grid.zones.FirstOrDefault(q=>q.x==x&&q.y==y&&q.w==z.w&&q.h==z.h);
             Require(other!=null,"Grid does not match this axis. Apply a preset first.");return other;
         }
@@ -876,7 +1007,7 @@ namespace OpenZ.Sim
         }
         void SettleFlags(bool mirror,BorderSymmetry symmetry)
         {
-            Require(OzPortfolioMap.ValidGrid(Grid, Map.fromGameMap),"Territories must cover the entire map.");
+            Require(OzPortfolioMap.ValidGrid(Grid, Map.fromGameMap,editorForts:true),"Territories must cover the entire map.");
             var old=Grid.objects.Where(o=>o.Type=="flag").ToList();
             var forts=Grid.objects.Where(Fort).Select(Bounds).ToArray();
             Grid.objects.RemoveAll(o=>o.Type=="flag");
@@ -1025,7 +1156,7 @@ namespace OpenZ.Sim
         }
         internal IEnumerable<(P tile,bool blue,int slot)> Mounts()
         {
-            foreach(var fort in Grid.objects.Where(Fort))
+            foreach(var fort in Grid.objects.Where(o=>Fort(o)&&(o.owner=="blue"||o.owner=="red")))
                 for(int slot=0;slot<4;slot++)
                 {
                     var (x,y)=OzPortfolioMap.TurretTile(fort,slot);
@@ -1054,7 +1185,7 @@ namespace OpenZ.Sim
                 if(!Map.fixedTurretMounts)
                 {
                     var deployed=Map.MatchGrid();
-                    foreach(var fort in deployed.objects.Where(Fort))
+                    foreach(var fort in deployed.objects.Where(o=>Fort(o)&&(o.owner=="blue"||o.owner=="red")))
                         for(int i=0;i<4;i++)
                         {
                             var (x,y)=OzPortfolioMap.TurretTile(fort,i);
@@ -1100,24 +1231,36 @@ namespace OpenZ.Sim
                     }
             }
         }
-        internal void Span(P a,P b,bool destroyed=false)
+        internal const int MinSpan=6,MaxSpan=34;
+        internal (RectInt area,bool vertical,int length) BridgePlan(P a,P b)
         {
             bool vertical=Math.Abs(b.y-a.y)>=Math.Abs(b.x-a.x);
             P along=vertical?P.up:P.right,across=vertical?P.right:P.up;
             int first=vertical?a.y:a.x,last=vertical?b.y:b.x;
             var origin=a+along*(Math.Min(first,last)-first)-across;
             int length=Math.Abs(last-first)+1;
-            Require(length is >=6 and <=34,"Drag from bank to bank, up to 34 tiles.");
+            var existing=Grid.objects.FirstOrDefault(o=>Bridge(o)&&Bounds(o).Contains(a));
+            if(existing!=null&&(existing.oid==6)==vertical)
+            {
+                var offset=origin-Point(existing);
+                int start=vertical?offset.y:offset.x;
+                int left=Math.Min(0,start),right=Math.Max(existing.extra_links+5,start+length);
+                origin=Point(existing)+along*left;length=right-left;
+            }
+            return (new RectInt(origin,along*length+across*4),vertical,length);
+        }
+        internal void Span(P a,P b,bool destroyed=false)
+        {
+            var (area,vertical,length)=BridgePlan(a,b);
+            var origin=area.min;
+            var along=vertical?P.up:P.right;var across=vertical?P.right:P.up;
+            Require(length is >=MinSpan and <=MaxSpan,"Drag from bank to bank, 6 to 34 tiles.");
             var deck=Grid.objects.FirstOrDefault(o=>Bridge(o)&&Bounds(o).Contains(a));
             var previous=deck==null?new RectInt():Bounds(deck);
             if(deck!=null)
             {
                 Require((deck.oid==6)==vertical,"Drag along the bridge to lengthen it.");
-                var offset=origin-Point(deck);
-                int start=vertical?offset.y:offset.x;
-                int left=Math.Min(0,start),right=Math.Max(deck.extra_links+5,start+length);
-                origin=Point(deck)+along*left;length=right-left;
-                Require(length<=34&&length>deck.extra_links+5,"Extend the deck up to 34 tiles.");
+                Require(length>deck.extra_links+5,"Drag past the end of the existing deck.");
                 Grid.objects.Remove(deck);
             }
             else deck=new Obj{ot=2,oid=vertical?6:7,owner="neutral",health_percent=destroyed?0:100,
@@ -1238,7 +1381,7 @@ namespace OpenZ.Sim
                 {
                     Require(!Grid.objects.Any(v=>v!=o&&Fort(v)&&next.Contains(Point(v))),"One fort per territory.");
                     transferred=Grid.objects.FirstOrDefault(v=>v.Type=="flag"&&next.Contains(Point(v)));
-                    Require(transferred!=null,"The destination needs a flag to exchange.");
+                    Require(transferred!=null||!Grid.objects.Any(v=>v.Type=="flag"),"The destination needs a flag to exchange.");
                     Grid.objects.Remove(transferred);
                 }
             }
@@ -1258,7 +1401,7 @@ namespace OpenZ.Sim
             CheckSpace(o);
             if(Fort(o))
             {
-                int sign=o.owner=="blue"?1:-1;
+                int sign=o.oid==0?1:-1;
                 P entry=new(o.x+4,o.y+(sign==1?12:-2));
                 var busy=Occupied();
                 foreach(var tile in Box(entry,entry+P.right+P.up*(sign*3)))
@@ -1268,9 +1411,11 @@ namespace OpenZ.Sim
                 {
                     var reachable=new HashSet<P>();
                     Analyze(reachable,busy);
+                    var center=FlagCenter(previous,Grid.width,Grid.height);
                     var site=Box(previous.min,previous.max-P.one)
                         .Where(p=>Dry(p)&&!Grid.LavaAt(p.x,p.y)&&!busy.Contains(p)&&reachable.Contains(p))
                         .OrderBy(p=>((Vector2)p+Vector2.one*.5f-previous.center).sqrMagnitude)
+                        .ThenBy(p=>p==center?0:1)
                         .Select(p=>(P?)p).FirstOrDefault();
                     Require(site.HasValue,"No accessible flag site in the old territory.");
                     transferred.x=site.Value.x;transferred.y=site.Value.y;Grid.objects.Add(transferred);
@@ -1328,14 +1473,14 @@ namespace OpenZ.Sim
         static bool CannonFits(P p,ZMapData.Zone zone)=>ZWorld.CannonInsideZone(
             p.x*ZConst.TILE,p.y*ZConst.TILE,zone.x*ZConst.TILE,zone.y*ZConst.TILE,zone.w*ZConst.TILE,zone.h*ZConst.TILE);
 
-        static P Gate(Obj fort)=>new(fort.x+4,fort.owner=="blue"?fort.y+12:fort.y-2);
+        static P Gate(Obj fort)=>new(fort.x+4,fort.oid==0?fort.y+12:fort.y-2);
         HashSet<P> ProtectedRoads()
         {
             var cells=OzPortfolioGenerator.Approaches(Grid).ToHashSet();
             foreach(var obj in Grid.objects.Where(o=>Bridge(o)||Fort(o)))
                 foreach(var tile in Bounds(obj).allPositionsWithin)cells.Add(tile);
             foreach(var fort in Grid.objects.Where(Fort))
-                foreach(var p in new RectInt(fort.x+4,fort.y+(fort.owner=="blue"?12:-6),2,6).allPositionsWithin)
+                foreach(var p in new RectInt(fort.x+4,fort.y+(fort.oid==0?12:-6),2,6).allPositionsWithin)
                     cells.Add(p);
             return cells;
         }
@@ -1399,6 +1544,7 @@ namespace OpenZ.Sim
             return result;
         }
         internal HashSet<P> EraseTarget(P point,bool mirror)=>WithOrphanJunctions(SelectRoads(point,point,mirror));
+        internal P RoadDelta(P start,P delta,bool mirror)=>mirror&&!North(start)?-delta:delta;
         internal P RoadDestination(P p,P delta,bool mirror)=>mirror&&!North(p)?p-delta:p+delta;
         internal HashSet<P> MoveRoads(HashSet<P> selected,P delta,bool mirror)
         {

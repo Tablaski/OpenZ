@@ -323,10 +323,11 @@ namespace OpenZ.Sim
         }
 
         internal bool SendWithdrawal(ZObject unit, ZWaypoint waypoint, bool urgent, string reason,
-            bool escapeConfirmed = false, bool detachHover = false)
+            bool escapeConfirmed = false, bool detachHover = false, ZObject threat = null)
         {
             if (!Apply(unit, waypoint, urgent, reason, withdrawal: true, escapeConfirmed: escapeConfirmed,
-                detachHover: detachHover && escapeConfirmed && unit.HoverCrewed)) return false;
+                leaveFormation: escapeConfirmed && (detachHover && unit.HoverCrewed ||
+                    threat is { Kind: ZKind.Cannon } && threat.Damage >= unit.Health && !unit.WithinAttackRadius(threat)))) return false;
             Record();
             return true;
         }
@@ -418,7 +419,7 @@ namespace OpenZ.Sim
         bool Apply(ZObject unit, ZWaypoint wp, bool urgent, string reason, bool replaceReservation = false,
             bool suicide = false, ZObject objective = null, bool guard = false, bool priorityCapture = false,
             bool withdrawal = false, bool validateOnly = false, bool formationOrder = false, bool synchronizedInterception = false,
-            bool formationException = false, bool combatMove = false, bool escapeConfirmed = false, bool productionDeadline = false, bool detachHover = false, bool rushRelief = false)
+            bool formationException = false, bool combatMove = false, bool escapeConfirmed = false, bool productionDeadline = false, bool leaveFormation = false, bool rushRelief = false)
         {
             if (!CanReplaceWaypoint(unit, replaceReservation))
                 return TraceOrder(unit, wp, reason, "Unit unavailable or already assigned");
@@ -439,7 +440,7 @@ namespace OpenZ.Sim
             bool automaticGunPursuit = withdrawal && escapeConfirmed && unit.Waypoints.Count == 1 &&
                 unit.PathMode == WpMode.Agro && world.Get(unit.Waypoints[0].refId) is { Kind: ZKind.Cannon } gun &&
                 gun.Damage >= unit.Health && !unit.WithinAttackRadius(gun);
-            if (!formationOrder && !combatMove && !detachHover && !automaticGunPursuit && !(unit.IsRobot && withdrawal && escapeConfirmed) &&
+            if (!formationOrder && !combatMove && !leaveFormation && !automaticGunPursuit && !(unit.IsRobot && withdrawal && escapeConfirmed) &&
                 AllowFormationDiversion?.Invoke(unit, wp, objective, fortInterception, suicide) == false)
                 return TraceOrder(unit, wp, reason, "Keep the formation together under nearby threat");
             bool replaceRoutineMission = priorityCapture && wp.mode == WpMode.Move &&

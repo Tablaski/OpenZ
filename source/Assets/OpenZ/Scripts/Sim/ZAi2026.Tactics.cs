@@ -514,7 +514,23 @@ namespace OpenZ.Sim
             if (closest == null) return false;
             if (!EmergencyAtHome && TryPrioritizeIncomingUnit(unit, closest)) return true;
             if (UnsupportedGunApproach(unit, closest))
+            {
+                if (unit.PathMode == WpMode.Move && !closest.WithinAttackRadius(unit) && !UnderActiveFire(unit))
+                {
+                    var move = unit.Waypoints[0];
+                    var route = ObjectiveExposureRoute(unit, move.x, move.y, false);
+                    var objective = orders.GroupObjective(unit).Target;
+                    int range = closest.RangeTo(unit);
+                    // A rally leg can stop outside the arc while its attack objective is still covered.
+                    bool coveredAttack = objective != null && enemies.Contains(objective) && unit.CanAttackObject(objective) &&
+                        ZAiGeometry.DistanceSquared(closest, objective.CenterX, objective.CenterY) <= (long)range * range;
+                    bool movingAway = ZAiGeometry.DistanceSquared(closest, move.x, move.y) >=
+                        ZAiGeometry.DistanceSquared(closest, unit.CenterX, unit.CenterY);
+                    if ((!coveredAttack || movingAway) && route != null && double.IsPositiveInfinity(RouteTimeWithin(unit, route,
+                        closest.CenterX, closest.CenterY, closest.RangeTo(unit)))) return false;
+                }
                 return BackOut(unit, closest, allowSafeStop: true, anticipate: true);
+            }
             if (micro && level >= ZBotDifficulty.Skilled && unit.WithinAttackRadius(closest))
             {
                 var priority = SelectFireTarget(unit, closest);
@@ -1203,7 +1219,9 @@ namespace OpenZ.Sim
         // An unsupported short-range shooter must live long enough to fire again.
         bool UnsupportedGunApproach(ZObject unit, ZObject gun)
         {
-            if (gun.Kind != ZKind.Cannon || !IsTankThreat(unit) || EmergencyAtHome || gun.Stunned || !gun.DamageIsMissile ||
+            bool leadsInfantry = unit.IsRobot && !unit.IsMinion &&
+                !(world.UseAi2026TacticalGroups && WinningEndgame && AllFlagsControlled);
+            if (gun.Kind != ZKind.Cannon || !(IsTankThreat(unit) || leadsInfantry) || EmergencyAtHome || gun.Stunned || !gun.DamageIsMissile ||
                 !gun.CanAttackObject(unit) || !unit.DamageIsMissile || unit.WithinAttackRadius(gun) ||
                 unit.Health > 2 * gun.Damage || unit.Damage >= gun.Health || HasFireSupport(unit, gun))
                 return false;
@@ -1631,7 +1649,7 @@ namespace OpenZ.Sim
             bool urgent = clearFlag || replaceStalled || reduceExposure || urgentExit || escapeConfirmed;
             string reason = refuge ? "Withdraw beyond shore fire" : reduceExposure ? "Move out of approaching fire" : nameof(TryRetreat);
             if (!(reloadManeuver ? SendHitAndRunMove(unit, threat, post, "Withdraw while reloading for hit and run") :
-                orders.SendWithdrawal(unit, post, urgent, reason, escapeConfirmed)))
+                orders.SendWithdrawal(unit, post, urgent, reason, escapeConfirmed, threat: threat)))
                 return false;
             if (reloadManeuver) activeWithdrawalMoves.Remove(unit);
             else TrackWithdrawalMove(unit, threat);

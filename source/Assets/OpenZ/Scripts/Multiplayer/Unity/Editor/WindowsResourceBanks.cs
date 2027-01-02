@@ -13,7 +13,7 @@ namespace OpenZ.Multiplayer.Editor
         const string Media = "resources.resource";
         const long Target = 128L << 20;
         const long ZipLimit = 2113929216;
-        struct Slice
+        internal struct Slice
         {
             public int Name, Position;
             public long Offset, Size;
@@ -33,7 +33,9 @@ namespace OpenZ.Multiplayer.Editor
 
         // Unity 6, serialized format 22, Windows, stripped type trees. Validate the
         // owning class, field alignment and full stream extent before changing any path.
-        static List<Slice> ReadSlices(byte[] table, string name, long length)
+        internal static List<Slice> AudioSlices(string index, long length) => ReadSlices(File.ReadAllBytes(index), Media, length, audioOnly: true);
+
+        static List<Slice> ReadSlices(byte[] table, string name, long length, bool audioOnly = false)
         {
             bool media = name == Media;
             var slices = new List<Slice>();
@@ -69,6 +71,7 @@ namespace OpenZ.Multiplayer.Editor
                 int type = r.ReadInt32();
                 Require(start >= data && end <= total && type >= 0 && type < classes.Length, "object bounds");
                 int kind = classes[type];
+                if (audioOnly && kind != 83) continue;
                 if (media ? kind != 83 && kind != 329 : kind != 28 && kind != 43 && kind != 89 && kind != 187)
                     continue;
                 // The path is near the end of AudioClip, VideoClip, Texture2D,
@@ -90,6 +93,7 @@ namespace OpenZ.Multiplayer.Editor
                 }
             }
             slices.Sort((a, b) => a.Offset.CompareTo(b.Offset));
+            if (audioOnly) return slices;
             long cursor = 0;
             foreach (var slice in slices)
             {

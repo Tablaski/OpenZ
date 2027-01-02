@@ -885,13 +885,7 @@ namespace OpenZ.Experimental
                         if (categories != null && categories.TryGetValue(grid.objects[i], out var kind))
                         {
                             overviewModels.Add((model, kind));
-                            model.localScale *= kind switch
-                            {
-                                OzPortfolioMinimap.Marker.Flag => 2.1f,
-                                OzPortfolioMinimap.Marker.Squad or OzPortfolioMinimap.Marker.Grenades => 1.55f,
-                                OzPortfolioMinimap.Marker.Cannon or OzPortfolioMinimap.Marker.Vehicle => 1.42f,
-                                _ => 1f
-                            };
+                            model.localScale *= OverviewScale(kind);
                             if (kind == OzPortfolioMinimap.Marker.Flag && model.Find("Banner") is Transform banner)
                             {
                                 // Register the finished banner with the renderer on the first layer pass.
@@ -911,14 +905,12 @@ namespace OpenZ.Experimental
                             }
                         }
                         if (grid.objects[i].kind == "map_item:flag") flags.Add(model);
-                        if (overviewModels == null && (data.ot is 2 or 3 or 4 or 5 ||
+                        if ((overviewModels == null || editableDetails) && (data.ot is 2 or 3 or 4 or 5 ||
                             data.Type is "flag" or "grenades" or "rockets"))
                             inspectable.Add((data, model.GetComponentsInChildren<Renderer>(true)
                                 .Where(r => r is MeshRenderer or SkinnedMeshRenderer).ToArray()));
-                        foreach (var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true)) behaviour.enabled = false;
-                        foreach (var animator in model.GetComponentsInChildren<Animator>(true)) animator.enabled = false;
-                        foreach (var audio in model.GetComponentsInChildren<AudioSource>(true)) audio.enabled = false;
-                        SetLayers(model);
+                        PrepareModel(model);
+                        if(editableDetails)editorModels.Add((data,model));
                         if ((i & 31) == 31)
                         {
                             ConversionProgress = .70f + .30f * (i + 1) / grid.objects.Count;
@@ -942,9 +934,130 @@ namespace OpenZ.Experimental
                 finally { if (floor) floor.enabled = false; }
             }
 
+            static float OverviewScale(OzPortfolioMinimap.Marker kind)=>kind switch
+            {
+                OzPortfolioMinimap.Marker.Flag=>2.1f,
+                OzPortfolioMinimap.Marker.Squad or OzPortfolioMinimap.Marker.Grenades=>1.55f,
+                OzPortfolioMinimap.Marker.Cannon or OzPortfolioMinimap.Marker.Vehicle=>1.42f,
+                _=>1f
+            };
+
+            static void PrepareModel(Transform model)
+            {
+                foreach(var behaviour in model.GetComponentsInChildren<MonoBehaviour>(true))behaviour.enabled=false;
+                foreach(var animator in model.GetComponentsInChildren<Animator>(true))animator.enabled=false;
+                foreach(var audio in model.GetComponentsInChildren<AudioSource>(true))audio.enabled=false;
+                SetLayers(model);
+            }
+
+            readonly List<(ZMapData.Obj data,Transform model)> editorModels=new();
+            static (string,string,int,int,int,int,int,string) ModelKey(ZMapData.Obj o)=>
+                (o.kind,o.owner,o.x,o.y,o.health_percent,o.extra_links,o.at?.Length==1?o.at[0]:-1,o.squad);
+
+            Transform EditorModel(ZMapData.Obj data,ZMapData map,Transform parent,OzPortfolioMinimap.Marker kind)
+            {
+                var model=Instance.Place(data,map,parent,terrainFloor);
+                PrepareModel(model);
+                model.localScale*=OverviewScale(kind);
+                if(data.ot==3)
+                    foreach(var (fort,body) in editorModels)
+                    {
+                        if(fort.ot!=2||fort.oid>=2||fort.owner!=data.owner||
+                           !TowerMounts.IsTurretTile(fort.x,fort.y,data.x,data.y))continue;
+                        int pad=TowerMounts.PadForSpot(body,(data.x-fort.x)*ZConst.TILE,(data.y-fort.y)*ZConst.TILE);
+                        TowerMounts.ApplySeat(model,body,pad,data.Type);
+                        break;
+                    }
+                return model;
+            }
+
+            // Only the candidate frame contains the proposed models. The editor, navigator
+            // and save path keep the original scene and texture until the click is accepted.
+            internal void RenderPlacement(ZMapData candidate,RenderTexture destination,bool details)
+            {
+                var temporary=new GameObject("Placement preview");
+                temporary.transform.SetParent(root.transform,false);
+                var hidden=new List<GameObject>();
+                bool floorEnabled=terrainFloor&&terrainFloor.enabled;
+                bool repaint=details&&terrainPreview&&terrainPreview.RepaintDetails!=null;
+                try
+                {
+                    if(repaint)terrainPreview.RepaintDetails(candidate);
+                    if(!details)
+                    {
+                        var proposed=candidate.objects.Select(ModelKey).ToHashSet();
+                        var existing=grid.objects.Select(ModelKey).ToHashSet();
+                        foreach(var (data,model) in editorModels)
+                            if(model.gameObject.activeSelf&&!proposed.Contains(ModelKey(data)))
+                            {
+                                hidden.Add(model.gameObject);
+                                model.gameObject.SetActive(false);
+                            }
+                        if(terrainFloor)terrainFloor.enabled=true;
+                        var kinds=OzPortfolioMinimap.Sites(candidate).ToDictionary(s=>s.Item,s=>s.Kind);
+                        foreach(var data in candidate.objects)
+                            if(!existing.Contains(ModelKey(data)))
+                                EditorModel(data,candidate,temporary.transform,kinds.GetValueOrDefault(data));
+                    }
+                    RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=destination});
+                }
+                finally
+                {
+                    if(terrainFloor)terrainFloor.enabled=floorEnabled;
+                    temporary.SetActive(false);
+                    ReleasePreviewObject(temporary);
+                    foreach(var original in hidden)original.SetActive(true);
+                    if(repaint)terrainPreview.RepaintDetails(grid);
+                }
+            }
+
+            // Stamping a new item on unchanged terrain need not rebuild the whole map.
+            internal bool TryAppendPlacement(ZMapData next)
+            {
+                if(editorModels.Count==0||next.objects.Count<=grid.objects.Count)return false;
+                var copy=JsonUtility.FromJson<ZMapData>(JsonUtility.ToJson(grid));
+                copy.objects=next.objects;
+                if(JsonUtility.ToJson(copy)!=JsonUtility.ToJson(next))return false;
+                var existing=grid.objects.Select(ModelKey).ToHashSet();
+                var additions=next.objects.Where(o=>!existing.Contains(ModelKey(o))).ToArray();
+                if(additions.Length!=next.objects.Count-grid.objects.Count||
+                   !existing.IsSubsetOf(next.objects.Select(ModelKey)))return false;
+                var kinds=OzPortfolioMinimap.Sites(next).ToDictionary(s=>s.Item,s=>s.Kind);
+                bool floorEnabled=terrainFloor&&terrainFloor.enabled;
+                try
+                {
+                    if(terrainFloor)terrainFloor.enabled=true;
+                    var parent=root.transform.Find("Preview models");
+                    foreach(var data in additions)
+                    {
+                        var kind=kinds.GetValueOrDefault(data);
+                        var model=EditorModel(data,next,parent,kind);
+                        editorModels.Add((data,model));
+                        if(kinds.ContainsKey(data))overviewModels.Add((model,kind));
+                        inspectable.Add((data,model.GetComponentsInChildren<Renderer>(true)
+                            .Where(r=>r is MeshRenderer or SkinnedMeshRenderer).ToArray()));
+                    }
+                    grid=next;
+                    RenderOverview();
+                    return true;
+                }
+                finally{if(terrainFloor)terrainFloor.enabled=floorEnabled;}
+            }
+
             static void SetLayers(Transform root)
             {
                 foreach (var child in root.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = Layer;
+            }
+
+            internal void BeginExamine()
+            {
+                // RenderOverview fits the ground plane with a non-square projection.
+                camera.aspect = (float)texture.width / texture.height;
+                angle = 0;
+                pitch = 55;
+                zoom = 1;
+                offset = Vector2.zero;
+                Render();
             }
 
             internal void Move(float yaw, float tilt, float distance, Vector2 pan)

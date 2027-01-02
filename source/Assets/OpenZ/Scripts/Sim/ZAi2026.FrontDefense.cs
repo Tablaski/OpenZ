@@ -149,6 +149,8 @@ namespace OpenZ.Sim
                                 (1 + Math.Min(1, unit.Damage / (double)Math.Max(1, enemy.Health))) /
                                 (1 + .18 * eta + .08 * arrival + .12 * late);
                             if (unit == flagDefense.Unit && flag == flagDefense.Flag) value *= 1.35;
+                            if (order.mode == WpMode.Move && !EmergencyAtHome && output == 0 &&
+                                !unit.WithinAttackRadius(enemy) && PreferFactoryClaim(unit, flag, eta, value)) continue;
                             viable = true;
                             Consider(unit, flag, enemy, order, value);
                         }
@@ -367,6 +369,25 @@ namespace OpenZ.Sim
                 flagThreats.TryGetValue(flag, out var risk) && risk.Enemy != enemy ||
                 flagDefense.Unit == unit && flagDefense.Enemy == enemy && formationDetachedOrders.ContainsKey(unit));
 
+        bool PreferFactoryClaim(ZObject unit, ZObject defended, double timeToPost, double defenseValue)
+        {
+            foreach (var flag in world.Flags)
+            {
+                if (flag.Owner == Team.Neutral || world.AreAllied(team, flag.Owner) ||
+                    FlagImportance(flag) <= FlagImportance(defended) ||
+                    !flag.LinkedObjects.Exists(site => site.IsProducer && !site.IsFort && Alive(site)) ||
+                    assigned.ContainsKey(flag.Id) && !GoingToFlag(unit, flag) ||
+                    !CanUseFlankFlag(unit, flag) || !ReviewFlagCandidate(unit, flag) ||
+                    OptimisticFlagTime(unit, flag, NaturalRushSpeed(unit)) >= timeToPost) continue;
+                double capture = Math.Max(ProductionClaimTime(unit, flag, timeToPost),
+                    world.FlagChangedAt(flag) + world.FlagHoldSec - world.Time);
+                if (capture >= timeToPost || CaptureObjectiveValue(flag, capture) / (1 + .18 * capture) <= defenseValue ||
+                    RouteDamage(unit, flag.CenterX, flag.CenterY, capture) > 0) continue;
+                if (CanShiftTerritorialCover(unit, flag, flag.CenterX, flag.CenterY, capture) &&
+                    CanTakeFlagAndExit(unit, flag, capture, out _)) return true;
+            }
+            return false;
+        }
         bool TryFlagDefenseOrder(ZObject unit, ZObject enemy, ZObject flag, double arrival, out ZWaypoint order, out double eta)
         {
             bool independent = IndependentFlagIntercept(unit, enemy, flag);

@@ -494,7 +494,11 @@ namespace OpenZ.Sim
             foreach (var flag in objectives)
             {
                 if (flag.Type != "flag" || !world.CanCaptureFlag(team, flag) ||
-                    world.AreAllied(team, flag.Owner) || assigned.ContainsKey(flag.Id) || unit.PathUnreachable(flag) ||
+                    world.AreAllied(team, flag.Owner) || assigned.ContainsKey(flag.Id) ||
+                    InitialRush && openingRouteStops.Contains(unit.Id) && pendingRouteStops.Contains(flag.Id) &&
+                    world.Flags.Exists(other => other != flag && pendingRouteStops.Contains(other.Id) &&
+                        !world.AreAllied(team, other.Owner) && world.CanCaptureFlag(team, other)) ||
+                    unit.PathUnreachable(flag) ||
                     InWithdrawalArea(unit, flag.CenterX, flag.CenterY) ||
                     RepeatsStoppedApproach(unit, flag.Id, flag.CenterX, flag.CenterY)) continue;
                 int territory = level == ZBotDifficulty.Zod ? 0 : TerritorySteps(unit, flag);
@@ -1184,6 +1188,10 @@ namespace OpenZ.Sim
         bool CanCompleteFlagRun(ZObject unit, ZObject flag, double travel, bool routeChecked = false,
             bool requireClearWin = false, bool rushClaim = false)
         {
+            // A capture run can reach the flag before a walking route reaches its centre.
+            if (!requireClearWin && AfterOpening && IsTankThreat(unit) && flag.Owner != Team.Neutral && !world.AreAllied(team, flag.Owner) &&
+                double.IsFinite(travel) && flag.LinkedObjects.Exists(site => site.IsProducer && !site.IsFort && Alive(site)))
+                travel = Math.Min(travel, ProductionClaimTime(unit, flag, travel));
             if (!double.IsFinite(travel) || !CanShiftTerritorialCover(unit, flag, flag.CenterX, flag.CenterY, travel)) return false;
             // Dedicated rush claims already compare rival arrival and covering fire.
             if (!rushClaim && InitialRush && unit.Type == "jeep" && CaptureDetourExposesDriver(unit, flag, travel, 1)) return false;

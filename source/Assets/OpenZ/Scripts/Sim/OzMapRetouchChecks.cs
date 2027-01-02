@@ -138,6 +138,19 @@ namespace OpenZ.Sim
 
         static void Exercise(bool saveFixtures)
         {
+            foreach(var biome in OzPortfolioGenerator.Planets)
+            for(int count=2;count<=8;count++)
+            {
+                var blank=OzMapRetouch.Blank(biome,96,128,3,3,count);
+                var grid=blank.grid;
+                var forts=grid.objects.Where(o=>o.Type.StartsWith("fort_")).ToArray();
+                Check(forts.Length==count&&grid.objects.Count(o=>o.Type=="flag"&&o.owner=="neutral")==9-count&&
+                    grid.zones.All(z=>grid.objects.Count(o=>new RectInt(z.x,z.y,z.w,z.h).Contains(new P(o.x,o.y)))==1)&&
+                    grid.classes.All(c=>c==(int)ZClass.Ground)&&grid.zones.Count==9,"empty "+biome);
+                Check(forts.Select(o=>(o.x+5-48)*(o.x+5-48)+(o.y+6-64)*(o.y+6-64)).Distinct().Count()==1,"fort radius");
+                Check(OzPortfolioMap.ValidGrid(grid,false,true)&&OzPortfolioMap.ValidGrid(grid)==(count==2),"fort owners");
+                new OzMapRetouch(blank).ValidateSave();
+            }
             Check(!ZWorld.HasNeutralLead(100,400,out int margin)&&margin==300&&
                 ZWorld.HasNeutralLead(100,401,out _)&&!ZWorld.HasNeutralLead(3200,3600,out _)&&
                 ZWorld.HasNeutralLead(3200,3601,out _)&&!ZWorld.HasNeutralLead(100,int.MaxValue,out margin)&&margin==0,
@@ -195,6 +208,16 @@ namespace OpenZ.Sim
                     Check(JsonUtility.ToJson(editor.Map)==after,"redo");
                 }
                 Check(editor.Access=="Open","connected reference map");
+                foreach(var type in OzMapRetouch.Types.SelectMany(types=>types))
+                {
+                    var cursor=new Vector2(30.2f,36.8f);
+                    var modelCentre=OzMapRetouch.PlacementBounds(cursor,type).center;
+                    Check(Math.Abs(modelCentre.x-cursor.x)<=.5f&&Math.Abs(modelCentre.y-cursor.y)<=.5f,"centred "+type);
+                }
+                var south=new P(84,70);
+                var drag=editor.RoadDelta(south,P.right,true);
+                Check(editor.RoadDestination(south,drag,true)==south+P.right&&
+                      editor.RoadDestination(editor.Opposite(south),drag,true)==editor.Opposite(south)-P.right,"mirrored road direction");
                 void Denied(Action operation,string reason)
                 {
                     var previous=JsonUtility.ToJson(editor.Map);
@@ -206,6 +229,14 @@ namespace OpenZ.Sim
                     }
                     throw new InvalidOperationException("Accepted: "+reason);
                 }
+                var protectedFort=editor.Grid.objects.First(o=>o.Type=="fort_front");
+                var corner=new P(protectedFort.x,protectedFort.y);
+                var fortTiles=editor.SelectItems(corner,corner,"Forts");
+                Denied(()=>editor.EditItems(fortTiles,"Forts",P.zero,true,false),"protected");
+                Denied(()=>editor.Erase(fortTiles),"protected");
+                Apply(()=>editor.PairSurface(()=>editor.Stroke(new[]{south},"Slow water")));
+                Check(editor.Grid.ClassAt(11,25)==ZClass.Water,"start a mirrored stroke in the lower half");
+                Apply(()=>editor.PairSurface(()=>editor.Stroke(new[]{south},"Eraser")));
                 Apply(()=>editor.PairSurface(()=>editor.Patch(new P(11,25),new P(17,25),"Slow water")));
                 Check(editor.Grid.ClassAt(84,70)==ZClass.Water&&!editor.Differences().Contains(new P(11,25)),"paired brush");
                 Apply(()=>editor.Patch(new P(11,25),new P(11,25),"Dry ground"));

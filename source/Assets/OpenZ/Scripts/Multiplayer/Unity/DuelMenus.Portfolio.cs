@@ -60,6 +60,7 @@ namespace OpenZ.Multiplayer
         void OpenPortfolioPage(PortfolioPage next)
         {
             portfolioReferenceGallery = false;
+            creatingMap = false;
             editorFiles = null;
             editorFilePath = null;
             if (next != PortfolioPage.Draw && portfolioSoundSource) portfolioSoundSource.Stop();
@@ -127,6 +128,7 @@ namespace OpenZ.Multiplayer
             DropEditFrame();
             ReleaseEditView();
             retouch = null;
+            creatingMap = false;
             editorFiles = null;
             ClosePortfolioOverview();
             ClosePortfolioObserver();
@@ -293,7 +295,7 @@ namespace OpenZ.Multiplayer
             if (portfolioSelected.Count > 0)
             {
                 PortfolioButton(list, $"Clear ({portfolioSelected.Count})", 333, 57, 181, portfolioSelected.Clear, height: 36);
-                var buildable = maps.Where(map => !map.Playable && portfolioSelected.Contains(map.id)).ToArray();
+                var buildable = maps.Where(map => !map.EditorOnly && !map.Playable && portfolioSelected.Contains(map.id)).ToArray();
                 PortfolioButton(list, $"Build 3D ({buildable.Length})", 24, 102, 168,
                     () => QueuePortfolioMaps(buildable), enabled: buildable.Length > 0, height: 38);
                 PortfolioButton(list, "Export", 200, 102, 153,
@@ -328,7 +330,7 @@ namespace OpenZ.Multiplayer
                 Hud.Label(entry, "Map name", map.title, 19, OzUi.Ink).At(92, 22, OzH.L, true, 285);
                 Hud.Label(entry, "Map details", PortfolioMapMeta(map) + "  |  " + map.matches + (map.matches == 1 ? " match" : " matches"),
                     14, OzUi.Ink2).At(92, 44, OzH.L, true, 165);
-                Hud.Label(entry, "Map status", map.Playable ? "Ready to Play" : "Minimap Only", 14,
+                Hud.Label(entry, "Map status", map.EditorOnly ? "Editor Only" : map.Playable ? "Ready to Play" : "Minimap Only", 14,
                     map.Playable ? OzUi.Go : OzUi.Ink2).At(263, 44, OzH.L, true, 123);
             }
             if (maps.Length == 0)
@@ -395,8 +397,8 @@ namespace OpenZ.Multiplayer
                     ShowSkirmish(fromGenerator: true);
                 }, true, height: buttonHeight);
             else
-                PortfolioButton(details, "Build 3D", 938, 753, 278,
-                    () => QueuePortfolioMaps(new[] { active }), true, height: buttonHeight);
+                PortfolioButton(details, active.EditorOnly ? "Editor Only" : "Build 3D", 938, 753, 278,
+                    () => QueuePortfolioMaps(new[] { active }), true, enabled: !active.EditorOnly, height: buttonHeight);
             BuildPortfolioDialog(active);
         }
 
@@ -918,7 +920,7 @@ namespace OpenZ.Multiplayer
 
         void QueuePortfolioMaps(IEnumerable<OzPortfolioMap> maps, bool previewOnly = false)
         {
-            var candidates = maps.Where(map => !map.Playable || previewOnly && !PortfolioPreview(map.id)).Distinct().ToArray();
+            var candidates = maps.Where(map => !map.EditorOnly && (!map.Playable || previewOnly && !PortfolioPreview(map.id))).Distinct().ToArray();
             foreach (var map in candidates)
                 if (portfolioJob != map.id && !portfolioBuildQueue.Any(entry => entry.id == map.id)) portfolioBuildQueue.Enqueue(map);
             portfolioJobIds = (portfolioBuilder == null ? Enumerable.Empty<string>() : portfolioJobIds)

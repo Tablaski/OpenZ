@@ -15,6 +15,24 @@ namespace OpenZ.Multiplayer
     public sealed partial class DuelMenus : MonoBehaviour
     {
         enum Page { Entry, Connect, Lobby, Loading, End, Diagnostics, MatchRequest, Reconnect, Skirmish, RoomVote, RoomPlayers, SkirmishLoading, Portfolio, ReplayLibrary, ReplayViewer, ReplayLiveNote, FindPlayers, PvP }
+        float? listenerVolumeBeforeMapEditor;
+
+        void SetMapEditorQuiet(bool quiet)
+        {
+            if (quiet == listenerVolumeBeforeMapEditor.HasValue) return;
+            if (quiet)
+            {
+                listenerVolumeBeforeMapEditor = AudioListener.volume;
+                AudioListener.volume = 0f;
+            }
+            else
+            {
+                AudioListener.volume = listenerVolumeBeforeMapEditor.Value;
+                listenerVolumeBeforeMapEditor = null;
+            }
+        }
+
+        void OnDisable() => SetMapEditorQuiet(false);
         Page currentPage, builtPage;
         Page page
         {
@@ -22,6 +40,7 @@ namespace OpenZ.Multiplayer
             set
             {
                 currentPage = value;
+                if (value != Page.Portfolio) SetMapEditorQuiet(false);
                 if (!AllowsDebugDelivery(value))
                 {
                     Replay.DebugReportDelivery.SetMenuAvailable(false);
@@ -219,6 +238,7 @@ namespace OpenZ.Multiplayer
             TickTcpScan();
             TickFindPlayers();
             var scene = SceneManager.GetActiveScene();
+            SetMapEditorQuiet(page == Page.Portfolio && (portfolioPage == PortfolioPage.Editor || retouch != null) && scene.name == "MainMenu");
             bool editor = OzUnitEditor.IsPlayground(scene);
             bool localMenu = AllowsDebugDelivery(page) && (editor || page == Page.ReplayViewer && replayViewer ||
                 scene.name == "MainMenu" && !(originalMenu && originalMenu.IsLoadingSolo));
@@ -394,7 +414,7 @@ namespace OpenZ.Multiplayer
                 es.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
             }
             if (!originalMenu) originalMenu = FindFirstObjectByType<OpenZMainMenu>();
-            if (originalMenu) originalMenu.enabled = page == Page.Entry;
+            if (originalMenu) originalMenu.enabled = page == Page.Entry && !Intro.OzIntro.Running;
             findStatusKey = -1;
             if (page == Page.FindPlayers) { BuildFindPlayers(); BuildMultiplayerNotice(); return; }
             if (page == Page.RoomPlayers || R.RoomModerationActive && !R.IsHost && R.Playing)
@@ -464,7 +484,7 @@ namespace OpenZ.Multiplayer
             bool inlineHeading = roomLobby || page == Page.Portfolio || page == Page.ReplayLibrary;
             if (!MultiplayerOptionsPage)
             {
-                Label(root, page == Page.ReplayLibrary ? "Replay Games" : page == Page.Portfolio ? (retouch == null ? "Map Generator" : "Maps Portfolio") : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
+                Label(root, page == Page.ReplayLibrary ? "Replay Games" : page == Page.Portfolio ? (retouch == null ? "Map Generator & Editor" : "Maps Portfolio") : page == Page.Skirmish ? "Skirmish" : roomLobby ? "Multiplayer lobby" : "Multiplayer",
                     inlineHeading ? 395 : 80, inlineHeading ? 43 : 108, 800, inlineHeading ? 29 : 22, OzUi.Ink);
                 if (page == Page.Lobby && !OnlineRoomPage) ping = Label(root, "PING", 1570, 90, 250, 18, OzUi.Go);
             }

@@ -244,7 +244,7 @@ namespace OpenZ
             tabs = UeSeg.Make(Box, "Tabs", 12f, by, 28f, new[] { "STATS", "BALANCE", "DYNAMICS", "TESTING" }, new[] { t1, t2, 100f, 87f }, 12f, 0.10f, 50);
             for (int i = 0; i < tabs.Hots.Count; i++) { var tab = (OzUeStats.Tab)i; tabs.Hots[i].OnClick = c => OzUeStats.SetTab(tab); }
             OzUeSideTip.Add(tabs.Hots[2].Rt, "Dynamics: live tank and robot dodge, boost and physical profiles. This tab widens for comfortable editing.", OzUeSideTip.Place.Side, 50, Box);
-            OzUeSideTip.Add(tabs.Hots[3].Rt, "Enable " + OpenZ.Multiplayer.DuelRules.SniperGhillieLabel + " here. Select one squad, wait 30 seconds beside cover and right-click the squad.|Testing also controls HP, immortality, circular damage, damage numbers and counters.", OzUeSideTip.Place.Side, 50, Box);
+            OzUeSideTip.Add(tabs.Hots[3].Rt, "Enable " + OpenZ.Multiplayer.DuelRules.SniperGhillieLabel + " here. Select a Sniper squad. " + OzForkOptions.GhillieSummary + "|Testing also controls HP, immortality, circular damage, damage numbers and counters.", OzUeSideTip.Place.Side, 50, Box);
             OzUeSideTip.Add(tabs.Hots[0].Rt, "Stats: all units, or the picked unit", OzUeSideTip.Place.Side, PFix, Box);
             OzUeSideTip.Add(tabs.Hots[1].Rt, "Balance: one stat for every unit as bars of the four sets (B)", OzUeSideTip.Place.Side, PFix, Box);
             // ---- E053 TABLE, E054 hide
@@ -320,7 +320,7 @@ namespace OpenZ
             var unit = picked[0];
             if (unit == null || unit.Type != "sniper" || unit.IsFortDefender || unit.Destroyed) return null;
             if (!unit.World.GhillieEnabled) return "Enable Ghillie in TESTING";
-            if (unit.GhillieHidden) return "Right-click squad to exit";
+            if (unit.GhillieHidden) return $"Press {OzBindings.Cap(OzAction.ToggleGhillie)} to exit";
             if (unit.Ghillie == GhilliePhase.Dressing) return "Putting on Ghillie";
             if (unit.Ghillie == GhilliePhase.Rising) return "Standing up";
             int blocked = (int)Math.Ceiling(unit.GhillieBlockedUntil - unit.World.Time);
@@ -335,15 +335,8 @@ namespace OpenZ
             }
             if (unit.IsMoving || unit.StillSince < 0) return "Stop beside cover";
             if (unit.Stunned) return "Ghillie unavailable";
-            if (unit.GhillieReady) return "Right-click squad to hide";
-            int seconds = (int)Math.Ceiling(ZWorld.GhillieSetupSeconds - (unit.World.Time - unit.StillSince));
-            if (seconds <= 0) return "Find fresh cover";
-            if (lastGhillieSeconds != seconds)
-            {
-                lastGhillieSeconds = seconds;
-                ghillieCountdown = "Wait by cover  " + seconds + " s";
-            }
-            return ghillieCountdown;
+            if (unit.GhillieReady) return $"Press {OzBindings.Cap(OzAction.ToggleGhillie)} to hide";
+            return "Find fresh cover";
         }
 
         void RefreshStrip()

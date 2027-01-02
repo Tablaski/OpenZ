@@ -92,12 +92,6 @@ namespace OpenZ
                 if (u.HasExplosives()) explosives = true;
             }
             Vector2 mp = m.position.ReadValue();
-            switch (input.GhillieAt(mp))
-            {
-                case PlayerInput.GhillieAction.Enter: return "enter";
-                case PlayerInput.GhillieAction.Exit: return "exit";
-                case PlayerInput.GhillieAction.Blocked: return "nono";
-            }
             if (sel.Count == 1 && sel[0].GhillieLocked)
             {
                 var target = input.Hover;

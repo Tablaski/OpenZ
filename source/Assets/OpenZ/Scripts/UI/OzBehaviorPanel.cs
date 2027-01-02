@@ -442,7 +442,7 @@ namespace OpenZ
         }
         static string ToggleSummary(string label)
         {
-            if (label == OzForkOptions.GhillieLabel) return "Wait 30 s beside cover. Right-click Snipers to hide or exit.";
+            if (label == OzForkOptions.GhillieLabel) return OzForkOptions.GhillieSummary;
             if (label == OzForkOptions.InfiniteCombatTestingLabel) return "Set up continuous combat with respawn points 19 m apart.";
             if (label == OzForkOptions.ProjectileAvoidanceLabel) return "Show the percentage of projectile damage avoided by dodging.";
             if (label.StartsWith("Immortal", StringComparison.Ordinal)) return "Keep units alive after defeat.";

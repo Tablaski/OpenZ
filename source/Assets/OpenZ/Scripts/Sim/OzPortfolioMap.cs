@@ -123,7 +123,8 @@ namespace OpenZ.Sim
         internal bool SuppressedBySlots(ZMapData.Obj obj) => HasStartingVehicleSlots &&
             (obj.ot == 4 || startingVehicleSlots.Length == 8 && obj.Category == "robot") &&
             (obj.owner == "red" || obj.owner == "blue");
-        internal bool Playable => builtWith == TerrainVersion;
+        internal bool EditorOnly => grid?.objects?.Count(o => o?.ot == 2 && o.oid < 2) > 2;
+        internal bool Playable => builtWith == TerrainVersion && !EditorOnly;
         internal bool HasSeparateDefaults => vehicleFactoryLevel != 0 || robotFactoryLevel != 0 || fortLevel != 0 ||
             startingVehicles?.Any(choice => choice != 0) == true;
 
@@ -310,7 +311,7 @@ namespace OpenZ.Sim
                     }
                 }
             }
-            var forts = map.objects.Where(o => o.kind.StartsWith("building:fort_", StringComparison.Ordinal)).ToArray();
+            var forts = map.objects.Where(o => (o.owner == "blue" || o.owner == "red") && o.kind.StartsWith("building:fort_", StringComparison.Ordinal)).ToArray();
             if (HasFortTurretSlots)
             {
                 foreach (var fort in forts)
@@ -486,7 +487,7 @@ namespace OpenZ.Sim
             return false;
         }
 
-        internal static bool ValidGrid(ZMapData map, bool allowMargins = false)
+        internal static bool ValidGrid(ZMapData map, bool allowMargins = false, bool editorForts = false)
         {
             if (map == null || !OzPortfolioGenerator.Planets.Contains(map.planet) ||
                 map.width < 64 || map.width > 192 || map.height < 64 || map.height > 192 ||
@@ -516,7 +517,8 @@ namespace OpenZ.Sim
             {
                 if (obj == null || obj.kind == null || !OzPortfolioGenerator.KnownObject(obj) ||
                     obj.x < 0 || obj.y < 0 || obj.x >= map.width || obj.y >= map.height ||
-                    obj.owner != "blue" && obj.owner != "red" && obj.owner != "neutral" ||
+                    obj.owner != "blue" && obj.owner != "red" && obj.owner != "neutral" &&
+                    !(editorForts && obj.ot == 2 && obj.oid < 2 && ZMapData.ParseOwner(obj.owner) != Team.Neutral) ||
                     obj.blevel < 0 || obj.blevel > 5 || obj.extra_links < 0 || obj.extra_links > 30 ||
                     obj.health_percent < 0 || obj.health_percent > 100)
                     return false;
@@ -525,12 +527,13 @@ namespace OpenZ.Sim
                 if (width > map.width - obj.x || height > map.height - obj.y) return false;
                 if (obj.kind.StartsWith("building:fort_", StringComparison.Ordinal))
                 {
-                    if (obj.owner != (obj.kind == "building:fort_front" ? "blue" : "red") ||
+                    if (obj.owner == "neutral" ||
+                        (obj.owner == "blue" || obj.owner == "red") && obj.owner != (obj.kind == "building:fort_front" ? "blue" : "red") ||
                         !forts.Add(obj.owner))
                         return false;
                 }
             }
-            return forts.Count == 2;
+            return forts.Contains("blue") && forts.Contains("red");
         }
 
         static bool ValidTerrainArt(ZMapData map)

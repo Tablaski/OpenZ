@@ -211,6 +211,10 @@ namespace OpenZ
             if (mouse.rightButton.wasPressedThisFrame) rightDownShift = shift;
             if (!over && !ctrl && !alt && Selection.Count > 0)
             {
+                if (W.GhillieEnabled && OzBindings.Pressed(OzAction.ToggleGhillie))
+                    foreach (var sniper in Selection)
+                        if (sniper.Type == "sniper" && Mine(sniper.Owner) && !sniper.IsFortDefender)
+                            W.SendWaypoints(SideOf(sniper), sniper, new[] { new ZWaypoint { mode = WpMode.Ghillie } });
                 if (!rallyOwnsRight && OzBindings.Pressed(OzAction.Patrol)) { PatrolArmed = true; AudioDirector.UI("ui_click"); Debug.Log("[OpenZ Orders] patrol armed: right-click the far end"); }
                 if (OzBindings.Pressed(OzAction.StopUnits)) OrderEach((w, u) => w.SendStop(SideOf(u), u), "stop");   // 1.2 item 6: each unit's own team in the playground
                 if (OzBindings.Pressed(OzAction.HoldPosition)) OrderEach((w, u) => w.SendHold(game.player, u), "hold position");
@@ -233,7 +237,7 @@ namespace OpenZ
                 // the whole queue (the units went straight to the last point). It is the queue's last point: the queue is sent with it.
                 bool queueClick = shift || (rightDownShift && pending.Count > 0);
                 bool directMove = false;
-                if (GhillieClick(mp) || !queueClick && TryEject(mp)) { routeClickUnits.Clear(); }                            // crews_v2: Zod EXIT (zplayer_events.cpp:397-424)
+                if (GhillieTargetClick() || !queueClick && TryEject(mp)) { routeClickUnits.Clear(); }                            // crews_v2: Zod EXIT (zplayer_events.cpp:397-424)
                 else if (game.GroundPoint(Cam.ScreenPointToRay(mp), out var gp))
                 {
                     var pt = ZGame.WorldToPx(gp);
@@ -1090,38 +1094,10 @@ namespace OpenZ
             W.SendWaypoints(observer, issuer, new[] { new ZWaypoint { mode = WpMode.GhillieObserve, refId = id } });
         }
 
-        internal enum GhillieAction { None, Blocked, Enter, Exit }
-
-        internal GhillieAction GhillieAt(Vector2 mp)
-        {
-            if (!W.GhillieEnabled || Selection.Count != 1) return GhillieAction.None;
-            var s = Selection[0];
-            if (s.Type != "sniper" || s.Destroyed || s.KillAt >= 0 || s.IsFortDefender || !Mine(s.Owner))
-                return GhillieAction.None;
-            // Own snipers retain their normal pick area even when the coat mesh is absent.
-            bool Hit(ZObject unit) => ScreenRect(unit).Contains(mp) ||
-                unit.GhillieHidden && game.Views.TryGetValue(unit.Id, out var model) && model &&
-                model.GhillieUnderPointer(Cam.ScreenPointToRay(mp));
-            bool hit = Hit(s);
-            if (!hit)
-                foreach (var m in s.Minions)
-                    if (m != null && !m.Destroyed && m.KillAt < 0 && m != s.Runner && Hit(m)) { hit = true; break; }
-            if (!hit) return GhillieAction.None;
-            if (s.GhillieHidden || s.Ghillie == GhilliePhase.Dressing) return GhillieAction.Exit;
-            return s.GhillieReady ? GhillieAction.Enter : GhillieAction.Blocked;
-        }
-
-        bool GhillieClick(Vector2 mp)
+        bool GhillieTargetClick()
         {
             if (!W.GhillieEnabled || Selection.Count != 1) return false;
             var s = Selection[0];
-            var action = GhillieAt(mp);
-            if (action != GhillieAction.None)
-            {
-                if (action == GhillieAction.Enter || action == GhillieAction.Exit)
-                    W.SendWaypoints(SideOf(s),s,new[] { new ZWaypoint { mode = WpMode.Ghillie } });
-                return true;
-            }
             if (!s.GhillieLocked) return false;
             if (Hover == null) W.SendStop(SideOf(s),s);
             else if (W.CanMarkGhillieTarget(s,Hover))

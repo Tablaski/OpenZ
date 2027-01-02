@@ -8,8 +8,9 @@ Turn on Team Rings to track ownership during play and tactical pause. AI 2026 co
 
 ## OpenZ-VK 1.7.15 (2 Jan 2027)
 
+- **Main menu** — Restored menu music and sound effects on Windows. Map Generator & Editor now names both tools, and opening Map Editor silences the background battle and music.
 - **Maps Portfolio** — Choose starting units for each fort, drag guns onto turret mounts and mirror changes for the other team. Select and move road sections, paint terrain with an adjustable brush and click bridges to destroy or repair them.
-- **Solo + Multiplayer** — With camouflage enabled, keep Snipers still beside cover for 30 seconds, then right-click the selected squad to hide. Repeated volleys make them easier to spot. Discovery reveals nearby friendly Snipers and increases the wait before a squad can hide again.
+- **Solo + Multiplayer** — With camouflage enabled, stop selected Snipers beside cover and press the configurable camouflage key (End by default) to hide. Press it again to stand up. Right-click remains available for precise movement. Repeated volleys make them easier to spot. Discovery reveals nearby friendly Snipers and increases the wait before a squad can hide again.
 - **Solo + Multiplayer** — AI 2026 can return lethal fire before moving, intercept attackers at the fort gate and pull units off a failing bridge.
 - **Solo** — Set fort technology separately from vehicle and robot factories. Lowering vehicle technology preserves the fort level.
 - **Game Analysis** — Select a single match to play it. Recordings shorter than one second no longer clutter the library. Refreshing the list removes existing recordings that show zero elapsed time.

@@ -27,9 +27,10 @@ namespace OpenZ
         internal const string AiHelpLabel = "AI HELP";
         internal const string ProjectileAvoidanceLabel = "Measure projectile avoidance";
         internal const string GhillieLabel = OpenZ.Multiplayer.DuelRules.SniperGhillieLabel;
-        internal const string GhillieSummary = "Wait 30 s beside cover. Right-click the selected squad to hide or stand up.";
-        internal const string GhillieHelp =
-            "Keep Snipers still beside cover for 30 s. Right-click the selected squad to hide in 3 s. Right-click again to stand up.\n" +
+        internal const string ToggleGhillieLabel = "Toggle sniper camouflage";
+        internal static string GhillieSummary => $"Stop beside cover. Press {OzBindings.Cap(OzAction.ToggleGhillie)} to hide or stand up.";
+        internal static string GhillieHelp =>
+            $"Stop beside cover. Press {OzBindings.Cap(OzAction.ToggleGhillie)} to hide in 3 s. Press it again to stand up.\n" +
             "Snipers automatically fire at drivers, gun crews and enemy runners boarding vehicles or guns. Two can cover the third during capture.\n" +
             "Right-click to attack other robots. Snipers focus only on that target until you cancel, it becomes invalid or it moves beyond twice their range.\n" +
             "Repeated fire and head-on approaches raise detection risk. Sniper drivers spot better. Hover over hidden Snipers for 1.5 s to reveal them.\n" +
@@ -107,7 +108,7 @@ namespace OpenZ
             label == OzBattleOptions.MapBalancingLabel ||
             label == OpenZ.Multiplayer.DuelRules.HowitzerUnprecisionLabel || label == OpenZ.Multiplayer.DuelRules.FortDefenseLabel || label == OzBattleOptions.NoFortMissilesLabel || label == OzBattleOptions.FortMissileNerf1996Label || label == OzBattleOptions.ReplaceFortTurretsLabel ||
             label == OzBattleOptions.MoveSpeed1996Label || label == OzBattleOptions.OpeningOrdersLabel ||
-            label == GhillieLabel || label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
+            label == ToggleGhillieLabel || label == GhillieLabel || label == ProjectileAvoidanceLabel || label == InfiniteCombatTestingLabel ||
             label == DuelDiagnosticsLabel || label == DuelSnapshotRateLabel || label == DuelReceiveBudgetLabel ||
             label == DuelInterpolationLabel || label == DuelInterpolationDelayLabel ||
             label == DuelBinaryEventsLabel || label == DuelCompressionLabel || label == HeatGuardRuntime.LimitLabel ||

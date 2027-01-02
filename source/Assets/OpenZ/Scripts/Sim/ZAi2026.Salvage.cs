@@ -677,7 +677,23 @@ namespace OpenZ.Sim
             if (waypoint.refId == objective.Id && IsEnemyDedicatedOpeningFlag(objective)) return false;
             if (waypoint.mode == WpMode.Enter && ObservedRouteInterception(unit, waypoint.x, waypoint.y, true,
                 double.PositiveInfinity, out _, out _, out _) != null) return false;
-            if (TerritorySteps(unit.CenterX, unit.CenterY, waypoint.x, waypoint.y) < 2) return true;
+            if (TerritorySteps(unit.CenterX, unit.CenterY, waypoint.x, waypoint.y) < 2)
+            {
+                if (waypoint.mode != WpMode.Enter || !unit.IsRobot || objective.Owner != Team.Neutral ||
+                    !enemies.Exists(enemy => enemy.Kind == ZKind.Cannon && Alive(enemy) && enemy.CanAttackObject(unit)))
+                    return true;
+                var route = ObjectiveRoute(unit, waypoint.x, waypoint.y, boarding: true);
+                if (route == null) return false;
+                if (!enemies.Exists(gun => gun.Kind == ZKind.Cannon && Alive(gun) && gun.CanAttackObject(unit) &&
+                    double.IsFinite(RouteTimeWithin(unit, route, gun.CenterX, gun.CenterY, gun.RangeTo(unit)))))
+                    return true;
+                var end = route[^1];
+                if (EvaluateRouteDamage(unit, end.X, end.Y, end.Time, false, out _, out _, route: route) < unit.Health)
+                    return true;
+                var alternative = AssessDistantRoute(unit, route);
+                distantRoutes[(unit.Id, waypoint.x, waypoint.y, unit.AiFormationSpeedLimit)] = alternative;
+                return double.IsFinite(alternative.Eta);
+            }
             if (LargeMatch)
             {
                 // Refresh the per-tick cache before replacing a provisional assessment.

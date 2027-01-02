@@ -172,7 +172,6 @@ namespace OpenZ.Sim
     public sealed partial class ZWorld
     {
         public bool GhillieEnabled;
-        internal const int GhillieSetupSeconds = 30;
         readonly List<ZObject> hides = new List<ZObject>();
         const double InitialConcealment = .95, MinimumConcealment = .30;
         const double AlertPerShot = .03, RecoveryPerInterval = .10;
@@ -358,12 +357,13 @@ namespace OpenZ.Sim
                     bool moved = s.IsMoving || s.StillX != s.CenterX || s.StillY != s.CenterY;
                     if (s.StillSince < 0 || moved)
                     {
+                        s.NextCoverCheck = Time;
                         s.StillSince = Time;
                         s.StillX = s.CenterX;
                         s.StillY = s.CenterY;
                         s.GhillieReady = false;
                     }
-                    if (Time < s.GhillieBlockedUntil || Time-s.StillSince < GhillieSetupSeconds || Time<s.NextCoverCheck) continue;
+                    if (Time < s.GhillieBlockedUntil || s.IsMoving || Time<s.NextCoverCheck) continue;
                     s.NextCoverCheck = Time+.5;
                     s.GhillieReady = !s.Stunned && s.Runner == null && s.SquadErrand == null && !s.SquadReturning && CoverAt(s);
                     if (s.GhillieReady && s.Waypoints.Count == 0 && GhillieBotControls(s.Owner) && AmbushSite(s))

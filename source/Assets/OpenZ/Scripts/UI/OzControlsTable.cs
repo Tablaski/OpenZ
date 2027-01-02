@@ -59,6 +59,7 @@ namespace OpenZ
             R("Attack an empty vehicle, gun or building", K("CTRL"), S("+"), K("RIGHT CLICK")),                         // a plain right-click never attacks them
             R("Only the unit nearest to the point", A(OzAction.NearestOnly), S("+"), K("RIGHT CLICK")),
             R("Repair damaged vehicles · build menu open: set rally", A(OzAction.RepairVehicles)),                 // bundle_exe2_repair_station; K327: the same key is the build menu's SET RALLY (View/OzRallyKey.cs)
+            R(OzForkOptions.ToggleGhillieLabel, A(OzAction.ToggleGhillie)),
             R("Patrol (then right-click) · stop · hold", A(OzAction.Patrol), S("·"), A(OzAction.StopUnits), S("·"), A(OzAction.HoldPosition)),   // bundle_missed_2 CTL1 (DV68)
         };
 
@@ -98,6 +99,7 @@ namespace OpenZ
             R("Attack an empty vehicle, gun, building", K("CTRL"), S("+"), K("R-CLICK")),
             R("Only the unit nearest to the point", A(OzAction.NearestOnly), S("+"), K("R-CLICK")),
             R("Repair vehicles · build menu: set rally", A(OzAction.RepairVehicles)),   // K327: both meanings of the key
+            R(OzForkOptions.ToggleGhillieLabel, A(OzAction.ToggleGhillie)),
             R("Patrol (then R-click) · stop · hold", A(OzAction.Patrol), S("·"), A(OzAction.StopUnits), S("·"), A(OzAction.HoldPosition)),   // CTL1
             R("Recall a group (again: fly there)", K("1 .. 0")),
             R("Store the selection as a group", K("CTRL"), S("+"), K("1 .. 0")),
@@ -157,12 +159,30 @@ namespace OpenZ
                 float y = CRowsY + i * step;
                 if ((i & 1) == 0) { var band = Hud.Img(p, "Band" + i, OzUi.A(OzUi.GM800, 0.42f)); band.rectTransform.TL(OzLayout.OptX - 8, y - 4, w - 2 * OzLayout.OptX + 16, step - 2); }
                 t.Caps(p, rows[i].parts, CKeyRight, y + (step - 2 - 8 - CCapH) * 0.5f, CCapH, CCapText, CCapPad, null);
+                AddCamouflageTip(p, rows[i], OzLayout.OptX, y - 4, w - 2 * OzLayout.OptX, step);
                 Color textColor = OzForkOptions.IsFork(rows[i].label) ? OzForkOptions.Accent : (Color)OzUi.Ink2;
                 OzFreeCam.ControlsRow(Hud.Label(p, "What" + i, rows[i].label, CLabelSize, textColor, 0f, OzStyle.Plain).At(CLabelX, y + (step - 10) * 0.5f, OzH.L, true, w - CLabelX - OzLayout.OptX + 4), rows[i].label);   // the scroll row names the free camera while it is on
             }
             Hud.Label(p, "Foot", foot, 9, OzUi.Muted, 0.2f, OzStyle.Plain).At(OzLayout.OptX, h - 30, OzH.L, false, w - 2 * OzLayout.OptX);
             t.Refresh(true);
             return t;
+        }
+
+        static void AddCamouflageTip(RectTransform panel, Row row, float x, float y, float width, float height)
+        {
+            if (!row.parts.Any(part => part.isAction && part.action == OzAction.ToggleGhillie)) return;
+            var area = Hud.Node("Camouflage shortcut help", panel);
+            area.TL(x, y, width, height);
+            var popup = Hud.Node("Camouflage tooltip", panel);
+            const string explanation = "With camouflage enabled, stop selected Snipers beside cover. Use this key to conceal them in 3 seconds. Use it again to stand up. While concealed, they can ambush enemy crews.";
+            var label = Hud.Label(popup, "Explanation", explanation, 13, OzUi.Ink).Body(12, 8, width - 24);
+            float tipHeight = Mathf.Ceil(label.preferredHeight) + 18;
+            popup.TL(x, y - tipHeight - 4, width, tipHeight);
+            label.rectTransform.sizeDelta = new Vector2(width - 24, tipHeight - 16);
+            Hud.Plate(popup, "lg", 0, OzForkOptions.Accent);
+            popup.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            popup.gameObject.SetActive(false);
+            area.gameObject.AddComponent<OzCamouflageShortcutTip>().Popup = popup;
         }
 
         /// <summary>Draws one column; returns the bottom edge of its last row (canvas units).</summary>
@@ -180,6 +200,7 @@ namespace OpenZ
                 }
                 if ((band++ & 1) == 0) { var b = Hud.Img(p, "Band", OzUi.A(OzUi.GM800, 0.45f)); b.rectTransform.TL(x - 10, y, w + 20, RowH); }
                 float capsW = Caps(p, r.parts, x + w, y + (RowH - CapH) * 0.5f, CapH, CapText, CapPad, addHot);
+                AddCamouflageTip(p, r, x, y, w, RowH);
                 Color textColor = OzForkOptions.IsFork(r.label) ? OzForkOptions.Accent : (Color)OzUi.Ink2;
                 OzFreeCam.ControlsRow(Hud.Label(p, "What", r.label, LabelSize, textColor, 0f, OzStyle.Plain).At(x, y + RowH * 0.5f, OzH.L, true, Mathf.Max(120f, w - capsW - 24f)), r.label);   // the camera row names the free camera while it is on
                 y += RowStep;
@@ -409,5 +430,19 @@ namespace OpenZ
                 r.anchoredPosition = new Vector2(right - want, r.anchoredPosition.y); r.sizeDelta = new Vector2(want, r.sizeDelta.y);
             }
         }
+    }
+    internal sealed class OzCamouflageShortcutTip : MonoBehaviour
+    {
+        internal RectTransform Popup;
+        void Update()
+        {
+            var mouse = Mouse.current;
+            bool show = mouse != null && !mouse.leftButton.isPressed &&
+                RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform, mouse.position.ReadValue());
+            if (Popup.gameObject.activeSelf == show) return;
+            if (show) Popup.SetAsLastSibling();
+            Popup.gameObject.SetActive(show);
+        }
+        void OnDisable() { if (Popup) Popup.gameObject.SetActive(false); }
     }
 }
